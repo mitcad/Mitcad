@@ -101,7 +101,8 @@ private:
   // Narrows the wide columns towards their minimums when the window is
   // narrower than the columns want (a small screen clamps it), so that the
   // rows' delete buttons at their ends stay in view; widths the user set
-  // by dragging a header's edge are kept.
+  // by dragging a header's edge are kept. Every column keeps its header's
+  // room and Comment takes the free width (mitcad#5572, ParameterColumns).
   void fitColumns();
   bool m_fittingColumns = false;
   bool m_columnsByUser = false;

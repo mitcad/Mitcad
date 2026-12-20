@@ -19,6 +19,7 @@ pub mod ffi {
         Sphere,
         Torus,
         Cone,
+        Tube,
     }
 
     /// Sizes as in `mitcad::geometry::PrimitiveSpec` (a, b, c).

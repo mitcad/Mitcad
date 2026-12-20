@@ -61,7 +61,7 @@ deletion of a drawing's last sheet, and a drawing of a linked component
 
 | Query | Fields | Result |
 |---|---|---|
-| `drawings` | none | the design's drawings and cut sheets, each `drawing`, `name`, `kind` (`drawing` or `cut_sheet`), `component`, `component_name`, `exported`, `sheets`. A drawing's sheet: `name`, `size`, `views` (how many, its linked drawing views too), `frame` and `title_block` (whether its template draws them), `contents` (its views, each `view`, `type`, `parent`, `letter`, `label`, `hidden` and `annotations` (`annotation`, `type`, `hidden`), its linked drawing views with `"type": "linked"`; a view out of date is marked, [Out-of-date views](#out-of-date-views)) and `out_of_date_views`; a cut sheet's one sheet: `name`, `size` (`600 x 300 mm`) and `views` (its parts) |
+| `drawings` | none | the design's drawings and cut sheets, each `drawing`, `name`, `kind` (`drawing` or `cut_sheet`), `component`, `component_name`, `exported`, `sheets`. A drawing's sheet: `name`, `size`, `views` (how many, its linked drawing views too), `frame` and `title_block` (whether its template draws them), `contents` (its views, each `view`, `type`, `parent`, `letter`, `label`, `hidden` and `annotations` (`annotation`, `type`, `hidden`), a base view of a Display State also `display_state` (its name) and `display_state_gone` (true when the design no longer has it), its linked drawing views with `"type": "linked"`; a view out of date is marked, [Out-of-date views](#out-of-date-views)) and `out_of_date_views`; a cut sheet's one sheet: `name`, `size` (`600 x 300 mm`) and `views` (its parts) |
 
 `exported` numbers the drawings `add_drawing` laid out from a `layout`,
 in the order they were made (1, 2, …; 0 for the others): File › Export
@@ -1260,7 +1260,14 @@ A base view's `subject`:
 - `{"type": "flat_pattern", "body": "F3.b0", "occurrence": "O2",
   "bend_notes": false, "flipped": false}`: a sheet-metal body's Flat
   Pattern, its developed blank with its bend lines
-  ([Flat Pattern views](#flat-pattern-views)).
+  ([Flat Pattern views](#flat-pattern-views));
+- `{"type": "display_state", "name": "Review"}`: the bodies
+  of the drawing's component that the Display State shows, worked out
+  each time the view is drawn without applying the state; it follows the
+  state when the state is saved again or renamed, and a state that is
+  deleted leaves the view drawing what the 3D view shows, with a warning
+  ([Display States in renders, drawing views and
+  exports](app-and-agents.md#display-states-in-renders-drawing-views-and-exports)).
 
 **A drawing keeps what was put into it.** Visibility in the 3D view
 decides nothing a view draws: a view placed with the whole component
@@ -4441,6 +4448,14 @@ given), `the other pick lies at the centre: the circle has no near or far
 side from it`, and `tangent` with `choices` (`a pick's tangent side is
 asked of one pick, not of a list`). No round there: `"pick": null`.
 
+**The round picked first.** `tangent` with `pick` (a stored
+pick, and `view`, in place of `at`) answers that pick the same way when it
+is a whole circle, arc or round face, against `from_edge` else `from`: the
+application's Dimension tool with its Type *Tangent Near* or *Tangent Far*
+and Re-attach's ask it when the round is the first pick and the straight
+edge or the point comes second. A pick that is no whole round (an edge, a
+point, a tangent point already): `"pick": null`.
+
 **Square to the edge.** A dimension whose picks choose its type (the
 Dimension tool's Auto, `"type": "dimension"`) between a straight edge and
 an extreme point along its normal measures square to the edge wherever it
@@ -4450,7 +4465,8 @@ dimension with a straight edge measures square to it (`linear_axes`), so
 Aligned gives the same.
 
 Code: `core/model-api/src/drawing_annotations/tangents.rs` (`Tangent`,
-`edge_normals`, `tangent_pick`, `tangent_of`, `tangent_along`), and in
+`edge_normals`, `tangent_pick`, `stored_tangent_pick`, `tangent_of`,
+`tangent_along`), and in
 `core/model-api/src/drawing_annotations.rs` `ViewAt::from_edge`,
 `PickQuery`'s `from_edge` and `tangent`, `extreme_candidates` and
 `chosen_dimension`. Tests:
@@ -4458,7 +4474,9 @@ Code: `core/model-api/src/drawing_annotations/tangents.rs` (`Tangent`,
 far tangent points from a slanted edge, aligned and following the radius;
 the right-click menu's Center, Near and Far on a circle and on an arc that
 does not reach its far point; a horizontal edge's far tangent point, the
-top of the circle, vertical; Near and Far without another pick refused).
+top of the circle, vertical; Near and Far without another pick refused;
+the circle picked first as its far and near tangent point against the
+edge picked second, an edge's stored pick none).
 
 ### Centre lines and centre pattern circles
 

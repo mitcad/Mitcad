@@ -145,6 +145,11 @@ struct FormEditHooks {
   std::function<void(const QJsonObject& cage, const QString& picked, const QString& kind, bool picking)> show;
   // The panel ended: the cage is no longer drawn.
   std::function<void()> ended;
+  // The panel's Display (mitcad#5525), as it starts and as it changes: Box
+  // leaves the Form's bodies out of the view and draws the cage as shaded
+  // faces; Smooth (false) draws the body and the cage's lines. A view
+  // setting only: no light bulb, no undo step.
+  std::function<void(bool box)> display;
 };
 // Edit Form's id: the main window opens it for a Form feature
 // (MainWindow::editForm) and passes the view's picks to its hidden input

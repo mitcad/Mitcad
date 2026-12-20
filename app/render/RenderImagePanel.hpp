@@ -5,8 +5,10 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 
 #include <QColor>
+#include <QHash>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QList>
@@ -21,6 +23,7 @@
 #include "framework/EventFilterGuard.hpp"
 #include "render/RenderBatch.hpp"
 #include "render/LastRender.hpp"
+#include "render/ShownScene.hpp"
 
 class QBoxLayout;
 class QCheckBox;
@@ -195,6 +198,17 @@ private:
   // While the Render workspace is left: its count in the status line.
   void showBatchStatus();
   QString shotName(const QString& id) const;
+  // A shot's Display State (mitcad#5547): its name, empty for none; and
+  // whether the design has a state of that name (a deleted one leaves the
+  // shot its name, and the render shows what the design shows).
+  QString shotDisplayState(const QString& id) const;
+  bool hasDisplayState(const QString& name) const;
+  // The scene of the bodies a render shows into `folder`: those the
+  // Display State `state` shows when the design has it, else those the view
+  // shows (render/ShownScene.hpp). `gone`: `state` was named but the design
+  // no longer has it. Logged as "Render image scene: …".
+  bool writeScene(const QString& state, const QString& folder, const QString& scenePath, render::ShownScene& written,
+                  std::string& error, bool& gone) const;
 
   DocumentHost& m_host;
   OcctViewer& m_viewer;
@@ -236,6 +250,9 @@ private:
     QString id;   // the shot's id or the standard view's key, for the log
     QString name; // the shot's or the view's name: the list's and the file's
     render::Camera camera;
+    // A shot's Display State (mitcad#5547): its own scene of the state's
+    // bodies; empty, the shown bodies' scene.
+    QString displayState;
   };
   QList<BatchItem> m_queue; // the rows still waiting
   BatchItem m_batchItem;    // the row rendering now
@@ -245,8 +262,15 @@ private:
   QJsonObject m_batchSettings; // the render settings at its start
   QSize m_batchSize;
   QString m_batchFolder;
-  std::shared_ptr<QTemporaryDir> m_batchScene; // the scene, written once
-  std::size_t m_batchBodies = 0;
+  std::shared_ptr<QTemporaryDir> m_batchScene; // the scenes, each written once
+  // The scenes in m_batchScene by the rows' Display State (mitcad#5547;
+  // empty: the shown bodies'): the file and its bodies.
+  struct BatchScene {
+    QString path;
+    std::size_t bodies = 0;
+    bool gone = false; // its Display State was deleted: the shown bodies'
+  };
+  QHash<QString, BatchScene> m_batchScenes;
   QStringList m_batchWritten; // the images saved, in the rows' order
   bool m_workspaceShown = true;
   bool m_renderCurrentView = false; // the running render's camera is the view's own

@@ -722,6 +722,11 @@ void StartGroups::rebuild() {
             m_host.sync(root);
           };
         }
+        // The remote's address or path in the tooltip, not as the name
+        // (mitcad#5502).
+        if (const QString remote = spaces::remoteText(*project); !remote.isEmpty()) {
+          tip << remote;
+        }
         tip << QDir::toNativeSeparators(project->root);
         row->setToolTip(tip.join(QLatin1Char('\n')));
         row->setAccessibleDescription(spaces::kindText(*project));

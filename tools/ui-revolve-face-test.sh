@@ -14,6 +14,10 @@
 #     face's 400 mm2 times a quarter of the circle of its centre (x = 20):
 #     12566.37 mm3.
 #   - Edited from the timeline to -45 degrees: half of that.
+#   - Edited to Extent To Object with the YZ plane picked (mitcad#5751):
+#     the face turns the positive way (into the cube's side, New Body) up
+#     to the plane, a quarter of the ring of radii 10 and 30, 20 high:
+#     12566.37 mm3 again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-revolve-face-test.sh
@@ -97,6 +101,24 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Edited F4" "edited"
 ui_expect_volume "Body [^(]* (F4.b0): volume [0-9.]* -> \([0-9.]*\) mm3" \
   "$(awk 'BEGIN { printf "%.6f", 400 * 3.14159265358979 / 4 * 20 }')" "an eighth of a turn"
+
+echo "--- Edited to To Object, the YZ plane (mitcad#5751)"
+ui_mark
+ui_step "edit Revolve1 (double-click)"     ui_double_click_logged "Timeline Revolve1"
+ui_expect_new "Editing F4 with Revolve" "editing it again"
+ui_step "To Object (one down from Angle)"  ui_choose "Panel Revolve input type" 1
+ui_mark
+ui_step "the object input"                 ui_click_logged "Panel Revolve input object"
+ui_pick_origin_row YZ
+ui_expect_new "Revolve Object: 1 plane [plane yz]" "the YZ plane the object"
+ui_expect_new "Preview Revolve: ok" "the face's turn up to the plane previewed"
+no_new "A revolution of a face turns by angles" "To Object not refused for a face"
+ui_focus_main
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Edited F4" "edited to To Object"
+ui_expect_volume "Body [^(]* (F4.b0): volume [0-9.]* -> \([0-9.]*\) mm3" \
+  "$(awk 'BEGIN { printf "%.6f", 3.14159265358979 / 4 * (900 - 100) * 20 }')" "a quarter turn up to the plane"
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app

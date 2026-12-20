@@ -84,7 +84,7 @@ use std::sync::Arc;
 
 use super::mounts::SourceMount;
 use super::{DocState, Document, ModelError, invalid};
-use crate::assembly::{ExternalLink, LinkReferences, LinkTop, LinkedReference};
+use crate::assembly::{ExternalLink, LinkReferences, LinkTop, LinkedReference, SourceDimension};
 use crate::datum::{Datum, Vec3};
 use crate::features::construction::{AxisDefinition, PlaneDefinition, PointDefinition};
 use crate::features::geom_ref::{self, GeomRef, Resolver};
@@ -111,6 +111,9 @@ pub(super) struct ReadReference {
     pub name: String,
     pub def: FeatureDef<ValueInput>,
     pub visible: Option<bool>,
+    /// A sketch's driving dimensions of its circles and arcs, with their
+    /// parameters' names (mitcad#5756, `link_parameter_names.rs`).
+    pub dimensions: Vec<SourceDimension>,
 }
 
 /// A linked design without bodies read (mitcad#3537): its sketches and
@@ -259,7 +262,11 @@ fn read_frame(top: Option<&LinkTop>) -> Transform {
 /// its own frame moved by `place`. Its constraints, dimensions,
 /// projections, patterns, offsets and other driving records stay behind:
 /// the design drives it.
-fn linked_sketch<P>(def: &SketchDef, output: &SketchOutput, place: &Transform) -> SketchDef<P> {
+pub(crate) fn linked_sketch<P>(
+    def: &SketchDef,
+    output: &SketchOutput,
+    place: &Transform,
+) -> SketchDef<P> {
     // The definition as this evaluation made its offsets (mitcad#1234).
     let from = output.retrimmed.as_ref().map_or(def, |r| &r.def);
     let mut entities = from.entities.clone();
@@ -789,12 +796,19 @@ impl<K: Kernel> Document<K> {
                         None => continue,
                     },
                 };
+                let dimensions = match &f.def {
+                    FeatureDef::Sketch(sketch) => {
+                        super::link_parameter_names::source_dimensions(source, sketch)
+                    }
+                    _ => Vec::new(),
+                };
                 items.push(ReadReference {
                     occurrences,
                     source: f.uid,
                     name: f.name.clone(),
                     def,
                     visible: linked_bulb(source, f, &used),
+                    dimensions,
                 });
             }
         }
@@ -913,6 +927,7 @@ impl DocState {
             source: item.source,
             feature: uid,
             gone: false,
+            dimensions: item.dimensions,
         })
     }
 
@@ -989,9 +1004,12 @@ impl DocState {
                     if lost {
                         lines.push(gone_line(&name, &item.name, path));
                     }
+                    // Its dimensions' names as the design has them now,
+                    // also after a rename alone (mitcad#5756).
                     update.kept.push((
                         LinkedReference {
                             gone: lost,
+                            dimensions: item.dimensions.clone(),
                             ..reference.clone()
                         },
                         Some(item),
@@ -999,9 +1017,12 @@ impl DocState {
                 }
                 None if uses => {
                     lines.push(gone_line(&name, &entry.name, path));
+                    // Gone from the design: no dimension of it names a
+                    // parameter any more (mitcad#5756).
                     update.kept.push((
                         LinkedReference {
                             gone: true,
+                            dimensions: Vec::new(),
                             ..reference.clone()
                         },
                         None,

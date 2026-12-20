@@ -8,7 +8,8 @@
 #      the view's grid (circle 1 about (135, 160) through (140, 160)).
 #   2. Circle on the sheet with Shift held: where clicked (circle 2).
 #   3. Rectangle On the Sheet: both corners on the sheet's grid, (40, 40)
-#      and (80, 70) (lines 3 to 6).
+#      and (80, 70) (four lines, their numbers read from the log: they
+#      share a range with the sheet's 2D drafting's handles, mitcad#4734).
 #   4. A click on a side selects the whole rectangle with a handle on each
 #      corner; its corner at (80, 70) dragged lands on (90, 80), the two
 #      sides that meet there with it, the opposite corner kept; Undo gives
@@ -18,6 +19,10 @@
 #   6. Circle 1 selected: a grip on its centre and on each quadrant; its
 #      right quadrant dragged onto (145, 160) sets its radius to 10; its
 #      centre dragged onto (155, 175) moves it; Undo moves it back.
+#   7. The hover over a side of the rectangle marks its four sides, over
+#      circle 1 the circle alone (mitcad#5496).
+#   8. A rectangle drawn in the view, (135, 140) to (145, 145): the hover
+#      over a side marks its four sides.
 # Run by tools/ui-drawing-circle-rectangle-grid-test.sh (Linux).
 wait-idle
 mark
@@ -69,8 +74,13 @@ wait-log '^Drawing point 1 at 40[.]0,40[.]0 [(]on the grid[)]$'
 drawing-sheet-click 79.2 68.7
 wait-log '^Drawing point 2 at 80[.]0,70[.]0 [(]on the grid[)]$'
 wait-log '^Drawing command: (?=.*"type":"rectangle")(?=.*"points":\[\[40,40\],\[80,70\]\])'
-wait-log '^Drawing line 3 from 40[.]00,40[.]00 to 80[.]00,40[.]00$'
-wait-log '^Drawing line 5 from 80[.]00,70[.]00 to 40[.]00,70[.]00$'
+# Its four sides' numbers as drawn: a sheet's own items share their
+# numbers with its 2D drafting's handles (mitcad#4734), so they follow the
+# tables the drafting made with circle 2, not 3 to 6.
+capture r1 '^Drawing line ([0-9]+) from 40[.]00,40[.]00 to 80[.]00,40[.]00$'
+capture r2 '^Drawing line ([0-9]+) from 80[.]00,40[.]00 to 80[.]00,70[.]00$'
+capture r3 '^Drawing line ([0-9]+) from 80[.]00,70[.]00 to 40[.]00,70[.]00$'
+capture r4 '^Drawing line ([0-9]+) from 40[.]00,70[.]00 to 40[.]00,40[.]00$'
 expect-no-log '^Drawing command refused'
 wait-idle
 key Escape
@@ -80,20 +90,20 @@ wait-idle
 # 4. Selected as one; a corner dragged onto the grid; undone.
 mark
 drawing-sheet-click 60 40
-wait-log '^Drawing rectangle 3 selected, corner handles at 40[.]0,40[.]0 and 80[.]0,40[.]0 and 80[.]0,70[.]0 and 40[.]0,70[.]0$'
-wait-log '^Drawing selection: annotation 3, annotation 4, annotation 5, annotation 6$'
+wait-log '^Drawing rectangle ${r1} selected, corner handles at 40[.]0,40[.]0 and 80[.]0,40[.]0 and 80[.]0,70[.]0 and 40[.]0,70[.]0$'
+wait-log '^Drawing selection: annotation ${r1}, annotation ${r2}, annotation ${r3}, annotation ${r4}$'
 wait-idle
 mark
 drawing-sheet-drag 80 70 91.3 81.2
-wait-log '^Drawing rectangle 3 corner 2 dragged to 90[.]0,80[.]0$'
+wait-log '^Drawing rectangle ${r1} corner 2 dragged to 90[.]0,80[.]0$'
 wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"rectangle":\[\[40,40\],\[90,80\]\])'
-wait-log '^Drawing line 4 from 90[.]00,40[.]00 to 90[.]00,80[.]00$'
-wait-log '^Drawing line 5 from 90[.]00,80[.]00 to 40[.]00,80[.]00$'
+wait-log '^Drawing line ${r2} from 90[.]00,40[.]00 to 90[.]00,80[.]00$'
+wait-log '^Drawing line ${r3} from 90[.]00,80[.]00 to 40[.]00,80[.]00$'
 expect-no-log '^Drawing command refused'
 wait-idle
 mark
 command edit.undo
-wait-log '^Drawing line 4 from 80[.]00,40[.]00 to 80[.]00,70[.]00$'
+wait-log '^Drawing line ${r2} from 80[.]00,40[.]00 to 80[.]00,70[.]00$'
 wait-idle
 
 # 5. Moved whole by a drag on a side: its four sides in one command.
@@ -101,18 +111,18 @@ mark
 key Escape
 wait-idle
 drawing-sheet-click 60 40
-wait-log '^Drawing rectangle 3 selected, corner handles at 40[.]0,40[.]0 and '
+wait-log '^Drawing rectangle ${r1} selected, corner handles at 40[.]0,40[.]0 and '
 wait-idle
 mark
 drawing-sheet-drag 60 40 71.2 51.3
 wait-log '^Drawing selection dragged by '
-wait-log '^Drawing command: \[(?=.*"annotation":3,)(?=.*"annotation":4,)(?=.*"annotation":5,)(?=.*"annotation":6,)(?=.*"move")'
-wait-log '^Drawing line 3 from (?!40[.]00,40[.]00)'
+wait-log '^Drawing command: \[(?=.*"annotation":${r1},)(?=.*"annotation":${r2},)(?=.*"annotation":${r3},)(?=.*"annotation":${r4},)(?=.*"move")'
+wait-log '^Drawing line ${r1} from (?!40[.]00,40[.]00)'
 expect-no-log '^Drawing command refused'
 wait-idle
 mark
 command edit.undo
-wait-log '^Drawing line 3 from 40[.]00,40[.]00 to 80[.]00,40[.]00$'
+wait-log '^Drawing line ${r1} from 40[.]00,40[.]00 to 80[.]00,40[.]00$'
 wait-idle
 
 # 6. Circle 1's grips: a quadrant sets its radius, its centre moves it.
@@ -145,5 +155,55 @@ wait-idle
 mark
 command edit.undo
 wait-log '^Drawing circle 1 about 135[.]00,160[.]00, radius 10[.]00$'
+wait-idle
+
+# 7. The hover over a side of the rectangle marks its four sides, as a
+#    click selects them (mitcad#5496); over the circle, the circle alone.
+mark
+key Escape
+wait-idle
+drawing-sheet-move 250 250
+wait-idle
+drawing-sheet-move 60 70
+wait-log '^Drawing annotations hovered: ${r1}, ${r2}, ${r3}, ${r4}$'
+wait-idle
+mark
+drawing-sheet-move 145 160
+wait-log '^Drawing annotations hovered: 1$'
+wait-idle
+mark
+drawing-sheet-move 250 250
+wait-idle
+drawing-sheet-move 40 55
+wait-log '^Drawing annotations hovered: ${r1}, ${r2}, ${r3}, ${r4}$'
+wait-idle
+
+# 8. A rectangle drawn in the view (four lines, their numbers read as
+#    drawn): the hover over a side marks its four sides too.
+mark
+command drawing.rectangle
+wait-log '^Drawing tool: Rectangle'
+qt-choice drawingOption_attach 'In the View Clicked'
+wait-log '^Drawing option attach: view$'
+wait-idle
+drawing-sheet-click 136.2 141.1
+wait-log '^Drawing point 1 at 135[.]0,140[.]0 [(]on the grid[)]$'
+drawing-sheet-click 143.8 146.2
+wait-log '^Drawing point 2 at 145[.]0,145[.]0 [(]on the grid[)]$'
+wait-log '^Drawing command: (?=.*"type":"rectangle")(?=.*"view":1)'
+capture v1 '^Drawing line ([0-9]+) from 135[.]00,140[.]00 to 145[.]00,140[.]00$'
+capture v2 '^Drawing line ([0-9]+) from 145[.]00,140[.]00 to 145[.]00,145[.]00$'
+capture v3 '^Drawing line ([0-9]+) from 145[.]00,145[.]00 to 135[.]00,145[.]00$'
+capture v4 '^Drawing line ([0-9]+) from 135[.]00,145[.]00 to 135[.]00,140[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+mark
+drawing-sheet-move 250 250
+wait-idle
+drawing-sheet-move 140 140
+wait-log '^Drawing annotations hovered: ${v1}, ${v2}, ${v3}, ${v4}$'
 wait-idle
 expect-never 'TestDriver: FAIL'

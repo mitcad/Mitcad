@@ -34,6 +34,9 @@ RenderImageDialog::RenderImageDialog(DocumentHost& host, OcctViewer& viewer, QWi
   // Close only: the panel's Cancel, also in the reject role (mitcad#3027),
   // stops the render and leaves the window open.
   connect(m_close, &QPushButton::clicked, this, &RenderImageDialog::reject);
+  const auto busy = [this] { emit busyChanged(m_panel->isRendering() || m_panel->isBatchRunning()); };
+  connect(m_panel, &RenderImagePanel::renderingChanged, this, busy);
+  connect(m_panel, &RenderImagePanel::batchChanged, this, busy);
   mac::styleDialog(this);
 }
 

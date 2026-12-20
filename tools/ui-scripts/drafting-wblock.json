@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-wblock.mitcad-ui (mitcad#5223): Drawing1 (D1) whose model space has a line from 20,20 to 60,20, and Drawing2 (D2) with nothing drawn, each with one A3 sheet."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1",
+   "entities": [{"type": "LINE", "start": [20, 20], "end": [60, 20]}]},
+  {"cmd": "add_drawing", "size": "A3"}
+]

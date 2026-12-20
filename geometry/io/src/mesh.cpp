@@ -96,6 +96,7 @@
 #include <gp_Vec.hxx>
 #include <gp_XY.hxx>
 
+#include "mitcad/io/apex_mesh.hpp"
 #include "mitcad/io/body.hpp"
 
 namespace mitcad::io {
@@ -2150,6 +2151,11 @@ public:
       report->total += milliseconds_since(start);
     }
     if (m_presentation) {
+      // The view's meshes have a node at an apex for each triangle there
+      // (apex_mesh.hpp, mitcad#5624), as mesh_in_place's.
+      if ((GetStatusFlags() & IMeshData_UserBreak) == 0) {
+        split_apex_nodes(Shape());
+      }
       g_presentationFaces += own.meshed;
       if (mesh_tracing()) {
         std::fprintf(stderr, "mesh-trace: presentation %s\n", own.line().c_str());
@@ -2975,7 +2981,14 @@ bool mesh_in_place(const TopoDS_Shape& shape, const MeshOptions& options, const 
   mesher.SetShape(shape);
   mesher.ChangeParameters() = parameters;
   mesher.Perform(range);
-  return (mesher.GetStatusFlags() & IMeshData_UserBreak) == 0;
+  if ((mesher.GetStatusFlags() & IMeshData_UserBreak) != 0) {
+    return false;
+  }
+  // A node at an apex for each triangle there, for the view's shading
+  // (apex_mesh.hpp, mitcad#5624); after the meshing ended, when no face's
+  // thread writes into the shape any more.
+  split_apex_nodes(shape);
+  return true;
 }
 
 std::size_t mesh_all_in_place(const std::vector<TopoDS_Shape>& shapes, const MeshOptions& options,
@@ -3027,6 +3040,10 @@ std::size_t mesh_all_in_place(const std::vector<TopoDS_Shape>& shapes, const Mes
       if ((mesher.GetStatusFlags() & IMeshData_UserBreak) != 0 || scope.UserBreak()) {
         stopped = true;
         break;
+      }
+      // As mesh_in_place (apex_mesh.hpp, mitcad#5624).
+      for (const TopoDS_Shape* shape : members) {
+        split_apex_nodes(*shape);
       }
     } catch (const Standard_Failure&) {
       left.insert(left.end(), members.begin(), members.end());

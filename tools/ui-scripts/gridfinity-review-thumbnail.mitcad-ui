@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# A thumbnail of a Gridfinity design for the usability review's library
+# (mitcad#5577), the input script of tools/ui-gridfinity-review-look.sh: the
+# design opened (a copy of the library's), the window resized, the design
+# fitted in the view, and Publish to Library's preview of it saved as
+# REVIEW_THUMBNAIL ("With an image of the view as its preview",
+# PublishLibraryDialog; save-library-preview: the bodies alone, fitted, on a
+# transparent background, without the view's cube, grid, origin and
+# construction planes, mitcad#5612), which tools/libraries/view_preview.py
+# then makes the library's picture of. Nothing is changed. ASCII only.
+expect-ever 'View area' 600
+wait-idle 600
+window-resize 900 760
+wait-idle
+key F6
+wait-idle
+sleep 800
+save-library-preview '${REVIEW_THUMBNAIL}'
+expect-never 'TestDriver: FAIL'

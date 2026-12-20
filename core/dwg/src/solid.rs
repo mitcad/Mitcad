@@ -86,9 +86,100 @@ pub fn parse(form: Form, bytes: &[u8]) -> Result<AsmFile, String> {
     }
 }
 
+/// A byte of the text form as DXF's groups hold it (mitcad#4877): a
+/// printable character c mirrored to 0x9F - c as in the entity, the space
+/// kept (the entity stores it as 0x7F). Its own inverse.
+pub fn dxf_mask_byte(b: u8) -> u8 {
+    match b {
+        0x21..=0x7e => 0x9f - b,
+        _ => b,
+    }
+}
+
+/// The text form (unmasked) as DXF's groups of a region or a solid: each
+/// line in a group 1, a line of more than 255 characters continued in
+/// groups 3, each piece ended and begun away from a space (a DXF reader
+/// drops a value's trailing spaces); the characters masked
+/// ([`dxf_mask_byte`]). Empty lines are left out.
+pub fn dxf_lines(text: &[u8]) -> Vec<(i32, String)> {
+    let mut out = Vec::new();
+    for line in text.split(|&b| b == b'\n') {
+        let line: Vec<char> = line
+            .iter()
+            .filter(|&&b| b != b'\r')
+            .map(|&b| char::from(dxf_mask_byte(b)))
+            .collect();
+        let mut rest = &line[..];
+        let mut code = 1;
+        while !rest.is_empty() {
+            let mut n = rest.len().min(255);
+            while n > 1 && n < rest.len() && (rest[n - 1] == ' ' || rest[n] == ' ') {
+                n -= 1;
+            }
+            out.push((code, rest[..n].iter().collect()));
+            rest = &rest[n..];
+            code = 3;
+        }
+    }
+    out
+}
+
+/// The text form (unmasked) from DXF's groups (the inverse of
+/// [`dxf_lines`]): each group 1 a line, the groups 3 after it its
+/// continuation; other groups are passed over. None without a group 1.
+pub fn from_dxf_lines<'a>(groups: impl IntoIterator<Item = (i32, &'a str)>) -> Option<Vec<u8>> {
+    let mut text = Vec::new();
+    let mut lines = 0usize;
+    for (code, value) in groups {
+        match code {
+            1 => {
+                if lines > 0 {
+                    text.push(b'\n');
+                }
+                lines += 1;
+            }
+            3 if lines > 0 => {}
+            _ => continue,
+        }
+        for c in value.chars() {
+            let b = u8::try_from(u32::from(c)).unwrap_or(b'?');
+            text.push(dxf_mask_byte(b));
+        }
+    }
+    if lines == 0 {
+        return None;
+    }
+    text.push(b'\n');
+    Some(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_dxf_lines_come_back() {
+        let mut long = String::from("sphere-surface $-1 0 0 0");
+        while long.len() < 600 {
+            long.push_str(" 1.25 x");
+        }
+        let text = format!("700 0 1 0\n@7 unknown 15 ASM 7.0 #\n{long} #\nEnd-of-ASM-data\n");
+        let groups = dxf_lines(text.as_bytes());
+        assert_eq!(groups[0].0, 1);
+        assert!(groups.iter().any(|g| g.0 == 3));
+        for (_, value) in &groups {
+            assert!(value.chars().count() <= 255);
+            assert!(
+                !value.starts_with(' ') && !value.ends_with(' '),
+                "{value:?}"
+            );
+            // Masked: no letter of the text is left as it was.
+            assert!(!value.contains("ASM"));
+        }
+        let back = from_dxf_lines(groups.iter().map(|(c, v)| (*c, v.as_str()))).unwrap();
+        assert_eq!(back, text.as_bytes());
+        assert_eq!(from_dxf_lines([(70, "1")]), None);
+    }
 
     #[cfg(feature = "solids")]
     #[test]

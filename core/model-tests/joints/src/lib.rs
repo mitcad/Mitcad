@@ -150,3 +150,10 @@ mod rigid_placement_conflict_4701_tests;
 // Movement levels of components: the design policy's movement and the
 // window's level limit kept moves (mitcad#5279).
 mod movement_levels_5279_tests;
+// A drag along joints, its undo and a Drive Joint edit keep the results of
+// the dragged part's own cut and fillet, also from the result store
+// (mitcad#5464).
+mod drag_keeps_part_results_5464_tests;
+// Joints and motion links named after their type, and renamed when an edit
+// changes it (mitcad#5485).
+mod kind_names_5485_tests;

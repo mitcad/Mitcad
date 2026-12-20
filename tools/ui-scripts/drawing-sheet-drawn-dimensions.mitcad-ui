@@ -1,0 +1,239 @@
+# SPDX-License-Identifier: MIT
+# Snaps and picks on geometry drawn on the sheet (mitcad#5553), on
+# drawing-sheet-drawn-dimensions.json: Drawing1 with no view, Snap to Grid
+# on (its 5 mm grid).
+#   1. A rectangle (40, 40) to (80, 70) (lines 1 to 4) and a circle about
+#      (150, 100) of radius 10 drawn on the sheet.
+#   2. Line: its first click near the rectangle's corner snaps onto the
+#      corner, its second near the circle's lower quadrant onto the
+#      quadrant, before the grid.
+#   3. Dimension: the hover over the bottom side's middle marks the side
+#      and names it; a click there takes the whole side, a second click
+#      places its length, 40.
+#   4. Two clicks on the right side's corners and one beside them: 30
+#      between them.
+#   5. A click on the circle's rim: its diameter, 20.
+#   6. The rectangle's corner at (80, 70) dragged onto (100, 90): the
+#      dimensions follow, 60 and 50; Undo gives back 40 and 30.
+#   7. Note (mitcad#5682): the hover near the corner at (40, 70) names it,
+#      a click there takes it, a second places the text: a note on the
+#      sheet, its leader to the corner.
+#   8. Balloon: a click near the corner at (80, 40) takes it, a second
+#      places the balloon, the sheet's first number.
+#   9. Text: the hover near the corner at (40, 40) names it; the click
+#      there puts the text on the corner, before the grid.
+# The circle's, the line's, the dimensions', the note's and the balloon's
+# numbers are read from the log: a sheet's items share their numbers with
+# its 2D drafting's handles (mitcad#4734), and the drafting made for the
+# rectangle took the ones after its sides (mitcad#5618).
+# Run by tools/ui-drawing-sheet-drawn-dimensions-test.sh (Linux),
+# tools/ui-windows-drawing-sheet-drawn-dimensions-test.ps1 and
+# tools/ui-macos-drawing-sheet-drawn-dimensions-test.sh.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-idle
+mark
+model-command '{"cmd":"edit_drawing","drawing":"D1","snap_grid":true}'
+wait-log '^Drawing Snap to Grid is on$'
+wait-idle
+
+# 1. A rectangle and a circle on the sheet, on the grid.
+mark
+command drawing.rectangle
+wait-log '^Drawing tool: Rectangle'
+wait-idle
+drawing-sheet-click 41.3 41.8
+wait-log '^Drawing point 1 at 40[.]0,40[.]0 [(]on the grid[)]$'
+drawing-sheet-click 79.2 68.7
+wait-log '^Drawing point 2 at 80[.]0,70[.]0 [(]on the grid[)]$'
+wait-log '^Drawing command: (?=.*"type":"rectangle")(?=.*"points":\[\[40,40\],\[80,70\]\])'
+wait-log '^Drawing line 1 from 40[.]00,40[.]00 to 80[.]00,40[.]00$'
+wait-log '^Drawing line 3 from 80[.]00,70[.]00 to 40[.]00,70[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+mark
+command drawing.circle
+wait-log '^Drawing tool: Circle'
+wait-idle
+drawing-sheet-click 151.2 98.9
+wait-log '^Drawing point 1 at 150[.]0,100[.]0 [(]on the grid[)]$'
+drawing-sheet-click 161.3 101.2
+wait-log '^Drawing point 2 at 160[.]0,100[.]0 [(]on the grid[)]$'
+wait-log '^Drawing circle [0-9]+ about 150[.]00,100[.]00, radius 10[.]00$'
+capture circle '^Drawing circle ([0-9]+) about 150[.]00,100[.]00, radius 10[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 2. A line from the rectangle's corner to the circle's quadrant: what is
+#    drawn on the sheet before the grid.
+mark
+command drawing.line
+wait-log '^Drawing tool: Line'
+wait-idle
+drawing-sheet-click 80.8 69.4
+wait-log '^Drawing point snapped to end on the sheet at 80[.]00,70[.]00$'
+wait-log '^Drawing point 1 at 80[.]0,70[.]0 [(]snapped[)]$'
+drawing-sheet-click 150.4 111.1
+wait-log '^Drawing point snapped to quadrant on the sheet at 150[.]00,110[.]00$'
+wait-log '^Drawing point 2 at 150[.]0,110[.]0 [(]snapped[)]$'
+wait-log '^Drawing line [0-9]+ from 80[.]00,70[.]00 to 150[.]00,110[.]00$'
+capture link '^Drawing line ([0-9]+) from 80[.]00,70[.]00 to 150[.]00,110[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 3. Dimension: the bottom side by a click on its middle.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+drawing-sheet-move 250 250
+wait-idle
+mark
+drawing-sheet-move 60 40.4
+wait-log '^Drawing hover: line at (59[.][5-9]|60[.][0-5]),40[.][0-9] on view 0$'
+wait-log '^Drawing hover words: Line on Sheet$'
+wait-idle
+mark
+drawing-sheet-click 60 40.4
+wait-log '^Drawing pick on the sheet: line \{"item":1\}$'
+wait-idle
+drawing-sheet-click 60 30
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"picks":\[\{"item":1\}\])(?=.*"sheet":)(?!.*"view":)'
+wait-log '^Drawing annotations drawn: .*[|: ][0-9]+ = 40([.,]0+)?( [|].*)?$'
+capture dim1 '^Drawing annotations drawn: .*[|: ]([0-9]+) = 40([.,]0+)?( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. The right side's length by its two corners (the tool goes on; the
+#    corner at (80, 70) is the line's start too).
+mark
+drawing-sheet-click 80.4 40.3
+wait-log '^Drawing pick on the sheet: end \{"item":[12],"point":"(start|end)"\}$'
+wait-idle
+drawing-sheet-click 80.3 69.6
+wait-log '^Drawing pick on the sheet: end \{"item":(2|3|${link}),"point":"(start|end)"\}$'
+wait-idle
+drawing-sheet-click 95 55
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"picks":\[\{"item":[12],"point":"(start|end)"\},\{"item":(2|3|${link}),"point":"(start|end)"\}\])(?!.*"view":)'
+wait-log '^Drawing annotations drawn: .*[|: ][0-9]+ = 30([.,]0+)?( [|].*)?$'
+capture dim2 '^Drawing annotations drawn: .*[|: ]([0-9]+) = 30([.,]0+)?( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 5. The circle's diameter by a click on its rim.
+mark
+drawing-sheet-click 157.1 107.1
+wait-log '^Drawing pick on the sheet: circle \{"item":${circle}\}$'
+wait-idle
+drawing-sheet-click 175 125
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"picks":\[\{"item":${circle}\}\])(?!.*"view":)'
+wait-log '^Drawing annotations drawn: .*[|: ][0-9]+ = Ø20([.,]0+)?( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 6. The rectangle's corner dragged: the dimensions follow; undone.
+mark
+drawing-sheet-click 40 55
+wait-log '^Drawing rectangle 1 selected, corner handles at 40[.]0,40[.]0 and 80[.]0,40[.]0 and 80[.]0,70[.]0 and 40[.]0,70[.]0$'
+wait-idle
+mark
+drawing-sheet-drag 80 70 101.2 88.9
+wait-log '^Drawing rectangle 1 corner 2 dragged to 100[.]0,90[.]0$'
+wait-log '^Drawing line 2 from 100[.]00,40[.]00 to 100[.]00,90[.]00$'
+wait-log '^Drawing annotations drawn: (?=.*[|: ]${dim1} = 60([.,]0+)?( [|]|$))(?=.*[|: ]${dim2} = 50([.,]0+)?( [|]|$))'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: (?=.*[|: ]${dim1} = 40([.,]0+)?( [|]|$))(?=.*[|: ]${dim2} = 30([.,]0+)?( [|]|$))'
+wait-idle
+key Escape
+wait-idle
+
+# 7. A note's leader to the rectangle's upper left corner (mitcad#5682).
+mark
+command drawing.note
+wait-log '^Drawing tool: Note'
+wait-idle
+focus-widget drawingOption_text
+key ctrl+a
+type 'CHECK'
+wait-log '^Drawing option text: CHECK$'
+wait-idle
+drawing-sheet-move 250 250
+wait-idle
+mark
+drawing-sheet-move 40.4 70.3
+wait-log '^Drawing hover words: End of Line on Sheet$'
+wait-idle
+mark
+drawing-sheet-click 40.4 70.3
+wait-log '^Drawing pick on the sheet: end \{"item":[34],"point":"(start|end)"\}$'
+wait-idle
+drawing-sheet-click 25 85
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"note")(?=.*"text":"CHECK")(?=.*"picks":\[\{"item":[34],"point":"(start|end)"\}\])(?=.*"sheet":)(?!.*"view":)'
+wait-log '^Drawing annotations drawn: .*[|: ][0-9]+ = CHECK( [|]|$)'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 8. A balloon to the rectangle's lower right corner: the sheet's first
+#    number.
+mark
+command drawing.balloon
+wait-log '^Drawing tool: Balloon'
+wait-idle
+drawing-sheet-click 80.3 39.6
+wait-log '^Drawing pick on the sheet: end \{"item":[12],"point":"(start|end)"\}$'
+wait-idle
+drawing-sheet-click 95 25
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"balloon")(?=.*"picks":\[\{"item":[12],"point":"(start|end)"\}\])(?=.*"sheet":)(?!.*"view":)'
+wait-log '^Drawing balloon [0-9]+: number 1 at '
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 9. A text placed on the rectangle's lower left corner by its snap.
+mark
+command drawing.text
+wait-log '^Drawing tool: Text'
+wait-idle
+focus-widget drawingOption_text
+key ctrl+a
+type 'ORIGIN'
+wait-log '^Drawing option text: ORIGIN$'
+wait-idle
+drawing-sheet-move 250 250
+wait-idle
+mark
+drawing-sheet-move 41.2 41.1
+wait-log '^Drawing hover words: End of Line on Sheet$'
+wait-idle
+mark
+drawing-sheet-click 41.2 41.1
+wait-log '^Drawing place snapped to end on the sheet at 40[.]00,40[.]00$'
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"text")(?=.*"at":\[40,40\])'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+expect-never 'TestDriver: FAIL'

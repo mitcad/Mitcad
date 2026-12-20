@@ -148,7 +148,7 @@ wait-idle
 expect-undo-depth ${start} 1
 expect-model-text '{"query":"material_targets","component":"C3"}' 'bodies.0.material_name' '^Test nylon$'
 mark
-context-menu-logged '^Browser Root/slider:1 at ' 'Update Link'
+context-menu-logged '^Browser Root/slider:1 at ' 'Link/Update Link'
 wait-log '^Update Link C3: 1 updated' 60
 wait-idle
 expect-undo-depth ${start} 2

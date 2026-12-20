@@ -104,13 +104,17 @@ std::optional<SelectionItem> CommandSession::referable(const SelectionItem& item
   // the body's own, and whether the body has it is enough, with no
   // geometry to look at (mitcad#1464: item_origin measured the 63 pieces
   // of a modelled thread's face for every item the pick filter was
-  // offered, and the view stopped answering).
+  // offered, and the view stopped answering). Edges and vertices too are
+  // only counted, through the faces their names name (mitcad#5736: each of
+  // a large body's thousands of vertices was looked for through every
+  // vertex, and each edge measured for its order, while the UI tests'
+  // pick places asked about every item of a large assembly).
   const std::shared_ptr<geometry::Shape> after = previewedShape(item);
   if (!after) {
     const std::string name = item.name.toStdString();
     const bool has = kind == 'F'   ? !before->matching_faces(name).empty()
-                     : kind == 'E' ? !before->find_edges(name).empty()
-                                   : !before->find_vertices(name).empty();
+                     : kind == 'E' ? before->resolves_edge(name)
+                                   : before->resolves_vertex(name);
     return has ? std::optional<SelectionItem>(item) : std::nullopt;
   }
   const geometry::ItemOrigin origin = previewOrigin(item, kind, before, after);

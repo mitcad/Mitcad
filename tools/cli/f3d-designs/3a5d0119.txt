@@ -1,43 +1,38 @@
 # SPDX-License-Identifier: MIT
 # A reported ring (13 items, mitcad#5404): a revolved ring with a conical
-# flange, a construction plane Tangent to the flange's conical face (#8),
+# flange, a construction plane tangent to the flange's conical face (#8),
 # a text sketch on it (#9) and the text embossed onto the cone (#10), then
-# a chamfer and a cut. Emboss used to refuse the sketch (its plane was
-# not parallel to the cone's axis), so #10 came in as the file's stored
-# body and the text could not be edited; a plane tangent to the cone is
-# now the cone's development along the generator it touches, and #10 is a
-# parametric Emboss whose text keeps its sketch.
-# The row above was written without a run (mitcad#5404's branch went into
-# a bundle unbuilt), and the bundle checks found no file of the design
-# until the test files that hold it were pulled on 17.12.2026 at 21:59:
-# every check before passed it as not found (bundle-dev-1046 to -1049),
-# the first two after it failed it (bundle-dev-1050 and -1051; mitcad#5073,
-# not a change of the code). Their import: 12 parametric, #10 fallback,
-# the inputs of #4, #5, #7 and #8 inferred, the final body 336 faces
-# against the file's 335 (the fallback's). Per item:
-# - #7 Extrude3, a cut of the ring between two circles: its hole loop
-#   lists the ring's inner circle and a smaller one inside it, and the
-#   profile's even-odd rule took the smaller circle's disc for material
-#   too (-1249 mm3 against the file's -450 mm3); the history's probe set
-#   matched (inferred). Holes nested in one another add no material since
-#   mitcad#5073 (profiles.rs, by_geometry), and the decoded set is read.
+# a chamfer and a cut. A plane tangent to the cone is the cone's
+# development along the generator it touches (mitcad#5404), the emboss's
+# text profile is read whole (every letter, `_f3d_text_profiles`) and the
+# text stands on its open arc as its characters do: #10 is a parametric
+# Emboss, read, within 0.000007 mm of its history state (bundle-dev-1080:
+# 9225.0412 mm3 against 9225.0408).
+# The letters are cut into pieces by the sketch's projected rim of the
+# cone and its arc, and the emboss wrapped each piece by itself: their
+# walls stayed split where those curves crossed the letters' outlines, 379
+# faces after #10 against the state's 324 (55 slivers and halves of the
+# file's walls), 391 at the end against 335. Pieces that share a curve are
+# now one region, the outline's pieces one edge and one wall (mitcad#5615,
+# geometry/src/emboss.cpp, wrapped_faces): the face counts are the file's.
+# #12 Extrude5 had one face more than its state (336 against 335): two of
+# its profile's lines lie 0.78e-6 mm apart along one wall, whose two pieces
+# the same-surface join refused as not valid (the edges' tolerances under
+# that distance); the join now gives such edges that distance as their
+# tolerance (geometry/src/face_join.cpp, edges_on_joined_surfaces).
+# Inferred inputs, each for a cause in the file:
 # - #4 Revolve1: its sketch's profile names three curves the sketch no
-#   longer has, the loop closes only with two lines (inferred), and the
-#   four regions it then selects do not touch the ring ("does not touch
-#   any participant body"); the history's probe set of five regions
-#   matched its state within 4.1e-8.
-# - #5 Plane1 and #8 Plane2: their definitions are tried, not read; of
-#   Plane2's tangent plane the reference plane ("xy" refused: at right
-#   angles to the cone's axis) and the angle's sense are tried.
-# - #10 Emboss1 falls back: no definition gives the file's change (-50.31
-#   mm3): the sketch region without the text sinks -72.17 mm3, its new
-#   faces up to 0.977 mm off; the text's regions reach past the cone's apex
-#   or change -100 mm3. Its profiles are not decoded (no profile loops of
-#   the item read), so its regions are guesses (mitcad#5404).
-# Diagnosed until those are read and #10 is parametric: the bundle check
-# prints each item that is not parametric or not read with its trace, and
-# does not fail on them; the row's `diagnosis:` goes then, with
-# `inferred:` set from its report where an input stays inferred.
+#   longer has, so its loop closes only with two lines; the history's set
+#   of five regions matches its state within 4.1e-8.
+# - #5 Plane1, an offset plane: the base the file names is none the
+#   decoder names outright (an origin or timeline plane, or a face with a
+#   point on it; features.rs, is_direct), so the base is one of the planes
+#   and faces where the plane lies its offset back, the offset's parameter
+#   read.
+# - #8 Plane2, a tangent plane: the file stores no plane its angle is
+#   measured from; XY is refused (at right angles to the cone's axis) and
+#   XZ with the angle's sense is kept where the plane lies where the file
+#   has it.
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12
+inferred: #4,#5,#8
 volume tolerance: 1e-4
-diagnosis: the row was set without a run, #10 falls back and the inputs of #4, #5 and #8 are inferred, read from this output (mitcad#5404, mitcad#5073)

@@ -1,0 +1,26 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Custom Sketch Profile UI test (mitcad#5762, GitHub #1807; tools/ui-build-sketch-section-test.sh): Sketch1 (F1) on XY, an angle of unequal legs, 50 and 30 mm, 5 mm thick, its corner at the origin, of six lines c7 to c12; Sketch2 (F2) on XY, two lines apart: c5 800 mm long at y = 300 and c6 500 mm long at y = 600. No library and no BUILD part. All geometry is synthetic."},
+  {"cmd": "add_feature", "name": "Sketch1", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [0, 0]},
+    {"id": "p2", "type": "point", "at": [50, 0]},
+    {"id": "p3", "type": "point", "at": [50, 5]},
+    {"id": "p4", "type": "point", "at": [5, 5]},
+    {"id": "p5", "type": "point", "at": [5, 30]},
+    {"id": "p6", "type": "point", "at": [0, 30]},
+    {"id": "c7", "type": "line", "start": "p1", "end": "p2"},
+    {"id": "c8", "type": "line", "start": "p2", "end": "p3"},
+    {"id": "c9", "type": "line", "start": "p3", "end": "p4"},
+    {"id": "c10", "type": "line", "start": "p4", "end": "p5"},
+    {"id": "c11", "type": "line", "start": "p5", "end": "p6"},
+    {"id": "c12", "type": "line", "start": "p6", "end": "p1"}]}},
+  {"expect": {"feature": "F1", "status": "ok"}},
+  {"cmd": "add_feature", "name": "Sketch2", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [0, 300]},
+    {"id": "p2", "type": "point", "at": [800, 300]},
+    {"id": "p3", "type": "point", "at": [0, 600]},
+    {"id": "p4", "type": "point", "at": [500, 600]},
+    {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
+    {"id": "c6", "type": "line", "start": "p3", "end": "p4"}]}},
+  {"expect": {"feature": "F2", "status": "ok"}}
+]

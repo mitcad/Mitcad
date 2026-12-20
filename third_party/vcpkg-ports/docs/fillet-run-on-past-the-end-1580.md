@@ -1,4 +1,4 @@
-# A rounding run on past its end over both faces' surfaces: 1580, 1581
+# A rounding run on past its end over both faces' surfaces: 1580, 1581, 5449
 
 mitcad#1425, a follow-up of mitcad#1398 (found among the regenerated
 rounding specs, core/import/docs/rounding-specs.md): a wall's top and
@@ -104,6 +104,56 @@ not prolonged has its middle outside the face, it is computed again on the
 surface bounded by the face's own domain (a hundredth of it wider) and
 taken where its middle lies inside the face.
 
+## 5449: a run-on piece wholly past the end
+
+### 5449-chfi3d-run-on-piece-wholly-past-the-end-cut-before-its-singular-section
+
+mitcad#5449, a follow-up of mitcad#5445: a rounding's walk on past its
+spine's end is made in pieces (each ends where a contact reaches an edge),
+and 1580's run-on can start in a later piece, one that lies wholly past
+the spine's end. `ChFi3d_CutRunOnExtension` measured the contacts' speed
+only at a point of the line at or before the spine's end; such a piece has
+none, so its line was not cut, and it ran on to the guide's end, into the
+singular section (the guide's parameter all but standing still while the
+contacts move on: in the reported body the last points 0.0002 apart along
+the guide and 0.02 mm apart on the faces). The approximation of its
+surface then cut it up to its limit at that end (about 0.95 s for each of
+the three such pieces in the reported rounding of 34 edges in DRAW, 2.85 s
+of its 3.1 s build), and the piece failed or came out with the singular end
+in it. With the patch that rounding fails at its corners in 0.11 to 0.18 s
+(10 faulty corners, 7 before: the three ends whose pieces failed before,
+the walk on given up there, now have their pieces and fail at their
+corners; no faulty contour either way); each of its 34 edges rounded alone
+builds or fails as before.
+
+- `ChFi3d_CutRunOnExtension`: a line wholly past the spine's end is
+  measured against its own first point (the one nearest the spine's end,
+  where the piece before it ended): it is kept past the run-on's edge while
+  its contacts run at most eight times as fast as there, as the first
+  piece is against the spine's end.
+
+Where the uncut piece's approximation failed, the walk on was given up at
+that end ("a fail in a part of extension is not serious") and the end's
+corner was made from the piece before it. On the synthetic body with the
+rib's other end on the flat floor (only the end on the slope run on,
+walked backwards) that gave a rounding that is not valid (checkshape) in
+half a second; with the patch the piece is cut and made, and the build
+fails at that corner, as the end walked forwards fails with and without
+the patch. With both rib ends on the slopes the build fails either way
+(one faulty corner before, two now).
+
+The reported body (the body mitcad#5445's fillet rounds past its narrow
+faces: a floor rising to a top through a concave cylinder of radius 2 and a
+convex one of radius 1, a rib whose end face stands on the concave slope,
+the rib's foot rounded with 1.5) and the same rounding in 0.89.0's port
+chain walk the same pieces: the kernel did not change there between 0.89.0
+and 0.90.0. What differed in the reported fillet is its input, made
+again by MitCad less than a micrometre apart (the spine 36.4211183 long in
+0.89.0, 36.4205562 in 0.90.0): with 0.89.0's input the same uncut piece's
+approximation came out, with 0.90.0's it failed, and every such rounding
+then took its seconds (48 times in the fillet). With the patch the piece
+is cut before the singular section on either input.
+
 ## Results
 
 On the design's stored body before the item, both chains at once: valid
@@ -127,3 +177,12 @@ change 5.6e-6 from the file's. Before, the corners at both ends failed.
   and without 1581 (the tip's rounding 0.27 mm off). No synthetic body:
   the corner patch is the end of an earlier rounding that fades to the
   wall tangentially, which OCCT's own fillet does not make.
+- `geometry.port.5449`
+  (`geometry/tests/port/p5449-run-on-piece-past-the-end-cut-before-its-singular-section.cpp`):
+  5449's synthetic body (the S-profile floor, the rib, its foot rounded
+  with 1.5): the contour computed, fewer than 1000 questions for a user
+  break (about 150; about 5800 without the patch, the approximation cut up
+  to its limit). The build fails at the rib's end corners with and without
+  the patch. With the rib's other end on the flat floor the rounding is
+  not built or valid (without the patch it came out not valid). Lab case
+  `5449-run-on-piece-past-the-end-cut-before-its-singular-section`.

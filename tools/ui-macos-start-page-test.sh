@@ -95,7 +95,7 @@ text = text.replace(click, "native-choice native.workspaces Start")
 start.write_text(text)
 text = (scripts / "start-page-off.mitcad-ui").read_text()
 start_coordinate = "expect-ever '^Ribbon tab START at ' 10"
-solid_coordinate = ("mark\nleave-start-page\nwait-log '^Ribbon tab shown: SOLID$' 10\n"
+solid_coordinate = ("mark\ncommand view.fit\nwait-log '^Ribbon tab shown: SOLID$' 10\n"
                     "wait-log '^Start page hidden$' 10\nexpect-ever '^Ribbon tab SOLID at ' 10")
 assert text.count(start_coordinate) == text.count(solid_coordinate) == 1
 # A kept "off" is not read (mitcad#2344): the page shows at launch, the

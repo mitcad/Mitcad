@@ -1613,7 +1613,7 @@ expect_row length_offset shown "Face Offset with its mode"
 # To Face, shown empty, takes the next click: the panel waits for it
 # (no preview until it is picked) and the message band asks for it.
 ui_expect_new "Profile: Length = Auto: to a face you pick, plus an offset" "the mode chosen"
-ui_expect_new "hint Profile: select to face" "the panel asks for the face"
+ui_expect_new "hint Profile: select To Face" "the panel asks for the face"
 ui_step "fit the view (F6)"                ui_key F6
 ui_step "To Face's picks"                  ui_click_logged "Panel Profile input length_face"
 TOP14=$(faces_of "$B14" ":end_b" | head -1)

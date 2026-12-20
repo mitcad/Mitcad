@@ -127,7 +127,7 @@ fn operation_fields(description: &str) -> Value {
             "spindle": choice(&["cw", "ccw"], "The spindle's direction"),
             "coolant": choice(&["off", "flood", "mist", "air"], "The coolant"),
             "entry": {"type": ["object", "null"], "description": "{\"kind\": \"plunge\"}, {\"kind\": \"ramp\", \"angle\"} or {\"kind\": \"helix\", \"radius\", \"angle\"}; null clears it"},
-            "tabs": {"type": ["object", "null"], "description": "Holding tabs of a contour, {count, width, height}; null clears them"},
+            "tabs": {"type": ["object", "null"], "description": "Holding tabs of a contour, {count, width, height} (count tabs on each outline, 1 to 64) or {spacing, width, height} (a tab about every spacing mm along each outline, at least one; a value more than 0); null clears them"},
             "lead": {"type": ["object", "null"], "description": "Arcs into and out of a wall, {radius}; null clears it"},
             "suppressed": {"type": "boolean", "description": "Suppressed"}
         },
@@ -187,7 +187,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "changes": operation_fields("The fields to set")
             },
             "required": ["operation", "changes"],
-            "examples": [{"cmd": "cam_operation_edit", "operation": 4, "changes": {"tool": 2, "tabs": null}}]
+            "examples": [{"cmd": "cam_operation_edit", "operation": 4, "changes": {"tool": 2, "tabs": null}},
+                         {"cmd": "cam_operation_edit", "operation": 4, "changes": {"tabs": {"spacing": "100 mm", "width": "6 mm", "height": "2 mm"}}}]
         }),
         "cam_operation_delete" => json!({
             "description": "Deletes a CAM operation.",

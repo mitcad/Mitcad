@@ -111,18 +111,8 @@ BOOL CALLBACK findWindow(HWND window, LPARAM data) {
 
 #elif defined(Q_OS_LINUX)
 
-// The fields of /proc/<pid>/stat after the command's ")": [0] the state,
-// [1] the parent, [19] the start time; empty when there is no such
-// process.
-QList<QByteArray> statOf(qint64 pid) {
-  QFile file(QStringLiteral("/proc/%1/stat").arg(pid));
-  if (!file.open(QIODevice::ReadOnly)) {
-    return {};
-  }
-  const QByteArray text = file.readAll();
-  const qsizetype close = text.lastIndexOf(')');
-  return close < 0 ? QList<QByteArray>() : text.mid(close + 1).simplified().split(' ');
-}
+// The fields of /proc/<pid>/stat (ProcessStart.hpp).
+QList<QByteArray> statOf(qint64 pid) { return processStat(pid); }
 
 // The running processes' ids.
 QList<qint64> processIds() {
@@ -192,42 +182,8 @@ xcb_atom_t atomOf(xcb_connection_t* connection, const char* name) {
 
 } // namespace
 
-SlicerProcess slicerProcess(qint64 pid) {
-  SlicerProcess process;
-  process.pid = pid;
-  if (pid <= 0) {
-    return process;
-  }
-#if defined(Q_OS_WIN)
-  const ProcessHandle handle(pid);
-  FILETIME created{};
-  FILETIME exited{};
-  FILETIME kernel{};
-  FILETIME user{};
-  if (handle.get() != nullptr && WaitForSingleObject(handle.get(), 0) == WAIT_TIMEOUT &&
-      GetProcessTimes(handle.get(), &created, &exited, &kernel, &user) != 0) {
-    process.started = (static_cast<qint64>(created.dwHighDateTime) << 32) | static_cast<qint64>(created.dwLowDateTime);
-  }
-#elif defined(Q_OS_LINUX)
-  const QList<QByteArray> stat = statOf(pid);
-  // A zombie or a dead process does not run.
-  if (stat.size() > 19 && stat.at(0) != "Z" && stat.at(0) != "X") {
-    process.started = stat.at(19).toLongLong();
-  }
-#elif defined(Q_OS_MACOS)
-  struct proc_bsdinfo info {};
-  if (proc_pidinfo(static_cast<int>(pid), PROC_PIDTBSDINFO, 0, &info, PROC_PIDTBSDINFO_SIZE) == PROC_PIDTBSDINFO_SIZE &&
-      info.pbi_status != SZOMB) {
-    process.started = static_cast<qint64>(info.pbi_start_tvsec) * 1000000 + static_cast<qint64>(info.pbi_start_tvusec);
-  }
-#else
-  // Without the start time: the id alone.
-  if (::kill(static_cast<pid_t>(pid), 0) == 0) {
-    process.started = 1;
-  }
-#endif
-  return process;
-}
+// slicerProcess is in ProcessStart.cpp (mitcad#5703: mitcad-cli asks it
+// about a design's owner without the rest of this file).
 
 bool slicerProcessRunning(const SlicerProcess& process) {
   return process.isValid() && slicerProcess(process.pid).started == process.started;

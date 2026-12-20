@@ -23,9 +23,9 @@ use serde::{Deserialize, Serialize};
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::pattern::{
-    Combine, ComputeOption, Element, PatternObjects, ScaleRule, ScaleSpec, add_scale_references,
-    check_combine_any, check_options, check_scale_values, map_scale, map_scale_copies,
-    map_scale_groups, map_scales, none, repeat, scale_elements,
+    Combine, ComputeOption, Element, PatternObjects, ScaleAbout, ScaleRule, ScaleSpec,
+    add_scale_references, check_combine_any, check_options, check_scale_values, is_center_of_mass,
+    map_scale, map_scale_copies, map_scale_groups, map_scales, none, repeat, scale_elements,
 };
 use super::{
     CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath, References,
@@ -83,6 +83,9 @@ pub struct MirrorDef<P = ParamId> {
     /// As a pattern's `scale_center` (mitcad#542).
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub scale_center: Option<GeomRef>,
+    /// As a pattern's `scale_about` (mitcad#5630).
+    #[serde(default, skip_serializing_if = "is_center_of_mass")]
+    pub scale_about: ScaleAbout,
     /// As a pattern's `skipped_copies` (mitcad#542).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped_copies: Vec<u32>,
@@ -118,6 +121,22 @@ pub struct MirrorDef<P = ParamId> {
     /// explicit `false` stays. Not used by mirrors of other objects.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub about_centre: Option<bool>,
+    /// A mirror of components gives a component symmetric about none of
+    /// its own planes a mirrored component of its own (mitcad#5521), so
+    /// that its copy is its exact mirror image, not a turned copy. A
+    /// version flag: a mirror of components saved without it (a design
+    /// written before) keeps its turned copies until it is edited; one
+    /// added or edited without it gets `true`
+    /// ([`MirrorDef::settle_about_centre`], `Document::resolve`). An
+    /// explicit `false` stays. Not used by mirrors of other objects.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub mirror_images: Option<bool>,
+    /// The mirrored components it made (mitcad#5521), one per source that
+    /// has one: the document keeps them (`document/mirrored_components.rs`;
+    /// an edit that leaves them out keeps those of the sources it still
+    /// has), and deleting the mirror deletes them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mirrored: Vec<super::component_pattern::MirroredComponent>,
     #[serde(skip)]
     pub marker: PhantomData<P>,
 }
@@ -153,11 +172,17 @@ impl<P> MirrorDef<P> {
     /// turn about the centre of their contents. Design files are read
     /// without it, so that their copies stay where they were; a mirror of
     /// other objects keeps none.
+    ///
+    /// And `mirror_images` likewise (mitcad#5521): a component symmetric
+    /// about none of its own planes gets a mirrored component of its own.
     pub(crate) fn settle_about_centre(&mut self) {
         if matches!(self.objects, PatternObjects::Components { .. }) {
             self.about_centre.get_or_insert(true);
+            self.mirror_images.get_or_insert(true);
         } else {
             self.about_centre = None;
+            self.mirror_images = None;
+            self.mirrored.clear();
         }
     }
 
@@ -165,6 +190,13 @@ impl<P> MirrorDef<P> {
     /// contents (mitcad#5135): `about_centre` stored `true`.
     pub fn turns_about_centre(&self) -> bool {
         self.about_centre == Some(true)
+    }
+
+    /// Whether a component symmetric about none of its own planes gets a
+    /// mirrored component of its own (mitcad#5521): `mirror_images` stored
+    /// `true`.
+    pub fn makes_mirror_images(&self) -> bool {
+        self.mirror_images == Some(true)
     }
 
     map_params! {
@@ -180,12 +212,15 @@ impl<P> MirrorDef<P> {
             scale_copies: with(map_scale_copies),
             scales: with(map_scales),
             scale_center: clone,
+            scale_about: copy,
             skipped_copies: clone,
             plane_occurrence: clone,
             context: clone,
             released: clone,
             edges_by_name: copy,
             about_centre: copy,
+            mirror_images: copy,
+            mirrored: clone,
             marker: phantom,
         }
     }
@@ -200,6 +235,7 @@ impl MirrorDef {
             copies: self.scale_copies,
             more: &self.scales,
             center: self.scale_center.as_ref(),
+            about: self.scale_about,
         }
     }
 }
@@ -219,7 +255,10 @@ impl FeatureInfo for MirrorDef {
         if let PatternObjects::Components { occurrences } = &self.objects {
             super::component_pattern::check_sources(occurrences)?;
             super::component_pattern::check_options(
-                self.scale.is_some() || !self.scales.is_empty() || self.scale_center.is_some(),
+                self.scale.is_some()
+                    || !self.scales.is_empty()
+                    || self.scale_center.is_some()
+                    || self.scale_about == ScaleAbout::Contact,
                 self.combine || self.combine_any,
                 !self.skipped_copies.is_empty(),
             )?;
@@ -229,6 +268,16 @@ impl FeatureInfo for MirrorDef {
                 &self.objects,
                 self.context.is_some() || self.plane_occurrence.is_some(),
             )?;
+            if !self.mirrored.is_empty() {
+                return Err("only a mirror of components makes mirrored components".to_owned());
+            }
+        }
+        if self
+            .mirrored
+            .iter()
+            .any(|m| m.axis > 2 || m.inner.iter().any(|i| i.axis > 2 || i.across > 2))
+        {
+            return Err("a mirrored component reflects across the X, Y or Z axis".to_owned());
         }
         self.plane.check(ctx, Want::Plane)?;
         check_combine_any(self.combine, self.combine_any)?;
@@ -273,6 +322,8 @@ impl<K: Kernel> Evaluate<K> for MirrorDef {
                 Some(super::component_pattern::MirrorPlane {
                     normal,
                     about_centre: self.turns_about_centre(),
+                    images: self.makes_mirror_images(),
+                    mirrored: &self.mirrored,
                 }),
                 &self.released,
             );

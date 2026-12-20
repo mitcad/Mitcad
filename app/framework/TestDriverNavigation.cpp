@@ -2776,8 +2776,33 @@ void TestDriver::testLeftRightNavigation() {
     state->menus = 0;
     return true;
   };
+  // A click's selection has the selection card read its lines off the UI
+  // thread (mitcad#4944), and a click while that job holds picking is kept
+  // until it ends ("Click while the model computes"): the earlier click's
+  // read (slow in the Windows VM) held the next click's pick. The click
+  // waits until the view picks again, as a person's next click comes after
+  // the card (testNavigationGestureState does the same); the driver's ticks
+  // wait meanwhile.
+  const auto idle = [this, state] {
+    if (!state->view || !state->view->pickingSuspended()) {
+      return;
+    }
+    m_timer->stop();
+    QElapsedTimer waited;
+    waited.start();
+    while (state->view && state->view->pickingSuspended() && waited.elapsed() < 10000) {
+      QEventLoop loop;
+      QTimer::singleShot(10, &loop, &QEventLoop::quit);
+      loop.exec();
+    }
+    QCoreApplication::processEvents();
+    if (!m_finished) {
+      m_timer->start();
+    }
+  };
   // A plain left click at the press's place: it picks once, as before.
-  const auto clickPicks = [state, mouse, check](const QString& after) {
+  const auto clickPicks = [state, mouse, check, idle](const QString& after) {
+    idle();
     const int picks = state->picks;
     mouse(QEvent::MouseButtonPress, Qt::LeftButton, Qt::LeftButton, {});
     mouse(QEvent::MouseButtonRelease, Qt::LeftButton, Qt::NoButton, {});

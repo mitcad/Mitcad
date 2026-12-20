@@ -9,6 +9,7 @@
 #include <QWidget>
 
 #include "../framework/Selection.hpp"
+#include "PaletteCreateTools.hpp"
 
 class QAbstractButton;
 class QCheckBox;
@@ -17,6 +18,7 @@ class QDialogButtonBox;
 class QGridLayout;
 class QHBoxLayout;
 class QLabel;
+class QMenu;
 class QRadioButton;
 class QToolButton;
 
@@ -44,6 +46,12 @@ public:
   // `constraints` are the ids of the constraint commands, in palette order.
   SketchPalette(SketchController& controller, CommandRegistry& registry, const QStringList& constraints,
                 QWidget* parent = nullptr);
+
+  // At least as high as its size hint (mitcad#5568): the scroll area it is
+  // shown in (wrapPalette) lays it out no lower than its minimum, and its
+  // sections' buttons are cut below their hint. Its width's minimum is the
+  // layout's.
+  QSize minimumSizeHint() const override;
 
   // Logs where the options are, for UI tests.
   void logLayout() const;
@@ -89,6 +97,9 @@ public:
   // and never widens the palette, logged as "Palette sketch plane: Sketch1:
   // On: …".
   void setPlaneText(std::function<SketchPlaneText(const QString& sketch)> text) { m_planeText = std::move(text); }
+  // Asks for that line again (mitcad#5469): a new sketch is not in the
+  // design's snapshot yet when the palette first shows it.
+  void refreshPlaneText() { refreshTitle(); }
 
 signals:
   // The Auto constraint section was laid out shown: a scroll area around
@@ -97,6 +108,10 @@ signals:
   // The `3D Sketch` box was checked (mitcad#1544): the main window turns
   // the open sketch into a 3D sketch in place.
   void convertTo3dRequested();
+  // A section heading of the Floating layout folded or unfolded its
+  // section (mitcad#5526): the palette's height changed, and the Command
+  // card follows it at once.
+  void sectionFolded();
 
 protected:
   void changeEvent(QEvent* event) override;
@@ -162,6 +177,21 @@ private:
   // Logs whether every row is whole within the panel (mitcad#1825: at a
   // large Text size and Icon size the Docked panel cut the labels).
   void logRows() const;
+  // The sections' "…" buttons (mitcad#5482, GitHub mitcad/Mitcad#1756),
+  // made again with the sections (chooseCreateTools): for each of Create,
+  // Modify and Constraints, the user's layout's Sketch toolbar group's
+  // commands the section shows no button for (paletteMoreCommands), and a
+  // PaletteMoreButton in the last column of its last row (of a new row
+  // when that is full) whose menu lists them; no button for an empty list.
+  void makeMoreButtons(const QList<PaletteSectionPlan>& sections);
+  // One section's button: `title` "Create", "Modify" or "Constraints",
+  // `group` its toolbar group ("CREATE"), `buttons` how many buttons the
+  // section shows before it.
+  void makeMoreButton(const QString& title, const QString& group, QGridLayout* grid,
+                      const PaletteSectionPlan& section, int buttons);
+  // The menu's entries as it opens: the commands' text, icon, state and
+  // tooltip, A to Z by their names now; logged "Palette more Create: <ids>".
+  void fillMoreMenu(const QString& title, QMenu* menu);
 
   SketchController& m_c;
   CommandRegistry& m_registry;
@@ -173,6 +203,10 @@ private:
   std::function<SketchPlaneText(const QString&)> m_planeText;
   QString m_loggedPlane;
   QLabel* m_status = nullptr;
+  // The status in every state (statusText), also where the label shows
+  // none of it (mitcad#5568: the degrees of freedom are the badge's).
+  QString m_statusHtml;
+  QString m_loggedStatus; // what the label shows, last logged (UI tests, mitcad#5724)
   // The solve's warnings and information under the status, each with its
   // level's icon (mitcad#1040: redundant constraints, unmet inactive ones).
   QLabel* m_solve = nullptr;
@@ -263,6 +297,22 @@ private:
   QCheckBox* m_rememberVariants = nullptr;
   QCheckBox* m_shareVariants = nullptr;
   QList<QToolButton*> m_constraintButtons;
+  QStringList m_constraintIds; // their commands, in their order
+  QGridLayout* m_constraintGrid = nullptr;
+  // The sections' "…" buttons (mitcad#5482) by the section's title
+  // ("Create", "Modify", "Constraints"), with the commands of their menus;
+  // a section without one has none here.
+  struct More {
+    QToolButton* button = nullptr;
+    QStringList ids;
+    QList<QWidget*> gaps; // the empty cells before it, filled (makeMoreButton)
+  };
+  QHash<QString, More> m_more;
+  // The Floating layout's folding section headings (mitcad#5526,
+  // PaletteSections), in the palette's order, and the Settings section's
+  // rows that its heading folds; empty and null in the Docked layout.
+  QList<QToolButton*> m_sectionHeadings;
+  QWidget* m_settingsBody = nullptr;
   QToolButton* m_finish = nullptr; // Finish Sketch
   QAbstractButton* m_lookAt = nullptr; // Look At, logged for UI tests (mitcad#1060)
   // Show Unconstrained beside the status (mitcad#2026).

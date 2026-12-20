@@ -66,9 +66,9 @@ wait-log '^View profiles first: off$'
 wait-idle
 
 # 3. Show All Sketches from the root's menu: Sketch1, which Extrude1 uses,
-# shown again.
+# shown again. In the menu's Sketches submenu (mitcad#5601).
 mark
-context-menu-logged '^Browser Root at ' 'Show All Sketches'
+context-menu-logged '^Browser Root at ' 'Sketches/Show All Sketches'
 wait-log '^All sketches Root: shown \(1\)$'
 wait-log '^Sketches shown: F2$'
 wait-log '^Sketches through the bodies: F2 4 curve\(s\), [0-9]+ point\(s\), 1 profile\(s\) '
@@ -92,7 +92,7 @@ wait-idle
 # 5. Hide All Sketches from the root's menu, one undo step; then from the
 # command search.
 mark
-context-menu-logged '^Browser Root at ' 'Hide All Sketches'
+context-menu-logged '^Browser Root at ' 'Sketches/Hide All Sketches'
 wait-log '^All sketches Root: hidden \(1\)$'
 wait-log '^Sketches shown: none$'
 wait-log '^Sketches through the bodies: none$'

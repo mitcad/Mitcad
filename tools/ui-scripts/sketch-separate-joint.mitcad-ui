@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# A joint separated again (mitcad#5551) on sketch-separate-joint.json's
+# Sketch1 (a line c5 between the fixed points p3 at (-15, 5) and p4 at
+# (5, 5); a free line c6 from (5, 11) to (25, 11)):
+#   1. Coincident on c5's end p4 and c6's start: the two ends become one
+#      point, p4, listed as a joint, and c6 runs from (5, 5).
+#   2. The joint's Coincident symbol selected and deleted: c6 gets an end
+#      of its own at (5, 5), in one undo step; dragged by its middle, c6
+#      moves away alone and c5's end stays.
+#   3. Undone twice (the drag, the separation): the joint is back. Split at
+#      Point clicked at the joint separates it the same way, and c6 drags
+#      away alone again.
+#   4. Split at Point at c5's free start is refused: nothing is joined
+#      there.
+# The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
+# activation. The clicks stay within x -15..25 mm, y 5..18 mm, clear of
+# the origin and the orientation cube. Run by
+# tools/ui-sketch-separate-joint-test.sh (Linux),
+# tools/ui-windows-sketch-separate-joint-test.ps1 (Windows) and
+# tools/ui-macos-sketch-separate-joint-test.sh (macOS).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. Coincident joins the two ends into one point.
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch tool Coincident$'
+sketch-click 5 5
+sketch-click 5 11
+wait-log '^Merged points p7 into p4 '
+key Escape
+wait-log '^Sketch tool ended: Coincident$'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'joints.0.point' '^p4$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'joints.0.curves' '^\["c5","c6"\]$'
+
+# 2. The joint's Coincident symbol deleted: the joint separates.
+wait-log '^Constraint joint:p4 glyph at [0-9]+,[0-9]+ \(coincident by p4\)$' 10
+mark
+click-logged '^Constraint joint:p4 glyph at [0-9]+,[0-9]+ \(coincident by p4\)$'
+wait-idle
+capture-undo-depth separate
+mark
+key Delete
+wait-log '^Separated joint p4 \(c6 at p[0-9]+\)$'
+capture freed '^Separated joint p4 \(c6 at (p[0-9]+)\)$'
+wait-log '^Sketch notice: Delete: the joint was separated'
+wait-idle
+expect-undo-depth ${separate} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'joints' '^\[\]$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c6.start' '^${freed}$'
+mark
+sketch-drag 15 8 15 18
+wait-log '^Dragged c6 to '
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=p4.at' '^\[5,5\]$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${freed}.at.1' '^1[45](\.[0-9]+)?(e[-+][0-9]+)?$'
+
+# 3. Undone: the joint is back; Split at Point at it separates it.
+mark
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'joints.0.point' '^p4$'
+mark
+command sketch.split
+wait-log '^Sketch tool Split at Point$'
+mark
+sketch-click 5 5
+wait-log '^Split at Point separated joint p4 at \([^)]*\): c6 at p[0-9]+$'
+capture split '^Split at Point separated joint p4 at \([^)]*\): c6 at (p[0-9]+)$'
+expect-no-log 'already ends there'
+wait-idle
+key Escape
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'joints' '^\[\]$'
+mark
+sketch-drag 15 8 15 18
+wait-log '^Dragged c6 to '
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=p4.at' '^\[5,5\]$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${split}.at.1' '^1[45](\.[0-9]+)?(e[-+][0-9]+)?$'
+
+# 4. A free end: refused in words.
+mark
+command sketch.split
+wait-log '^Sketch tool Split at Point$'
+mark
+sketch-click -15 5
+wait-log 'the curve already ends there and nothing is joined there'
+key Escape
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

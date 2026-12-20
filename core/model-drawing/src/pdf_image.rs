@@ -2,11 +2,16 @@
 //! A title block's images (mitcad#1625) as PDF image objects: a JPEG file
 //! as it is (`DCTDecode`), a PNG file decoded (any colour type, bit depth
 //! and interlacing) into 8-bit grey or RGB samples with its transparency
-//! as a soft mask, both compressed again (`FlateDecode`). An SVG image is
+//! as a soft mask, both compressed again (`FlateDecode`); a plotted BMP,
+//! GIF or TIFF file's pixels the same way ([`of_bitmap`], mitcad#5318). An
+//! SVG image is
 //! no image object: the writer draws its paths ([`super::svg_image`],
 //! mitcad#1627). What an export leaves out of the images, it says
 //! ([`export_warnings`]).
 
+use std::fmt::Write as _;
+
+use super::raster_files;
 use super::sheet::{Item, Sheet};
 use super::svg_image;
 use super::template::ImageKind;
@@ -19,6 +24,43 @@ pub struct PdfImage {
     pub entries: String,
     pub stream: Vec<u8>,
     pub mask: Option<(String, Vec<u8>)>,
+    /// A tiled image's tiles (mitcad#5349), each an image object's
+    /// entries and stream. When there are any, the image is a form
+    /// (`entries` without its `/Resources`) whose content (`stream`) draws
+    /// the tile `/T<index>` in its cell; the writer adds the resources.
+    pub tiles: Vec<(String, Vec<u8>)>,
+}
+
+impl PdfImage {
+    /// The image objects whose colours this image shows: its own, or its
+    /// tiles' (mitcad#5349).
+    pub fn colour_entries(&self) -> Vec<&str> {
+        if self.tiles.is_empty() {
+            vec![self.entries.as_str()]
+        } else {
+            self.tiles.iter().map(|(e, _)| e.as_str()).collect()
+        }
+    }
+
+    /// The image with the entries of its image objects (its own, or its
+    /// tiles') changed by `change` (a tone map's `/Decode`, mitcad#5349).
+    pub fn with_colour_entries(&self, change: impl Fn(&str) -> String) -> PdfImage {
+        if self.tiles.is_empty() {
+            PdfImage {
+                entries: change(&self.entries),
+                ..self.clone()
+            }
+        } else {
+            PdfImage {
+                tiles: self
+                    .tiles
+                    .iter()
+                    .map(|(e, s)| (change(e), s.clone()))
+                    .collect(),
+                ..self.clone()
+            }
+        }
+    }
 }
 
 /// Whether a PDF holds an image of this kind as an image.
@@ -165,6 +207,7 @@ fn jpeg(bytes: &[u8]) -> Result<PdfImage, String> {
                 ),
                 stream: bytes.to_vec(),
                 mask: None,
+                tiles: Vec::new(),
             });
         }
         if marker == 0xd9 || marker == 0xda {
@@ -175,19 +218,134 @@ fn jpeg(bytes: &[u8]) -> Result<PdfImage, String> {
     Err("the JPEG file has no frame header".to_owned())
 }
 
-/// A PNG file's pixels as 8-bit samples.
-struct Raster {
-    width: u32,
-    height: u32,
+/// An image file's pixels as 8-bit samples (a PNG file's, and a BMP, GIF
+/// or TIFF file's, [`raster_files`]).
+pub(crate) struct Raster {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
     /// 1 (grey) or 3 (RGB).
-    colours: usize,
-    samples: Vec<u8>,
+    pub(crate) colours: usize,
+    pub(crate) samples: Vec<u8>,
     /// One byte a pixel, when any pixel is not opaque.
-    alpha: Option<Vec<u8>>,
+    pub(crate) alpha: Option<Vec<u8>>,
 }
 
 fn png(bytes: &[u8]) -> Result<PdfImage, String> {
-    let raster = decode_png(bytes)?;
+    Ok(raster_image(&decode_png(bytes)?))
+}
+
+/// A plotted BMP, GIF or TIFF file (`image/bmp`, `image/gif`,
+/// `image/tiff`; mitcad#5318) as PDF objects: its pixels decoded as a
+/// PNG file's are, with its transparency as a soft mask; a fax-coded
+/// TIFF image of one strip as it is (`CCITTFaxDecode`; in several strips
+/// or tiles decoded, mitcad#5332); a JPEG-coded TIFF image's strips as
+/// one JPEG stream (`DCTDecode`, mitcad#5332), its tiles (or strips that
+/// cannot be joined) as a form drawing each in its cell, a CMYK one as
+/// `/DeviceCMYK` (mitcad#5349).
+pub fn of_bitmap(bytes: &[u8], mime: &str) -> Result<PdfImage, String> {
+    let raster = match mime {
+        "image/bmp" => raster_files::bmp(bytes)?,
+        "image/gif" => raster_files::gif(bytes)?,
+        "image/tiff" => match raster_files::tiff(bytes)? {
+            raster_files::Tiff::Pixels(raster) => raster,
+            raster_files::Tiff::Fax(fax) => return Ok(fax_image(fax)),
+            raster_files::Tiff::Jpeg(jpeg) => return Ok(tiff_jpeg_image(jpeg)),
+        },
+        other => return Err(format!("an image of the type {other}")),
+    };
+    Ok(raster_image(&raster))
+}
+
+/// A fax-coded TIFF image as an image object of one bit a pixel.
+fn fax_image(fax: raster_files::Fax) -> PdfImage {
+    let (w, h) = (fax.width, fax.height);
+    PdfImage {
+        entries: format!(
+            "/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceGray \
+             /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K {} /Columns {w} \
+             /Rows {h} /BlackIs1 {} /EncodedByteAlign {} >>",
+            fax.k, fax.black_is_1, fax.byte_align
+        ),
+        stream: fax.data,
+        mask: None,
+        tiles: Vec::new(),
+    }
+}
+
+/// A JPEG-coded TIFF image's streams (mitcad#5332) as image objects
+/// (`DCTDecode`), its YCbCr colours made RGB when decoded and RGB ones
+/// kept as they are, its CMYK ones `/DeviceCMYK` (inverted as an Adobe
+/// marker's are, mitcad#5349). One stream of the whole image is the image
+/// object; tiles, or strips that cannot be joined, are a form of the
+/// image's pixels (its `/Matrix` the unit square the writer draws an
+/// image in, its `/BBox` the image, which clips tiles that reach past
+/// it) drawing each in its cell (mitcad#5349).
+fn tiff_jpeg_image(jpeg: raster_files::TiffJpeg) -> PdfImage {
+    let (w, h) = (jpeg.width, jpeg.height);
+    let space = match jpeg.components {
+        1 => "/DeviceGray",
+        4 => "/DeviceCMYK",
+        _ => "/DeviceRGB",
+    };
+    let parms = match (jpeg.components, jpeg.transform) {
+        (1, _) => "",
+        (_, true) => " /DecodeParms << /ColorTransform 1 >>",
+        (_, false) => " /DecodeParms << /ColorTransform 0 >>",
+    };
+    let decode = if jpeg.components == 4 && jpeg.inverted {
+        CMYK_INVERTED
+    } else {
+        ""
+    };
+    let entries = |width: u32, height: u32| {
+        format!(
+            "/Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace {space} \
+             /BitsPerComponent 8 /Filter /DCTDecode{parms}{decode}"
+        )
+    };
+    let whole = matches!(
+        jpeg.parts.as_slice(),
+        [p] if (p.x0, p.y0, p.width, p.height) == (0, 0, w, h)
+    );
+    if whole {
+        let part = jpeg.parts.into_iter().next().expect("one part");
+        return PdfImage {
+            entries: entries(w, h),
+            stream: part.data,
+            mask: None,
+            tiles: Vec::new(),
+        };
+    }
+    // Each part's cell in the image's pixels, y up from its bottom.
+    let mut content = String::new();
+    let mut tiles = Vec::with_capacity(jpeg.parts.len());
+    for (k, part) in jpeg.parts.into_iter().enumerate() {
+        let bottom = i64::from(h) - i64::from(part.y0) - i64::from(part.height);
+        let _ = writeln!(
+            content,
+            "q {} 0 0 {} {} {bottom} cm /T{k} Do Q",
+            part.width, part.height, part.x0
+        );
+        tiles.push((entries(part.width, part.height), part.data));
+    }
+    let scale = |pixels: u32| super::trim_number(1.0 / f64::from(pixels), 12);
+    PdfImage {
+        entries: format!(
+            "/Type /XObject /Subtype /Form /BBox [0 0 {w} {h}] /Matrix [{} 0 0 {} 0 0]",
+            scale(w),
+            scale(h)
+        ),
+        stream: content.into_bytes(),
+        mask: None,
+        tiles,
+    }
+}
+
+/// The `/Decode` of CMYK samples stored inverted (an Adobe marker's).
+pub(crate) const CMYK_INVERTED: &str = " /Decode [1 0 1 0 1 0 1 0]";
+
+/// Decoded pixels as an image object (`FlateDecode`) and its soft mask.
+fn raster_image(raster: &Raster) -> PdfImage {
     let space = if raster.colours == 1 {
         "/DeviceGray"
     } else {
@@ -200,7 +358,7 @@ fn png(bytes: &[u8]) -> Result<PdfImage, String> {
             raster.width, raster.height
         )
     };
-    Ok(PdfImage {
+    PdfImage {
         entries: entries(space),
         stream: miniz_oxide::deflate::compress_to_vec_zlib(&raster.samples, 6),
         mask: raster.alpha.as_ref().map(|alpha| {
@@ -209,11 +367,12 @@ fn png(bytes: &[u8]) -> Result<PdfImage, String> {
                 miniz_oxide::deflate::compress_to_vec_zlib(alpha, 6),
             )
         }),
-    })
+        tiles: Vec::new(),
+    }
 }
 
-/// The largest PNG decoded, in pixels (8192 x 8192).
-const MAX_PIXELS: u64 = 1 << 26;
+/// The largest image decoded, in pixels (8192 x 8192).
+pub(crate) const MAX_PIXELS: u64 = 1 << 26;
 
 /// A PNG file decoded: its chunks read, its data inflated and unfiltered
 /// (Adam7's seven passes when it is interlaced), its samples made 8-bit

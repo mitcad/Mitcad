@@ -62,6 +62,7 @@
 #include "report/RegionPicker.hpp"
 #include "report/ReportDialogs.hpp"
 #include "mcp/LogRing.hpp"
+#include "render/RenderClient.hpp"
 #include "render/RenderDevice.hpp"
 #include "render/RenderWorkerChoice.hpp"
 #include "render/RenderWorkerFailure.hpp"
@@ -266,7 +267,7 @@ void ReportCenter::registerCommands(CommandRegistry& registry) {
   CommandDef reports;
   reports.id = QStringLiteral("help.my_reports");
   reports.name = tr("My Reports…");
-  reports.icon = QStringLiteral("feedback");
+  reports.icon = QStringLiteral("my-reports");
   reports.kind = CommandDef::Kind::Action;
   reports.mode = CommandDef::Mode::Any;
   reports.tooltip = tr("The reports you sent to MitCad Cloud, their status and the replies");
@@ -307,7 +308,7 @@ void ReportCenter::registerCommands(CommandRegistry& registry) {
   CommandDef region;
   region.id = QStringLiteral("help.send_feedback_region");
   region.name = tr("Send Feedback on a Region…");
-  region.icon = QStringLiteral("feedback");
+  region.icon = QStringLiteral("feedback-region");
   region.kind = CommandDef::Kind::Action;
   region.mode = CommandDef::Mode::Any;
   region.shortcut = QKeySequence(Qt::Key_F9);
@@ -402,9 +403,14 @@ QString ReportCenter::diagnostics(const report::CrashReport* crash) const {
       !display.isEmpty()) {
     lines << display;
   }
-  // The worker as shipped or the user's own (mitcad#1332), without its path.
-  lines << QStringLiteral("Rendered view: render device setting %1, %2 render worker")
-               .arg(render::renderDeviceChoice(),
+  // The worker as shipped or the user's own (mitcad#1332), without its path;
+  // the device the setting renders on, the build's GPU types and why none
+  // of them was found (mitcad#5527). A report of a crash does not start the
+  // worker to list them: it gives what this run listed, if anything.
+  const render::RenderDeviceList listed = render::RenderClient::deviceList(crash == nullptr);
+  lines << QStringLiteral("Rendered view: render device setting %1, %2, %3 render worker")
+               .arg(listed.settingDiagnostics(render::renderDeviceChoice()),
+                    listed.gpuTypesDiagnostics(),
                     render::pickedWorker().isEmpty() ? QStringLiteral("the shipped") : QStringLiteral("an own"));
   // The worker's renderer thread that failed last in this run (mitcad#2686):
   // why, the render device, the stage it reached and the memory figures.

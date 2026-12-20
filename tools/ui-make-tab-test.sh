@@ -332,6 +332,9 @@ ui_mark
 ui_step "Export Flat Pattern…"             ui_click_logged "Ribbon button sheet.export_dxf"
 ui_type_path "Export Flat Pattern" "$WORK/flat.dxf"
 ui_focus_main
+# The design's file name with the body's (mitcad#5484): the extrude after
+# SheetRules1 is a sheet-metal body too (Body2), so the design has two.
+ui_expect_new "Export Flat Pattern suggests make - Body1.dxf" "the design's and the body's name suggested"
 ui_expect_new "Exported $WORK/flat.dxf: dxf flat pattern of Body1" "the flat pattern written from the Laser tab" 30
 [ -s "$WORK/flat.dxf" ] || ui_fail "no flat pattern DXF"
 

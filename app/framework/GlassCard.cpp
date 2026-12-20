@@ -20,12 +20,14 @@
 #include <QPixmap>
 #include <QPropertyAnimation>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpacerItem>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
 #include "../platform/MacChrome.hpp"
+#include "IconSizeStyle.hpp"
 #include "Theme.hpp"
 #include "MacToolButtonStyle.hpp"
 #include "UiSizes.hpp"
@@ -259,6 +261,9 @@ GlassCard::GlassCard(QWidget* parent) : QWidget(parent) {
   // Painted entirely by the card; what is under it (the 3D view) shows
   // through the translucent fill.
   setAttribute(Qt::WA_NoSystemBackground);
+  // Its scroll bars paint no track: the material shows through them
+  // (mitcad#5571, IconSizeStyle).
+  setProperty(kCardMaterialProperty, true);
   m_layout = new QVBoxLayout(this);
   m_layout->setContentsMargins(0, 0, 0, 0);
   m_layout->setSpacing(0);
@@ -378,6 +383,12 @@ void GlassCard::setBare(bool bare) {
     return;
   }
   m_bare = bare;
+  // Bare, no material behind the content: its scroll bars get a box of the
+  // material of their own (mitcad#5571, IconSizeStyle).
+  setProperty(kCardMaterialProperty, !bare);
+  for (QScrollBar* bar : findChildren<QScrollBar*>()) {
+    bar->update();
+  }
   // Bare, the header's widgets follow the title, and its box ends after
   // them; a card's header spans the card with the widgets at its right.
   m_headerLayout->setStretchFactor(m_titleLabel, bare ? 0 : 1);

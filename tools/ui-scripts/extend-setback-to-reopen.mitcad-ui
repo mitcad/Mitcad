@@ -40,7 +40,7 @@ wait-log '^Editing F8 with Extend$' 30
 wait-log '^Preview Extend: ok' 60
 wait-idle 60
 expect-choice-text extent '^To Object$'
-expect-no-log '^Preview Extend: not built|^Message band: hint Extend: select object'
+expect-no-log '^Preview Extend: not built|^Message band: hint Extend: select Object'
 mark
 focus-main
 key Escape

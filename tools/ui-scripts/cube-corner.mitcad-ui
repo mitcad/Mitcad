@@ -7,6 +7,8 @@
 # it live: nested in the panel's upper right corner (the panel cut around
 # it, the command search left of it in the tab row) or below the rows (the
 # panel whole), and in either case not where the panel takes the mouse.
+# expect-clear-of-cube checks a card below the corner against the cube's
+# axis triad's letters too (mitcad#5669): the cards start below the triad.
 #   1. Compact view off (the default): below the rows at the view's upper
 #      right at every window size, the panel never cut: a wide window on
 #      the Assembly tab (few groups, room to spare), with the tall

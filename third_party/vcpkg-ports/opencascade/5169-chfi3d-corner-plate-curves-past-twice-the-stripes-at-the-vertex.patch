@@ -1,0 +1,101 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the corner of several stripes at a vertex keeps its plate's curves
+in arrays as long as the curves it makes, not twice its stripes
+(mitcad#5169).
+
+ChFi3d_Builder::PerformMoreThreeCorner numbers the curves of the corner's
+plate (n3d) and keeps their order, their curve in the data structure and
+their face index in three arrays made twice as long as the stripes at the
+vertex (Order, indcurve3d, Indice). Each stripe adds a curve, but so does
+each edge projected across the faces between two stripes (the Eproj loop)
+and each free edge: a corner with more faces between its stripes than the
+arrays had room for wrote past their ends. A pocket's rim of cubic Bezier
+pieces, one wall face each, rounded where three stripes met at a vertex,
+wrote beyond a block of seven ints and the heap broke (`free(): invalid
+next size`, the whole program aborted).
+
+growPlateCurves grows the three arrays, the new places zero, whenever the
+count passes their end; it is called after each count of a new curve.
+Nothing else changes: a corner whose curves fit keeps the same arrays and
+the same plate.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 5169.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+index 53da1d94..4a28c8b0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+@@ -1973,6 +1973,38 @@ static occ::handle<Geom_SphericalSurface> CornerSphere(
+   return aSphere;
+ }
+ 
++//=======================================================================
++// function : growPlateCurves
++// purpose  : The arrays of the plate's curves (indexed by their count,
++//            n3d) grown to hold curve theN (mitcad#5169). They are made
++//            twice as long as the stripes at the vertex, but each edge
++//            projected across the faces between two stripes adds a
++//            curve: a corner with more faces between its stripes wrote
++//            past their ends.
++//=======================================================================
++
++static void growPlateCurves(const int                theN,
++                            NCollection_Array1<int>& theOrder,
++                            NCollection_Array1<int>& theCurves3d,
++                            NCollection_Array1<int>& theIndice)
++{
++  if (theN <= theOrder.Upper())
++  {
++    return;
++  }
++  const int anOld   = theOrder.Upper();
++  const int anUpper = std::max(theN, 2 * anOld);
++  theOrder.Resize(theOrder.Lower(), anUpper, true);
++  theCurves3d.Resize(theCurves3d.Lower(), anUpper, true);
++  theIndice.Resize(theIndice.Lower(), anUpper, true);
++  for (int k = anOld + 1; k <= anUpper; ++k)
++  {
++    theOrder.SetValue(k, 0);
++    theCurves3d.SetValue(k, 0);
++    theIndice.SetValue(k, 0);
++  }
++}
++
+ //=======================================================================
+ // function : PerformMoreThreeCorner
+ // purpose  : Process case of a top with n edges.
+@@ -4036,6 +4068,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+     if (!sharp.Value(ic))
+     {
+       n3d++;
++      growPlateCurves(n3d, Order, indcurve3d, Indice);
+       Indices(nedge, ic, icplus, icmoins);
+       jfp = 3 - jf.Value(ic);
+       Calcul_P2dOnSurf(CD.Value(ic), jfp, i.Value(ic, icmoins), p.Value(ic, icmoins), p2d1);
+@@ -4251,6 +4284,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+           }
+         }
+         n3d++;
++        growPlateCurves(n3d, Order, indcurve3d, Indice);
+         gp_Pnt2d                         p2d1, p2d2;
+         occ::handle<Geom2d_Curve>        curv2d1, curv2d2;
+         occ::handle<Geom2d_Curve>        pcurve;
+@@ -4645,6 +4679,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+         if (!Eproj.Value(nb).IsNull())
+         {
+           n3d++;
++          growPlateCurves(n3d, Order, indcurve3d, Indice);
+           proj = BRep_Tool::CurveOnSurface(TopoDS::Edge(Eproj.Value(nb)),
+                                            TopoDS::Face(Fproj.Value(nb)),
+                                            up1,
+@@ -4771,6 +4806,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+       if (ecur.IsSame(edgelibre1) || ecur.IsSame(edgelibre2))
+       {
+         n3d++;
++        growPlateCurves(n3d, Order, indcurve3d, Indice);
+         curve2d = BRep_Tool::CurveOnSurface(TopoDS::Edge(Evive.Value(ic)),
+                                             TopoDS::Face(Fvive.Value(ic, icplus)),
+                                             ufirst,

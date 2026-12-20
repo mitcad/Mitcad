@@ -4,6 +4,7 @@
 # check-all sources: app/OcctViewer.hpp app/OcctViewer.cpp app/framework/Language.cpp app/translations
 # check-all sources: app/browser/BrowserPanel.cpp app/view/AnnotationsWindow.cpp app/MainWindowMeasurements.cpp
 # check-all sources: core/model-api/src/annotations.rs core/model/src/document/annotations.rs tools/cli
+# check-all sources: app/sketch/SketchPalette.cpp app/sketch/SketchPalette.hpp
 # Sketch mode's badge, its English and the annotations while a sketch is
 # edited (mitcad#1756), through the real UI in the Floating layout, on a
 # design mitcad-cli makes: 30 empty sketches, then Sketch31 (a free
@@ -141,6 +142,13 @@ text=$(grep "^Sketch badge '" "$UI_LOG" | tail -1 | sed -n "s/^Sketch badge '\([
 echo "ok   the badge says '$text'"
 grep -q "degree(s)" "$UI_LOG" && ui_fail "a text says 'degree(s)': $(grep -m1 "degree(s)" "$UI_LOG")"
 echo "ok   no 'degree(s)' anywhere in the log"
+# The Sketch Palette does not say the badge's degrees of freedom again
+# (mitcad#5568, mitcad#5724): its status shows nothing without a conflict
+# or a failed solve.
+status=$(grep "^Sketch Palette status: " "$UI_LOG" | tail -1)
+[ "$status" = "Sketch Palette status: none" ] ||
+  ui_fail "the Sketch Palette repeats the badge's status: '${status:-not logged}'"
+echo "ok   the Sketch Palette shows no status of its own beside the badge"
 
 echo "--- The pointer in the view: its place above the badge, clear of the cards too"
 ui_mark

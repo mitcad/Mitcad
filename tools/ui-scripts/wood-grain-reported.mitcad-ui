@@ -6,8 +6,9 @@
 # and 30 mm wide and 200 mm long, joined along their long sides, whose grain
 # read as one board. The steps of tools/ui-wood-grain-reported-test.sh
 # (Linux, xdotool and screen dumps) through the in-process driver; run by
-# tools/ui-macos-wood-grain-reported-test.sh, which measures the pictures
-# with tools/ui-wood-grain-joint.py and checks the grain offsets in the log.
+# tools/ui-macos-wood-grain-reported-test.sh and
+# tools/ui-windows-wood-grain-reported-test.ps1, which measure the pictures
+# with tools/ui-wood-grain-joint.py and check the grain offsets in the log.
 # The run opens the design again with wood-grain-reported-reopen.mitcad-ui.
 #   1. The shaded view draws both with the texture (`View textured body
 #      <uid>: 1 textured looks, grain offset <u> <v>`).

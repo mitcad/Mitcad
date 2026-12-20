@@ -15,7 +15,11 @@
 #   <name>.<instance>.app.log) and gone from /tmp;
 # - a crash report in the test's data folder (mitcad#4881): a failed test's
 #   copied into MITCAD_UI_LOG_DIR as <name>.crash, or its stack printed
-#   without that folder; a passed test's not kept.
+#   without that folder; a passed test's not kept;
+# - slow steps (mitcad#5740): the driver's, the library's own and the
+#   application's exit after the driver's end printed once each at the
+#   test's end ("slow step …"), `wait "$UI_RUNNER"` keeping the process's
+#   status, and the steps' file gone with the test's settings folder.
 #
 # Usage: tools/check-ui-test-logs.sh [DIR]
 #   its scratch files in DIR, overwritten by each run (default
@@ -64,7 +68,24 @@ case $CASE in
     ;;
 esac
 case $CASE in
-  pass | pass-instances | pass-crash) exit 0 ;;
+  *-slow)
+    # mitcad#5740: a driver's step, the library's own time from 2 s ago,
+    # and an application whose driver ended it 3 s ago, waited for.
+    printf 'TestDriver\ta.mitcad-ui:24\t70.2\tclick-pick face\n' >> "$MITCAD_TEST_SLOW_LOG"
+    ui_now_ms
+    ui_slow_note $((UI_NOW_MS - 2000)) "the test's own"
+    (exit 7) &
+    UI_RUNNER=$!
+    UI_LEFT=$UI_CONFIG/ui-left.test
+    echo $((UI_NOW_MS - 3000)) > "$UI_LEFT"
+    wait "$UI_RUNNER"
+    echo "wait status $?"
+    UI_RUNNER=""
+    echo "$MITCAD_TEST_SLOW_LOG" >> "$WORK/paths"
+    ;;
+esac
+case $CASE in
+  pass | pass-instances | pass-crash | pass-slow) exit 0 ;;
   pass-own-trap) trap 'false; ui_cleanup' EXIT; exit 0 ;;
   fail | fail-instances | fail-crash) exit 1 ;;
   fail-own-trap) trap 'true; ui_cleanup' EXIT; exit 3 ;;
@@ -152,6 +173,19 @@ grep -qxF "the crash report: $WORK/kept/logs-child.crash" "$WORK/out" ||
 run fail-crash
 expect_kept "fail-crash"
 grep -qxF "frame one" "$WORK/out" || fail "fail-crash: without a log folder the crash's stack is not printed"
+
+# The slow steps (mitcad#5740): each printed once at the test's end, the
+# library's own with the test script's line, wait's status the process's,
+# and their file gone with the settings folder.
+run pass-slow
+expect_gone pass-slow
+[ "$(grep -cxF 'slow step a.mitcad-ui:24 (70.2 s, TestDriver): click-pick face' "$WORK/out")" = 1 ] ||
+  fail "pass-slow: the driver's slow step is not printed once"
+grep -qE "^slow step logs-child-test\.sh:[0-9]+ \(2\.[0-9] s, ui-test-lib\): the test's own$" "$WORK/out" ||
+  fail "pass-slow: the library's own slow step is not printed"
+grep -qE "^slow step logs-child-test\.sh:[0-9]+ \(3\.[0-9] s, ui-test-lib\): the application's exit after the driver's end$" \
+  "$WORK/out" || fail "pass-slow: the application's exit is not printed"
+grep -qxF "wait status 7" "$WORK/out" || fail "pass-slow: wait's status is not the process's"
 
 if [ "$failures" != 0 ]; then
   echo "$failures check(s) failed; the last case's output:"

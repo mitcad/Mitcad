@@ -1072,7 +1072,11 @@ fn profile_width(
 /// guide rail, a narrowing taper or an end scale below 1 (twists and
 /// guide surfaces turn the profile about the path, which keeps the
 /// circle). `extents`: the swept part's fractions, None along the whole
-/// path; only that part counts ([`path::swept_part`]).
+/// path; only that part counts ([`path::swept_part`]). Any other path
+/// too (mitcad#5639): its pieces against each other and each against
+/// itself ([`super::path_meets::near_pass`], [`refuse_path_near_pass`]);
+/// `chained`: Chain Selection added curves to the picked ones
+/// ([`path::chain_added`]).
 fn refuse_near_pass<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     path: &[PathCurve],
@@ -1080,11 +1084,9 @@ fn refuse_near_pass<K: Kernel>(
     frame: &SketchFrame,
     regions: &[crate::profile::ProfileRegion],
     extents: Option<(f64, f64)>,
+    chained: bool,
 ) -> Result<(), String> {
     use super::pipe::mm;
-    if sources.iter().all(Option::is_none) {
-        return Ok(());
-    }
     let Some((width, at)) = profile_width(path, frame, regions) else {
         return Ok(());
     };
@@ -1092,8 +1094,13 @@ fn refuse_near_pass<K: Kernel>(
         let length: f64 = path::piece_lengths(path).iter().sum();
         path::swept_part(length, path::is_closed(path), at, extent1, extent2)
     });
-    let Some((near, source)) = path::near_pass(path, sources, width, part) else {
-        return Ok(());
+    let found = if sources.iter().all(Option::is_none) {
+        None
+    } else {
+        path::near_pass(path, sources, width, part)
+    };
+    let Some((near, source)) = found else {
+        return refuse_path_near_pass(path, sources, width, part, chained);
     };
     let said = format!(
         "the path comes within {} mm of itself, closer than the profile's {} mm width around \
@@ -1107,6 +1114,57 @@ fn refuse_near_pass<K: Kernel>(
         "{said} ({} ({}) comes that close at {} and {})",
         ctx.feature_name(source.feature),
         source.feature,
+        point(near.near[0]),
+        point(near.near[1])
+    );
+    Err(crate::notice::FeatureError::new(said)
+        .with_detail(detail)
+        .with_places(near.near.map(crate::notice::NoticePlace::point))
+        .text())
+}
+
+/// (mitcad#5639) [`refuse_near_pass`] for any path: where the swept
+/// `part` of `path` comes closer to itself than the profile's `width`
+/// around it, across its pieces or along one of them
+/// ([`super::path_meets::near_pass`]; a 3D Equation Curve's piece against
+/// itself is the curve's own check, a helix's turns are not checked).
+/// Refused in words with the two nearest points as the places; a path
+/// whose Chain Selection added curves (`chained`) says so.
+fn refuse_path_near_pass(
+    path: &[PathCurve],
+    sources: &[Option<path::EquationSource>],
+    width: f64,
+    part: Option<path::SweptPart>,
+    chained: bool,
+) -> Result<(), String> {
+    use super::path_meets::{Checked, near_pass};
+    use super::pipe::mm;
+    let Some(passing) = near_pass(path, &Checked::new(path, sources), width, part) else {
+        return Ok(());
+    };
+    let near = passing.near;
+    let said = if chained {
+        format!(
+            "the path comes within {} mm of itself, closer than the profile's {} mm width \
+             around the path, so the sweep would pass through itself there: Chain Selection \
+             also took the curves joined to the picked ones; turn it off to sweep along the \
+             picked curves alone",
+            mm(near.gap),
+            mm(width)
+        )
+    } else {
+        format!(
+            "the path comes within {} mm of itself, closer than the profile's {} mm width \
+             around the path, so the sweep would pass through itself there; keep the parts of \
+             the path further apart or make the profile narrower around the path",
+            mm(near.gap),
+            mm(width)
+        )
+    };
+    let point = |p: [f64; 3]| format!("({}, {}, {})", mm(p[0]), mm(p[1]), mm(p[2]));
+    let detail = format!(
+        "{said} ({} come that close at {} and {})",
+        path::piece_names(path, passing.pieces),
         point(near.near[0]),
         point(near.near[1])
     );
@@ -1293,7 +1351,8 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
             && tips.iter().all(Option::is_none)
         {
             let extents = (!self.extent.is_full()).then_some((extent1, extent2));
-            refuse_near_pass(ctx, &path, &sources, &frame, &regions, extents)?;
+            let chained = path::chain_added(&self.path, &path);
+            refuse_near_pass(ctx, &path, &sources, &frame, &regions, extents, chained)?;
         }
         let spec = SweepSpec {
             feature: ctx.uid,

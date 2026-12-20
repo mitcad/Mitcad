@@ -1,6 +1,12 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
   {"comment": "The library's Gridfinity Carry Case (mitcad#2691), opened as tools/libraries/script_designs.py built it (gridfinity-library-test.cmake): a shell with a grid of sockets in its floor and a lid on a tongue, hinged at the back, latched at the front, a handle on the lid. Centred on the origin, its bottom at z = 0."},
+  {"comment": "Opened, it shows its bodies alone (mitcad#5614): its socket and hinge planes and its hinge axis hidden, no construction plane, axis or point and no sketch shown."},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "some": {"type": "construction_axis", "visible": false}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_plane", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_axis", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_point", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "sketch", "visible": true}}},
   {"comment": "4x3x6, the default row: the inside 4 x 42 + 2 x 0.25 = 168.5 by 126.5, walls of 2.4: 173.3 x 131.3 outside. The grid's top at the floor (2) + 5 = 7; the tallest bin (6 units) from 7 - 4.65 = 2.35 up 42 + 4.4 (its lip) + 0.5 under the lid: the ceiling at 49.25, the lid 10 deep, so the rim at 39.25, the lid's top at 51.25 and the handle's at 79.25. Behind: knuckles of 3.5 mm about y = 65.65 + 3.5 + 0.4 = 69.55, reaching 73.05 and 42.75 high. In front: catches 1 mm off the wall (-66.65), the lid's tabs 0.3 + 1.6 off it (-67.55), reaching 7.8 under the rim (31.45)."},
   {"expect": {"bodies": 2}},
   {"expect": {"body": "Case", "bbox": {"min": [-86.65, -66.65, 0], "max": [86.65, 73.05, 42.75]}, "tolerance": 1e-6}},

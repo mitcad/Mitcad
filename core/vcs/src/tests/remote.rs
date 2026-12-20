@@ -453,7 +453,7 @@ fn a_project_connects_to_an_empty_remote() {
     // Design files are merged as whole files, and that is a version.
     assert_eq!(
         fs::read_to_string(&attributes).unwrap(),
-        "*.mitcad text eol=lf merge=binary\n.mitcad/brep/** binary\n"
+        "*.mitcad text eol=lf merge=binary\n.mitcad/brep/** binary\n.mitcad/drafting/** binary\n"
     );
     assert_eq!(
         repo.history(&attributes).unwrap()[0].summary,

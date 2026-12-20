@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# DXF with Model and Layouts (mitcad#4748) on drafting-dxf-export.json
+# (Drawing1, one empty A3 sheet) and the DXF file the wrapper writes
+# (MITCAD_DRAFTING_DXF): one line from 0,0 to 8,0, read as the drawing
+# Plan (D2), whose one sheet is Sheet1.
+#   1. Plan opened; DXF with Model and Layouts asks for its file and
+#      writes the model space and Sheet1 as a layout.
+#   2. The file read back (Back, D3): the line in its model space, the
+#      layout as its sheet Sheet1.
+# Run by tools/ui-windows-drafting-dxf-export-test.ps1 (Windows),
+# tools/ui-drafting-dxf-export-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-dxf-export-test.sh (macOS).
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_DRAFTING_DXF}","name":"Plan"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+dblclick-logged '^Browser Root/Drawings/Plan at '
+wait-log '^Drawing opened: D2 Plan, sheet 1 of 1'
+wait-idle
+
+# 1. DXF with Model and Layouts.
+mark
+command drawing.export_drafting_dxf
+focus-dialog '^Export DXF with Model and Layouts$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/plan-out.dxf"
+key Return
+expect-dialog-gone '^Export DXF with Model and Layouts$'
+focus-main
+wait-log '^Drafting DXF export: '
+wait-log '^Exported .*plan-out[.]dxf: drafting of drawing Plan, 1 layouts$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. The file read back.
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_TEST_WORK}/plan-out.dxf","name":"Back"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D3"}' 'sheets.0.name' '^Sheet1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D3","at":[4,0],"tolerance":0.2}' 'entity.type' '^LINE$'
+wait-idle
+expect-never 'TestDriver: FAIL'

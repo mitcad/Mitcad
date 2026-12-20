@@ -17,7 +17,9 @@
 # Cycles' complete Metal runtime source tree against its manifest,
 # the built-in texture images once (in Resources/textures, no copy built
 # into a program, mitcad#2323), that no symbolic link leaves the bundle,
-# and that OCCT cannot bind its coalesced functions to the executables.
+# that OCCT cannot bind its coalesced functions to the executables, and
+# that the bundle's program reads the chat's WebP and PDF references
+# (`--chat-references`, mitcad#5480).
 #
 # Runs on macOS only (otool, lipo, plutil). Bash 3.2 compatible.
 # Usage: tools/check-bundle-macos.sh <path to Mitcad.app>
@@ -541,6 +543,24 @@ done < <(find "$bundle" -type f -print0)
 
 if [ "$macho_count" -eq 0 ]; then
   fail "$bundle" "no Mach-O files found"
+fi
+
+# The chat's WebP and PDF references (mitcad#5480): the bundle's program
+# reads both (Qt's WebP plugin and QtPdf.framework deployed in it), whatever
+# the build was configured with. It runs without a window or a display.
+if [ -n "$exe" ]; then
+  references=$("$exe" --chat-references 2>&1 || true)
+  case "$references" in
+    *"Chat references: WebP readable, PDF readable;"*) echo "ok   $references" ;;
+    *"Chat references:"*) fail "$exe" "the bundle does not read both WebP and PDF files: $references" ;;
+    *)
+      if [ "$bundle_arch" != "$(uname -m)" ] && ! arch -"$bundle_arch" /usr/bin/true 2>/dev/null; then
+        echo "note the $bundle_arch program cannot run on this $(uname -m) Mac: its chat references are not checked"
+      else
+        fail "$exe" "--chat-references did not say what the bundle reads: $references"
+      fi
+      ;;
+  esac
 fi
 
 if [ -n "$exe" ] && ! bash "$SCRIPT_DIR/occt-own-functions-macos.sh" \

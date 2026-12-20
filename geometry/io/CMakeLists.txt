@@ -69,3 +69,9 @@ if(BUILD_TESTING)
   target_link_libraries(test_probe_face_meshing
     PRIVATE mitcad_geometry_io TKTopAlgo TKBRep TKGeomBase TKShHealing mitcad_warnings)
 endif()
+
+# The view's meshes at an apex of a surface: a node for each triangle there
+# and the surface's normal beside it (mitcad#5624).
+target_sources(mitcad_geometry_io PRIVATE
+  src/apex_mesh.cpp
+  include/mitcad/io/apex_mesh.hpp)

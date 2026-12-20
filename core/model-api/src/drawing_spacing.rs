@@ -15,7 +15,9 @@
 //! `move`) to the sheet's. A point given instead of a command (mitcad#4635:
 //! a drawn line's or arc's click, a break's side, a detail circle's click,
 //! a dragged label's or letter's anchor) goes to the sheet's grid or to its
-//! view's.
+//! view's. A table's drag snaps its box flush onto the sheet's frame or
+//! title block when it comes within reach of them, over the grid, and
+//! names the dock (mitcad#5473, `drawing_annotations/table_dock.rs`).
 
 use std::collections::HashMap;
 
@@ -26,7 +28,12 @@ use super::ApiError;
 use super::annotations::{Units as WordUnits, frame_words};
 use super::drawing_annotations::{
     AddAnnotationCommand, Asked, EditAnnotationCommand, ViewAt, bounds_json, dragged_balloon,
+    drawn_table_place, snap_table_drag,
 };
+// A new annotation of what is drawn on the sheet (mitcad#5553).
+use super::drawing_annotations::{adds_on_sheet, snap_new_drawn};
+// A drag of one (mitcad#5682).
+use super::drawing_annotations::snap_moved_drawn;
 use super::drawings::{Evaluated, group_json};
 use super::prelude::*;
 use mitcad_model::Document;
@@ -54,6 +61,11 @@ pub(super) struct SnapQuery {
     point: Option<SnapPoint>,
     #[serde(default)]
     free: bool,
+    /// Several selected items dragged together by this one's snap: a
+    /// table's then only on the grid, not onto the frame or the title
+    /// block (mitcad#5473).
+    #[serde(default)]
+    together: bool,
 }
 
 /// A point of the sheet `drawing_snap` puts on a grid (mitcad#4635): a
@@ -84,7 +96,7 @@ pub(super) enum SheetAxis {
 }
 
 /// The kinds of annotation that snap: the dimensions.
-fn spaced(kind: AnnotationType) -> bool {
+pub(super) fn spaced(kind: AnnotationType) -> bool {
     matches!(
         kind,
         AnnotationType::Linear
@@ -99,7 +111,7 @@ fn spaced(kind: AnnotationType) -> bool {
 /// 45 degrees (mitcad#1294): a note's text, a datum's square, a frame, a
 /// hole callout's text (mitcad#2054), an edge break symbol's reference
 /// line (mitcad#3793).
-fn led(kind: AnnotationType) -> bool {
+pub(super) fn led(kind: AnnotationType) -> bool {
     matches!(
         kind,
         AnnotationType::Note
@@ -138,7 +150,7 @@ fn frame_cells<K: Kernel>(
 
 /// Whether a dimension's place was given (clicked, dragged or set): a
 /// dimension placed for itself has no spacing of its own.
-fn placed_by_hand(annotation: &ViewAnnotation) -> bool {
+pub(super) fn placed_by_hand(annotation: &ViewAnnotation) -> bool {
     match annotation.kind {
         AnnotationType::Linear | AnnotationType::Ordinate | AnnotationType::Angle => {
             annotation.line_offset.is_some()
@@ -193,7 +205,7 @@ impl<K: Kernel> DrawingSpacingOps<K> for Document<K> {
             }
             "edit_drawing_annotation" => {
                 let c: EditAnnotationCommand = super::parse(Value::Object(fields), "command")?;
-                snap_moved(self, &c, query.free)
+                snap_moved(self, &c, query.free, query.together)
             }
             // A view's drag on the sheet's grid (mitcad#4137).
             "edit_drawing_view" => {
@@ -269,7 +281,7 @@ impl<K: Kernel> DrawingSpacingOps<K> for Document<K> {
 /// What the answer says of a dimension placed: where it goes and how its
 /// spacing measures it; with the snap, its spacing, how many of it and the
 /// dimension it came from.
-fn answer(
+pub(super) fn answer(
     key: &str,
     to: P2,
     placed: &ViewAnnotation,
@@ -346,6 +358,11 @@ fn snap_new<K: Kernel>(
         let drawing = doc.find_drawing(&c.drawing)?;
         let origin = grid_origin(drawing, c.view, kind);
         return Ok(on_the_grid("at", grid::on_grid(at, origin, step), step));
+    }
+    // Of what is drawn on the sheet (mitcad#5553): on the sheet's grid, or
+    // to the spacing of the dimension before (mitcad#5682), or as clicked.
+    if snaps && adds_on_sheet(c) {
+        return snap_new_drawn(doc, c, at, grid, free);
     }
     let Some(view_id) = c.view.filter(|_| snaps) else {
         return Ok(unsnapped);
@@ -427,7 +444,7 @@ fn snap_new<K: Kernel>(
 /// chooses, mitcad#3566: its preview runs as the placed one, wherever the
 /// pointer goes); an angle's `corner` (on the sheet), `rays` (unit, the
 /// sector the click is in) and `reverse_a`/`reverse_b` (mitcad#4500).
-fn made(value: &mut Value, placed: &ViewAnnotation, seen: &[Seen], frame: &Frame<'_>) {
+pub(super) fn made(value: &mut Value, placed: &ViewAnnotation, seen: &[Seen], frame: &Frame<'_>) {
     value["type"] = json!(placed.kind.key());
     if let Some(along) = placed.along {
         value["along"] = json!(along);
@@ -469,6 +486,7 @@ fn snap_moved<K: Kernel>(
     doc: &Document<K>,
     c: &EditAnnotationCommand,
     free: bool,
+    together: bool,
 ) -> Result<Value, ApiError> {
     let Some(delta) = c.shift else {
         return Err(ApiError(
@@ -491,13 +509,18 @@ fn snap_moved<K: Kernel>(
     // A text note, a line or an arc drawn outside the model: as dragged; a
     // text on the sheet's grid (mitcad#4137).
     let Some(view_id) = on else {
+        // An annotation of what is drawn on the sheet (mitcad#5682): as a
+        // view's annotation's drag snaps.
+        if let Some(value) = snap_moved_drawn(doc, drawing, si, id, delta, free, grid) {
+            return Ok(value);
+        }
         let sheet = &drawing.sheets[si];
         let at = sheet
             .notes
             .iter()
             .find(|n| n.id == id)
             .map(|n| n.at)
-            .or_else(|| text_at(&sheet.sketch, id));
+            .or_else(|| text_at(drawing.sheet_sketch_item(si, id).as_slice(), id));
         return Ok(match (grid, at) {
             (Some(step), Some(at)) => on_the_grid(
                 "move",
@@ -524,6 +547,16 @@ fn snap_moved<K: Kernel>(
         }
         return Ok(unsnapped);
     };
+    // A table whose box comes within reach of the sheet's frame or title
+    // block: flush onto them, over the grid (mitcad#5473); a free drag
+    // skips both, a selection dragged together keeps to the grid.
+    if annotation.kind.is_table()
+        && !free
+        && !together
+        && let Some(value) = snap_table_drag(doc, drawing, si, id, delta)
+    {
+        return Ok(value);
+    }
     // A balloon goes on for its preview (mitcad#4558).
     if grid.is_none()
         && !(spaced(annotation.kind)
@@ -537,7 +570,15 @@ fn snap_moved<K: Kernel>(
     if let (Some(step), Some(table)) = (grid, annotation.table.as_ref())
         && annotation.kind.is_table()
     {
-        let to = grid::snap_drag(table.place, delta, origin, step, [true, true]);
+        // A docked one from where the sheet draws it (mitcad#5473).
+        let from = match table.dock {
+            Some(_) => {
+                let evaluated = doc.evaluate_views(drawing, si);
+                drawn_table_place(doc, drawing, si, &evaluated, id).unwrap_or(table.place)
+            }
+            None => table.place,
+        };
+        let to = grid::snap_drag(from, delta, origin, step, [true, true]);
         return Ok(on_the_grid("move", to, step));
     }
     let evaluated = doc.evaluate_views(drawing, si);
@@ -709,7 +750,7 @@ fn snap_moved<K: Kernel>(
 
 /// What a place or a drag snapped to the grid answers (mitcad#4137): the
 /// place (`at`) or the drag (`move`), snapped, and the grid's step.
-fn on_the_grid(key: &str, to: P2, step: f64) -> Value {
+pub(super) fn on_the_grid(key: &str, to: P2, step: f64) -> Value {
     let mut value = json!({"snapped": true, "grid": step});
     value[key] = json!(to);
     value

@@ -352,7 +352,7 @@ void MainWindow::registerComponentWebCommand() {
   CommandDef web;
   web.id = QStringLiteral("insert.component_web");
   web.name = tr("Component from Web…");
-  web.icon = QStringLiteral("insert-component");
+  web.icon = QStringLiteral("insert-component-web");
   web.tooltip = tr("Opens a browser whose downloads come into the design as components");
   web.kind = CommandDef::Kind::Action;
   web.mode = CommandDef::Mode::Model;
@@ -372,7 +372,7 @@ void MainWindow::registerComponentWebCommand() {
   CommandDef test;
   test.id = QStringLiteral("test.component_web_file");
   test.name = QStringLiteral("Insert Web File (Test)");
-  test.icon = QStringLiteral("insert-component");
+  test.icon = QStringLiteral("insert-component-web");
   test.tooltip = QStringLiteral("For tests: brings in MITCAD_TEST_WEB_FILE as Component from Web does");
   test.kind = CommandDef::Kind::Action;
   // Also while a command or a sketch is open, as a download arrives then

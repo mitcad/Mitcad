@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-quick-select-large.mitcad-ui (mitcad#5315): Drawing1 (D1) with one empty A3 sheet; the script reads the wrapper's DXF file of 100 000 lines on five layers into the drawing Plan (D2)."},
+  {"cmd": "add_drawing", "size": "A3"}
+]

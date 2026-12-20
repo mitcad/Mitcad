@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: MIT
+# The backgrounds of 2D drafting (mitcad#5227) on drafting-background.json:
+# Drawing1 with one empty A3 sheet and a line from 0,-50 to 100,-50 in its
+# model space; the wrapper starts MitCad on the Light theme.
+#   1. The Model tab on the theme's light background: the line in black.
+#   2. Preferences › Display: Model space background Custom, #202020 typed
+#      into the color dialog's HTML field; Sheet paper Custom, #fff0c0.
+#      The Model tab painted again at once: the line's ink white along it,
+#      the chosen background beside it. The sheet's paper in its color.
+#   3. Both back to their defaults (Follow the theme, White): the line in
+#      black again on the theme's background.
+# Windows' session 0 paints a widget only when it is grabbed: the drawing
+# area and the sheet are painted by a screenshot of them (screenshot-widget)
+# before their logs and pixels are read. Preferences is the Settings window
+# on macOS (no OK, a change saved as it is made): the wrapper sets
+# MITCAD_TEST_PREFERENCES_DONE, the key that closes Preferences keeping the
+# changes (Return for OK, ctrl+w for the Settings window).
+# Run by tools/ui-windows-drafting-background-test.ps1 (Windows),
+# tools/ui-drafting-background-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-background-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing Sheet tab 1 at '
+wait-idle
+
+# 1. The Model tab on the theme's background, the line in black.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Drafting view: '
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/background-theme.png'
+wait-log '^Drafting background #[0-9a-f]{6} \(theme\), ink #000000$'
+wait-log '^Drafting view origin '
+wait-idle
+expect-drafting-ink '${MITCAD_TEST_WORK}/background-theme.png' 85 100 10,-50 90,-50
+expect-drafting-ink '${MITCAD_TEST_WORK}/background-theme.png' 0 5 10,-44 90,-44
+
+# 2. A dark model space background and a colored paper.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+look-picture background-preferences-display dialog
+qt-choice draftModelBackground 'Custom'
+focus-widget draftModelBackgroundColor
+key space
+focus-dialog '^Model Space Background$'
+key alt+h
+type '#202020'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences drafting background color chosen: draftModelBackground #202020$'
+look-picture background-preferences-model-custom dialog
+qt-choice draftPaper 'Custom'
+focus-widget draftPaperColor
+key space
+focus-dialog '^Sheet Paper$'
+key alt+h
+type '#fff0c0'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences drafting background color chosen: draftPaper #fff0c0$'
+look-picture background-preferences-both-custom dialog
+focus-widget draftModelBackground
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: drafting backgrounds model #202020, paper #fff0c0, workspace theme$'
+expect-setting drafting/background/model '#202020'
+expect-setting drafting/background/paper '#fff0c0'
+wait-log '^Drafting backgrounds: model #202020, paper #fff0c0, workspace theme$'
+wait-log '^Drawing sheet backgrounds: paper #fff0c0, round it theme$'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/background-dark.png'
+wait-log '^Drafting background #202020 \(chosen\), ink #ffffff$'
+look-picture background-model-dark-background
+wait-idle
+# White ink along the line, the chosen background beside it.
+expect-drafting-color '${MITCAD_TEST_WORK}/background-dark.png' '#ffffff' 85 100 10,-50 90,-50
+expect-drafting-color '${MITCAD_TEST_WORK}/background-dark.png' '#202020' 95 100 10,-44 90,-44
+# Nothing stands out from it beside the line (ink is what stands out
+# from the background drawn, light on a dark one).
+expect-drafting-ink '${MITCAD_TEST_WORK}/background-dark.png' 0 5 10,-44 90,-44
+# The sheet: its paper in the chosen color.
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drawing model space left for sheet 1$'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/background-paper.png'
+expect-log '^Drawing sheet painted '
+look-picture background-sheet-custom-paper
+expect-sheet-color '${MITCAD_TEST_WORK}/background-paper.png' '#fff0c0' 95 100 150,150 270,150
+wait-idle
+
+# 3. Back to Follow the theme and White.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice draftModelBackground 'Follow the theme'
+qt-choice draftPaper 'White'
+focus-widget draftModelBackground
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: drafting backgrounds model theme, paper white, workspace theme$'
+wait-log '^Drawing sheet backgrounds: paper #ffffff, round it theme$'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/background-theme-again.png'
+wait-log '^Drafting background #[0-9a-f]{6} \(theme\), ink #000000$'
+wait-idle
+expect-drafting-ink '${MITCAD_TEST_WORK}/background-theme-again.png' 85 100 10,-50 90,-50
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

@@ -22,8 +22,9 @@ class OcctViewer;
 // A child of the view, as small as its text and transparent for the mouse:
 // clicks, drags and the wheel at its place reach the view. It keeps clear
 // of what floats over the view (the cards and the navigation bar, the
-// message band, the orientation cube; OcctViewer::coveredRects and
-// overlayInsets): where one would overlap it, it moves up above it, or
+// message band, the orientation cube, the sketch's badge block, mitcad#5568;
+// OcctViewer::coveredRects, overlayInsets and badgeArea): where one would
+// overlap it, it moves up above it, or
 // beside it to its left for a panel along the view's right edge; where
 // there is no room it is hidden. Never under a card: the cards are above
 // the view and its children. It is drawn on the window, not into the

@@ -409,6 +409,26 @@ std::vector<DeviceInfo> cyclesDevices(const std::string& kernelFolder);
 // error (which Cycles does not read).
 std::vector<std::string> probeDenoisers(const std::string& kernelFolder);
 
+// Why a GPU type of the build has no device on this machine (mitcad#5527):
+// none of its kind was found; its driver's library did not load; this
+// installation lacks its kernels.
+constexpr const char* kGpuMissingDevice = "device";
+constexpr const char* kGpuMissingDriver = "driver";
+constexpr const char* kGpuMissingKernels = "kernels";
+
+// A GPU type this build of Cycles renders on (CUDA, OPTIX, HIP, METAL or
+// ONEAPI) and, when cyclesDevices() has no device of it, why (one of
+// kGpuMissing*; empty when it has one).
+struct GpuTypeInfo {
+  std::string type;
+  std::string missing;
+};
+
+// The GPU types of this build, in the automatic choice's order (the
+// worker's --list-devices "gpu_types", mitcad#5527); empty for a build
+// with the CPU only. Initialises Cycles as cyclesDevices() does.
+std::vector<GpuTypeInfo> cyclesGpuTypes(const std::string& kernelFolder);
+
 // Cycles on the options' device; null with the reason in `error` when it
 // cannot start. Interactive: each change restarts from a lower resolution,
 // and its first frame is denoised as a preview (Open Image Denoise's fast

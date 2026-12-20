@@ -2837,3 +2837,147 @@ fn a_plane_lying_along_a_path_faces_out_of_its_turn() {
         assert!((n[2].abs() - 1.0).abs() < 1e-9, "{square}");
     }
 }
+
+// Axis Parallel Through Point (mitcad#5563).
+
+fn datum(doc: &Document<GeoKernel>, uid: &str) -> Value {
+    query(doc, json!({"query": "datum", "uid": uid}))
+}
+
+fn vec3(value: &Value) -> Vec3 {
+    std::array::from_fn(|i| value[i].as_f64().expect("a number"))
+}
+
+#[test]
+fn axes_parallel_to_a_line_through_a_point() {
+    // The block x 0..60, y 0..40, z 0..20; F3 a construction point at its
+    // top front left corner.
+    let mut doc = block();
+    let corner = point(
+        &mut doc,
+        json!({"type": "point", "point": vertex([&side(LEFT), &side(FRONT), &top()])}),
+    );
+    assert_eq!(corner["uid"], "F3");
+    assert_near(&corner["point"], [0.0, 0.0, 20.0]);
+
+    // Parallel to the block's back right edge (F4), through the
+    // construction point (F5).
+    let back_right = edge(&side(RIGHT), &side(BACK));
+    let along_edge = axis(&mut doc, json!({"type": "edge", "edge": back_right}));
+    assert_near(&along_edge["direction"], [0.0, 0.0, 1.0]);
+    let beside_edge = axis(
+        &mut doc,
+        json!({"type": "parallel_through_point", "line": back_right, "point": "F3"}),
+    );
+    assert_eq!(beside_edge["uid"], "F5");
+    assert_eq!(beside_edge["type"], "axis");
+    assert_near(&beside_edge["origin"], [0.0, 0.0, 20.0]);
+    assert_near(&beside_edge["direction"], [0.0, 0.0, 1.0]);
+
+    // Parallel to the origin X axis, through the top back right vertex (F6).
+    let beside_x = axis(
+        &mut doc,
+        json!({"type": "parallel_through_point", "line": "x",
+               "point": vertex([&side(RIGHT), &side(BACK), &top()])}),
+    );
+    assert_near(&beside_x["origin"], [60.0, 40.0, 20.0]);
+    assert_near(&beside_x["direction"], [1.0, 0.0, 0.0]);
+
+    // Parallel to a construction axis (F7, the block's diagonal), through
+    // the construction point (F8).
+    let diagonal = axis(
+        &mut doc,
+        json!({"type": "two_points", "point1": vertex([&side(LEFT), &side(FRONT), &bottom()]),
+               "point2": vertex([&side(RIGHT), &side(BACK), &top()])}),
+    );
+    assert_eq!(diagonal["uid"], "F7");
+    let beside_diagonal = axis(
+        &mut doc,
+        json!({"type": "parallel_through_point", "line": "F7", "point": "F3"}),
+    );
+    assert_eq!(beside_diagonal["uid"], "F8");
+    assert_near(&beside_diagonal["origin"], [0.0, 0.0, 20.0]);
+    assert_near(
+        &beside_diagonal["direction"],
+        unit([60.0, 40.0, 20.0]).unwrap(),
+    );
+
+    // Parallel to a sketch line (the rectangle's front line), as Axis
+    // Through Edge takes its direction, through the top back left vertex.
+    let sketch_line = json!({"sketch": "F1", "curve": "c1"});
+    let along_line = axis(&mut doc, json!({"type": "edge", "edge": sketch_line}));
+    let beside_line = axis(
+        &mut doc,
+        json!({"type": "parallel_through_point", "line": sketch_line,
+               "point": vertex([&side(BACK), &side(LEFT), &top()])}),
+    );
+    assert_near(&beside_line["origin"], [0.0, 40.0, 20.0]);
+    assert_near(&beside_line["direction"], vec3(&along_line["direction"]));
+    assert!(
+        (vec3(&beside_line["direction"])[0].abs() - 1.0).abs() < 1e-9,
+        "{beside_line}"
+    );
+
+    // A point on the line gives the same axis as Axis Through Edge.
+    let on_edge = axis(
+        &mut doc,
+        json!({"type": "parallel_through_point", "line": back_right,
+               "point": vertex([&side(RIGHT), &side(BACK), &bottom()])}),
+    );
+    assert_near(&on_edge["origin"], vec3(&along_edge["origin"]));
+    assert_near(&on_edge["direction"], vec3(&along_edge["direction"]));
+
+    // Flip reverses it as for the other axes.
+    let flipped = command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "construction_axis", "flip": true,
+               "definition": {"type": "parallel_through_point", "line": back_right, "point": "F3"}}}),
+    );
+    let flipped = datum(&doc, flipped["uid"].as_str().unwrap());
+    assert_near(&flipped["origin"], [0.0, 0.0, 20.0]);
+    assert_near(&flipped["direction"], [0.0, 0.0, -1.0]);
+
+    // The block grows to 25 mm (d3): the point and the diagonal move, and
+    // the axes stay parallel to their lines through their points.
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "d3", "value": 25}),
+    );
+    let moved = datum(&doc, "F8");
+    assert_near(&moved["origin"], [0.0, 0.0, 25.0]);
+    assert_near(&moved["direction"], unit([60.0, 40.0, 25.0]).unwrap());
+    assert_near(
+        &datum(&doc, "F7")["direction"],
+        unit([60.0, 40.0, 25.0]).unwrap(),
+    );
+    assert_near(&datum(&doc, "F5")["origin"], [0.0, 0.0, 25.0]);
+    assert_near(&datum(&doc, "F6")["origin"], [60.0, 40.0, 25.0]);
+
+    // The point moved by an edit of its own: the axis follows it.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": "F3", "def": {"type": "construction_point",
+               "definition": {"type": "point",
+                              "point": vertex([&side(FRONT), &side(RIGHT), &bottom()])}}}),
+    );
+    let followed = datum(&doc, "F8");
+    assert_near(&followed["origin"], [60.0, 0.0, 0.0]);
+    assert_near(&followed["direction"], unit([60.0, 40.0, 25.0]).unwrap());
+
+    // The point must be a point; the definition is saved and loaded as is.
+    let error = command_error(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "construction_axis",
+               "definition": {"type": "parallel_through_point", "line": "x", "point": "xy"}}}),
+    );
+    assert!(error.contains("is not a point or a vertex"), "{error}");
+    let saved = doc.to_json();
+    assert!(saved.contains("\"parallel_through_point\""), "{saved}");
+    let mut loaded = Document::from_json(&saved, GeoKernel::default()).unwrap();
+    loaded.recompute();
+    assert_eq!(loaded.to_json(), saved);
+    assert_eq!(
+        query(&loaded, json!({"query": "datums"})),
+        query(&doc, json!({"query": "datums"}))
+    );
+}

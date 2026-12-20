@@ -21,8 +21,9 @@
 # Preferences is a dialog on Windows and Linux (applied with OK) and the
 # Settings window on macOS (applied as it changes). Return (OK) is pressed
 # in the empty search field (mitcad#2187). Run by
-# tools/ui-sketch-project-picks-test.sh and, on macOS,
-# tools/ui-macos-sketch-project-picks-test.sh in the Floating and the
+# tools/ui-sketch-project-picks-test.sh, on macOS
+# tools/ui-macos-sketch-project-picks-test.sh and on Windows
+# tools/ui-windows-sketch-project-picks-test.ps1, in the Floating and the
 # Docked layout.
 wait-idle
 dblclick-logged '^Timeline Sketch2 at '

@@ -35,9 +35,12 @@ wait-idle
 drawing-sheet-click 160.3 161.3
 wait-log '^Drawing point 1 at 160[.]0,161[.]0 [(]snapped[)]$'
 # Near nothing, it lands on the pixel's place, a tenth or two off, and
-# turns upright from the first (mitcad#5003: within 4 degrees of 90).
+# turns upright from the first (mitcad#5003: within 4 degrees of 90). Up to
+# half a pixel off: with the 2D drafting's command line under it the sheet
+# is fitted smaller (1.59 pixels per mm at 1280 x 800, about 0.3 mm in
+# half a pixel; mitcad#5618).
 drawing-sheet-click 160 180
-wait-log '^Drawing point 2 at (159[.]9|160[.]0),(179[.]8|179[.]9|180[.]0)( [(]at 90 degrees[)])?$'
+wait-log '^Drawing point 2 at (159[.]9|160[.]0),(179[.][7-9]|180[.][0-3])( [(]at 90 degrees[)])?$'
 wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"line")(?=.*"refs":\[\{"body":"F1[.]b0")'
 expect-no-log '^Drawing command refused'
 wait-idle

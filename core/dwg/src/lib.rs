@@ -20,6 +20,9 @@
 //! The writer ([`write`], mitcad#728): a 2D drawing (the drawing export's
 //! sheets) as an R2000 file; [`flat`] reads such content back.
 //!
+//! The 2D content ([`to_dxf`], mitcad#4752): every object decoded into
+//! the groups DXF gives it, read by the drafting crate's DXF reader.
+//!
 //! The format knowledge comes from the Open Design Specification for .dwg
 //! files (Open Design Alliance), a published description of the format.
 
@@ -44,6 +47,21 @@ pub mod testfile;
 // The 2D drawing writer (mitcad#728) and its read-back.
 pub mod flat;
 pub mod write;
+// The 2D content as DXF's groups, for the drafting crate (mitcad#4752),
+// and the test writers it and the drafting crate's tests use.
+#[doc(hidden)]
+pub mod fixture;
+#[doc(hidden)]
+pub mod sample2d;
+// Named views and viewport configurations of every version (mitcad#4877).
+#[doc(hidden)]
+pub mod sample_views;
+pub mod to_dxf;
+// The 2D content written from DXF's groups as a drawing of any version
+// the reader reads from R2000 on: the reader's inverse (mitcad#4877).
+pub mod from_dxf;
+// A damaged drawing read as far as it can be (Recover, mitcad#5229).
+pub mod recover;
 
 use std::collections::BTreeMap;
 use std::fmt;

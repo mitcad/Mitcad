@@ -72,7 +72,9 @@ pub(super) trait SketchClipboardOps<K: Kernel> {
     /// its lone `points` (sketch coordinates, for the paste's preview), and
     /// how many constraints and dimensions it `kept` and `left_out`, and
     /// `held`: `[x, y]`, the directions its constraints and dimensions hold
-    /// it to the origin and axes in, which a paste cannot move it along.
+    /// it to the origin and axes in, which a paste cannot move it along;
+    /// `clip`: the same curves, points and texts as a drafting clip
+    /// (mitcad#4754), null when none of them is one.
     fn sketch_fragment_json(&self, query: &FragmentQuery) -> Result<Value, ApiError>;
 
     /// `sketch.paste`: a fragment into a sketch, its base point at `at`
@@ -157,6 +159,15 @@ impl<K: Kernel> SketchClipboardOps<K> for Document<K> {
         }
         let kept = fragment.constraints.len() + fragment.dimensions.len();
         let held = held(&fragment);
+        // The same curves, points and texts as a drafting clip, which a
+        // drawing's PasteClip pastes (mitcad#4754).
+        let texts: Vec<_> = fragment.texts.iter().map(|t| t.id).collect();
+        let clip = super::drafting_sketch::fragment_clip(
+            output,
+            &fragment.entities,
+            &texts,
+            fragment.base,
+        );
         Ok(json!({
             "sketch": uid,
             "sketch_name": entry.name,
@@ -169,6 +180,7 @@ impl<K: Kernel> SketchClipboardOps<K> for Document<K> {
             "left_out": fragment.left_out,
             "held": held,
             "fragment": fragment,
+            "clip": clip,
         }))
     }
 

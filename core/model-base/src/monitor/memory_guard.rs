@@ -698,12 +698,21 @@ mod tests {
         let monitor = Arc::new(RecomputeMonitor::new());
         let calls = Arc::new(AtomicUsize::new(0));
         let counted = Arc::clone(&calls);
+        let seen = Arc::clone(&calls);
         let measure = move || {
             let n = counted.fetch_add(1, Ordering::SeqCst);
             reading(0.3 + 0.0005 * n as f64, 0)
         };
-        let value = guarded(&monitor, measure, || {
-            std::thread::sleep(Duration::from_millis(300));
+        // At least 300 ms and until the guard measured a few times: on a
+        // loaded machine its thread may not run within a fixed 300 ms
+        // (0.94.0-rc8 on Windows: fewer than 3 measurements).
+        let value = guarded(&monitor, measure, move || {
+            let start = Instant::now();
+            while (start.elapsed() < Duration::from_millis(300) || seen.load(Ordering::SeqCst) < 3)
+                && start.elapsed() < Duration::from_secs(30)
+            {
+                std::thread::sleep(Duration::from_millis(5));
+            }
             7
         });
         assert_eq!(value, 7);

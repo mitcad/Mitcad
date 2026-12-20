@@ -70,24 +70,51 @@ $ellipsis = [string][char]0x2026
 function Menu-Entries {
   return @("$(Ui-LastMatch '^Context menu: (.*)$')" -split ' \| ' | ForEach-Object { $_.Replace($ellipsis, '...') })
 }
-# Expect-Entry "entry" $true|$false: whether the context menu has it.
+# Link-Entries: the entries of that menu's Link submenu (mitcad#5640: a
+# linked design's own entries), logged as "Context menu Link: A | B" just
+# before the menu's own line; none when the menu has no Link.
+function Link-Entries {
+  $lines = @(Ui-LogLines)
+  for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+    if (-not $lines[$i].StartsWith('Context menu: ')) { continue }
+    for ($j = $i - 1; $j -ge 0 -and $lines[$j].StartsWith('Context menu '); $j--) {
+      if ($lines[$j].StartsWith('Context menu Link: ')) {
+        return @($lines[$j].Substring(19) -split ' \| ' | ForEach-Object { $_.Replace($ellipsis, '...') })
+      }
+    }
+    return @()
+  }
+  return @()
+}
+# Expect-Entry "entry" $true|$false: whether the context menu has it, at
+# its top level or in Link.
 function Expect-Entry([string]$Entry, [bool]$Present) {
-  $entries = Menu-Entries
+  $entries = @(Menu-Entries) + @(Link-Entries)
   if (($entries -contains $Entry) -ne $Present) {
     Ui-Fail "'$Entry' $(if ($Present) { 'is not' } else { 'is' }) in the context menu: $($entries -join ' | ')"
   }
   Write-Host "ok   the context menu $(if ($Present) { 'has' } else { 'has no' }) $Entry"
 }
 # Menu-Choose "entry": the entry chosen with the keys, as the menu opens
-# with nothing active.
+# with nothing active; an entry of Link by Link and Right, which opens it
+# with its first entry active.
 function Menu-Choose([string]$Entry) {
   $entries = Menu-Entries
   $index = [array]::IndexOf($entries, $Entry)
-  if ($index -lt 0) { Ui-Fail "'$Entry' is not in the context menu: $($entries -join ' | ')" }
+  $inLink = -1
+  if ($index -lt 0) {
+    $inLink = [array]::IndexOf(@(Link-Entries), $Entry)
+    $index = [array]::IndexOf($entries, 'Link')
+    if ($inLink -lt 0 -or $index -lt 0) { Ui-Fail "'$Entry' is not in the context menu: $($entries -join ' | ')" }
+  }
   # The entries the arrow keys pass over (Ui-MenuSkipped) left out.
   $downs = $index + 1 - (Ui-MenuSkipped $index)
   Ui-Step $Entry {
     for ($i = 0; $i -lt $downs; $i++) { Ui-Key 'Down' }
+    if ($inLink -ge 0) {
+      Ui-Key 'Right'
+      for ($i = 0; $i -lt $inLink; $i++) { Ui-Key 'Down' }
+    }
     Ui-Key 'Return'
   }
 }

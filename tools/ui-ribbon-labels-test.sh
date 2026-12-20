@@ -14,7 +14,9 @@
 # icons makes the rows higher
 # and puts Sketch, Extrude, Revolve and Hole under the SOLID tab's Create
 # buttons, Create and Modify stay whole in a wide window and the groups
-# fold from the right in a narrow one; Icons only again. The toolbar is
+# fold from the right in a narrow one (in the toolbar panel a collapsed
+# group keeps its first command's label under its icon, mitcad#5503);
+# Icons only again. The toolbar is
 # lower with Icons only than with labels, also after another tab and the
 # Render workspace (mitcad#2092, GitHub mitcad/Mitcad#478); a third run
 # starts Floating again with Icons only kept and Icon size 150 %.
@@ -52,6 +54,18 @@ run_layout() {
   UI_RUNNER=""
   ui_expect_log 'TestDriver: done' "the ribbon's labels ($1)"
   ui_expect_log 'Ribbon group SOLID/CREATE labels: Sketch, Extrude, Revolve, Hole' "the Create group's labels ($1)"
+  # The toolbar panel's collapsed group shows its first command's label
+  # under its icon (mitcad#5503): the Manage tab's Design group, the last
+  # one, collapses in the narrow window of step 3 (Recompute All, its
+  # short label Recompute).
+  if [ "$1" = floating ]; then
+    if grep -qE '^Ribbon collapsed group MANAGE/DESIGN label: Recompute$' "$UI_LOG"; then
+      echo "ok   the collapsed Design group's label ($1)"
+    else
+      ui_fail "the collapsed Design group shows no label ($1)"
+      exit 1
+    fi
+  fi
 }
 
 run_layout floating

@@ -4,8 +4,13 @@
 //!
 //! A form is an ordered list of fields. Each field writes one property,
 //! named by its set and key, with an editor: text, a number, yes/no or one
-//! of fixed choices; it may have a default (shown when the owner has no
-//! value yet) and be required. The design keeps its forms
+//! of fixed choices, and since mitcad#5675 every type Add Property offers
+//! (a whole number, a length, an area, a volume, a mass, an angle, a date,
+//! one of the design's own types), which makes a property of that type
+//! when the owner has none; it may have a default (shown when the owner
+//! has no value yet) and be required. A forms file is written as version 2
+//! only when a field has one of the editors of mitcad#5675, else as
+//! version 1, which older MitCad versions read. The design keeps its forms
 //! (`DocState::property_forms`, the file's `property_forms`); a forms
 //! file (the `property_forms` query's `file`, read by
 //! `import_property_forms`) takes them to another design.
@@ -24,12 +29,17 @@ use super::properties::ShownProperty;
 use super::{Document, ModelError, invalid};
 use crate::kernel::Kernel;
 use crate::properties::{
-    BaseType, PropertyOwner, PropertyValue, Source, check_key, check_set_name, same_name,
+    BaseType, PropertyOwner, PropertyValue, Source, check_key, check_set_name, format_value,
+    parameter_reference, same_name,
 };
 
 /// What a forms file says it is (`format`), and its version.
 pub const FORMS_FILE_FORMAT: &str = "mitcad-property-forms";
-pub const FORMS_FILE_VERSION: u64 = 1;
+pub const FORMS_FILE_VERSION: u64 = 2;
+/// The version of a forms file whose fields use only the editors of
+/// version 1 (text, number, yes/no, choice): written so, older MitCad
+/// versions read it as before (mitcad#5675).
+const FORMS_FILE_FIRST_VERSION: u64 = 1;
 
 /// How a field is edited, and so what its value is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +53,27 @@ pub enum FormEditor {
     YesNo,
     /// One of the field's choices.
     Choice,
+    // The property types Add Property offers (mitcad#5675): a field with
+    // one of them makes a property of that type when the owner has none,
+    // and reads its value as Add Property does.
+    /// A whole number.
+    Integer,
+    /// A length: a number in the design's length unit, a value with its
+    /// unit, or `{param:Name}` of a length parameter.
+    Length,
+    /// An area, as a length.
+    Area,
+    /// A volume, as a length.
+    Volume,
+    /// A mass: a number in the design's mass unit or a value with its
+    /// unit.
+    Mass,
+    /// An angle, as a length.
+    Angle,
+    /// A date, `YYYY-MM-DD`.
+    Date,
+    /// One of the design's own types, named by the field's `own_type`.
+    OwnType,
 }
 
 impl FormEditor {
@@ -52,7 +83,38 @@ impl FormEditor {
             Self::Number => "number",
             Self::YesNo => "yes_no",
             Self::Choice => "choice",
+            Self::Integer => "integer",
+            Self::Length => "length",
+            Self::Area => "area",
+            Self::Volume => "volume",
+            Self::Mass => "mass",
+            Self::Angle => "angle",
+            Self::Date => "date",
+            Self::OwnType => "own_type",
         }
+    }
+
+    /// The standard type a field of this editor writes when the owner has
+    /// no property it fits (none: an own type's field, the field's type).
+    fn base(self) -> Option<BaseType> {
+        Some(match self {
+            Self::Text | Self::Choice => BaseType::Text,
+            Self::Number => BaseType::Number,
+            Self::YesNo => BaseType::Boolean,
+            Self::Integer => BaseType::Integer,
+            Self::Length => BaseType::Length,
+            Self::Area => BaseType::Area,
+            Self::Volume => BaseType::Volume,
+            Self::Mass => BaseType::Mass,
+            Self::Angle => BaseType::Angle,
+            Self::Date => BaseType::Date,
+            Self::OwnType => return None,
+        })
+    }
+
+    /// Whether a forms file of version 1 knows it (mitcad#5675).
+    fn first_version(self) -> bool {
+        matches!(self, Self::Text | Self::Number | Self::YesNo | Self::Choice)
     }
 }
 
@@ -72,6 +134,9 @@ pub struct PropertyFormField {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
     pub editor: FormEditor,
+    /// The design's own type an `own_type` field writes (mitcad#5675).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub own_type: String,
     /// A choice field's values, in their order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
@@ -174,6 +239,50 @@ fn field_default(field: &PropertyFormField, label: &str) -> Result<Option<Value>
             )),
             _ => return Err(wrong("one of its choices")),
         },
+        // The editors of mitcad#5675.
+        FormEditor::Integer => match default {
+            Value::Number(n) => Some(json!(n.as_i64().ok_or_else(|| wrong("a whole number"))?)),
+            Value::String(text) if text.trim().is_empty() => None,
+            Value::String(text) => Some(json!(
+                text.trim()
+                    .parse::<i64>()
+                    .map_err(|_| wrong("a whole number"))?
+            )),
+            _ => return Err(wrong("a whole number")),
+        },
+        // A number in the type's unit, or a value as typed (`12 mm`,
+        // `{param:Length}`), read when the form is applied.
+        FormEditor::Length
+        | FormEditor::Area
+        | FormEditor::Volume
+        | FormEditor::Mass
+        | FormEditor::Angle => match default {
+            Value::Number(n) => Some(json!(
+                n.as_f64()
+                    .filter(|n| n.is_finite())
+                    .ok_or_else(|| wrong("a number"))?
+            )),
+            Value::String(text) if text.trim().is_empty() => None,
+            Value::String(text) => Some(json!(text.trim())),
+            _ => return Err(wrong("a number or a value with its unit")),
+        },
+        FormEditor::Date => match default {
+            Value::String(text) if text.trim().is_empty() => None,
+            Value::String(text) => {
+                match PropertyValue::Text(text.trim().to_owned()).conform(BaseType::Date) {
+                    Ok(PropertyValue::Text(date)) => Some(json!(date)),
+                    _ => return Err(wrong("a date (YYYY-MM-DD)")),
+                }
+            }
+            _ => return Err(wrong("a date (YYYY-MM-DD)")),
+        },
+        // Read as the type reads it when the form is applied.
+        FormEditor::OwnType => match default {
+            Value::String(text) if text.trim().is_empty() => None,
+            Value::String(text) => Some(json!(text.trim())),
+            Value::Number(_) | Value::Bool(_) => Some(default.clone()),
+            _ => return Err(wrong("a value")),
+        },
     })
 }
 
@@ -236,11 +345,29 @@ impl PropertyForm {
                 }
                 _ => {}
             }
+            // An own type's field names its type; no other field does
+            // (mitcad#5675).
+            let own_type = field.own_type.trim().to_owned();
+            match field.editor {
+                FormEditor::OwnType if own_type.is_empty() => {
+                    return Err(format!(
+                        "{name}: the field {shown} needs the property type it writes"
+                    ));
+                }
+                FormEditor::OwnType => {}
+                _ if !own_type.is_empty() => {
+                    return Err(format!(
+                        "{name}: only a field of an own type names a type, not {shown}"
+                    ));
+                }
+                _ => {}
+            }
             let mut field = PropertyFormField {
                 set,
                 key,
                 label,
                 editor: field.editor,
+                own_type,
                 choices,
                 default: field.default,
                 required: field.required,
@@ -372,9 +499,20 @@ impl<K: Kernel> Document<K> {
                 .map(|name| self.property_form(name).cloned())
                 .collect::<Result<_, _>>()?,
         };
+        // Version 2 only when a field needs it (mitcad#5675): a file of the
+        // first editors stays readable by older MitCad versions.
+        let version = if forms
+            .iter()
+            .flat_map(|f| &f.fields)
+            .all(|f| f.editor.first_version())
+        {
+            FORMS_FILE_FIRST_VERSION
+        } else {
+            FORMS_FILE_VERSION
+        };
         let file = FormsFile {
             format: FORMS_FILE_FORMAT.to_owned(),
-            version: FORMS_FILE_VERSION,
+            version,
             forms,
         };
         let mut text = serde_json::to_string_pretty(&file)
@@ -431,7 +569,9 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The type a field's value is set as: the shown property's when its
-    /// editor fits it (an own type, a length), else the editor's own.
+    /// editor fits it (an own type, a length for a number), else the
+    /// editor's own: its standard type, or an own type's field its type
+    /// (mitcad#5675).
     fn field_type(&self, field: &PropertyFormField, shown: Option<&ShownProperty>) -> String {
         let store = &self.state.properties;
         let existing = shown.and_then(|s| {
@@ -440,19 +580,21 @@ impl<K: Kernel> Document<K> {
                 .ok()
                 .map(|base| (s.property.ty.clone(), base))
         });
+        let Some(own) = field.editor.base() else {
+            // An own type's field writes its type, in the type's spelling.
+            return store
+                .own_type(&field.own_type)
+                .map_or_else(|| field.own_type.clone(), |t| t.name.clone());
+        };
         let fits = |base: BaseType| match field.editor {
-            FormEditor::Text | FormEditor::Choice => base == BaseType::Text,
             FormEditor::Number => base.is_numeric(),
-            FormEditor::YesNo => base == BaseType::Boolean,
+            // Text, a choice, yes/no and the types of mitcad#5675: a
+            // property of the same base (an own type based on it too).
+            _ => base == own,
         };
         match existing {
             Some((ty, base)) if fits(base) => ty,
-            _ => match field.editor {
-                FormEditor::Text | FormEditor::Choice => "text",
-                FormEditor::Number => "number",
-                FormEditor::YesNo => "boolean",
-            }
-            .to_owned(),
+            _ => own.as_str().to_owned(),
         }
     }
 
@@ -531,17 +673,37 @@ impl<K: Kernel> Document<K> {
                         continue;
                     }
                 },
+                // An own type's value as given (mitcad#5675), read as the
+                // type reads it.
+                (FormEditor::OwnType, Value::String(text)) => json!(text.trim()),
+                (FormEditor::OwnType, other) => other.clone(),
                 // A number as text: read in the property's unit, or with
-                // its own (`12 mm`).
-                (FormEditor::Number, other) => json!(input_text(other)),
+                // its own (`12 mm`); a number or quantity also as one
+                // parameter reference (`{param:Length}`, mitcad#5434); a
+                // whole number and a date as text too (mitcad#5675).
+                (
+                    FormEditor::Number
+                    | FormEditor::Integer
+                    | FormEditor::Length
+                    | FormEditor::Area
+                    | FormEditor::Volume
+                    | FormEditor::Mass
+                    | FormEditor::Angle
+                    | FormEditor::Date,
+                    other,
+                ) => json!(input_text(other)),
             };
             let ty = self.field_type(field, current);
             let value = match self.property_value_of(&ty, &input, None) {
                 Ok(value) => value,
                 Err(error) => {
                     let own = store.own_type(&ty).filter(|t| !t.values.is_empty());
+                    // A parameter that does not fit says why
+                    // (mitcad#5675: `the parameter is a length, not an
+                    // area`).
+                    let reference = input.as_str().and_then(parameter_reference).is_some();
                     let message = match (own, store.base_of(&ty)) {
-                        (None, Ok(base)) => format!(
+                        (None, Ok(base)) if !reference => format!(
                             "{label} needs {}, not “{}”",
                             kind_in_words(base),
                             input_text(&input)
@@ -664,10 +826,17 @@ impl<K: Kernel> Document<K> {
             let current = Self::field_shown(&shown, field);
             let (value, from) = match current {
                 Some(current) => {
-                    let text = self.property_json(current)["text"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_owned();
+                    let shown = self.property_json(current);
+                    let text = shown["text"].as_str().unwrap_or_default().to_owned();
+                    // What the field edits (mitcad#5675): a value that
+                    // refers to others as written, a number shown rounded
+                    // as its value, so that applying the form unchanged
+                    // keeps it.
+                    let editable = shown
+                        .get("written")
+                        .or_else(|| shown.get("edit_text"))
+                        .and_then(Value::as_str)
+                        .map_or_else(|| text.clone(), str::to_owned);
                     let value = match (field.editor, &current.property.value) {
                         (FormEditor::YesNo, PropertyValue::Boolean(b)) => json!(b),
                         (FormEditor::YesNo, _) => {
@@ -693,7 +862,10 @@ impl<K: Kernel> Document<K> {
                         {
                             json!(crate::expr::format_number(*n, 6))
                         }
-                        _ => json!(text),
+                        (FormEditor::Integer, PropertyValue::Integer(i)) => json!(i.to_string()),
+                        // An own yes/no type's field as true or false.
+                        (FormEditor::OwnType, PropertyValue::Boolean(b)) => json!(b),
+                        _ => json!(editable),
                     };
                     let from = if current.inherited || current.property.source == Source::Library {
                         "inherited"
@@ -719,6 +891,22 @@ impl<K: Kernel> Document<K> {
             entry["from"] = json!(from);
             if let Some(current) = current {
                 entry["type"] = json!(current.property.ty);
+            }
+            // An own type's field (mitcad#5675): its type's base, and the
+            // values it allows as text, to choose from.
+            if field.editor == FormEditor::OwnType
+                && let Some(own) = self.state.properties.own_type(&field.own_type)
+            {
+                entry["base"] = json!(own.base.as_str());
+                if !own.values.is_empty() {
+                    let unit = self.property_unit(&own.name);
+                    let texts: Vec<String> = own
+                        .values
+                        .iter()
+                        .map(|v| format_value(own.base, v, unit, own.unit.as_deref()))
+                        .collect();
+                    entry["values"] = json!(texts);
+                }
             }
             fields.push(entry);
         }

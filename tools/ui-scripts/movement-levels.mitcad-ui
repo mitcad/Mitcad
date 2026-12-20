@@ -47,10 +47,9 @@ capture-undo-depth joints
 mark
 pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
 wait-log '^Drag hint: The Mode is Joints: components move only along their joints' 10
-pointer-logged press '^Body F3[.]b0 in O3 at ' left
-pointer-logged move '^Body F3[.]b0 in O3 at ' left -40 -20
-pointer-logged move '^Body F3[.]b0 in O3 at ' left -80 -40
-pointer-logged release '^Body F3[.]b0 in O3 at ' left -80 -40
+# Keep the press and moves in one gesture so the held pick list cannot
+# open while the driver waits to start the next pointer step.
+drag-from '^Body F3[.]b0 in O3 at ' -80 -40
 wait-log '^Selected: ' 10
 wait-idle
 expect-no-log '^Drag of Loose:1 started'
@@ -65,11 +64,8 @@ expect-undo-depth ${joints} 0
 mark
 pointer-logged move '^Body F2[.]b0 in O2 at ' none 0 0
 wait-log '^Drag hint: Drag to move Stem:1' 10
-pointer-logged press '^Body F2[.]b0 in O2 at ' left
-pointer-logged move '^Body F2[.]b0 in O2 at ' left 0 10
+drag-from '^Body F2[.]b0 in O2 at ' 0 20
 wait-log '^Drag of Stem:1 started at ' 10
-pointer-logged move '^Body F2[.]b0 in O2 at ' left 0 20
-pointer-logged release '^Body F2[.]b0 in O2 at ' left 0 20
 wait-log '^Dragged Stem:1 to \(' 30
 wait-idle
 expect-undo-depth ${joints} 1
@@ -89,11 +85,8 @@ capture-undo-depth play
 mark
 pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
 wait-log '^Drag hint: Drag to pose Loose:1' 10
-pointer-logged press '^Body F3[.]b0 in O3 at ' left
-pointer-logged move '^Body F3[.]b0 in O3 at ' left 20 0
+drag-from '^Body F3[.]b0 in O3 at ' 40 0
 wait-log '^Drag of Loose:1 started at .* to pose it$' 10
-pointer-logged move '^Body F3[.]b0 in O3 at ' left 40 0
-pointer-logged release '^Body F3[.]b0 in O3 at ' left 40 0
 wait-log '^Posed Loose:1 by \(' 30
 wait-idle
 # A change of the design: refused, naming the Mode. Before the stem's
@@ -107,12 +100,9 @@ expect-document-modified no
 mark
 pointer-logged move '^Body F2[.]b0 in O2 at ' none 0 0
 wait-log '^Drag hint: Drag to move Stem:1 .*\(Play: shown only, nothing is kept\)$' 10
-pointer-logged press '^Body F2[.]b0 in O2 at ' left
-pointer-logged move '^Body F2[.]b0 in O2 at ' left 0 -10
+drag-from '^Body F2[.]b0 in O2 at ' 0 -20
 wait-log '^Drag of Stem:1 started at .* to show it moved \(Play\)$' 10
-pointer-logged move '^Body F2[.]b0 in O2 at ' left 0 -20
 wait-log '^Drag preview of Stem:1: ' 30
-pointer-logged release '^Body F2[.]b0 in O2 at ' left 0 -20
 wait-log '^Play: Stem:1 shown moved along its joints, nothing kept$' 30
 wait-idle
 expect-no-log '^Dragged Stem:1'
@@ -131,10 +121,16 @@ mark
 key ctrl+w
 wait-log '^Document closed' 30
 wait-idle
+# Start the file dialog in this test's own folder.
+set-setting fileDialogs/open '${MITCAD_TEST_WORK}'
 command file.open_read_only
+wait-log '^Dialog folder open: ${MITCAD_TEST_WORK:re}$' 10
 focus-dialog '^Open Read-Only$' 20
+focus-widget fileNameEdit
+key Ctrl+a
 type '${MITCAD_TEST_WORK}/movement-levels.mitcad'
 key Return
+wait-log '^Open Read-Only: ${MITCAD_TEST_WORK:re}/movement-levels[.]mitcad$' 30
 focus-main
 wait-log '^Read-only: on' 30
 wait-idle
@@ -151,11 +147,8 @@ wait-idle
 mark
 pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
 wait-log '^Drag hint: Drag to pose Loose:1' 10
-pointer-logged press '^Body F3[.]b0 in O3 at ' left
-pointer-logged move '^Body F3[.]b0 in O3 at ' left 20 0
+drag-from '^Body F3[.]b0 in O3 at ' 40 0
 wait-log '^Drag of Loose:1 started at .* to pose it$' 10
-pointer-logged move '^Body F3[.]b0 in O3 at ' left 40 0
-pointer-logged release '^Body F3[.]b0 in O3 at ' left 40 0
 wait-log '^Posed Loose:1 by \(' 30
 wait-idle
 expect-document-modified no

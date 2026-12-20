@@ -14,10 +14,12 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <exception>
 #include <initializer_list>
 #include <iostream>
 #include <string>
 #include <map>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -51,19 +53,8 @@ namespace {
 
 QJsonValue query(const mitcad::Document& document, const QString& name) { return renderQuery(document, name); }
 
-// A placement of the model's queries: 3 or 4 rows of 4 numbers.
-gp_Trsf trsfOf(const QJsonArray& rows) {
-  const auto at = [&rows](int r, int c) { return rows[r].toArray()[c].toDouble(); };
-  gp_Trsf trsf;
-  if (rows.size() >= 3) {
-    trsf.SetValues(at(0, 0), at(0, 1), at(0, 2), at(0, 3), at(1, 0), at(1, 1), at(1, 2), at(1, 3), at(2, 0),
-                   at(2, 1), at(2, 2), at(2, 3));
-  }
-  return trsf;
-}
-
 const char* const kUsage = R"(usage: mitcad-cli render <file.mitcad|script.json> -o <image> [--view <name>]
-         [--size WxH] [--samples N] [--time-limit SECONDS] [--format png|png16|jpeg|exr]
+         [--shot <name>] [--display-state <name>] [--size WxH] [--samples N] [--time-limit SECONDS] [--format png|png16|jpeg|exr]
          [--quality 1-100] [--transparent] [--no-denoise] [--device auto|cpu|cuda|<id>]
          [--worker <mitcad-render>]
        mitcad-cli render --list-devices [--worker <mitcad-render>])";
@@ -82,125 +73,18 @@ QJsonValue renderQuery(const mitcad::Document& document, const QString& name) {
 }
 
 DocumentScene documentScene(const mitcad::Document& document, const QString& folder, const QJsonArray& instances) {
-  // The bodies' appearances and their faces' (mitcad#53); textures with
-  // their image files, of the appearances in use (the library's woods and
-  // panels have textures too, mitcad#2186).
-  QHash<QString, Appearance> known =
-      appearancesById(appearancesOf(query(document, QStringLiteral("appearances")).toArray()));
-  const QJsonArray bodiesListed = query(document, QStringLiteral("bodies")).toArray();
-  QSet<QString> used;
-  for (const QJsonValue& value : bodiesListed) {
-    const QJsonObject body = value.toObject();
-    used.insert(body.value(QStringLiteral("appearance")).toString());
-    for (const QJsonValue& face : body.value(QStringLiteral("face_appearances")).toArray()) {
-      used.insert(face.toObject().value(QStringLiteral("appearance")).toString());
-    }
-  }
-  for (Appearance& appearance : known) {
-    if (appearance.hasTexture && used.contains(appearance.id)) {
-      const QString id = appearance.id;
-      // The base colour's image and every map's (mitcad#314).
-      resolveTextureMaps(appearance.texture, folder, [&document, &id](const QString& map) {
-        const QJsonObject request{{QStringLiteral("query"), QStringLiteral("appearance_image")},
-                                  {QStringLiteral("id"), id},
-                                  {QStringLiteral("map"), map}};
-        const std::string answer(
-            document.query(QJsonDocument(request).toJson(QJsonDocument::Compact).toStdString()));
-        return QByteArray::fromBase64(QJsonDocument::fromJson(QByteArray::fromStdString(answer))
-                                          .object()
-                                          .value(QStringLiteral("data"))
-                                          .toString()
-                                          .toLatin1());
-      });
-    }
-  }
-  QHash<QString, Appearance> looks;
-  QHash<QString, QVector<QPair<QStringList, QString>>> faceAppearances;
-  // The way a Build panel's own grain runs (mitcad#2604), by body.
-  QHash<QString, std::array<double, 3>> grains;
-  for (const QJsonValue& value : bodiesListed) {
-    const QJsonObject body = value.toObject();
-    const QString uid = body.value(QStringLiteral("uid")).toString();
-    const auto appearance = known.constFind(body.value(QStringLiteral("appearance")).toString());
-    if (appearance != known.cend()) {
-      looks.insert(uid, appearance.value());
-    }
-    if (const std::optional<std::array<double, 3>> grain = bodyGrainOf(body)) {
-      grains.insert(uid, *grain);
-    }
-    for (const QJsonValue& face : body.value(QStringLiteral("face_appearances")).toArray()) {
-      QStringList names;
-      for (const QJsonValue& name : face.toObject().value(QStringLiteral("faces")).toArray()) {
-        names << name.toString();
-      }
-      faceAppearances[uid].append({names, face.toObject().value(QStringLiteral("appearance")).toString()});
-    }
-  }
-  DocumentScene scene;
-  for (const QJsonValue& value : instances) {
-    const QJsonObject instance = value.toObject();
-    const QString uid = instance.value(QStringLiteral("body")).toString();
-    const auto shape = document.body_shape(uid.toStdString());
-    if (!shape) {
-      continue;
-    }
-    render::SceneBody body;
-    const QString occurrence = instance.value(QStringLiteral("occurrence")).toString();
-    body.name = (occurrence.isEmpty() ? uid : uid + QLatin1Char('@') + occurrence).toStdString();
-    body.shape = shape->occt();
-    body.placement = trsfOf(instance.value(QStringLiteral("transform")).toArray());
-    body.appearance = looks.value(uid);
-    if (const auto grain = grains.constFind(uid); grain != grains.cend()) {
-      body.grain = grain.value();
-    }
-    // The body's or an occurrence's on its path (mitcad#1093).
-    body.transparent = instance.value(QStringLiteral("transparent")).toBool();
-    // The faces by their names, grouped by appearance (a face named twice
-    // takes the later one).
-    std::map<int, QString> byFace;
-    for (const auto& [names, id] : faceAppearances.value(uid)) {
-      for (const QString& name : names) {
-        for (const int face : shape->find_faces(name.toStdString())) {
-          byFace[face] = id;
-        }
-      }
-    }
-    std::map<QString, std::vector<int>> byAppearance;
-    for (const auto& [face, id] : byFace) {
-      byAppearance[id].push_back(face);
-    }
-    for (const auto& [id, faces] : byAppearance) {
-      body.faces.push_back({faces, known.value(id)});
-    }
-    // The box the views are fitted to: the body's as the model measures it
-    // (its trimmed faces', geometry::bounding_box, mitcad#2020), placed.
-    // OCCT's BRepBndLib::Add boxes a face without a mesh by its surface's
-    // control points over the face's parameters: a supplier's spline faces
-    // reached half a metre from a castor 70 mm across, which the iso view
-    // then framed as a speck (mitcad#4275).
-    const mitcad::geometry::BoundingBox bounds = mitcad::geometry::bounding_box(*shape);
-    if (!bounds.empty) {
-      for (const double x : {bounds.min.X(), bounds.max.X()}) {
-        for (const double y : {bounds.min.Y(), bounds.max.Y()}) {
-          for (const double z : {bounds.min.Z(), bounds.max.Z()}) {
-            scene.box.Add(gp_Pnt(x, y, z).Transformed(body.placement));
-          }
-        }
-      }
-    }
-    scene.bodies.push_back(std::move(body));
-  }
-  // Textures whose base colour images are missing show their base colour;
-  // maps whose images are missing are left out (mitcad#314).
-  std::vector<const Appearance*> shownLooks;
-  for (const render::SceneBody& body : scene.bodies) {
-    shownLooks.push_back(&body.appearance);
-    for (const render::SceneFaces& group : body.faces) {
-      shownLooks.push_back(&group.appearance);
-    }
-  }
-  scene.missingTextures = render::missingTextures(shownLooks);
-  return scene;
+  // The application's scene (app/render/DocumentScene.cpp, mitcad#5547),
+  // read from the document.
+  render::SceneModel model;
+  model.query = [&document](const QJsonObject& request) {
+    const std::string answer(document.query(QJsonDocument(request).toJson(QJsonDocument::Compact).toStdString()));
+    const QJsonDocument parsed = QJsonDocument::fromJson(QByteArray::fromStdString(answer));
+    return parsed.isArray() ? QJsonValue(parsed.array()) : QJsonValue(parsed.object());
+  };
+  model.bodyShape = [&document](const QString& uid) -> std::shared_ptr<geometry::Shape> {
+    return document.body_shape(uid.toStdString());
+  };
+  return render::documentScene(model, folder, instances);
 }
 
 void renderBackground(const QJsonObject& settings, QColor& top, QColor& bottom) {
@@ -216,6 +100,11 @@ int render(int argc, char* argv[], const OpenPart& open) {
   std::string input;
   std::string output;
   QString viewName;
+  // A render shot's camera and Display State, or a Display State of its own
+  // (mitcad#5538): the bodies the state shows, without applying it.
+  QString shotName;
+  QString displayState;
+  bool displayStateGiven = false;
   QJsonObject change; // of the output section
   QString worker;
   QString device = QStringLiteral("auto"); // the render device (mitcad#50)
@@ -227,6 +116,11 @@ int render(int argc, char* argv[], const OpenPart& open) {
       output = argv[++i];
     } else if (arg == "--view" && more) {
       viewName = QString::fromLocal8Bit(argv[++i]);
+    } else if (arg == "--shot" && more) {
+      shotName = QString::fromLocal8Bit(argv[++i]);
+    } else if (arg == "--display-state" && more) {
+      displayState = QString::fromLocal8Bit(argv[++i]);
+      displayStateGiven = true;
     } else if (arg == "--size" && more) {
       const QStringList parts = QString::fromLatin1(argv[++i]).split(QLatin1Char('x'));
       bool widthOk = false;
@@ -341,23 +235,78 @@ int render(int argc, char* argv[], const OpenPart& open) {
   const QSize size = render::outputSize(outputSettings, -1.0);
   const double aspect = static_cast<double>(size.width()) / size.height();
 
-  // The visible bodies as placed, with their looks (render-scene.hpp).
+  // A render shot (mitcad#5538): its camera, and its Display State unless
+  // --display-state chooses another (or none, with "").
+  QJsonObject shot;
+  if (!shotName.isEmpty()) {
+    if (!viewName.isEmpty()) {
+      return usage("give --view or --shot, not both");
+    }
+    QStringList names;
+    for (const QJsonValue& value : settings.value(QStringLiteral("shots")).toArray()) {
+      const QJsonObject candidate = value.toObject();
+      names << candidate.value(QStringLiteral("name")).toString();
+      if (candidate.value(QStringLiteral("name")).toString() == shotName ||
+          candidate.value(QStringLiteral("id")).toString() == shotName) {
+        shot = candidate;
+      }
+    }
+    if (shot.isEmpty()) {
+      std::cerr << "mitcad-cli: no shot '" << shotName.toStdString() << "': the design's shots are "
+                << (names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", "))).toStdString()
+                << "\n";
+      return 1;
+    }
+    if (!displayStateGiven) {
+      displayState = shot.value(QStringLiteral("display_state")).toString();
+    }
+  }
+
+  // The visible bodies as placed, with their looks (render-scene.hpp): those
+  // the design shows, or those a Display State shows without applying it
+  // (mitcad#5538). A shot's state the design no longer has renders what the
+  // design shows, with a warning; a state given on the command line must be
+  // there.
+  QJsonArray instances;
+  if (!displayState.isEmpty()) {
+    try {
+      const QJsonObject request{{QStringLiteral("query"), QStringLiteral("instances")},
+                                {QStringLiteral("display_state"), displayState}};
+      const std::string answer(document->query(QJsonDocument(request).toJson(QJsonDocument::Compact).toStdString()));
+      instances = QJsonDocument::fromJson(QByteArray::fromStdString(answer)).array();
+    } catch (const std::exception& error) {
+      if (displayStateGiven) {
+        std::cerr << "mitcad-cli: " << error.what() << "\n";
+        return 1;
+      }
+      std::cerr << "Warning: the shot's display state is gone: the image shows what the design shows\n";
+      displayState.clear();
+    }
+  }
+  if (displayState.isEmpty()) {
+    instances = query(*document, QStringLiteral("instances")).toArray();
+  }
   const QString folder = QFileInfo(QString::fromLocal8Bit(input.c_str())).absolutePath();
-  DocumentScene scene = documentScene(*document, folder, query(*document, QStringLiteral("instances")).toArray());
+  DocumentScene scene = documentScene(*document, folder, instances);
   const std::vector<render::SceneBody>& bodies = scene.bodies;
   const Bnd_Box& box = scene.box;
   for (const QString& line : scene.missingTextures) {
     std::cerr << "mitcad-cli: a texture image is not drawn: " << line.toStdString() << "\n";
   }
 
-  // The camera: a named view, a standard view fitted to the bodies, or the
-  // design's Home view, else the isometric one.
+  // The camera: a shot's, a named view, a standard view fitted to the
+  // bodies, or the design's Home view, else the isometric one.
   render::Camera camera;
   bool found = false;
+  if (!shot.isEmpty()) {
+    // A shot keeps its camera as a named view does (mitcad#2013).
+    camera = render::namedViewCamera(shot, aspect);
+    found = true;
+  }
   const QJsonArray named = query(*document, QStringLiteral("named_views")).toArray();
   const QString wanted = viewName.isEmpty() ? QStringLiteral("Home") : viewName;
   for (const QJsonValue& view : named) {
-    if (view.toObject().value(QStringLiteral("name")).toString() == wanted) {
+    if (!found && view.toObject().value(QStringLiteral("name")).toString() == wanted) {
       camera = render::namedViewCamera(view.toObject(), aspect);
       found = true;
     }

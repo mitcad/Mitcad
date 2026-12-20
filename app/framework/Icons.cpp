@@ -76,6 +76,9 @@ constexpr SourceColour kSourceColours[] = {
     {0xf3c48a, IconRole::ConstructionNear},
     {0xf6dcb6, IconRole::ConstructionFar},
     {0xd9801a, IconRole::ConstructionLine},
+    // The action's mark (a plus, an arrow, a turning arrow): orange in the
+    // sources (their colour from before the roles), drawn in the theme's action
+    // blue (mitcad#230; ui-conventions.md §11, mitcad#5605).
     {0xe07b1a, IconRole::Action},
     {0x1f5fc0, IconRole::Sketch},
     {0xf2c14e, IconRole::Pencil},
@@ -84,7 +87,9 @@ constexpr SourceColour kSourceColours[] = {
     // Status: errors and removal (the error's red), done and adding (the
     // success's green), a warning (the warning's yellow): the role table's,
     // mitcad#1041; a projection's blue
-    // and the swatches of Appearance keep their own.
+    // and the swatches of Appearance keep their own. No source keeps an
+    // orange of its own: the only warm colours drawn are the construction
+    // amber and the warning's yellow (mitcad#5605, icon_colours.cpp).
     {0xe03020, IconRole::Status, ColorRole::ErrorBorder},
     {0xe05a3a, IconRole::Status, ColorRole::ErrorBorder},
     {0xc02a1a, IconRole::Status, ColorRole::ErrorBorder},
@@ -151,7 +156,15 @@ Paint rolePaint(IconRole role, bool dark, bool stroke, QRgb source) {
   case IconRole::Outline:
     return {outline, 1.0};
   case IconRole::TopFace:
-    return dark ? Paint{0xf0f6ff, 0.46} : Paint{0xffffff, 1.0};
+    // The faces keep the light theme's order of contrast with the outline
+    // (mitcad#5604): the top face, white on light, is the face farthest
+    // from the outline on dark too, a faint tint of the backdrop (the hollow
+    // fill's, as the two are one white on light), so that
+    // the light outline and the marks drawn over it (the action's blue, a
+    // graph, a bubble's dots) stand out from it at 16 px. Flat shapes seen
+    // from the front (a screen, a window, a speech bubble) use this fill;
+    // at 0.46 they read as grey blocks without their marks.
+    return dark ? Paint{0xf0f6ff, 0.10} : Paint{0xffffff, 1.0};
   case IconRole::SideFace:
     return dark ? Paint{0xbcd0ee, 0.24} : Paint{0x34507a, 0.16};
   case IconRole::FarSide:

@@ -124,7 +124,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "restrictions": [SOURCE_ONLY]
         }),
         "build_edit" => json!({
-            "description": format!("Edits a placed part. Result: changed (offset, from, rotate, flip, slot, detached, length, bound, tilt, ends, config, parameters, machining, limits, joint, along). {REFERENCE}."),
+            "description": format!("Edits a placed part. Result: changed (offset, from, rotate, flip, slot, detached, length, bound, tilt, ends, config, parameters, machining, limits, joint, along, part, frame; a frame along sketch lines edited with set: frame with its members). {REFERENCE}."),
             "properties": {
                 "component": id("The part's component (uid or name)"),
                 "at": {"type": "object", "description": "Its place again: offset, from (a, b, middle, gap), point (a member by two points: its start), across (in parallel: middle, slot)", "properties": {"offset": value_input("The offset"), "from": {"type": "string", "enum": ["a", "b", "middle", "gap"]}, "point": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}, "across": {"type": "string", "enum": ["middle", "slot"]}}, "additionalProperties": false},
@@ -148,14 +148,17 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "along": object("A member along an edge: its edge, face and offsets; along a sketch line also its align"),
                 "shared_mitre": {"type": "string", "enum": ["a", "b"], "description": "On its own: the shared miter at this end with the profile end it meets, as a corner placement makes; of two profiles along sketch lines kept as the joint's condition mitre"},
                 "limits": {"type": "object", "description": "A part that slides on another (a carriage on its rail): its travel limits again, both sent (each null for its default)", "properties": {"min": value_input("Min: where its frame may slide to nearest the rail's end A, from end A; null or left out: flush with end A"), "max": value_input("Max: the farthest, from end A; null or left out: flush with end B, following the rail's length")}, "additionalProperties": false},
-                "joint": {"type": "object", "description": "On its own: the condition of the joint an end of a profile along a sketch line is in, kept with the joint (the build_end_meets query reports it); the reference's Joint conditions", "properties": {"end": {"type": "string", "enum": ["a", "b"]}, "condition": {"type": "string", "enum": ["mitre", "butt", "square", "near_side", "far_side"], "description": "An L: mitre, butt or square; a T: near_side, far_side or square"}, "through": id("A butt: the profile that runs through (this one or the other); left out, the one that does now, else the one placed first")}, "required": ["end", "condition"], "additionalProperties": false}
+                "joint": {"type": "object", "description": "On its own: the condition of the joint an end of a profile along a sketch line is in, kept with the joint (the build_end_meets query reports it); the reference's Joint conditions", "properties": {"end": {"type": "string", "enum": ["a", "b"]}, "condition": {"type": "string", "enum": ["mitre", "butt", "square", "near_side", "far_side"], "description": "An L: mitre, butt or square; a T: near_side, far_side or square"}, "through": id("A butt: the profile that runs through (this one or the other); left out, the one that does now, else the one placed first")}, "required": ["end", "condition"], "additionalProperties": false},
+                "part": part("Another part for a member along a sketch line or an edge, its row config (mitcad#5579)"),
+                "set": {"type": "boolean", "description": "Every member of the frame along sketch lines the part is in, edited together: their part, config and parameters (mitcad#5579); the frame's own component as component does the same"}
             },
             "required": ["component"],
             "examples": [
                 {"cmd": "build_edit", "component": "C2", "at": {"offset": 100, "from": "a"}},
-                {"cmd": "build_edit", "component": "C2", "length": 600, "ends": {"a": null}}
+                {"cmd": "build_edit", "component": "C2", "length": 600, "ends": {"a": null}},
+                {"cmd": "build_edit", "component": "C2", "set": true, "part": {"source": "S2"}, "config": "60x40x3"}
             ],
-            "restrictions": ["MCP refuses the forms that read a library: with frame (a timber frame laid out again) or with spacing.fastener."]
+            "restrictions": ["MCP refuses the forms that read a library: with frame (a timber frame laid out again), with spacing.fastener, or with a part read from a library (give part.source)."]
         }),
         "build_connect" => json!({
             "description": format!("Connects the members of a junction with a connector or fastener, or cuts joinery. Result: component, occurrence, adds, warnings (and cuts with joint; members and count with slot each). {REFERENCE}."),

@@ -88,5 +88,15 @@
     "result": {"a": {"kind": "face"}, "between": {"distance": 10, "angle": 0, "offset": 10}}}},
   {"expect": {"query": {"query": "measure", "a": "Body1/V{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])|F2:side(c3[c2,c4])}"},
     "result": {"a": {"kind": "vertex", "point": [60, 40, 30]}}}},
-  {"expect": {"query": {"query": "measure", "a": "Body1"}, "result": {"a": {"kind": "body", "volume": 69643.80550980767}}}}
+  {"expect": {"query": {"query": "measure", "a": "Body1"}, "result": {"a": {"kind": "body", "volume": 69643.80550980767}}}},
+
+  {"comment": "Axis Parallel Through Point (mitcad#5563): parallel to Axis1 through Point4, parallel to the Z axis through Point1; the first follows when Point4 moves to the origin."},
+  {"cmd": "add_feature", "def": {"type": "construction_axis", "definition": {"type": "parallel_through_point", "line": "F4", "point": "F16"}}},
+  {"expect": {"query": {"query": "datum", "uid": "F20"}, "result": {"type": "axis", "origin": [60, 40, 30],
+    "direction": [0.7682212795973759, 0.5121475197315839, 0.3841106397986879]}}},
+  {"cmd": "add_feature", "def": {"type": "construction_axis", "definition": {"type": "parallel_through_point", "line": "z", "point": "F13"}}},
+  {"expect": {"query": {"query": "datum", "uid": "F21"}, "result": {"origin": [30, 20, 30], "direction": [0, 0, 1]}}},
+  {"cmd": "edit_feature", "uid": "F16", "def": {"type": "construction_point", "definition": {"type": "point", "point": "origin"}}},
+  {"expect": {"query": {"query": "datum", "uid": "F20"}, "result": {"origin": [0, 0, 0],
+    "direction": [0.7682212795973759, 0.5121475197315839, 0.3841106397986879]}}}
 ]

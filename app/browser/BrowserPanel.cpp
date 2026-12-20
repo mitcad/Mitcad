@@ -2465,6 +2465,7 @@ protected:
 
   void mousePressEvent(QMouseEvent* event) override {
     cancelSlowClick();
+    m_viewPress = QPersistentModelIndex();
     const QPoint at = event->position().toPoint();
     m_partPress = false;
     m_pressedBinding = QPersistentModelIndex();
@@ -2498,11 +2499,20 @@ protected:
       return;
     }
     // A press on the name of the row already selected and current, without
-    // modifiers: perhaps the slow second click that renames it.
+    // modifiers: perhaps the slow second click that renames it. Not on a
+    // named view's row (mitcad#5677): a click there shows the view again,
+    // F2 and the menu's Rename rename it.
     QTreeWidgetItem* item = itemAt(at);
-    m_renamePress = event->button() == Qt::LeftButton && event->modifiers() == Qt::NoModifier && item != nullptr &&
-                    item == currentItem() && item->isSelected() && (item->flags() & Qt::ItemIsEditable) &&
-                    state() != QAbstractItemView::EditingState && partsOf(item).name.contains(at);
+    const bool plainLeft = event->button() == Qt::LeftButton && event->modifiers() == Qt::NoModifier;
+    const bool namedView = item != nullptr && m_panel.nodeOf(item).type == BrowserNode::Type::NamedView;
+    m_renamePress = plainLeft && item != nullptr && !namedView && item == currentItem() && item->isSelected() &&
+                    (item->flags() & Qt::ItemIsEditable) && state() != QAbstractItemView::EditingState &&
+                    partsOf(item).name.contains(at);
+    // A plain left press on a named view's row: perhaps the click that
+    // shows the view (mitcad#5677), decided at the release.
+    m_viewPress = plainLeft && namedView && state() != QAbstractItemView::EditingState
+                      ? QPersistentModelIndex(indexFromItem(item))
+                      : QPersistentModelIndex();
     m_pressAt = at;
     // A CAM operation's row may be dragged onto another (mitcad#1013), body
     // and component rows onto folders and their parents' rows (mitcad#2103):
@@ -2659,20 +2669,37 @@ protected:
     m_setSources.clear();
     const bool slowClick = m_renamePress && event->button() == Qt::LeftButton;
     m_renamePress = false;
+    const QPersistentModelIndex viewPress = std::exchange(m_viewPress, QPersistentModelIndex());
+    const bool viewClick =
+        viewPress.isValid() && event->button() == Qt::LeftButton && event->modifiers() == Qt::NoModifier;
     QTreeWidget::mouseReleaseEvent(event);
     const QPoint at = event->position().toPoint();
     QTreeWidgetItem* item = itemAt(at);
-    if (slowClick && item != nullptr && item == currentItem() &&
-        (at - m_pressAt).manhattanLength() < QApplication::startDragDistance()) {
+    const bool still = (at - m_pressAt).manhattanLength() < QApplication::startDragDistance();
+    if (slowClick && item != nullptr && item == currentItem() && still) {
       // Renamed once the time for a double-click has passed.
       m_renameNode = m_panel.nodeOf(item);
       m_renameTimer.start(QApplication::doubleClickInterval());
     }
+    // A plain click on a named view's row shows the view (mitcad#5677), as
+    // its menu's Show View and the double-click do: released on the row it
+    // pressed, not moved. Ctrl or Shift clicks and the arrow keys only
+    // select; the Named Views folder's row and its fold control show none.
+    if (viewClick && still && item != nullptr && item == itemFromIndex(viewPress) &&
+        state() != QAbstractItemView::EditingState) {
+      const BrowserNode node = m_panel.nodeOf(item);
+      if (node.type == BrowserNode::Type::NamedView) {
+        emit m_panel.namedViewClicked(node);
+      }
+    }
   }
 
   void mouseDoubleClickEvent(QMouseEvent* event) override {
-    // A double-click keeps its own action: no slow second click.
+    // A double-click keeps its own action: no slow second click, and its
+    // second click's release shows no named view again (mitcad#5677: the
+    // double-click shows it).
     cancelSlowClick();
+    m_viewPress = QPersistentModelIndex();
     endSwipe(false);
     m_eyePress = BrowserNode();
     // A quick second click on a light bulb or a fold control (mitcad#3257:
@@ -3224,6 +3251,9 @@ private:
   QPoint m_pressAt;
   QTimer m_renameTimer;
   BrowserNode m_renameNode;
+  // A named view's row pressed with a plain left click (mitcad#5677): its
+  // release on the same row shows the view.
+  QPersistentModelIndex m_viewPress;
   // A CAM operation's row pressed (mitcad#1013): dragged past the drag
   // distance it moves onto the row it is let go on.
   BrowserNode m_camPress;
@@ -4404,6 +4434,10 @@ QString BrowserPanel::keyOf(const BrowserNode& node) const {
     return QStringLiteral("purchased-items");
   case BrowserNode::Type::PurchasedItem:
     return QStringLiteral("purchased-item:") + node.uid;
+  case BrowserNode::Type::DisplayStates: // mitcad#5530
+    return QStringLiteral("display-states");
+  case BrowserNode::Type::DisplayState:
+    return QStringLiteral("display-state:") + node.uid;
   case BrowserNode::Type::None:
     break;
   }
@@ -4635,7 +4669,8 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
   // the design's own rows (Design Settings, Named Views) have none.
   const bool designRow = node.type == BrowserNode::Type::Settings || node.type == BrowserNode::Type::Units ||
                          node.type == BrowserNode::Type::NamedViews || node.type == BrowserNode::Type::NamedView ||
-                         node.type == BrowserNode::Type::SelectionSets || node.type == BrowserNode::Type::SelectionSet;
+                         node.type == BrowserNode::Type::SelectionSets || node.type == BrowserNode::Type::SelectionSet ||
+                         node.type == BrowserNode::Type::DisplayStates || node.type == BrowserNode::Type::DisplayState;
   if (const QColor bar = designRow ? QColor() : m_componentColors.value(node.component); bar.isValid()) {
     item->setData(kName, kComponentColorRole, QVariant::fromValue(bar));
   }
@@ -4661,6 +4696,7 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                          node.type == BrowserNode::Type::ExplodeView ||  // mitcad#2113
                          node.type == BrowserNode::Type::ConstructionSet || // mitcad#2514
                          node.type == BrowserNode::Type::Position ||        // mitcad#3705
+                         node.type == BrowserNode::Type::DisplayState ||    // mitcad#5530
                          (node.type == BrowserNode::Type::NamedView &&
                           node.uid.startsWith(QStringLiteral("named:")));
   if (renamable) {
@@ -4694,7 +4730,8 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                     node.type == BrowserNode::Type::ConstructionSet || // mitcad#2514: its new items in sight
                     node.type == BrowserNode::Type::ComponentVariants || // mitcad#2691: its occurrences' values
                     node.type == BrowserNode::Type::Positions ||         // mitcad#3705
-                    node.type == BrowserNode::Type::PurchasedItems;      // mitcad#5005
+                    node.type == BrowserNode::Type::PurchasedItems ||    // mitcad#5005
+                    node.type == BrowserNode::Type::DisplayStates;       // mitcad#5530
   item->setExpanded(m_expanded.value(key, open));
   return item;
 }
@@ -4817,12 +4854,9 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     addSheetRows(row, snapshot, node, drawn);
   };
   // View › Show greys a hidden kind's rows, their light bulbs as they are
-  // (mitcad#1287); so does its folder's own eye (mitcad#1771), also for
-  // the rows listed in a construction set.
-  const bool sketchesShown =
-      snapshot.showSketches && snapshot.folderShown(component, DocumentSnapshot::Folder::Sketches);
-  const bool constructionShown =
-      snapshot.showConstruction && snapshot.folderShown(component, DocumentSnapshot::Folder::Construction);
+  // (mitcad#1287; each kind apart and in this occurrence, mitcad#5530); so
+  // does its folder's own eye (mitcad#1771), also for the rows listed in a
+  // construction set (kindHidden).
   // The component's own origin (mitcad#3322): an Origin folder with its
   // point, axes and planes, first under each of its occurrences' rows,
   // whose rows pick that component's origin at that occurrence. No light
@@ -4896,7 +4930,7 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
       }
       const bool sketch = feature->isAnySketch();
       QTreeWidgetItem* itemRow = addSketchRow(row, snapshot, *feature, occurrence, component, sketch, shown,
-                                              sketch ? sketchesShown : constructionShown);
+                                              !snapshot.kindHidden(*feature, occurrence));
       m_nodes[itemRow].constructionSet = node.uid;
       if (sketch) {
         addFeatureRows(itemRow, snapshot, *feature, occurrence, shown, uses);
@@ -5035,11 +5069,16 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     }
     QTreeWidgetItem* rows = addRow(parent, folder, QStringLiteral("folder"));
     // View › Show greys a hidden kind's folder and rows, their light bulbs
-    // as they are (mitcad#1287); so does the folder's own eye.
-    const bool kindShown = (sketches ? snapshot.showSketches : snapshot.showConstruction) && folderOn;
+    // as they are (mitcad#1287); so does the folder's own eye. The folder
+    // while every kind of it is hidden here, each row by its own kind
+    // (mitcad#5530).
+    const bool kindShown =
+        snapshot.kindShownAt(sketches ? QStringLiteral("sketches") : QStringLiteral("construction"), occurrence) &&
+        folderOn;
     gray(rows, shown && anyShown && kindShown);
     for (const DocumentSnapshot::Feature* feature : features) {
-      QTreeWidgetItem* row = addSketchRow(rows, snapshot, *feature, occurrence, component, sketches, shown, kindShown);
+      QTreeWidgetItem* row = addSketchRow(rows, snapshot, *feature, occurrence, component, sketches, shown,
+                                          !snapshot.kindHidden(*feature, occurrence));
       if (sketches) {
         addFeatureRows(row, snapshot, *feature, occurrence, shown, uses);
       }
@@ -5179,7 +5218,7 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
                                   failed ? QStringLiteral("%1: %2").arg(feature->name, feature->error)
                                          : jointTooltip(snapshot, *feature));
     if (!markLevel(row, *feature)) {
-      gray(row, shown && (node.visible || jointEye) && !snapshot.kindHidden(*feature)); // View › Show (mitcad#1287)
+      gray(row, shown && (node.visible || jointEye) && !snapshot.kindHidden(*feature, occurrence)); // View › Show (mitcad#1287)
     }
     if (jointEye) {
       // Drawn by the folder's eye alone: a click hides it, the others stay.
@@ -5429,7 +5468,7 @@ void BrowserPanel::addFeaturesFolder(QTreeWidgetItem* parent, const DocumentSnap
     markFeatureRow(row, *feature, linked, off, shown);
     for (const DocumentSnapshot::Feature* sketch : std::as_const(sketches)) {
       // View › Show and the Sketches folder's eye (mitcad#1771).
-      addSketchRow(row, snapshot, *sketch, occurrence, component, true, shown, !snapshot.kindHidden(*sketch), feature->uid,
+      addSketchRow(row, snapshot, *sketch, occurrence, component, true, shown, !snapshot.kindHidden(*sketch, occurrence), feature->uid,
                    users.value(sketch->uid));
     }
     // Its sketch buttons (mitcad#3199): the sketch rows just added, its
@@ -5831,7 +5870,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     node.type = BrowserNode::Type::NamedView;
     node.uid = QString::fromLatin1(uid);
     node.name = tr(name);
-    addRow(views, node, QStringLiteral("named-view"), tr("Double-click to look from here"));
+    addRow(views, node, QStringLiteral("named-view"), tr("Click to look from here"));
   }
   // The document's own views (U5); its Home is the Home row's.
   for (const QJsonValue& value : snapshot.namedViews) {
@@ -5842,7 +5881,39 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     node.type = BrowserNode::Type::NamedView;
     node.uid = QStringLiteral("named:") + name;
     node.name = name;
-    addRow(views, node, QStringLiteral("named-view"), tr("Double-click to look from here"));
+    // One that brings a Display State says so (mitcad#5530); a click shows
+    // the view (mitcad#5677).
+    const QString state = value.toObject().value(QStringLiteral("display_state")).toString();
+    addRow(views, node, QStringLiteral("named-view"),
+           state.isEmpty() ? tr("Click to look from here")
+                           : tr("Click to look from here with the display state %1").arg(state));
+  }
+
+  // Display States (mitcad#5530): the root's Display States folder after
+  // Named Views while the design has a state, a row per state in the
+  // order saved; a double-click applies it.
+  if (!snapshot.displayStates.isEmpty()) {
+    BrowserNode folder;
+    folder.type = BrowserNode::Type::DisplayStates;
+    folder.component = rootNode.uid;
+    folder.name = tr("Display States");
+    QTreeWidgetItem* statesRow = addRow(rootItem, folder, QStringLiteral("folder"));
+    QStringList logged;
+    for (const QJsonValue& value : snapshot.displayStates) {
+      BrowserNode row;
+      row.type = BrowserNode::Type::DisplayState;
+      row.component = rootNode.uid;
+      row.name = value.toObject().value(QStringLiteral("name")).toString();
+      row.uid = row.name;
+      addRow(statesRow, row, QStringLiteral("eye-half"), tr("Double-click to apply this display state"));
+      logged << row.name;
+    }
+    // For UI tests, when they change.
+    const QString line = QStringLiteral("Browser display states: %1").arg(logged.join(QStringLiteral(", ")));
+    if (line != m_loggedDisplayStates) {
+      m_loggedDisplayStates = line;
+      qDebug().noquote() << line;
+    }
   }
 
   // Selection sets (mitcad#2192): the root's Selection Sets folder beside

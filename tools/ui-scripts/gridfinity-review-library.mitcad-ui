@@ -6,11 +6,16 @@
 # REVIEW_DIALOG_W x REVIEW_DIALOG_H; the pictures go to REVIEW_SHOTS, named
 # with REVIEW_VARIANT (<layout>-<width>-<theme>). ASCII only.
 #   1. Insert from Library on the Gridfinity Bin: its form in place of the
-#      size.
-#   2. Insert: Place Component's card with the bin's options.
-#   3. Place without a pick: the bin dropped in at the origin.
-#   4. The Browser's gear on the bin: Edit Options as a tool card; closed
-#      without a change.
+#      size; then scrolled to the Walls heading (the Size and Base
+#      sections), then to the form's end.
+#   2. Insert: Place Component's card with the bin's options; then
+#      scrolled to the Walls section's end, then to the Interior section's.
+#   3. Height 4 on the card, Place without a pick: the bin dropped in at
+#      the origin.
+#   4. The Browser's gear on the bin: Edit Options as a tool card, then
+#      scrolled as Place Component's; closed without a change.
+# A picture that a scroll does not change (the form in sight whole) is set
+# aside by tools/ui-gridfinity-review-look.sh (mitcad#5612).
 expect-ever 'View area' 600
 wait-idle 600
 window-resize ${REVIEW_MAIN_W} ${REVIEW_MAIN_H}
@@ -21,7 +26,8 @@ wait-idle
 # 1. Insert from Library: the bin's form.
 mark
 command insert.library_component
-focus-dialog '^Browse Components$'
+# Titled as its command since mitcad#4070 (mitcad#5490).
+focus-dialog '^Insert from Library$'
 focus-widget librarySearch
 type 'Gridfinity Bin'
 wait-log '^Library browser selected review-gridfinity/gridfinity-bin: version ' 60
@@ -31,6 +37,19 @@ dialog-resize ${REVIEW_DIALOG_W} ${REVIEW_DIALOG_H}
 wait-idle
 sleep 800
 screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-${REVIEW_VARIANT}.png'
+# The form scrolled to the Walls heading: the Size and Base sections
+# between the top picture and the lower one (mitcad#5612: in the narrow
+# dialog the top ended at Width and the lower began at Stacking lip).
+dialog-reveal-widget parameterFormHeading_Gridfinity/Walls
+wait-idle
+sleep 800
+screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-middle-${REVIEW_VARIANT}.png'
+# The form scrolled to its end, its last row (the label shelf) in sight:
+# the Walls and Interior sections (mitcad#5577).
+dialog-reveal-widget parameterFormRow_Label
+wait-idle
+sleep 800
+screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-lower-${REVIEW_VARIANT}.png'
 
 # 2. Insert: Place Component's card with the bin's options.
 mark
@@ -40,11 +59,40 @@ focus-main
 wait-log '^Command Place Component started$' 60
 wait-log '^Placing options form of review-gridfinity/gridfinity-bin$' 60
 wait-log '^Pick places:' 60
+# Place On takes the picks: checked, in the accent and in words in both
+# layouts (mitcad#5732: the Floating card's said None, the Docked one was
+# the plain gray button). The "." is the ellipsis (ASCII only here).
+wait-log '^Panel Place Component selecting at shows the accent fill: Selecting.' 30
+expect-widget-property select_at checked true
 wait-idle
 sleep 800
 screenshot '${REVIEW_SHOTS}/placing-card-${REVIEW_VARIANT}.png'
+# The card scrolled to the Walls section's end (its last row, Floor
+# thickness), then to the Interior section's (the label shelf): the Base,
+# Walls and Interior rows, where the logs tell of elided labels
+# (mitcad#5612: scrolled to the bin's Height, which was in sight already,
+# half of these pictures were the top one again).
+reveal-widget parameterFormRow_Floor_Thickness
+wait-idle
+sleep 800
+screenshot '${REVIEW_SHOTS}/placing-card-walls-${REVIEW_VARIANT}.png'
+reveal-widget parameterFormRow_Label
+wait-idle
+sleep 800
+screenshot '${REVIEW_SHOTS}/placing-card-interior-${REVIEW_VARIANT}.png'
 
-# 3. Place without a pick: dropped in at the origin.
+# 3. Height one more on the card, then Place without a pick: dropped in at
+#    the origin. With an option's value the bin is a component with options
+#    (its gear in the Browser); placed with the card as it opened it has
+#    them too since mitcad#5555 (tools/ui-component-options-card-test.sh),
+#    and the changed Height shows in the review's pictures (mitcad#5490).
+reveal-widget parameterFormRow_Height
+wait-idle
+mark
+focus-widget parameterFormField_Height
+key Up
+wait-log '^Place Component options: .*Height = ' 60
+wait-idle
 mark
 click-logged '^Panel Place Component OK at '
 wait-log '^Inserted component .* from review-gridfinity .*dropped in' 120
@@ -64,6 +112,14 @@ wait-log '^Panel Edit Options OK at ' 30
 wait-idle
 sleep 800
 screenshot '${REVIEW_SHOTS}/edit-options-card-${REVIEW_VARIANT}.png'
+reveal-widget parameterFormRow_Floor_Thickness
+wait-idle
+sleep 800
+screenshot '${REVIEW_SHOTS}/edit-options-card-walls-${REVIEW_VARIANT}.png'
+reveal-widget parameterFormRow_Label
+wait-idle
+sleep 800
+screenshot '${REVIEW_SHOTS}/edit-options-card-interior-${REVIEW_VARIANT}.png'
 mark
 focus-main
 key Escape

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# A step that fails on purpose at line 5 (tools/ui-failure-picture-test.sh,
+# mitcad#5742), once the test has seen the window (its first sync).
+wait-log ^Sync.[0-9]+$ 60
+expect-log ^Never-logged-in-this-test-5742$ 1

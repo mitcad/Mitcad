@@ -45,6 +45,19 @@ constexpr int kConnectMs = 5000;
 // (MITCAD_TEST_KEYCHAIN=off): for the run only.
 bool keychainOff() { return qEnvironmentVariable("MITCAD_TEST_KEYCHAIN") == QStringLiteral("off"); }
 
+// The Anthropic API's key of MitCad's environment, logged when it is taken
+// (with the keychain on or off, mitcad#5480: the UI test waits for it).
+QString environmentKey(const QString& presetId, const QString& name) {
+  if (presetId != QStringLiteral("anthropic")) {
+    return QString();
+  }
+  const QString key = qEnvironmentVariable("ANTHROPIC_API_KEY").trimmed();
+  if (!key.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Chat: %1 uses ANTHROPIC_API_KEY").arg(name);
+  }
+  return key;
+}
+
 // Keys given in this run where no keychain keeps them.
 QHash<QString, QString>& sessionKeys() {
   static QHash<QString, QString> keys;
@@ -165,7 +178,7 @@ void ApiAgent::withKey(std::function<void(const QString& key)> done) {
     return;
   }
   if (keychainOff()) {
-    m_key = m_preset.id == QStringLiteral("anthropic") ? qEnvironmentVariable("ANTHROPIC_API_KEY").trimmed() : QString();
+    m_key = environmentKey(m_preset.id, name());
     m_keyKnown = true;
     done(m_key);
     return;
@@ -187,12 +200,8 @@ void ApiAgent::withKey(std::function<void(const QString& key)> done) {
                                                      ? QStringLiteral("not found")
                                                      : QStringLiteral("unavailable (%1)").arg(reading->errorString()));
     }
-    if (key.isEmpty() && m_preset.id == QStringLiteral("anthropic")) {
-      // The Anthropic API's key of MitCad's environment.
-      key = qEnvironmentVariable("ANTHROPIC_API_KEY").trimmed();
-      if (!key.isEmpty()) {
-        qInfo().noquote() << QStringLiteral("Chat: %1 uses ANTHROPIC_API_KEY").arg(name());
-      }
+    if (key.isEmpty()) {
+      key = environmentKey(m_preset.id, name());
     }
     if (generation != m_generation && m_keyKnown) {
       done(m_key); // a key given meanwhile wins

@@ -176,13 +176,20 @@ fn values_are_shown_in_the_designs_units() {
             "poissons_ratio",
             "yield_strength",
             "tensile_strength",
+            "elongation",
             "max_service_temperature",
             "thermal_expansion",
-            "thermal_conductivity"
+            "thermal_conductivity",
+            "specific_heat"
         ]
     );
-    assert_eq!(metric["properties"][3]["group"], "mechanical");
-    assert_eq!(metric["properties"][4]["group"], "thermal");
+    assert_eq!(metric["properties"][4]["group"], "mechanical");
+    assert_eq!(metric["properties"][5]["group"], "thermal");
+    // mitcad#5713: the elongation in %, the specific heat in J/(kg·K).
+    assert_eq!(metric["quantities"]["strain"]["symbol"], "%");
+    assert_eq!(metric["quantities"]["specific_heat"]["symbol"], "J/(kg·K)");
+    assert_eq!(metric["properties"][4]["quantity"], "strain");
+    assert_eq!(metric["properties"][8]["name"], "Specific heat capacity");
     // The stress–strain curve (mitcad#3353): a table in Mechanical, its
     // stresses in the design's unit.
     let curve = &metric["curves"][0];
@@ -204,6 +211,8 @@ fn values_are_shown_in_the_designs_units() {
     assert!(close(&stress["scale"], 145.037_737_730_209));
     assert_eq!(inch["quantities"]["density"]["symbol"], "lb/in³");
     assert_eq!(inch["quantities"]["expansion"]["symbol"], "µin/(in·°F)");
+    assert_eq!(inch["quantities"]["strain"]["symbol"], "%");
+    assert_eq!(inch["quantities"]["specific_heat"]["symbol"], "BTU/(lb·°F)");
     let temperature = &inch["quantities"]["temperature"];
     assert_eq!(
         (
@@ -363,13 +372,15 @@ fn the_woods_and_panels_of_the_dataset_are_wood_materials() {
     );
     // (id, kg/m³, GPa)
     let expected: [(&str, f64, Option<f64>); 17] = [
-        ("panel/chipboard", 611.0, None),
-        ("panel/mdf_raw", 736.0, None),
-        ("panel/osb3", 610.0, None),
-        ("panel/plywood_birch", 680.0, None),
-        ("panel/plywood_eucalyptus", 600.0, None),
-        ("panel/plywood_pine", 500.0, None),
-        ("panel/plywood_spruce", 460.0, None),
+        // The panels' moduli are MitCad's own values from the makers'
+        // sheets (core/model/data/youngs_modulus.json).
+        ("panel/chipboard", 611.0, Some(1.6)),
+        ("panel/mdf_raw", 736.0, Some(2.2)),
+        ("panel/osb3", 610.0, Some(4.93)),
+        ("panel/plywood_birch", 680.0, Some(10.048)),
+        ("panel/plywood_eucalyptus", 600.0, Some(4.922)),
+        ("panel/plywood_pine", 500.0, Some(10.5)),
+        ("panel/plywood_spruce", 460.0, Some(8.17)),
         ("wood/birch", 690.0, Some(13.86)),
         ("wood/cedar", 370.0, Some(7.66)),
         ("wood/cherry", 560.0, Some(10.3)),
@@ -482,10 +493,10 @@ fn materials_round_trip_through_json_and_csv() {
         &mut doc,
         json!({"cmd": "create_material", "name": "Shop steel", "density": 7.85, "class": "metal",
                "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235,
-                              "tensile_strength": 360,
+                              "tensile_strength": 360, "elongation": 26,
                               "stress_strain_curve": [[0.00112, 235], [0.02, 280], [0.15, 410]],
                               "max_service_temperature": 400, "thermal_expansion": 12,
-                              "thermal_conductivity": 50},
+                              "thermal_conductivity": 50, "specific_heat": 486},
                "reference": {"source": "Mill sheet", "material": "S235JR", "grade": "JR"}}),
     );
     command(
@@ -505,6 +516,10 @@ fn materials_round_trip_through_json_and_csv() {
         if format == "csv" {
             assert!(text.contains("youngs_modulus [psi]"), "{text}");
             assert!(text.contains("extruder_temperature [F]"), "{text}");
+            // mitcad#5713: the elongation in %, the specific heat in an
+            // inch design's BTU/(lb·°F).
+            assert!(text.contains("elongation [%]"), "{text}");
+            assert!(text.contains("specific_heat [BTU/(lb*F)]"), "{text}");
         } else {
             assert!(text.contains("\"stress\": \"psi\""), "{text}");
         }
@@ -523,9 +538,11 @@ fn materials_round_trip_through_json_and_csv() {
             "poissons_ratio",
             "yield_strength",
             "tensile_strength",
+            "elongation",
             "max_service_temperature",
             "thermal_expansion",
             "thermal_conductivity",
+            "specific_heat",
         ] {
             assert!(
                 close(
@@ -698,8 +715,8 @@ fn common_woods_and_panels_are_built_in() {
         ("wood_pine", 0.55, Some(10_080.0)),
         ("wood_oak", 0.755, Some(12_150.0)),
         ("wood_birch", 0.69, Some(13_860.0)),
-        ("plywood_birch", 0.68, None),
-        ("mdf_raw", 0.736, None),
+        ("plywood_birch", 0.68, Some(10_048.0)),
+        ("mdf_raw", 0.736, Some(2_200.0)),
     ];
     let names = [
         "Wood - Pine",
@@ -729,7 +746,6 @@ fn common_woods_and_panels_are_built_in() {
         assert_eq!(wood["name"], names[i], "{wood}");
         assert_eq!(wood["built_in"], true, "{wood}");
         assert!(close(&wood["density"], density), "{wood}");
-        // A panel's is not given (no key).
         let given = &wood["properties"]["youngs_modulus"];
         match modulus {
             Some(mpa) => assert!(close(given, mpa), "{wood}"),

@@ -23,6 +23,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QHideEvent>
 #include <QEvent>
 #include <QJsonArray>
 #include <QKeyEvent>
@@ -35,6 +36,7 @@
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QShowEvent>
 #include <QStyle>
 #include <QTimer>
 #include <QToolButton>
@@ -380,6 +382,20 @@ void ComponentBrowser::clickLink(const QString& text) {
     return;
   }
   m_view->runJavaScript(m_click.start(text, false, tutorialrules::monotonicMs()));
+}
+
+void ComponentBrowser::logLoop() { qDebug().noquote() << cef::loopReport(QStringLiteral("asked")); }
+
+void ComponentBrowser::showEvent(QShowEvent* event) {
+  // The loop's report of the time the window was closed (mitcad#5745),
+  // before the shown browser's own work (its view's show came first).
+  cef::browserShown(true);
+  QDialog::showEvent(event);
+}
+
+void ComponentBrowser::hideEvent(QHideEvent* event) {
+  QDialog::hideEvent(event);
+  cef::browserShown(false);
 }
 
 void ComponentBrowser::askLinkAgain() {

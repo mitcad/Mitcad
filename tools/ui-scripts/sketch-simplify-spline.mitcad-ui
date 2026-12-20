@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# Simplify Spline (mitcad#5550) on sketch-simplify-spline.json's Sketch1
+# (two fixed framing points at (-40, -30) and (40, 30); a fit point spline
+# c10 through seven points p3..p9 on a straight line from (-30, -10) to
+# (30, 10), none of them at the curve's middle, where sketch-click-curve
+# clicks):
+#   1. The Sketch tab's Modify menu offers Simplify Spline after Convert to
+#      Curve.
+#   2. The spline's context menu offers it: the preview takes the five
+#      inner points out (7 before, 2 after) with the original drawn behind
+#      it; Show Curvature combs the previewed spline; a tolerance of 0 is
+#      not built and 0.01 mm previews again; Cancel leaves the sketch and
+#      the undo history as they were.
+#   3. Again from the Modify menu with the spline selected, OK: one undo
+#      step, the spline through p3 and p9 only.
+#   4. Undo brings the points back, Redo takes them again.
+# The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
+# activation. ASCII only: the Windows wrapper writes it as ASCII, so the
+# "..." of the command's name is matched by ".?". Run by
+# tools/ui-sketch-simplify-spline-test.sh (Linux, in the Floating and the
+# Docked layout), tools/ui-windows-sketch-simplify-spline-test.ps1
+# (Windows) and tools/ui-macos-sketch-simplify-spline-test.sh (macOS).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. In the Modify group's menu.
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: .*\bConvert to Curve\b.*\bSimplify Spline\b'
+key Escape
+focus-main
+wait-idle
+
+# 2. From the spline's context menu, previewed, then cancelled.
+mark
+sketch-click-curve c10
+wait-log '^Selected: 1 sketch curve' 10
+wait-idle
+capture-undo-depth before
+mark
+sketch-click-curve c10 right
+wait-log '^Context menu: .*Simplify Spline' 10
+popup 'Simplify Spline'
+wait-log '^Command Simplify Spline.? started'
+wait-log '^Preview Simplify Spline.?: ok'
+wait-log '^Preview original: c10$'
+wait-log '^Panel Simplify Spline.? note: Points: 7 before, 2 after'
+expect-no-log '^Preview Simplify Spline.?: failed'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-simplify-spline-preview.png'
+mark
+invoke-widget input_show_curvature click
+wait-log '^Preview curvature comb c10$'
+invoke-widget input_show_curvature click
+wait-log '^Preview curvature comb off$'
+mark
+focus-widget input_tolerance
+key ctrl+a
+type 0
+wait-log '^Preview Simplify Spline.?: not built: The tolerance must be greater than 0'
+mark
+focus-widget input_tolerance
+key ctrl+a
+type 0.01
+wait-log '^Preview Simplify Spline.?: ok'
+wait-idle
+mark
+key Escape
+wait-log '^Command Simplify Spline.? cancelled'
+wait-log '^Preview original: none$'
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c10.points' '^\["p3","p4","p5","p6","p7","p8","p9"\]$'
+
+# 3. From the Modify menu with the spline selected, and OK.
+mark
+sketch-click-curve c10
+wait-log '^Selected: 1 sketch curve' 10
+wait-idle
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: '
+popup 'Simplify Spline'
+wait-log '^Command Simplify Spline.? started'
+wait-log '^Preview Simplify Spline.?: ok'
+wait-idle
+# No mark before OK: the preview already shows the step in the steps bar,
+# whose line is not written again when OK keeps it.
+key Return
+wait-log '^Simplify Spline c10: tolerance 0[.]01( mm)?, keep constrained points on, keep end directions on$'
+wait-log '^Added Simplify Spline'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c10.points' '^\["p3","p9"\]$'
+screenshot '${MITCAD_TEST_WORK}/sketch-simplify-spline-made.png'
+
+# 4. Undo and Redo, one step each.
+mark
+command edit.undo
+wait-log '^Undo: Simplify Spline in Sketch1$' 30
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c10.points' '^\["p3","p4","p5","p6","p7","p8","p9"\]$'
+mark
+command edit.redo
+wait-log '^Redo: Simplify Spline in Sketch1$' 30
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c10.points' '^\["p3","p9"\]$'
+
+command sketch.finish
+wait-log '^Sketch finished'
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

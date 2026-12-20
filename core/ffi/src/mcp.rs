@@ -1120,6 +1120,10 @@ impl Backend for CadBackend {
                 {
                     return Err("document has unresolved B-rep references and cannot be saved as a single file".to_owned());
                 }
+                // The process's guard right before the file is replaced
+                // (mitcad-cli mcp: a design open in a running MitCad is
+                // left to the person there, mitcad#5703).
+                mitcad_model::file::check_design_write(&path)?;
                 save_single(&path, &opened.document.to_json()).map_err(|e| e.to_string())?;
                 opened
                     .document

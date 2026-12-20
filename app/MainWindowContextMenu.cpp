@@ -442,8 +442,41 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     const SelectionItem item = *target;
     addCall(QStringLiteral("look-at"), tr("Look At"), [this, item] { lookAt(item); });
   }
-  for (const QPair<const CommandDef*, bool>& command : fitting[static_cast<int>(Kind::Inspect)]) {
-    add(m_registry->action(command.first->id));
+  // INSPECT's commands that take the selection (mitcad#5601): Measure and
+  // Add Comment, those a person reaches for most, are entries of the menu
+  // itself; the analyses (Draft Analysis, Zebra, Check Geometry, …) go into
+  // Inspect ▸, in the registry's order, so that the menu on a body fits in
+  // one column on a 1080 px screen (docs/ui-conventions.md, "Context
+  // menus"). One analysis alone stays an entry of the menu itself.
+  {
+    QStringList before; // Measure, and one analysis alone
+    QStringList analyses;
+    QStringList after; // Add Comment
+    for (const QPair<const CommandDef*, bool>& command : fitting[static_cast<int>(Kind::Inspect)]) {
+      const QString& id = command.first->id;
+      (id == QStringLiteral("comment.add")       ? after
+       : id == QStringLiteral("inspect.measure") ? before
+                                                 : analyses)
+          << id;
+    }
+    if (analyses.size() < 2) {
+      before << analyses;
+      analyses.clear();
+    }
+    for (const QString& id : std::as_const(before)) {
+      add(m_registry->action(id));
+    }
+    if (!analyses.isEmpty()) {
+      Submenu submenu(tr("Inspect"), &menu);
+      for (const QString& id : std::as_const(analyses)) {
+        submenu.add(m_registry->action(id));
+      }
+      addSubmenu(submenu);
+      submenu.log(QStringLiteral("Inspect"));
+    }
+    for (const QString& id : std::as_const(after)) {
+      add(m_registry->action(id));
+    }
   }
   // Appearances of the bodies selected or picked on (mitcad#46): Appearance…
   // starts the Appearance tool with them (mitcad#1059).
@@ -526,10 +559,10 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     const bool onBed = !broken && isPrintBedFace(first, body.printBedFaces, bodyShape(uid));
     if (!surfaces && !onBed && first.geometry == QStringLiteral("plane")) {
       const QString face = first.name;
-      addCall(QStringLiteral("print-3d"), tr("Set as Print Bed Face"), [setBedFace, face] { setBedFace(face); });
+      addCall(QStringLiteral("print-bed-face"), tr("Set as Print Bed Face"), [setBedFace, face] { setBedFace(face); });
     }
     if (onBed || broken) {
-      addCall(QStringLiteral("print-3d"), tr("Clear Print Bed Face"), [setBedFace] { setBedFace(QString()); });
+      addCall(QStringLiteral("print-bed-face"), tr("Clear Print Bed Face"), [setBedFace] { setBedFace(QString()); });
     }
     if (!surfaces && !onBed && body.printBedError.isEmpty() && !body.printBedFaces.isEmpty()) {
       m_printBedShown = SelectionItem{SelectKind::Face, uid, body.printBedFaces.first(), QStringLiteral("plane"),
@@ -551,7 +584,7 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
       (first.kind == SelectKind::Plane ||
        (first.kind == SelectKind::Face && first.geometry == QStringLiteral("plane") && !surfaces))) {
     const SelectionItem item = first;
-    addCall(QStringLiteral("print-3d"), tr("Filament Change Here…"), [this, item] { filamentChangeHere(item); });
+    addCall(QStringLiteral("filament-change"), tr("Filament Change Here…"), [this, item] { filamentChangeHere(item); });
   }
   // Why a planar face of a surface body offers no print bed face
   // (mitcad#1182: a body a feature left open).
@@ -785,14 +818,14 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   // Mesh…, as in the browser's menu.
   if (selection.size() == 1 && onBody(first) && !first.owner.isEmpty()) {
     const QString body = first.owner;
-    addCall(QStringLiteral("export"), tr("Save as Holder…"), [this, body] { saveBodyAsHolder(body); });
+    addCall(QStringLiteral("save-holder"), tr("Save as Holder…"), [this, body] { saveBodyAsHolder(body); });
   }
   // Save as Fixture… (FX2): the bodies and components selected, what holds
   // the stock, into the user's fixture library.
   if (!selection.isEmpty() && std::all_of(selection.begin(), selection.end(), [](const SelectionItem& item) {
         return onBody(item) ? !item.owner.isEmpty() : item.kind == SelectKind::Component && !item.occurrence.isEmpty();
       })) {
-    addCall(QStringLiteral("export"), tr("Save as Fixture…"), [this, selection] { saveAsFixture(selection); });
+    addCall(QStringLiteral("save-fixture"), tr("Save as Fixture…"), [this, selection] { saveAsFixture(selection); });
   }
   // Save As Mesh (mitcad#734): the bodies of the bodies, faces, edges,
   // vertices and components selected to mesh files; disabled with the
@@ -812,7 +845,7 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     }
     add(exportAction);
     const QString meshBlocked = saveAsMeshBlocked(selection);
-    QAction* meshAction = new QAction(themeIcon(QStringLiteral("export")), tr("Save as Mesh…"), &menu);
+    QAction* meshAction = new QAction(themeIcon(QStringLiteral("save-mesh")), tr("Save as Mesh…"), &menu);
     connect(meshAction, &QAction::triggered, &menu, [this, selection] { saveAsMesh(selection); });
     if (!meshBlocked.isEmpty()) {
       meshAction->setEnabled(false);

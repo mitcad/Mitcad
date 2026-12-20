@@ -57,12 +57,36 @@
 # checks at once, the corpus on the same machine, a release build), both
 # times MITCAD_TEST_TIME_SCALE (tools/test-time-scale.sh) and together
 # within the check's UI limit. Each part prints its time and its three
-# slowest driver steps (from the session log's timestamps), so the check
+# slowest driver steps (the driver's own lines for its steps over 1 s,
+# mitcad#5740; before, its own reading of the session log), so the check
 # logs show where the time goes; the reported part runs with the hang
 # watchdog on (MITCAD_HANG_WATCHDOG_MS: "UI not responding" lines in the
 # app's log), and a part over its limit prints the step it was in, how long
 # ago the app last logged, and the app's threads (state, kernel wait, CPU
 # over 3 s), which tell a computation that goes on from a thread that waits.
+#
+# The pick places themselves (mitcad#5736). After the refused places were
+# left out, the reported part still took 226 s: 26 s in starting Joint and
+# 70 s and 47 s in the two click-picks, each a search of the pick places of
+# every face, edge and vertex shown (at the input's activation and again
+# at each click-pick), which a click outside the tests never makes. The
+# reported part asks only for the places of what its script clicks
+# (MITCAD_LOG_PICKS_ONLY: the tube's faces in the roller and the frame's
+# shafts' faces), with the same places for those; its other steps read no
+# pick place. Each part prints its three costliest searches ("search"
+# lines, from the app's "Searched pick places" lines: the items, the
+# view's picks, the items' tests and their milliseconds).
+#
+# The 2 s target (mitcad#5766). Each part also prints how many driver
+# steps took over 2 s, and a slow step's line ends with the pick place
+# searches it ran (" (pick place searches: <n>, <ms> ms in all; the
+# costliest, <ms> ms: <kinds> of all shown|only those asked for: …)",
+# framework/PickSearchNotes.hpp), the same text as in the check's table
+# of the UI tests' slow steps: whether a step over 2 s is a search, and of
+# what. The checks of bundle-dev-1134 to 1138 that took 270-310 s again
+# were cut from a dev without mitcad#5736 (no "Searched pick places" in
+# their app, no "search" lines in their logs); bundle-dev-1133, the only
+# one with it, took 66 s.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-joint-holder-test.sh
@@ -90,9 +114,10 @@ session_log() {
   grep -m 1 '^Session log: ' "$UI_LOG" 2> /dev/null | sed 's/^Session log: //'
 }
 
-# step_times: each driver step's time in the session log, "<seconds>\t<step>",
-# up to the next step; the last step as "last\t<seconds since it began>\t<step>".
-step_times() {
+# current_step: the driver's step in progress, "<seconds since it began>\t
+# <step>", from the session log's timestamps: a step that has not ended has
+# no slow-step line yet.
+current_step() {
   local log
   log=$(session_log)
   [ -n "$log" ] && [ -f "$log" ] || return 0
@@ -100,20 +125,39 @@ step_times() {
     function seconds(clock, part) { split(clock, part, ":"); return part[1] * 3600 + part[2] * 60 + part[3] }
     function since(from, to) { return to >= from ? to - from : to - from + 86400 }
     $4 == "TestDriver:" && $5 == "line" {
-      at = seconds($2)
-      if (step != "") printf "%.1f\t%s\n", since(began, at), step
-      began = at
+      began = seconds($2)
       step = substr(substr($0, index($0, "TestDriver: ") + 12), 1, 110)
     }
-    END { if (step != "") printf "last\t%.1f\t%s\n", since(began, seconds(now)), step }' "$log"
+    END { if (step != "") printf "%.1f\t%s\n", since(began, seconds(now)), step }' "$log"
 }
 
-# slowest_steps WHAT: the three slowest driver steps of the part.
+# slowest_steps WHAT: the three slowest driver steps of the part, from the
+# driver's own lines for the steps over 1 s in the app's log ("TestDriver:
+# slow step <script>:<line> (<s> s): <step>", mitcad#5740), as "time
+# WHAT: <s> s in line <line>: <step>".
 slowest_steps() {
-  step_times | grep -v '^last' | sort -t "$(printf '\t')" -k1,1 -rn | head -3 |
+  local over searched note=' (pick place searches: '
+  driver_steps | sort -t "$(printf '\t')" -k1,1 -rn | head -3 |
     while IFS=$'\t' read -r took step; do
-      echo "time   $1: $took s in $step"
+      # The step's pick place searches (mitcad#5766) whole, after its text.
+      searched=""
+      if [[ $step == *"$note"* ]]; then
+        searched="$note${step#*"$note"}"
+        step=${step%%"$note"*}
+      fi
+      echo "time   $1: $took s in ${step:0:110}$searched"
     done
+  # The ticket's target (mitcad#5766): no driver step over 2 s.
+  over=$(driver_steps | awk -F '\t' '$1 > 2 { n++ } END { print n + 0 }')
+  echo "time   $1: $over driver step(s) over 2 s"
+}
+
+# driver_steps: the driver's steps over 1 s in the app's log, "<s>\tline
+# <line>: <step>" each (-a: a log with a byte that is no text is read as
+# text all the same).
+driver_steps() {
+  grep -a '^TestDriver: slow step ' "$UI_LOG" 2> /dev/null |
+    sed -nE 's/^TestDriver: slow step [^ ]*:([0-9]+) \(([0-9.]+) s\): (.*)$/\2\tline \1: \3/p'
 }
 
 # app_threads: the app's threads that ran or were runnable in the last 3 s,
@@ -155,7 +199,7 @@ part_timed_out() {
   ui_fail_begin
   echo "FAIL: $1"
   grep -vE "^(Pick |\[(New|Thread|Detaching)|libthread_db|Using host|auto-load|debug_gdb_scripts)" "$UI_LOG" | tail -15
-  last=$(step_times | grep '^last' | cut -f2-)
+  last=$(current_step)
   [ -n "$last" ] && echo "       the driver's step: ${last#*$'\t'} (began ${last%%$'\t'*} s ago)"
   log=$(session_log)
   if [ -n "$log" ] && [ -f "$log" ]; then
@@ -179,6 +223,17 @@ wait_part() {
   done
   echo "time   $2: $((SECONDS - started)) s (limit $1 s)"
   slowest_steps "$2"
+  costliest_searches "$2"
+}
+
+# costliest_searches WHAT: the part's three costliest pick place searches
+# (the app's "Searched pick places" lines, mitcad#5736): the items, the
+# view's picks and the item tests behind a slow step.
+costliest_searches() {
+  grep -a '^Searched pick places: ' "$UI_LOG" 2> /dev/null | sort -t ';' -k2,2 -rn | head -3 |
+    while IFS= read -r line; do
+      echo "search $1: ${line#Searched pick places: }"
+    done
 }
 
 "$cli" run "$here/ui-scripts/joint-holder.json" --save "$work/joint-holder.mitcad" || exit 1
@@ -221,6 +276,9 @@ if [ -n "$REPORTED_ZIP" ] && command -v unzip > /dev/null; then
   # A UI thread that stops answering logs it (HangWatchdog.hpp), with room
   # for the slow steps of a software renderer.
   export MITCAD_HANG_WATCHDOG_MS=20000
+  # Pick places only for what the script clicks, the tube's faces in the
+  # roller and the frame's shaft faces (mitcad#5736; see above).
+  export MITCAD_LOG_PICKS_ONLY='face (F23[.]b0/[^ ]+ in O14/O8|F16[.]b0/[^ ]+ in O[56]) at '
   UI_WINDOW_WAIT=180 ui_start_app --ui=qt --no-mcp --open "$REPORTED"
   wait_part "$PART_LIMIT_REPORTED" 'the reported design' 'the reported design'"'"'s driver timed out'
   wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }

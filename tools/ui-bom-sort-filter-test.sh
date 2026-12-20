@@ -3,6 +3,7 @@
 # check-all sources: app/build/BuildLists.cpp app/build/BomSortFilter.cpp app/browser/NameMatcher.cpp
 # check-all sources: app/build/ProjectBom.cpp app/files/MainWindowProjectBom.cpp app/framework/TestDriver.cpp
 # check-all sources: tools/cli tools/ui-scripts/bom-sort-filter.mitcad-ui
+# check-all sources: app/framework/TestDriverWidgets.cpp
 # check-all sources: tools/ui-scripts/bom-edit-assembly.json tools/ui-scripts/bom-edit-bracket.json
 # Sorting and quick filters of the Bill of Materials window (mitcad#4627)
 # through the real UI, by the steps tools/ui-scripts/bom-sort-filter.mitcad-ui,

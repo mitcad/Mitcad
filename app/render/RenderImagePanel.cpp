@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <exception>
 #include <iterator>
 #include <utility>
 #include <vector>
@@ -876,22 +877,82 @@ void RenderImagePanel::renderScene() {
     return;
   }
   // The shown bodies and decals (render/ShownScene.cpp, shared with Export
-  // Turntable's rendered frames, mitcad#2523).
+  // Turntable's rendered frames, mitcad#2523), or those of the shot's
+  // Display State (mitcad#5547).
   const QString scenePath = m_dir->filePath(QStringLiteral("scene.glb"));
   render::ShownScene written;
   std::string error;
-  if (!render::writeShownScene(m_viewer, m_dir->path(), scenePath, written, error)) {
+  bool gone = false;
+  if (!writeScene(shot ? shotDisplayState(named) : QString(), m_dir->path(), scenePath, written, error, gone)) {
     setRendering(false);
-    m_message->setText(tr("The scene cannot be written: %1.").arg(QString::fromStdString(error)));
+    m_message->setText(tr("The scene cannot be written: %1.").arg(mitcad::modelMessage(QString::fromStdString(error))));
     return;
   }
   m_renderCurrentView = named.isEmpty();
   startJob(camera, size, m_settings, scenePath, cameraName, written.bodies);
+  QStringList notes;
+  if (gone) {
+    notes << tr("The shot's Display State was deleted: the image shows what the design shows.");
+  }
   if (!written.missingTextures.isEmpty()) {
     const QString text = written.missingTextures.join(QStringLiteral("; "));
     qWarning().noquote() << QStringLiteral("Render image textures not drawn: %1").arg(text);
-    m_message->setText(tr("A texture image is not drawn (%1).").arg(text));
+    notes << tr("A texture image is not drawn (%1).").arg(text);
   }
+  if (!notes.isEmpty()) {
+    m_message->setText(notes.join(QLatin1Char(' ')));
+  }
+}
+
+QString RenderImagePanel::shotDisplayState(const QString& id) const {
+  for (const QJsonValue& value : m_settings.value(QStringLiteral("shots")).toArray()) {
+    if (value.toObject().value(QStringLiteral("id")).toString() == id) {
+      return value.toObject().value(QStringLiteral("display_state")).toString();
+    }
+  }
+  return QString();
+}
+
+bool RenderImagePanel::hasDisplayState(const QString& name) const {
+  try {
+    for (const QJsonValue& value : m_host.model().queryArray(QStringLiteral("display_states"))) {
+      if (value.toObject().value(QStringLiteral("name")).toString() == name) {
+        return true;
+      }
+    }
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Render image: the display states were not read: %1").arg(e.what());
+  }
+  return false;
+}
+
+bool RenderImagePanel::writeScene(const QString& state, const QString& folder, const QString& scenePath,
+                                  render::ShownScene& written, std::string& error, bool& gone) const {
+  gone = !state.isEmpty() && !hasDisplayState(state);
+  if (!state.isEmpty() && !gone) {
+    // The state's bodies from the model, without applying it: the design's
+    // display and its undo history stay as they are.
+    if (!render::writeDisplayStateScene(m_host.model(), m_viewer, state, m_documentFolder, folder, scenePath, written,
+                                        error)) {
+      return false;
+    }
+    qInfo().noquote() << QStringLiteral("Render image scene: display state %1, %2 bodies")
+                             .arg(state)
+                             .arg(static_cast<qulonglong>(written.bodies));
+    return true;
+  }
+  if (!render::writeShownScene(m_viewer, folder, scenePath, written, error)) {
+    return false;
+  }
+  if (gone) {
+    qWarning().noquote() << QStringLiteral("Render image scene: the display state %1 is gone, the shown bodies, %2 bodies")
+                                .arg(state)
+                                .arg(static_cast<qulonglong>(written.bodies));
+  } else {
+    qInfo().noquote() << QStringLiteral("Render image scene: the shown bodies, %1 bodies")
+                             .arg(static_cast<qulonglong>(written.bodies));
+  }
+  return true;
 }
 
 void RenderImagePanel::backgroundOf(const QJsonObject& settings, QColor& top, QColor& bottom) const {
@@ -1188,6 +1249,9 @@ void RenderImagePanel::renderRows(const QList<BatchRow>& rows, bool sheet) {
         if (value.toObject().value(QStringLiteral("id")).toString() == row.id) {
           item.name = value.toObject().value(QStringLiteral("name")).toString();
           item.camera = render::namedViewCamera(value.toObject(), aspect);
+          // Its Display State's bodies (mitcad#5547), taken now as the
+          // camera is.
+          item.displayState = value.toObject().value(QStringLiteral("display_state")).toString();
           found = true;
         }
       }
@@ -1271,24 +1335,54 @@ void RenderImagePanel::startBatch() {
             QStringLiteral("no temporary folder: %1").arg(m_batchScene->errorString()));
     return;
   }
-  // The shown bodies and decals once for every row (render/ShownScene.cpp):
-  // edits of the design while it runs do not reach its images.
-  render::ShownScene written;
-  std::string error;
-  if (!render::writeShownScene(m_viewer, m_batchScene->path(), m_batchScene->filePath(QStringLiteral("scene.glb")),
-                               written, error)) {
-    failAll(tr("The scene cannot be written: %1.").arg(QString::fromStdString(error)),
-            QStringLiteral("the scene cannot be written: %1").arg(QString::fromStdString(error)));
-    return;
+  // The shown bodies and decals once for every row (render/ShownScene.cpp),
+  // and the bodies of each Display State the shots name once for theirs
+  // (mitcad#5547): edits of the design while it runs do not reach its
+  // images.
+  m_batchScenes.clear();
+  QStringList states;
+  for (const BatchItem& item : std::as_const(m_queue)) {
+    if (!states.contains(item.displayState)) {
+      states << item.displayState;
+    }
   }
-  m_batchBodies = written.bodies;
-  if (!written.missingTextures.isEmpty()) {
-    const QString text = written.missingTextures.join(QStringLiteral("; "));
+  QStringList notes;
+  QStringList missing;
+  for (const QString& state : std::as_const(states)) {
+    const QString path = m_batchScene->filePath(
+        state.isEmpty() ? QStringLiteral("scene.glb") : QStringLiteral("scene-%1.glb").arg(m_batchScenes.size()));
+    render::ShownScene written;
+    std::string error;
+    bool gone = false;
+    if (!writeScene(state, m_batchScene->path(), path, written, error, gone)) {
+      const QString why = mitcad::modelMessage(QString::fromStdString(error));
+      failAll(tr("The scene cannot be written: %1.").arg(why), QStringLiteral("the scene cannot be written: %1").arg(why));
+      return;
+    }
+    m_batchScenes.insert(state, {path, written.bodies, gone});
+    for (const QString& line : std::as_const(written.missingTextures)) {
+      if (!missing.contains(line)) {
+        missing << line;
+      }
+    }
+    if (state.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Render all shots: scene written once, %1 bodies")
+                               .arg(static_cast<qulonglong>(written.bodies));
+    } else {
+      qInfo().noquote() << QStringLiteral("Render all shots: scene of the display state %1 written once, %2 bodies")
+                               .arg(state)
+                               .arg(static_cast<qulonglong>(written.bodies));
+    }
+  }
+  if (!missing.isEmpty()) {
+    const QString text = missing.join(QStringLiteral("; "));
     qWarning().noquote() << QStringLiteral("Render image textures not drawn: %1").arg(text);
-    m_message->setText(tr("A texture image is not drawn (%1).").arg(text));
+    notes << tr("A texture image is not drawn (%1).").arg(text);
   }
-  qInfo().noquote() << QStringLiteral("Render all shots: scene written once, %1 bodies")
-                           .arg(static_cast<qulonglong>(written.bodies));
+  notes.removeDuplicates();
+  if (!notes.isEmpty()) {
+    m_message->setText(notes.join(QLatin1Char(' ')));
+  }
   renderNextShot();
 }
 
@@ -1315,8 +1409,12 @@ void RenderImagePanel::renderNextShot() {
     return;
   }
   m_renderCurrentView = false;
-  startJob(m_batchItem.camera, m_batchSize, m_batchSettings, m_batchScene->filePath(QStringLiteral("scene.glb")),
-           m_batchItem.name, m_batchBodies);
+  // The scene of its Display State, else of the shown bodies (mitcad#5547).
+  const BatchScene scene = m_batchScenes.value(m_batchItem.displayState);
+  startJob(m_batchItem.camera, m_batchSize, m_batchSettings, scene.path, m_batchItem.name, scene.bodies);
+  if (scene.gone && m_message->text().isEmpty()) {
+    m_message->setText(tr("The shot's Display State was deleted: the image shows what the design shows."));
+  }
 }
 
 void RenderImagePanel::finishBatch() {
@@ -1326,6 +1424,7 @@ void RenderImagePanel::finishBatch() {
   }
   m_batchRunning = false;
   m_batchScene.reset();
+  m_batchScenes.clear();
   setRendering(isRendering()); // Render and Cancel as nothing runs
   showBatch();
   qInfo().noquote() << QStringLiteral("Render all shots done: %1 of %2").arg(m_batchDone).arg(m_batchTotal);

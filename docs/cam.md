@@ -1031,6 +1031,27 @@ it); the step down must fit the flutes and the depth the stick-out.
   corner radius is its whole radius is refused like a ball end mill (for
   adaptive clearing too). The walls and islands keep the tool's outside
   radius and the stock to leave. The entry is the operation's (below).
+  Islands that overlap (mitcad#5747: raised lettering whose strokes come
+  as outlines of their own, the arm of a y laid over its stem) are made
+  one before the offsets (`ops/pocket_islands.rs`, `offset_shape`): the
+  offsets grow each island by itself, so the loops round one stroke ran
+  on through the other. Islands whose outlines cross become the outline
+  of the area they cover together, an island inside another's outline is
+  part of it, and the floor such islands close in between them (a counter
+  of overlapping strokes) stays an area to clear, an island standing on it
+  an island there. Regions are nested by whole outlines
+  (`outline::regions`, `Contour::encloses`): an outline is inside another
+  only when all of it is, so an overlapping stroke stays an island
+  whichever of its points lies in its neighbour. The finished offset
+  toolpath (Order by Depth too; not adaptive clearing nor Stock Contours,
+  which keep their own checks) is then checked as the tool will cut it
+  (`check_clearance`): below the pocket's top every point of its lines,
+  arcs and links stays inside the region and the tool's radius plus the
+  stock to leave (less 0.01 mm) from every wall and island as given, and
+  no rapid move runs sideways below the top or down into it. A toolpath
+  that does not keep to that is refused in words at the first such
+  place, which the view shows; no toolpath is issued, so the preview,
+  Simulate and the post never get it.
 - **Drilling:** points, nearest first, in one go, in pecks back to the
   retract height or in pecks that back off 0.5 mm to break the chip,
   written out as moves and recorded as one drilling cycle that a post
@@ -1451,7 +1472,11 @@ operations (now with the 3D ones), Router Edge apart.
   the tool goes straight up at the feed before a tab, runs over it for
   its width plus the tool's diameter, and comes straight down at the
   plunge feed after it; a ramp stops short of the first tab. Tabs that do
-  not fit along an outline are refused.
+  not fit along an outline are refused. The design model's operation
+  keeps them as `tabs` `{count | spacing, width, height}` and sends the
+  engine the `layout` of the one it has (`count`, or `spacing` as a
+  length value evaluated in mm; GitHub #1770); the Contour panel's Tab
+  Layout chooses between them.
 - **Leads** (`Lead`, closed contours outside or inside): a straight line
   of `length` square to the outline, then a quarter circle of `radius`
   tangent into the cut on the waste side; the same out of it. The loop

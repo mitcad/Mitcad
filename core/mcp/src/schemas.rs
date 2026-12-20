@@ -79,6 +79,51 @@ mod sketch_places;
 mod parameter_moves;
 // Optimize Design: unused resources removed (mitcad#5143).
 mod unused_resources;
+// 2D drafting in a drawing's spaces (mitcad#4734).
+mod drafting;
+// The drafting command line (mitcad#4735).
+mod drafting_line;
+// A drawing's snaps and tracking (mitcad#4738).
+mod drafting_snap;
+// Layers, line types, line weights, colors and the Properties palette of
+// 2D drafting (mitcad#4743).
+mod drafting_layers;
+// Selection in a drawing's spaces (mitcad#4739).
+mod drafting_select;
+// Text styles of 2D drafting (mitcad#4744).
+mod drafting_text;
+// Blocks of 2D drafting (mitcad#4747).
+mod drafting_blocks;
+// The drafting clipboard (mitcad#4750).
+mod drafting_clip;
+// Annotation scaling of 2D drafting (mitcad#4901).
+mod drafting_annotation;
+// A sheet's plot settings in 2D drafting (mitcad#4749).
+mod drafting_plot;
+// A dimension style's own variables in 2D drafting (mitcad#5031).
+mod drafting_dim_styles;
+// Optional constraints of 2D drafting (mitcad#4753).
+mod drafting_constraints;
+// Sketch interop of 2D drafting (mitcad#4754).
+mod drafting_sketch;
+// External references of 2D drafting (mitcad#4755).
+mod drafting_xref;
+// Purge, Audit and Overkill of 2D drafting (mitcad#4757).
+mod drafting_purge;
+// A dynamic block reference's values of 2D drafting (mitcad#5191).
+mod drafting_dynamic;
+// Regions of 2D drafting (mitcad#5218).
+mod drafting_region;
+// Raster images and PDF underlays of 2D drafting (mitcad#5219).
+mod drafting_images;
+// Edit Spline of 2D drafting (mitcad#5220).
+mod drafting_spline;
+// Edit Polyline of 2D drafting (mitcad#5221).
+mod drafting_pedit;
+// Named views of 2D drafting (mitcad#5226).
+mod drafting_views;
+// The model space put on a sheet (mitcad#5584).
+mod drafting_viewports;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -118,6 +163,28 @@ const FAMILIES: &[Family] = &[
     (sketch_places::COMMANDS, sketch_places::spec),
     (parameter_moves::COMMANDS, parameter_moves::spec),
     (unused_resources::COMMANDS, unused_resources::spec),
+    (drafting::COMMANDS, drafting::spec),
+    (drafting_line::COMMANDS, drafting_line::spec),
+    (drafting_snap::COMMANDS, drafting_snap::spec),
+    (drafting_layers::COMMANDS, drafting_layers::spec),
+    (drafting_select::COMMANDS, drafting_select::spec),
+    (drafting_text::COMMANDS, drafting_text::spec),
+    (drafting_blocks::COMMANDS, drafting_blocks::spec),
+    (drafting_clip::COMMANDS, drafting_clip::spec),
+    (drafting_annotation::COMMANDS, drafting_annotation::spec),
+    (drafting_plot::COMMANDS, drafting_plot::spec),
+    (drafting_dim_styles::COMMANDS, drafting_dim_styles::spec),
+    (drafting_constraints::COMMANDS, drafting_constraints::spec),
+    (drafting_sketch::COMMANDS, drafting_sketch::spec),
+    (drafting_xref::COMMANDS, drafting_xref::spec),
+    (drafting_purge::COMMANDS, drafting_purge::spec),
+    (drafting_dynamic::COMMANDS, drafting_dynamic::spec),
+    (drafting_region::COMMANDS, drafting_region::spec),
+    (drafting_images::COMMANDS, drafting_images::spec),
+    (drafting_spline::COMMANDS, drafting_spline::spec),
+    (drafting_pedit::COMMANDS, drafting_pedit::spec),
+    (drafting_views::COMMANDS, drafting_views::spec),
+    (drafting_viewports::COMMANDS, drafting_viewports::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.
@@ -286,7 +353,8 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
                 "uid": feature_uid("The feature's uid instead of the next one (an exported script keeps its features' uids); refused when a feature has it, not with fit_faces"),
                 "pieces": {"type": "array", "items": {"type": "object"}, "description": "With uid: what the feature remembers of the pieces of its splits, as the design file keeps it (an exported script's split pieces keep their ids)"},
                 "display_size": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1000000, "description": "A construction plane's square side or axis's length as drawn, mm, set in the same undo step; null or left out: drawn fitted to what it is made from"},
-                "placement_sketch": {"type": "array", "minItems": 1, "items": {"type": "object"}, "description": "A hole only: the places of its holes on one face of a body (each like a hole's at placement: {\"face\": {\"body\", \"face\"}, \"edge1\", \"offset1\", \"edge2\", \"offset2\"}); a sketch on that face is added with a point at each place and its two distances as dimensions to the edges projected into it, and the hole on every point of that sketch, in one undo step (the reply names the sketch). Not with uid, after, index or fit_faces"}
+                "placement_sketch": {"type": "array", "minItems": 1, "items": {"type": "object"}, "description": "A hole only: the places of its holes on one face of a body (each like a hole's at placement: {\"face\": {\"body\", \"face\"}, \"edge1\", \"offset1\", \"edge2\", \"offset2\"}); a sketch on that face is added with a point at each place and its two distances as dimensions to the edges projected into it, and the hole on every point of that sketch, in one undo step (the reply names the sketch). Not with uid, after, index or fit_faces"},
+                "name_by_kind": {"type": "boolean", "default": false, "description": "A joint or motion link without a name is named after its type (Revolute1, RackPinion1) instead of Joint1 or MotionLink1; ignored for other features"}
             },
             "required": ["def"],
             "examples": [
@@ -300,7 +368,8 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "uid": feature_uid("The feature (F<number>; a name is refused)"),
                 "def": {},
-                "display_size": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1000000, "description": "A construction plane's square side or axis's length as drawn, mm, set in the same undo step; null clears it (drawn fitted), left out keeps it"}
+                "display_size": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1000000, "description": "A construction plane's square side or axis's length as drawn, mm, set in the same undo step; null clears it (drawn fitted), left out keeps it"},
+                "follow_kind": {"type": "boolean", "default": false, "description": "A joint or motion link whose type the edit changes is renamed after its new type (Revolute1 becomes Rigid1) while its name is automatic, in the same undo step; a name the user gave stays"}
             },
             "required": ["uid", "def"],
             "examples": [

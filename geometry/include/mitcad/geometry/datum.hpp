@@ -165,4 +165,13 @@ ShapePtr plane_shape(const gp_Pnt& origin, const gp_Dir& normal, const gp_Dir& x
 ShapePtr axis_shape(const gp_Pnt& origin, const gp_Dir& direction, double size);
 ShapePtr point_shape(const gp_Pnt& point);
 
+// The middle of a flat face (mitcad#5642): the centre of its area put on
+// the plane face_plane gives it, in the face's place (its location
+// applied). For a face stored as a plane and for a flat one stored as
+// another surface (a spline within 1e-6 mm of a plane, which picks call a
+// plane), the point the model's Face center and Move/Copy's points take of
+// a planar face (reference.hpp's face_plane). Null for other faces, a mesh
+// body's triangles and a face without area.
+std::optional<gp_Pnt> flat_face_middle(const TopoDS_Face& face);
+
 } // namespace mitcad::geometry

@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# Drawing tables docked to the frame and the title block (mitcad#5473, cloud
+# report 2106) on drawing-table-dock.json: two Bills of Materials 90 mm wide
+# on an ISO A3 sheet, table 1 placed by its upper left corner (260,120),
+# table 2 by its lower left one (30,230, its header row at the bottom).
+# Run in the layout the wrapper starts (Docked and Floating).
+#   1. Table 1 pressed on its title and dragged until its box's upper right
+#      corner is 1.5 and 1 mm off the frame's: the drag snaps onto the
+#      corner, the hint names it ("Frame, upper right corner"); dropped,
+#      its box's upper right corner is the frame's and it is docked there.
+#   2. Table 2 pressed on its bottom line and dragged until its box's
+#      bottom is 2 mm over the title block's revision room, 10 mm right of
+#      the block's left side: it lands on the room's top (71 mm), docked to
+#      the title block's top, the hint naming it; its x stays as dragged.
+#   3. Table 1 dragged within reach of the corner with Shift held: placed
+#      as dropped, free.
+#   4. Table 2 dragged off every snap: as dropped, free.
+# Each drop is checked by what the sheet draws ("Drawing table <id> box from
+# <x>,<y> to <x>,<y> mm, docked to <outline> <corner or side>" or "free").
+# Run by tools/ui-drawing-table-dock-test.sh.
+wait-idle
+mark
+workspace DRAWING
+wait-log '^Workspace DRAWING: opened D1$'
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing table 1 box from 260[.]00,[0-9.]+ to 350[.]00,120[.]00 mm, free$'
+wait-log '^Drawing table 2 box from 30[.]00,230[.]00 to 120[.]00,[0-9.]+ mm, free$'
+wait-idle
+sleep 300
+
+# 1. Table 1 near the frame's upper right corner: on it.
+mark
+drawing-sheet-pointer press 262 118.5
+drawing-sheet-pointer move 300 200
+drawing-sheet-pointer move 320.5 284.5
+wait-log '^Drawing snap: dock frame upper_right, hint "Frame, upper right corner"$'
+wait-idle
+expect-no-log '^Drawing command: '
+drawing-sheet-pointer release 320.5 284.5
+wait-log '^Drawing table moved: parts_list docked to frame upper_right$'
+wait-log '^Drawing table 1 box from 320[.]00,[0-9.]+ to 410[.]00,287[.]00 mm, docked to frame upper_right$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. Table 2 over the title block: on its revision room's top.
+mark
+drawing-sheet-pointer press 40 230
+drawing-sheet-pointer move 150 150
+drawing-sheet-pointer move 250 73
+wait-log '^Drawing snap: dock title_block top, hint "Title block, top edge"$'
+wait-idle
+drawing-sheet-pointer release 250 73
+wait-log '^Drawing table moved: parts_list docked to title_block top$'
+# The top edge fixes y only: x is where the pointer let go, to the pixel.
+wait-log '^Drawing table 2 box from (239|240)[.][0-9]+,71[.]00 to (329|330)[.][0-9]+,[0-9.]+ mm, docked to title_block top$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Table 1 within reach of the corner with Shift held: as dropped, free.
+mark
+drawing-sheet-pointer press 322 285.5
+# Out past the sheet's drag threshold (3 px) first, then back within reach.
+drawing-sheet-pointer move 300 260 shift
+drawing-sheet-pointer move 321 284.5 shift
+wait-idle
+sleep 300
+drawing-sheet-pointer release 321 284.5 shift
+wait-log '^Drawing table moved: parts_list free$'
+# Where the pointer let go, to the screen's pixel.
+wait-log '^Drawing table 1 box from (318|319)[.][0-9]+,[0-9.]+ to (408|409)[.][0-9]+,(285|286)[.][0-9]+ mm, free$'
+wait-idle
+
+# 4. Table 2 off every snap: as dropped, free.
+mark
+drawing-sheet-pointer press 250 71
+drawing-sheet-pointer move 220 110
+drawing-sheet-pointer move 200 150
+wait-idle
+sleep 300
+drawing-sheet-pointer release 200 150
+wait-log '^Drawing table moved: parts_list not snapped$'
+wait-log '^Drawing table 2 box from (189|190)[.][0-9]+,(149|150)[.][0-9]+ to (279|280)[.][0-9]+,[0-9.]+ mm, free$'
+expect-no-log '^Drawing snap: dock '
+wait-idle

@@ -41,7 +41,13 @@ const QString kOwner = QStringLiteral("owner");
     QT_TRANSLATE_NOOP("Choice", "Area"),           QT_TRANSLATE_NOOP("Choice", "Total area"),
     QT_TRANSLATE_NOOP("Choice", "Volume"),         QT_TRANSLATE_NOOP("Choice", "Diameter"),
     QT_TRANSLATE_NOOP("Choice", "Radius"),         QT_TRANSLATE_NOOP("Choice", "Distance"),
-    QT_TRANSLATE_NOOP("Choice", "Minimum distance"), QT_TRANSLATE_NOOP("Choice", "Angle")};
+    QT_TRANSLATE_NOOP("Choice", "Minimum distance"), QT_TRANSLATE_NOOP("Choice", "Angle"),
+    // Measure's Axis and Maximum distances (mitcad#5597).
+    QT_TRANSLATE_NOOP("Choice", "Axis distance"),    QT_TRANSLATE_NOOP("Choice", "Maximum distance"),
+    // Several faces' boundary and a sheet's Flat Pattern (mitcad#5629).
+    QT_TRANSLATE_NOOP("Choice", "Boundary length"),  QT_TRANSLATE_NOOP("Choice", "Outer boundary"),
+    QT_TRANSLATE_NOOP("Choice", "Inner boundary"),   QT_TRANSLATE_NOOP("Choice", "Flat Pattern boundary"),
+    QT_TRANSLATE_NOOP("Choice", "Flat Pattern outer"), QT_TRANSLATE_NOOP("Choice", "Flat Pattern inner")};
 
 constexpr SelectFilter kPickKinds = SelectKind::Face | SelectKind::Edge | SelectKind::Vertex | SelectKind::Body |
                                     SelectKind::Plane | SelectKind::Axis | SelectKind::Point;
@@ -50,7 +56,8 @@ constexpr SelectFilter kPickKinds = SelectKind::Face | SelectKind::Edge | Select
 bool between(const CommandState& state) {
   const QString value = state.choice(kValue);
   return value == QStringLiteral("distance") || value == QStringLiteral("minimum_distance") ||
-         value == QStringLiteral("angle");
+         value == QStringLiteral("angle") || value == QStringLiteral("axis_distance") ||
+         value == QStringLiteral("maximum_distance");
 }
 
 // A pick as the feature keeps it; none for what it does not measure.
@@ -116,7 +123,15 @@ CommandDef measuredParameterCommand() {
                    {QStringLiteral("radius"), QStringLiteral("Radius")},
                    {QStringLiteral("distance"), QStringLiteral("Distance")},
                    {QStringLiteral("minimum_distance"), QStringLiteral("Minimum distance")},
-                   {QStringLiteral("angle"), QStringLiteral("Angle")}},
+                   {QStringLiteral("angle"), QStringLiteral("Angle")},
+                   {QStringLiteral("axis_distance"), QStringLiteral("Axis distance")},
+                   {QStringLiteral("maximum_distance"), QStringLiteral("Maximum distance")},
+                   {QStringLiteral("boundary_length"), QStringLiteral("Boundary length")},
+                   {QStringLiteral("outer_boundary"), QStringLiteral("Outer boundary")},
+                   {QStringLiteral("inner_boundary"), QStringLiteral("Inner boundary")},
+                   {QStringLiteral("flat_total"), QStringLiteral("Flat Pattern boundary")},
+                   {QStringLiteral("flat_outer"), QStringLiteral("Flat Pattern outer")},
+                   {QStringLiteral("flat_inner"), QStringLiteral("Flat Pattern inner")}},
                   QStringLiteral("total_length"))
           .withTooltip(QObject::tr("Which value of the picks the parameter keeps")),
       // The parameter: its name and value, read-only (renamed in Edit

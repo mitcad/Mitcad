@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5463 (cloud report #2085), tools/ui-pick-short-edges-reported-test.sh, on the reported design: a 2 mm sheet body (Body1, F3.b0) unfolded flat, its sheet between y 0 and y 2, and a rectangular slot cut through it last (Extrude5, F67) from x -86 to -46, from z -19.5638 into the panel's edge. The slot's two bottom corners have 2 mm thickness edges between its walls, at (-86, 0..2, -19.5638) and (-46, 0..2, -19.5638). The design's Home view is set to look into the slot from above its mouth, in perspective, as the report's picture does, so that both corners' walls show."},
+  {"cmd": "add_named_view", "name": "Home", "eye": [-66, 60, 20], "target": [-66, 2, -19.5638],
+    "up": [0, 0.5635, -0.8261], "perspective": true, "height": 90, "replace": true}
+]

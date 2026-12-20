@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/view/EditNamedView.cpp app/view/EditNamedView.hpp app/view/ViewAngles.hpp app/browser/BrowserController.cpp
+# check-all sources: app/view/EditNamedView.cpp app/view/EditNamedView.hpp app/view/ViewAngles.hpp app/browser/BrowserController.cpp app/browser/BrowserPanel.cpp
 # Edit Named View… (mitcad#5476, Cloud report #2111) through the real UI,
 # on a 60 x 40 x 20 mm block with a named view Detail that looks at the
 # front:
@@ -17,6 +17,11 @@
 #     file keeps the view, and after the design is opened again the panel
 #     reads 20, -30, 0 again. Pitch 90 shows the view exactly as the
 #     orientation cube's Top face does.
+#   - One click on a named view's row shows it (mitcad#5677, Cloud report
+#     #2172): Detail, again after an orbit on the row already selected
+#     (no slow-click rename starts), Home, Top, Front and Right. Ctrl and
+#     Shift clicks, the arrow keys and a click on the Named Views folder's
+#     row show none; F2 still renames Detail.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # check-all sources: tools/cli
@@ -149,5 +154,65 @@ ui_step "Yaw 0"                            ui_type_in "Panel Edit Named View inp
 expect_camera "0 0 -1 up 0 1 0 (orthographic)" "Pitch 90 is the orientation cube's Top"
 ui_step "Cancel (Esc)"                     ui_key Escape
 ui_expect_new "Edit Named View: the view before it restored" "Cancel"
+
+echo "--- One click on a named view (mitcad#5677)"
+# The named views shown since the mark ("View Detail", "View front", ...).
+views_shown() { tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -cE "(^| )View (home|top|front|right|Detail)$"; }
+# held_click KEY "row": a click on the row with the key held.
+held_click() {
+  local at
+  at=$(ui_logged_at "$2") || ui_failed_within "$at"
+  xdotool mousemove $at keydown "$1" click 1 keyup "$1"
+}
+ui_mark
+ui_step "top view (search)"                ui_command "Top View"
+expect_camera "0 0 -1 up 0 1 0" "looking from the top"
+sleep 1 # no double-click with an earlier click
+ui_mark
+ui_step "click Detail"                     ui_click_logged "Browser Root/Named Views/Detail"
+ui_expect_new "View Detail" "one click on Detail shows it"
+expect_camera "$TURNED" "the 3D view shows Detail"
+sleep 1
+ui_mark
+# (A middle drag alone pans in the default navigation; Shift orbits.)
+xdotool keydown shift
+ui_step "orbit (Shift + middle drag)"      ui_view_drag 2 50 50 40 60
+xdotool keyup shift
+ui_expect_new "Camera direction " "the view orbited away" 8
+sleep 1
+ui_mark
+ui_step "click the selected Detail again"  ui_click_logged "Browser Root/Named Views/Detail"
+ui_expect_new "View Detail" "a click on the selected row shows Detail again"
+expect_camera "$TURNED" "back at Detail"
+sleep 1.5 # past the double-click interval: a slow second click would rename now
+grep -qF "Renaming " <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+  ui_fail "the click on the selected named view started a rename"
+echo "ok   the second click started no rename"
+for row in Home:home Top:top Front:front Right:right; do
+  sleep 1
+  ui_mark
+  ui_step "click ${row%%:*}"               ui_click_logged "Browser Root/Named Views/${row%%:*}"
+  ui_expect_new "View ${row##*:}" "one click on ${row%%:*} shows it"
+done
+sleep 1
+ui_mark
+ui_step "Ctrl+click Front"                 held_click ctrl "Browser Root/Named Views/Front"
+sleep 0.5
+ui_step "Shift+click Top"                  held_click shift "Browser Root/Named Views/Top"
+sleep 0.5
+ui_step "arrow keys (Down, Up)"            ui_key Down Up
+sleep 1
+ui_step "click the Named Views folder"     ui_click_logged "Browser Root/Named Views"
+ui_wait_idle
+sleep 1
+[ "$(views_shown)" = 0 ] || ui_fail "a Ctrl or Shift click, an arrow key or the folder's row showed a named view"
+echo "ok   Ctrl and Shift clicks, the arrow keys and the folder's row show no view"
+ui_mark
+ui_step "click Detail"                     ui_click_logged "Browser Root/Named Views/Detail"
+ui_expect_new "View Detail" "Detail shown"
+ui_mark
+ui_step "rename (F2)"                      ui_key F2
+ui_expect_new "Renaming Root/Named Views/Detail" "F2 still renames Detail"
+ui_step "cancel the rename (Esc)"          ui_key Escape
 
 ui_finish "UI named view angles test"

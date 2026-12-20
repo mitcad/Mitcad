@@ -2435,6 +2435,24 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
   if (walls.empty()) {
     throw std::runtime_error("the moved faces have no faces around them");
   }
+  // With the shell trace on (mitcad#5411): each moved surface and each wall
+  // by its count of faces, its first name and the box of its first face, so
+  // that a region taken or kept at the wrong place can be told by its
+  // signature below (a letter per surface, the moved ones first).
+  const auto sheet_text = [&](const Sheet& sheet) {
+    return std::to_string(sheet.faces.size()) + " faces, " +
+           (sheet.names.empty() ? std::string("unnamed") : sheet.names.front()) +
+           (sheet.names.size() > 1 ? " and " + std::to_string(sheet.names.size() - 1) + " more names" : std::string()) +
+           ", " + box_text(body.face(sheet.faces.front()));
+  };
+  if (shell_tracing()) {
+    for (std::size_t s = 0; s < moved.size(); ++s) {
+      shell_trace("region of moved faces: moved surface " + std::to_string(s) + ": " + sheet_text(moved[s]));
+    }
+    for (std::size_t w = 0; w < walls.size(); ++w) {
+      shell_trace("region of moved faces: wall " + std::to_string(w) + ": " + sheet_text(walls[w]));
+    }
+  }
 
   // The moved surfaces at their new place, with their sides there.
   std::vector<std::optional<TopoDS_Face>> new_faces; // none: the offset leaves no surface
@@ -2466,6 +2484,18 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
       result.push_back(side.outside(p));
     }
     return result;
+  };
+  // A region's sides as text for the trace: 'o' out of the material of a
+  // surface, 'i' in it, the moved surfaces before the '|', the walls after.
+  const auto sides_text = [&](const Sides& sides) {
+    std::string text;
+    for (std::size_t i = 0; i < sides.size(); ++i) {
+      if (i == moved.size()) {
+        text += '|';
+      }
+      text += sides[i] ? 'o' : 'i';
+    }
+    return text;
   };
 
   // The regions the moved faces as they are and the walls close, with a
@@ -2539,6 +2569,13 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
     } else if (share >= 1.0 - kMixed) {
       parts.push_back(named_cell(it.Current(), region_walls, nullptr));
     }
+    if (shell_tracing()) {
+      char text[120];
+      std::snprintf(text, sizeof text, "volume %.6f, %.4f of it inside the body, ", volume, share);
+      shell_trace(std::string("region of moved faces: a region of the faces as they are, ") +
+                  (share <= kMixed ? "a hollow" : share >= 1.0 - kMixed ? "a part" : "partly inside, left") + ", " +
+                  text + box_text(it.Current()));
+    }
   }
   if (hollows.empty() && parts.empty()) {
     throw std::runtime_error("the moved faces and the faces around them enclose no region of the body or of "
@@ -2550,6 +2587,13 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
   // own sides.
   std::set<Sides> hollow_sides;
   std::set<Sides> part_sides;
+  // The sides of the cells in neither (the body's material away from the
+  // moved faces, or space outside it). Sides alone do not tell every cell
+  // apart: beside a convex rounding, the corner it took away (a hollow) lies
+  // outside the rounding's cylinder and on the material side of both faces
+  // it joins, as does the material far behind them, the cylinder between
+  // the two (mitcad#5411: a far wall's foot rounding under its chamfer).
+  std::set<Sides> other_sides;
   {
     std::vector<TopoDS_Face> continued;
     for (const Sheet& sheet : moved) {
@@ -2575,7 +2619,53 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
         hollow_sides.insert(sides_of(*p, old_sides));
       } else if (within(parts)) {
         part_sides.insert(sides_of(*p, old_sides));
+      } else {
+        other_sides.insert(sides_of(*p, old_sides));
       }
+    }
+  }
+  // A hollow's or a part's sides that a cell in neither also has: a cell at
+  // the new place with them is that hollow or part only where it overlaps
+  // it (the region moved with its faces: a moved cell taken back by the
+  // motion, an offset one where it is), not where it lies away from it.
+  std::set<Sides> shared_sides;
+  for (const std::set<Sides>* of : {&hollow_sides, &part_sides}) {
+    for (const Sides& sides : *of) {
+      if (other_sides.count(sides) > 0) {
+        shared_sides.insert(sides);
+      }
+    }
+  }
+  const auto overlaps = [&](const TopoDS_Shape& placed_cell, const std::vector<ShapePtr>& old) {
+    TopoDS_Shape cell = placed_cell;
+    if (how.motion) {
+      BRepBuilderAPI_Transform back(placed_cell, how.motion->Inverted(), true);
+      if (!back.IsDone()) {
+        return false;
+      }
+      cell = back.Shape();
+    }
+    const double volume = volume_of(cell);
+    if (!(volume > 0.0)) {
+      return false;
+    }
+    double common = 0.0;
+    for (const ShapePtr& region : old) {
+      if (const std::optional<double> inside = volume_inside(*region, cell, false)) {
+        common += *inside;
+      }
+      if (common > kMixed * volume) {
+        return true;
+      }
+    }
+    return false;
+  };
+  if (shell_tracing()) {
+    for (const Sides& sides : hollow_sides) {
+      shell_trace("region of moved faces: a hollow's sides " + sides_text(sides));
+    }
+    for (const Sides& sides : part_sides) {
+      shell_trace("region of moved faces: a part's sides " + sides_text(sides));
     }
   }
   for (const Sides& sides : hollow_sides) {
@@ -2615,10 +2705,31 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
       continue;
     }
     const Sides sides = sides_of(*p, new_sides);
-    if (hollow_sides.count(sides) > 0) {
+    const bool shared = shared_sides.count(sides) > 0;
+    const bool hollow = hollow_sides.count(sides) > 0 && (!shared || overlaps(it.Current(), hollows));
+    const bool part = !hollow && part_sides.count(sides) > 0 && (!shared || overlaps(it.Current(), parts));
+    if (hollow) {
       new_hollows.push_back(named_cell(it.Current(), moved_walls, &new_images));
-    } else if (part_sides.count(sides) > 0) {
+    } else if (part) {
       new_parts.push_back(named_cell(it.Current(), moved_walls, &new_images));
+    }
+    if (shell_tracing() && shared && !hollow && !part) {
+      char text[160];
+      std::snprintf(text, sizeof text, "volume %.6f, a point in it (%.4f, %.4f, %.4f), ", volume_of(it.Current()),
+                    p->X(), p->Y(), p->Z());
+      shell_trace(std::string("region of moved faces: a region at the new place left: its sides are also those of "
+                              "a region away from the moved faces, and it does not overlap the region it would "
+                              "be, ") +
+                  text + "sides " + sides_text(sides) + ", " + box_text(it.Current()));
+    }
+    if (shell_tracing() && (hollow || part)) {
+      char text[160];
+      std::snprintf(text, sizeof text, "volume %.6f, a point in it (%.4f, %.4f, %.4f), ", volume_of(it.Current()),
+                    p->X(), p->Y(), p->Z());
+      shell_trace(std::string("region of moved faces: a region at the new place, ") +
+                  (hollow ? "a hollow, cut" : "a part, joined") + std::string(shared ? " (overlapping it)" : "") +
+                  ", " + text + "sides " +
+                  sides_text(sides) + ", " + box_text(it.Current()));
     }
   }
 
@@ -2655,6 +2766,72 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
   }
   namer.finish();
   result = namer.shape();
+  // With the shell trace on (mitcad#5411): how many faces of the result
+  // carry each surface's first name, and their area; the result itself
+  // with MITCAD_SHELL_DUMP.
+  if (shell_tracing()) {
+    const auto carried = [&](const char* what, std::size_t index, const Sheet& sheet) {
+      if (sheet.names.empty()) {
+        return;
+      }
+      const std::vector<int> found = result->find_faces(sheet.names.front());
+      double area = 0.0;
+      for (const int f : found) {
+        area += face_area(result->face(f));
+      }
+      char text[80];
+      std::snprintf(text, sizeof text, " faces of the result, area %.4f", area);
+      shell_trace("region of moved faces: " + std::string(what) + " " + std::to_string(index) + " (" +
+                  sheet.names.front() + ") in " + std::to_string(found.size()) + text);
+    };
+    for (std::size_t s = 0; s < moved.size(); ++s) {
+      carried("moved surface", s, moved[s]);
+    }
+    for (std::size_t w = 0; w < walls.size(); ++w) {
+      carried("wall", w, walls[w]);
+    }
+    // Each face of the body whose first name no face of the result
+    // carries: whether it was a moved face, a wall's (and then the names of
+    // the result's faces on that wall's surface: renamed or gone) or a face
+    // away from the moved ones.
+    int lost = 0;
+    for (int i = 0; i < body.face_count() && lost < 40; ++i) {
+      const NameList& names = body.face_names(i);
+      if (names.empty() || !result->find_faces(names.front()).empty()) {
+        continue;
+      }
+      ++lost;
+      std::string where = "a face away from the moved ones";
+      if (sources.count(i) > 0) {
+        where = "a moved face";
+      }
+      for (std::size_t w = 0; w < walls.size(); ++w) {
+        if (std::find(walls[w].faces.begin(), walls[w].faces.end(), i) == walls[w].faces.end()) {
+          continue;
+        }
+        where = "on wall " + std::to_string(w) + ", the result's faces on its surface:";
+        int listed = 0;
+        for (int r = 0; r < result->face_count() && listed < 6; ++r) {
+          if (!whole_on(result->face(r), walls[w].extended)) {
+            continue;
+          }
+          const NameList& on = result->face_names(r);
+          char area[48];
+          std::snprintf(area, sizeof area, " (area %.4f)", face_area(result->face(r)));
+          where += " " + (on.empty() ? std::string("unnamed") : on.front()) + area;
+          ++listed;
+        }
+        if (listed == 0) {
+          where += " none";
+        }
+      }
+      char area[48];
+      std::snprintf(area, sizeof area, ", area %.4f, ", face_area(body.face(i)));
+      shell_trace("region of moved faces: a name not in the result: " + names.front() + area +
+                  box_text(body.face(i)) + ", " + where);
+    }
+    shell_dump("faces moved through regions", result->occt());
+  }
   require_valid(result->occt(), "moving the faces");
   // Nothing of the moved faces stays where they were: a region that the
   // faces around close only in part (a slanted wall whose neighbours'

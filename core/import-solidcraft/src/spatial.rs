@@ -328,7 +328,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             })
             .collect();
         // World coordinates through the component's placement.
-        let world = self.design.component_world(file_component);
+        let world = self.poses.world(self.design, file_component);
         let inverse = rigid_inverse(&world);
         let identity = is_identity(&inverse);
         let turned = !is_identity(&{

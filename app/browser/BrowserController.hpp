@@ -48,6 +48,7 @@ class DocumentHost;
 class ParametersDialog;
 class TimelineWidget;
 struct MaterialTargets;
+struct FaceAppearanceClearing;
 
 // Material ▸ of several components chosen together (the selection card's
 // Component row, mitcad#4398): the local ones (uids) whose bodies a pick
@@ -223,6 +224,20 @@ public:
   // (`set_component_color`, one undo step), its variants' family's first
   // component for a variant, so that every place shows it.
   QMenu* colorMenu(QWidget* owner, const QString& component);
+  // Show in Subassembly ▸ of a component row's menu (mitcad#5530,
+  // BrowserDisplayStates.cpp): View › Show's kinds checked while shown in
+  // the occurrence (a path; empty: the root's Show in Whole Design ▸, the
+  // whole design's kinds), a pick hiding or showing the kind there and
+  // below it in one undo step; a kind hidden above it is disabled.
+  QMenu* viewKindsMenu(QWidget* owner, const QString& occurrence);
+  // Display States (mitcad#5530): the display saved in the design under a
+  // name (empty: the next free DisplayState<n>; `replace`: over a state of
+  // that name), and one brought back in one undo step.
+  void saveDisplayState(const QString& name, bool replace);
+  void applyDisplayState(const QString& name);
+  // Display State ▸ of a named view's row: None and the design's states,
+  // the view's checked; a pick saves the view again with it.
+  QMenu* namedViewStateMenu(QWidget* owner, const QString& view);
   // Appearance ▸ of the view's and the Browser's menus of bodies and faces
   // (mitcad#4924, BrowserAppearanceMenu.cpp): a submenu of `owner` with the
   // design's appearances (the one every target shows checked), the recent
@@ -705,6 +720,8 @@ private:
   // mode, also while sketching or in a command).
   void setSelectable(const BrowserNode& node, bool selectable);
   void browserDoubleClicked(const BrowserNode& node);
+  // A plain click on a named view's row (mitcad#5677): the view shown.
+  void namedViewClicked(const BrowserNode& node);
   // CAM (mitcad#1013): a setup's or an operation's place among its
   // siblings (-1: not found); a setup moved to `index`, an operation moved
   // to `index` of `setup` (another setup takes it there), one undo step
@@ -962,6 +979,8 @@ private:
   // Appearance ▸ (mitcad#4924): its entries when it opens, and a pick.
   void fillAppearanceMenu(QMenu* submenu, QAction* more, const Selection& targets);
   void assignAppearanceFromMenu(const Selection& targets, const QString& id);
+  // Its Clear Face Appearances (mitcad#5475).
+  void clearFaceAppearancesFromMenu(const FaceAppearanceClearing& clearing);
   const DocumentSnapshot::Occurrence* occurrence(const QString& path) const;
   // Whether a component has joints or constraint sets of its own, which a
   // flexible occurrence of it moves in its parent (mitcad#1793).

@@ -33,7 +33,12 @@ namespace mitcad::geometry {
 //   <feature>:side(<segment>)  grown from a profile segment, radially
 //   <feature>:start(<region>)  on the cylinder of `radius`
 //   <feature>:end(<region>)    on the cylinder of `to_radius`
-// Several regions are fused; the result may hold several solids.
+// Several regions are fused; the result may hold several solids. Regions
+// that share a piece of a curve (a letter cut into pieces by other curves
+// of the sketch, all of them selected) are one region (mitcad#5615): the
+// pieces between them go, the pieces of one curve that then meet end to
+// end, their tangents continuing, are one edge, and its wall one face
+// carrying every piece's side name, as the curve is drawn.
 //
 // On a cone (mitcad#473: `half_angle` not zero), the sketch is the cone's
 // development laid against it along the generator under the sketch's

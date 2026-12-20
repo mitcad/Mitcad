@@ -110,9 +110,9 @@ QAction* MainWindow::createSketchFilterAction() {
   m_sketchFilterAction->setObjectName(QStringLiteral("sketchSelectionFilter"));
   m_sketchFilterAction->setMenu(menu);
   m_sketchFilterAction->setToolTip(tr("What a click and a window select in the sketch"));
-  // Under its icon in the Select group (mitcad#5039), as the model's filter.
-  m_sketchFilterAction->setProperty(kRibbonActionShortLabel,
-                                    QCoreApplication::translate("RibbonLabel", "Selection Filter"));
+  // Under its icon in the Select group (mitcad#5039), as the model's filter
+  // (mitcad#5574: the short form, whole under the icon).
+  m_sketchFilterAction->setProperty(kRibbonActionShortLabel, QCoreApplication::translate("RibbonLabel", "Filter"));
   return m_sketchFilterAction;
 }
 

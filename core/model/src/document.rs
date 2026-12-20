@@ -541,6 +541,10 @@ pub struct DocState {
     /// three (mitcad#4791, `document/physical_decimals.rs`); off by default
     /// and in designs saved before.
     pub(crate) thousands_separator: bool,
+    /// Display States (mitcad#5530, `document/display_states.rs`): the
+    /// display saved under names, in the order they were saved; kept in
+    /// the design file, not per user as the display is.
+    pub(crate) display_states: Vec<display_states::SavedDisplay>,
 }
 
 impl Default for DocState {
@@ -616,6 +620,7 @@ impl Default for DocState {
             name_formulas: NameFormulas::default(),
             library_looks: Vec::new(),
             thousands_separator: false,
+            display_states: Vec::new(),
         }
     }
 }
@@ -994,6 +999,23 @@ impl DocState {
             {
                 *released = kept;
             }
+        }
+        // A mirror of components keeps the mirrored components it made
+        // (mitcad#5521) when an edit leaves them out (its panel does not
+        // show them), those of the sources it still mirrors while it makes
+        // mirror images; the others go with their components
+        // (`DocState::settle_mirrored_components`).
+        if let (FeatureDef::Mirror(mirror), Some(FeatureDef::Mirror(before))) = (&mut resolved, old)
+            && mirror.mirrored.is_empty()
+            && mirror.makes_mirror_images()
+            && let crate::features::PatternObjects::Components { occurrences } = &mirror.objects
+        {
+            mirror.mirrored = before
+                .mirrored
+                .iter()
+                .filter(|m| occurrences.contains(&m.source))
+                .cloned()
+                .collect();
         }
         // A Flex item's length is a reference parameter of its own
         // (mitcad#1713).
@@ -2486,6 +2508,9 @@ pub struct Document<K: Kernel> {
     /// held until it rolls forward again (mitcad#4952,
     /// [`Document::set_marker_holding`]). Runtime context only.
     held_results: Option<held_results::HeldResults<K::Shape>>,
+    /// The profiles' hashes kept per sketch evaluation (mitcad#5714,
+    /// [`Document::kept_profile_hash`]). Runtime context only.
+    profile_hashes: std::sync::Mutex<profile_hashes::ProfileHashes>,
 }
 
 /// A `sketch` query's answer with what it was made from (mitcad#679): the
@@ -2583,6 +2608,7 @@ impl<K: Kernel> Document<K> {
             link_messages: Vec::new(),
             needed_edge_places,
             held_results: None,
+            profile_hashes: Default::default(),
         }
     }
 
@@ -3222,6 +3248,7 @@ impl<K: Kernel> Document<K> {
             link_messages: Vec::new(),
             needed_edge_places: self.needed_edge_places.clone(),
             held_results: None,
+            profile_hashes: Default::default(),
         })
     }
 
@@ -3410,6 +3437,44 @@ impl<K: Kernel> Document<K> {
     /// recompute, by message (mitcad#1327).
     pub fn warning_places(&self, uid: FeatureUid) -> &[(String, Vec<crate::notice::NoticePlace>)] {
         self.feature_result(uid).map_or(&[], |r| r.warning_places())
+    }
+
+    /// The factor the copy `role` (`inst<k>`, `copy<cell>`) that pattern
+    /// or mirror `feature` made is scaled by, from its element's transform
+    /// in the last recompute (mitcad#5684: a Size per Step's copy of a
+    /// tapped hole, whose thread the threads query lists at the copy's
+    /// size): 1 for a copy moved, turned or mirrored. None where the
+    /// feature kept no such element (no pattern, or not recomputed).
+    pub fn copy_scale(&self, feature: FeatureUid, role: &str) -> Option<f64> {
+        let output = self.feature_result(feature)?.output.as_ref()?;
+        let index = match role.strip_prefix("inst") {
+            Some(number) => number.parse::<usize>().ok()?,
+            None => {
+                // A grid's copy named by its cell (mitcad#2694): its
+                // element's number from the cells the pattern kept.
+                let parts: Vec<&str> = role.strip_prefix("copy")?.split('.').collect();
+                if !(2..=3).contains(&parts.len()) {
+                    return None;
+                }
+                let mut steps = [0_i32; 3];
+                for (step, part) in steps.iter_mut().zip(&parts) {
+                    *step = match part.strip_prefix('n') {
+                        Some(back) => -back.parse::<i32>().ok()?,
+                        None => part.parse::<i32>().ok()?,
+                    };
+                }
+                output
+                    .copy_steps
+                    .as_ref()?
+                    .cells
+                    .iter()
+                    .position(|cell| *cell == steps)?
+            }
+        };
+        // A rigid motion's or a reflection's determinant is ±1, a uniform
+        // scale's the factor cubed.
+        let determinant = output.elements.get(index)?.determinant().abs();
+        (determinant.is_finite() && determinant > 0.0).then(|| determinant.cbrt())
     }
 
     /// The remarks of a feature that succeeded in the last recompute, with
@@ -4028,6 +4093,11 @@ impl<K: Kernel> Document<K> {
             }
         }
         recompute |= next.settle_bindings();
+        // The drafting drawings' dimensional constraints follow the
+        // parameters (mitcad#4753).
+        if next.parameters != self.state.parameters {
+            next.follow_drafting_parameters();
+        }
         // Designs linked with their components and options follow the
         // parameters their values use, in this undo step (mitcad#2695); the
         // lines reading them again wrote are the command's (mitcad#4253),
@@ -4076,6 +4146,9 @@ impl<K: Kernel> Document<K> {
         // bindings above), their sources and the patterns they follow,
         // whatever the edit changed (mitcad#3111).
         recompute |= next.sync_component_patterns();
+        // Mirrored components (mitcad#5521) go with their mirrors and with
+        // the sources those no longer mirror.
+        recompute |= next.settle_mirrored_components(&self.state);
         // A change of parameters that no feature's last evaluation read
         // (only bindings of looks, name formulas or forms use them,
         // mitcad#5094): the looks the bindings settled above are the
@@ -4096,6 +4169,26 @@ impl<K: Kernel> Document<K> {
         // recompute left it, recomputed with it in this step.
         if let Some(computed) = &result
             && next.take_followed_offsets(computed, &self.result.joints)?
+        {
+            result = Some(self.compute_after(&next)?);
+        }
+        // A Mirror of components that found a source symmetric about none
+        // of its own planes gives it a mirrored component, in this undo
+        // step and recomputed with it (mitcad#5521); the occurrences of
+        // mirrored assemblies follow their sources' placements
+        // (mitcad#5590).
+        if let Some(computed) = &result {
+            let taken = next.take_mirrored_components(computed)?;
+            let followed = next.follow_mirrored_placements(&computed.placements);
+            if taken || followed {
+                result = Some(self.compute_after(&next)?);
+            }
+        }
+        // A BUILD profile whose section is a region of a sketch of the
+        // design follows the sketch, in this undo step and recomputed with
+        // it (mitcad#5762).
+        if let Some(computed) = &result
+            && next.follow_section_sketches(computed)
         {
             result = Some(self.compute_after(&next)?);
         }
@@ -4365,9 +4458,27 @@ impl<K: Kernel> Document<K> {
         uid: FeatureUid,
         def: &FeatureDef<ValueInput>,
     ) -> Result<(Vec<String>, Vec<KeptSlotParameter>), ModelError> {
+        self.edit_feature_naming(uid, def, false)
+    }
+
+    /// [`Document::edit_feature_keeping`]; with `follow_kind`, a Joint or a
+    /// Motion Link whose type the edit changes is renamed after its new
+    /// type while its name is automatic, in the same undo step
+    /// (mitcad#5485, `kind_names.rs`).
+    pub fn edit_feature_naming(
+        &mut self,
+        uid: FeatureUid,
+        def: &FeatureDef<ValueInput>,
+        follow_kind: bool,
+    ) -> Result<(Vec<String>, Vec<KeptSlotParameter>), ModelError> {
         if let Some(entry) = self.state.entry(uid) {
             self.state.editable(entry.component)?;
         }
+        // The type's word before the edit (mitcad#5485).
+        let kind_before = self
+            .state
+            .entry(uid)
+            .and_then(|entry| kind_names::kind_word(&entry.def));
         self.check_profiles(def)?;
         let (made, beside) = self.made_and_beside(uid);
         // Where an assembly cut lies against what it machines (mitcad#2131).
@@ -4386,6 +4497,9 @@ impl<K: Kernel> Document<K> {
             |state| {
                 let edited = state.edit_feature_following(uid, def, follow.as_ref())?;
                 state.place_made_beside(uid, made, beside);
+                if follow_kind {
+                    state.follow_kind_name(uid, kind_before);
+                }
                 let name = state.entry(uid).expect("edited").name.clone();
                 Ok((format!("Edit {name}"), edited))
             },
@@ -5259,20 +5373,21 @@ impl<K: Kernel> Document<K> {
     /// The cylinder of a tapped hole's wall on a body whose modelled thread
     /// has its crest off it (leaving no piece of it, or only pieces outside
     /// the thread's part), or whose thread has an undercut's recess
-    /// (mitcad#3137), as the hole measured it before the thread
-    /// (mitcad#436, mitcad#628); none for any other wall.
+    /// (mitcad#3137) or is a cosmetic tapering one (its cone, mitcad#5137),
+    /// as the hole measured it before the thread (mitcad#436, mitcad#628),
+    /// with the end of its axis the hole starts at; none for any other
+    /// wall.
     pub fn threaded_wall(
         &self,
         uid: FeatureUid,
         body: BodyUid,
         wall: &crate::topo::FaceName,
-    ) -> Option<&crate::kernel::Cylinder> {
+    ) -> Option<&crate::features::hole::ThreadedWall> {
         let output = self.feature_result(uid)?.output.as_deref()?;
         output
             .threaded_walls
             .iter()
             .find(|w| w.body == body && &w.wall == wall)
-            .map(|w| &w.cylinder)
     }
 
     /// What a feature picked, where it was before it (a Fillet's or a
@@ -6798,7 +6913,7 @@ impl<K: Kernel> Document<K> {
     /// Computes a previewed state; a cancelled preview (P7) leaves none.
     fn preview_state(
         &mut self,
-        state: DocState,
+        mut state: DocState,
         uid: FeatureUid,
     ) -> Result<PreviewReport, ModelError> {
         // A preview of what the policy refuses says so at once (mitcad#220).
@@ -6808,7 +6923,22 @@ impl<K: Kernel> Document<K> {
         }
         // The feature's preview-only tool too (mitcad#712).
         self.cache.preview = Some(uid);
-        let computed = self.compute(&state);
+        let mut computed = self.compute(&state);
+        // A Mirror of components shows the mirrored component it will make
+        // for a source symmetric about none of its own planes, not the
+        // turned copy (mitcad#5521), as OK makes it.
+        let taken = match &computed {
+            Ok(result) => state.take_mirrored_components(result).map(|taken| {
+                // And mirrored assemblies follow their sources (mitcad#5590).
+                state.follow_mirrored_placements(&result.placements) || taken
+            }),
+            Err(_) => Ok(false),
+        };
+        match taken {
+            Ok(true) => computed = self.compute(&state),
+            Ok(false) => {}
+            Err(error) => computed = Err(error),
+        }
         self.cache.preview = None;
         let result = match computed {
             Ok(result) => result,
@@ -6870,6 +7000,17 @@ impl<K: Kernel> Document<K> {
                 && state
                     .display
                     .folder_shown(instance.component, display::Folder::Bodies);
+            // View › Show's Surface Bodies and Mesh Bodies (mitcad#5530).
+            if instance.visible && state.display.hides_body_kinds() {
+                let hidden = state.display.hidden_at(&instance.path);
+                if hidden.hides_bodies() {
+                    let kind = result
+                        .bodies
+                        .get(&instance.body)
+                        .and_then(|shape| self.kernel.body_kind(&shape.value).ok());
+                    instance.visible = !hidden.hides_body(kind);
+                }
+            }
         }
         let old_instances: BTreeSet<_> = self
             .instances()
@@ -7695,8 +7836,9 @@ pub use sketch_length_decimals::{SketchDisplay, SketchDisplayChange};
 mod assembly_projection_cycles;
 
 // Designs without bodies linked for their sketches and construction
-// geometry (mitcad#3537).
-mod link_references;
+// geometry (mitcad#3537). Its sketch copy also makes a sketch's section's
+// design (mitcad#5762, `build/sketch_section.rs`).
+pub(crate) mod link_references;
 
 // Save as Single Body: the solids an assembly or an occurrence shows as
 // one body of a design file of its own (mitcad#3421).
@@ -7866,3 +8008,30 @@ mod movement;
 // Paths of a Pipe, a Sweep or a Loft along curves of another component
 // frozen when the component is saved as a design (mitcad#5438).
 mod path_links;
+
+// Joints and motion links named after their type, and renamed when an edit
+// changes it, as the command asks (mitcad#5485).
+mod kind_names;
+pub(crate) use kind_names::is_joint_kind_name;
+
+// Mirrored components of Mirror of components (mitcad#5521): a component
+// symmetric about none of its own planes gets a new component that is its
+// mirror image.
+mod mirrored_components;
+
+// Profile hashes kept per sketch evaluation (mitcad#5714): the `profiles`
+// query's and the application's profile stamps, made once per sketch output.
+mod profile_hashes;
+pub use profile_hashes::ProfileHashKind;
+
+// Display States (mitcad#5530): the display saved by name in the design
+// file; and View › Show's finer kinds, also in one occurrence and below it.
+mod display_states;
+pub use display::{HiddenFolders, HiddenKinds, ShowKind};
+pub use display_states::{DisplayStateUsers, SavedDisplay};
+
+// The parameters behind driven dimensions of linked projections
+// (mitcad#5756): Edit Parameters names the linked design's parameter beside
+// the dimension that measures a projection of its sketch's circle.
+mod link_parameter_names;
+pub use link_parameter_names::SourceParameter;

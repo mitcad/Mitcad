@@ -1017,3 +1017,189 @@ fn toroidal_faces_report_their_ring() {
     assert!(edge["a"].get("torus").is_none(), "{edge}");
     near_point(&edge["a"]["axis"]["origin"], [-30.0, 10.0, 30.0]);
 }
+
+// The Maximum distance (mitcad#5531, GitHub mitcad/Mitcad#1761): two round
+// picks with parallel axes, their farthest points across the axes where
+// both lie on the picks. The mock answers points on the cylinders of
+// `surfaces` (`MockKernel::cylinder_points`), the half of one with
+// `half_cylinders`.
+
+/// `axes()` with the Pin placed again upright at (0, 50, 0) (O2): its
+/// cylinder's axis along Z through (0, 50), parallel to the root
+/// cylinder's through (-30, 10) and 50 from it, both of radius 5.
+fn parallel_rounds() -> Document<MockKernel> {
+    let mut doc = axes();
+    doc.kernel().cylinder_points.set(true);
+    command(
+        &mut doc,
+        json!({"cmd": "copy_occurrence", "occurrence": "Pin:1", "transform": {
+            "translation": [0, 50, 0]}}),
+    );
+    doc
+}
+
+#[test]
+fn parallel_cylinders_report_their_maximum_distance() {
+    let doc = parallel_rounds();
+    let root = face("F1.b0", "F1:side0");
+    let upright = face_in("F2.b0", "F2:side0", "O2");
+    // The axes 50 apart, each radius 5 beyond: 60, along the line of the
+    // axis points (-30, 10, 15) and (0, 50, 15).
+    let both = between(&doc, root.clone(), upright.clone());
+    near(&both["axis_distance"], 50.0);
+    near(&both["max_distance"], 60.0);
+    near_point(&both["max_points"][0], [-33.0, 6.0, 15.0]);
+    near_point(&both["max_points"][1], [3.0, 54.0, 15.0]);
+    // The main distance stays the closest one.
+    assert_eq!(both["main"], json!("distance"), "{both}");
+    // Either way round: the points swap.
+    let back = between(&doc, upright.clone(), root.clone());
+    near(&back["max_distance"], 60.0);
+    near_point(&back["max_points"][0], [3.0, 54.0, 15.0]);
+    near_point(&back["max_points"][1], [-33.0, 6.0, 15.0]);
+    // As text.
+    let text = doc
+        .analysis(
+            &json!({"query": "measure", "a": root, "b": upright}).to_string(),
+            false,
+        )
+        .unwrap();
+    assert!(
+        text.contains(
+            "Maximum distance: 60.000000 mm, from [-33.000, 6.000, 15.000] to [3.000, 54.000, 15.000]"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn partial_and_skew_cylinders_have_no_maximum_distance() {
+    let doc = parallel_rounds();
+    let root = face("F1.b0", "F1:side0");
+    let upright = face_in("F2.b0", "F2:side0", "O2");
+    // The Pin's face only the half facing the root cylinder (its local
+    // -X, -Y side): its farthest point is not on it, so no maximum.
+    doc.kernel()
+        .half_cylinders
+        .borrow_mut()
+        .insert("F2:side0".to_owned(), [-0.6, -0.8, 0.0]);
+    let half = between(&doc, root.clone(), upright.clone());
+    near(&half["axis_distance"], 50.0);
+    assert!(half.get("max_distance").is_none(), "{half}");
+    assert!(half.get("max_points").is_none(), "{half}");
+    // The half facing away holds it: 60 as for the whole face.
+    doc.kernel()
+        .half_cylinders
+        .borrow_mut()
+        .insert("F2:side0".to_owned(), [0.6, 0.8, 0.0]);
+    near(&between(&doc, root.clone(), upright)["max_distance"], 60.0);
+    // Skew axes (the Pin turned in O1): an axis distance, no maximum.
+    let skew = between(&doc, root.clone(), face_in("F2.b0", "F2:side0", "O1"));
+    near(&skew["axis_distance"], 80.0);
+    assert!(skew.get("max_distance").is_none(), "{skew}");
+    // A cone, a plane or an axis on the other side: none.
+    let cone = between(&doc, root.clone(), face("F5.b0", "F5:side0"));
+    assert!(cone.get("max_distance").is_none(), "{cone}");
+    let front = between(&doc, root.clone(), face("F4.b0", "F4:side(c1[c4,c2])"));
+    near(&front["axis_distance"], 10.0);
+    assert!(front.get("max_distance").is_none(), "{front}");
+    let z = between(&doc, root, json!({"datum": "z"}));
+    assert!(z.get("max_distance").is_none(), "{z}");
+    // Without the kernel's points on faces nothing is approximated.
+    doc.kernel().cylinder_points.set(false);
+    let unknown = between(
+        &doc,
+        face("F1.b0", "F1:side0"),
+        face_in("F2.b0", "F2:side0", "O2"),
+    );
+    assert!(unknown.get("max_distance").is_none(), "{unknown}");
+}
+
+#[test]
+fn coplanar_circles_report_their_maximum_distance() {
+    let doc = parallel_rounds();
+    // The root cylinder's top rim at z 30 and the upright Pin's, in its
+    // own coordinates about (0, 0, 30): in the design about (0, 50, 30).
+    let root_rim = "E{F1:top|F1:side0}";
+    curve(
+        &doc,
+        root_rim,
+        CurveGeometry::Circle {
+            center: [-30.0, 10.0, 30.0],
+            normal: [0.0, 0.0, 1.0],
+            radius: 5.0,
+            start: [-25.0, 10.0, 30.0],
+            end: [-25.0, 10.0, 30.0],
+        },
+    );
+    let pin_rim = "E{F2:top|F2:side0}";
+    let pin_circle = |start: [f64; 3], end: [f64; 3]| CurveGeometry::Circle {
+        center: [0.0, 0.0, 30.0],
+        normal: [0.0, 0.0, 1.0],
+        radius: 5.0,
+        start,
+        end,
+    };
+    curve(
+        &doc,
+        pin_rim,
+        pin_circle([5.0, 0.0, 30.0], [5.0, 0.0, 30.0]),
+    );
+    let a = json!({"body": "F1.b0", "edge": root_rim});
+    let b = json!({"body": "F2.b0", "edge": pin_rim, "occurrence": "O2"});
+    let rims = between(&doc, a.clone(), b.clone());
+    near(&rims["center_distance"], 50.0);
+    near(&rims["max_distance"], 60.0);
+    near_point(&rims["max_points"][0], [-33.0, 6.0, 30.0]);
+    near_point(&rims["max_points"][1], [3.0, 54.0, 30.0]);
+    // A half arc through the far point (counter-clockwise from +X to -X
+    // through +Y): the same; the other half: none.
+    curve(
+        &doc,
+        pin_rim,
+        pin_circle([5.0, 0.0, 30.0], [-5.0, 0.0, 30.0]),
+    );
+    near(&between(&doc, a.clone(), b.clone())["max_distance"], 60.0);
+    curve(
+        &doc,
+        pin_rim,
+        pin_circle([-5.0, 0.0, 30.0], [5.0, 0.0, 30.0]),
+    );
+    let arc = between(&doc, a.clone(), b);
+    assert!(arc.get("max_distance").is_none(), "{arc}");
+    // The root's bottom rim at z 0 against the Pin's top rim: parallel,
+    // not in one plane, none.
+    let bottom = "E{F1:bottom|F1:side0}";
+    curve(
+        &doc,
+        bottom,
+        CurveGeometry::Circle {
+            center: [-30.0, 10.0, 0.0],
+            normal: [0.0, 0.0, -1.0],
+            radius: 5.0,
+            start: [-25.0, 10.0, 0.0],
+            end: [-25.0, 10.0, 0.0],
+        },
+    );
+    curve(
+        &doc,
+        pin_rim,
+        pin_circle([5.0, 0.0, 30.0], [5.0, 0.0, 30.0]),
+    );
+    let apart = between(
+        &doc,
+        json!({"body": "F1.b0", "edge": bottom}),
+        json!({"body": "F2.b0", "edge": pin_rim, "occurrence": "O2"}),
+    );
+    near(&apart["axis_distance"], 50.0);
+    assert!(apart.get("max_distance").is_none(), "{apart}");
+    // A cylinder against a circle: in the circle's plane, the face
+    // endless along its axis in the mock.
+    let mixed = between(
+        &doc,
+        face("F1.b0", "F1:side0"),
+        json!({"body": "F2.b0", "edge": pin_rim, "occurrence": "O2"}),
+    );
+    near(&mixed["max_distance"], 60.0);
+    near_point(&mixed["max_points"][0], [-33.0, 6.0, 30.0]);
+}

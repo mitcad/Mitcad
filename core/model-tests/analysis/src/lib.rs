@@ -99,3 +99,9 @@ mod section_read_4163_tests;
 // A sheet body's Flat Pattern boundary lengths in the measure query
 // (mitcad#5421).
 mod measure_flat_pattern_5421_tests;
+// Measured Parameter of Measure's Axis and Maximum distances, following a
+// moved hole (mitcad#5597).
+mod measured_parameter_5597_tests;
+// Measured Parameter of several faces' boundary and of a sheet's Flat
+// Pattern boundary (mitcad#5629).
+mod measured_parameter_5629_tests;

@@ -171,6 +171,11 @@ ui_expect_new "Sketch entity F1/c5 at" "the route's curves are where a click pic
 ui_mark
 ui_step "pick BC"                        ui_click_logged "Sketch entity F1/c5"
 ui_expect_new "Pipe Path listed: c3 ... c7, 5 curves (p1 to p6)" "one pick takes the whole route, from A to D"
+# The curves Chain Selection joins to the pick are drawn beside it
+# (mitcad#5639): the whole route, not BC alone.
+ui_expect_new "Pipe picks added by the inputs highlighted: path sketch curve c3 of F1; " \
+  "the joined curves are highlighted too, from AB"
+ui_expect_new "; path sketch curve c7 of F1" "to CD"
 ui_expect_new "Preview Pipe: ok" "previewed"
 ui_expect_new "Pipe: the path has 0 sharp corners; Corners hidden" "the fillets make the route smooth"
 expect_row Pipe path_reverse shown "Reverse offered for a 3D sketch's route"

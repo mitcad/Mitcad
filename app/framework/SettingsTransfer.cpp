@@ -139,6 +139,7 @@ const SettingsRule kRules[] = {
     {"quickAccess/visible", "preferences", PathKind::None},
     {"drawing/alwaysShowCorners", "preferences", PathKind::None},
     {"drawing/cornerDotSize", "preferences", PathKind::None},
+    {"drafting/classicSelection", "preferences", PathKind::None}, // mitcad#4739
     {"browser/activateButtonPlace", "preferences", PathKind::None}, // mitcad#2223
     {"browser/showEyePlace", "preferences", PathKind::None},
     {"timeline/presentation", "preferences", PathKind::None}, // mitcad#2427
@@ -164,6 +165,7 @@ const SettingsRule kRules[] = {
     // The View menu.
     {"view/style", "preferences", PathKind::None},
     {"view/componentColors", "preferences", PathKind::None},
+    {"view/componentColorGrouping", "preferences", PathKind::None}, // mitcad#5523
     {"view/grid", "preferences", PathKind::None},
     {"view/gridSpacing", "preferences", PathKind::None},
     {"view/snapToGrid", "preferences", PathKind::None},
@@ -232,11 +234,13 @@ const SettingsRule kRules[] = {
     {"sketch/alignmentHintsPauseKey", "preferences", PathKind::None}, // mitcad#4771
     {"sketch/darkValueFields", "preferences", PathKind::None},        // mitcad#5162
     {"sketch/valueFieldCharacters", "preferences", PathKind::None},   // mitcad#5161
+    {"sketch/snapToAlignmentGuides", "preferences", PathKind::None},  // mitcad#5755
     {"suppliers/region", "preferences", PathKind::None},
     {"suppliers/shops", "preferences", PathKind::None},
     {"assembly/jointComponent", "preferences", PathKind::None},
     {"browser/componentActivationAction", "preferences", PathKind::None}, // mitcad#3417
     {"browser/linkedRowEditInPlace", "preferences", PathKind::None},     // mitcad#3617
+    {"drafting/background/", "preferences", PathKind::None},            // mitcad#5227
 
     // Keyboard shortcuts: "shortcuts/<id>" and "shortcuts.<context>/<id>".
     {"shortcuts/", "shortcuts", PathKind::None},

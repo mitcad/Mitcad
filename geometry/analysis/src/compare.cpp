@@ -4,19 +4,23 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <limits>
 #include <memory>
 #include <optional>
+#include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BOPAlgo_BOP.hxx>
+#include <BOPAlgo_Operation.hxx>
+#include <BOPAlgo_PaveFiller.hxx>
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
-#include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_ExtPC.hxx>
 #include <BRepTools.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
@@ -34,6 +38,7 @@
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Precision.hxx>
+#include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <NCollection_List.hxx>
@@ -80,42 +85,74 @@ double solid_volume(const TopoDS_Shape& shape) {
   return std::abs(volume_properties(shape, true).Mass());
 }
 
-// Volume of a - b, or nothing when the boolean operation fails or does
-// not finish by the deadline.
-std::optional<double> difference(const TopoDS_Shape& a, const TopoDS_Shape& b, double fuzzy,
-                                 const Deadline& deadline) {
+// The volumes of a - b and of b - a, each nothing when its boolean
+// operation fails or does not finish by the deadline. Both cuts are built
+// from one intersection of the two shapes: the intersection is the same
+// for both (the two shapes' vertices, edges and faces against each other),
+// and on nearly coincident bodies it is nearly all of a cut's time (its
+// edge/face stage alone ran over 30 s each way on a 229-face body, while
+// building a cut from it took a tenth of a second, mitcad#5280).
+std::pair<std::optional<double>, std::optional<double>> differences(const TopoDS_Shape& a, const TopoDS_Shape& b,
+                                                                    double fuzzy, const Deadline& deadline) {
   if (over(deadline)) {
-    return std::nullopt;
+    return {std::nullopt, std::nullopt};
   }
-  if (!has_solid(a)) {
-    return 0.0;
+  const bool solid_a = has_solid(a);
+  const bool solid_b = has_solid(b);
+  if (!solid_a || !solid_b) {
+    return {solid_a ? solid_volume(a) : 0.0, solid_b ? solid_volume(b) : 0.0};
   }
-  if (!has_solid(b)) {
-    return solid_volume(a);
-  }
-  BRepAlgoAPI_Cut cut;
-  NCollection_List<TopoDS_Shape> object;
-  NCollection_List<TopoDS_Shape> tool;
-  object.Append(a);
-  tool.Append(b);
-  cut.SetArguments(object);
-  cut.SetTools(tool);
+  BOPAlgo_PaveFiller intersection;
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(a);
+  arguments.Append(b);
+  intersection.SetArguments(arguments);
   // The shapes are the model's bodies, which other results share: a
   // destructive boolean gives their edges p-curves and tolerances.
-  cut.SetNonDestructive(true);
+  intersection.SetNonDestructive(true);
   if (fuzzy > 0.0) {
-    cut.SetFuzzyValue(fuzzy);
+    intersection.SetFuzzyValue(fuzzy);
   }
-  if (deadline) {
-    const Handle(Message_ProgressIndicator) timer = new Timer(*deadline);
-    cut.Build(timer->Start());
-  } else {
-    cut.Build();
+  try {
+    if (deadline) {
+      const Handle(Message_ProgressIndicator) timer = new Timer(*deadline);
+      intersection.Perform(timer->Start());
+    } else {
+      intersection.Perform();
+    }
+  } catch (const Standard_Failure&) {
+    return {std::nullopt, std::nullopt};
   }
-  if (!cut.IsDone() || cut.HasErrors()) {
-    return std::nullopt;
+  if (intersection.HasErrors()) {
+    return {std::nullopt, std::nullopt};
   }
-  return solid_volume(cut.Shape());
+  // CUT: a - b; CUT21: b - a, the tool less the argument.
+  const auto cut = [&](BOPAlgo_Operation operation) -> std::optional<double> {
+    if (over(deadline)) {
+      return std::nullopt;
+    }
+    BOPAlgo_BOP builder;
+    builder.AddArgument(a);
+    builder.AddTool(b);
+    builder.SetOperation(operation);
+    try {
+      if (deadline) {
+        const Handle(Message_ProgressIndicator) timer = new Timer(*deadline);
+        builder.PerformWithFiller(intersection, timer->Start());
+      } else {
+        builder.PerformWithFiller(intersection);
+      }
+    } catch (const Standard_Failure&) {
+      return std::nullopt;
+    }
+    if (builder.HasErrors()) {
+      return std::nullopt;
+    }
+    return solid_volume(builder.Shape());
+  };
+  std::optional<double> a_minus_b = cut(BOPAlgo_CUT);
+  std::optional<double> b_minus_a = cut(BOPAlgo_CUT21);
+  return {a_minus_b, b_minus_a};
 }
 
 // The faces of a shape without its solids, so that distances are measured
@@ -425,6 +462,15 @@ public:
   FaceProjection(const FaceProjection&) = delete;
   FaceProjection& operator=(const FaceProjection&) = delete;
 
+  // Whether its surface is free-form: its projection searches a grid of
+  // the surface's points, which `quick` leaves out.
+  bool free_form() const { return m_free_form; }
+
+  // The time the questions whether points lie in the face took so far, its
+  // classifier's set-up included (mitcad#4992: OCCT's exact classifier,
+  // asked before the polygons, took 9.0 s of a body's 325 points).
+  Clock::duration classified_spent() const { return m_classified_spent; }
+
   // Lowers `best` to the squared distance of `p` from a point inside the
   // face where the distance has a minimum, when one is nearer. A point
   // found within `enough` (a squared distance) needs no search from the
@@ -433,6 +479,47 @@ public:
     if (!m_ready) {
       return;
     }
+    project(p, best);
+    // A point found on the face needs nothing more.
+    if (m_free_form && best > std::max(Precision::SquareConfusion(), enough)) {
+      nearer_from_seeds(p, best);
+    }
+  }
+
+  // The quick search of `p` (mitcad#5494): on an elementary surface the
+  // whole projection, which is closed-form; on a free-form one the descent
+  // from the nearest of the face's seeds only, without the gradient search
+  // over the grid of its surface's points. A modelled thread's flank, one
+  // spline face over all its turns, has a grid of 44 x 1001 points, and
+  // each point measured near it went over the whole grid: a body of 106
+  // faces with such threads measured a quarter of its points in its ten
+  // seconds. Lowers `best` to distances of points of the face only, as
+  // `nearer` does.
+  void quick(const gp_Pnt& p, double& best) {
+    if (!m_ready) {
+      return;
+    }
+    if (m_free_form) {
+      nearer_from_seeds(p, best);
+    } else {
+      project(p, best);
+    }
+  }
+
+  // What `nearer` adds to `quick` for the same point: the gradient search
+  // of a free-form face (an elementary one's projection is whole).
+  void rest(const gp_Pnt& p, double& best) {
+    if (m_ready && m_free_form) {
+      project(p, best);
+    }
+  }
+
+private:
+  // Lowers `best` to the squared distance of `p` from the nearest minimum
+  // of its distance to the surface that lies inside the face, when that is
+  // nearer: the surface's projection (on a free-form surface the gradient
+  // search from the minima of a grid of its points).
+  void project(const gp_Pnt& p, double& best) {
     m_extrema.Perform(p);
     if (m_extrema.IsDone()) {
       // The nearest minimum first: the first inside the face is the one,
@@ -456,13 +543,8 @@ public:
         }
       }
     }
-    // A point found on the face needs nothing more.
-    if (m_free_form && best > std::max(Precision::SquareConfusion(), enough)) {
-      nearer_from_seeds(p, best);
-    }
   }
 
-private:
   // A point inside the face, at parameters (u, v).
   struct Seed {
     double u;
@@ -477,20 +559,68 @@ private:
     m_seeded = true;
     // An odd side samples the middle of the parameter box; 625 points are
     // as many surface evaluations and classifications once per face, and a
-    // scan of them per point is cheaper than one gradient search.
-    constexpr int side = 25;
-    const BRepTopAdaptor_FClass2d classifier(m_face, Precision::PConfusion());
-    m_seeds.reserve(static_cast<std::size_t>(side * side));
-    for (int i = 0; i < side; ++i) {
-      for (int j = 0; j < side; ++j) {
-        const double u = m_u0 + (m_u1 - m_u0) * (i + 0.5) / side;
-        const double v = m_v0 + (m_v1 - m_v0) * (j + 0.5) / side;
-        const TopAbs_State state = classifier.Perform(gp_Pnt2d(u, v));
+    // scan of them per point is cheaper than one gradient search. A spline
+    // of many knot spans one way (a thread's flank over all its turns,
+    // mitcad#5494) gets two seeds a span that way, so that the nearest
+    // seed of a point on the face lies on the point's own turn, where the
+    // descent from it ends at the point's foot: 25 seeds over a dozen turns
+    // left two a turn, and the nearest one often lay a turn away.
+    int side_u = 25;
+    int side_v = 25;
+    if (m_surface.GetType() == GeomAbs_BSplineSurface) {
+      side_u = seeds_along(m_surface.NbUKnots() - 1, m_u1 - m_u0,
+                           m_surface.LastUParameter() - m_surface.FirstUParameter());
+      side_v = seeds_along(m_surface.NbVKnots() - 1, m_v1 - m_v0,
+                           m_surface.LastVParameter() - m_surface.FirstVParameter());
+    }
+    // (At most as many as 25 by 401: where both ways have many spans, the
+    // side with more seeds gives way.)
+    constexpr int most_seeds = 25 * 401;
+    while (side_u * side_v > most_seeds && std::max(side_u, side_v) > 25) {
+      if (side_u > side_v) {
+        side_u = std::max(25, side_u * 3 / 4);
+      } else {
+        side_v = std::max(25, side_v * 3 / 4);
+      }
+    }
+    const Clock::time_point started = Clock::now();
+    const BRepTopAdaptor_FClass2d& classifier = boundary();
+    m_seeds.reserve(static_cast<std::size_t>(side_u) * static_cast<std::size_t>(side_v));
+    for (int i = 0; i < side_u; ++i) {
+      for (int j = 0; j < side_v; ++j) {
+        const double u = m_u0 + (m_u1 - m_u0) * (i + 0.5) / side_u;
+        const double v = m_v0 + (m_v1 - m_v0) * (j + 0.5) / side_v;
+        const TopAbs_State state = classifier.Perform(gp_Pnt2d(u, v), false);
         if (state == TopAbs_IN || state == TopAbs_ON) {
           m_seeds.push_back(Seed{u, v, m_surface.Value(u, v)});
         }
       }
     }
+    m_classified_spent += Clock::now() - started;
+  }
+
+  // Seeds along one parameter of a spline: two a knot span of the part of
+  // its `range` the face's box spans (`spans` in all over the range), 25
+  // at least and 401 at most.
+  static int seeds_along(int spans, double spanned, double range) {
+    if (spans <= 0 || !(range > 0.0) || !(spanned > 0.0)) {
+      return 25;
+    }
+    const double within = std::ceil(static_cast<double>(spans) * std::min(1.0, spanned / range));
+    return static_cast<int>(std::clamp(2.0 * within + 1.0, 25.0, 401.0));
+  }
+
+  // The face's classifier in its parameters, set up at its first use: its
+  // outline as polygons, within whose deflection it classifies a point
+  // exactly (BRepClass_FaceClassifier), elsewhere by the polygons. The
+  // exact classifier for every point walked every edge's curve: the bore
+  // of a tapped hole, one cylinder face over all the thread's turns, is
+  // bounded by two helices of hundreds of spans (mitcad#5494).
+  const BRepTopAdaptor_FClass2d& boundary() {
+    if (!m_boundary) {
+      m_boundary = std::make_unique<BRepTopAdaptor_FClass2d>(m_face, m_tolerance);
+    }
+    return *m_boundary;
   }
 
   // Lowers `best` to the squared distance of `p` from the face's nearest
@@ -585,12 +715,20 @@ private:
   }
 
   bool inside(double u, double v) {
+    const Clock::time_point started = Clock::now();
+    const bool found = inside_at_some_turn(u, v);
+    m_classified_spent += Clock::now() - started;
+    return found;
+  }
+
+  bool inside_at_some_turn(double u, double v) {
     const std::vector<double> us = period_shifts(u, m_periodic_u, m_period_u, m_u0, m_u1, m_tolerance_u);
     const std::vector<double> vs = period_shifts(v, m_periodic_v, m_period_v, m_v0, m_v1, m_tolerance_v);
+    const BRepTopAdaptor_FClass2d& classifier = boundary();
     for (const double at_u : us) {
       for (const double at_v : vs) {
-        m_classifier.Perform(m_face, gp_Pnt2d(at_u, at_v), m_tolerance);
-        const TopAbs_State state = m_classifier.State();
+        // (Each shift as it is: they are the periods' values already.)
+        const TopAbs_State state = classifier.Perform(gp_Pnt2d(at_u, at_v), false);
         if (state == TopAbs_IN || state == TopAbs_ON) {
           return true;
         }
@@ -603,8 +741,9 @@ private:
   // The projection points to this adaptor, so the object stays put.
   BRepAdaptor_Surface m_surface;
   Extrema_ExtPS m_extrema;
-  BRepClass_FaceClassifier m_classifier;
+  std::unique_ptr<BRepTopAdaptor_FClass2d> m_boundary;
   std::vector<Seed> m_seeds;
+  Clock::duration m_classified_spent{};
   bool m_seeded = false;
   bool m_free_form = false;
   bool m_ready = false;
@@ -619,6 +758,24 @@ private:
   bool m_periodic_v = false;
   double m_period_u = 0.0;
   double m_period_v = 0.0;
+};
+
+// What the distances of a shape's points took, for the import's trace
+// (mitcad#5494).
+struct DistanceCost {
+  // The points measured: found at a vertex, by the quick search, and
+  // searched in full.
+  std::size_t at_vertex = 0;
+  std::size_t quick_found = 0;
+  std::size_t in_full = 0;
+  // The quick searches' time, then the full searches' of the elementary
+  // faces, the free-form ones (and how many) and the edges (how many).
+  Clock::duration quick{};
+  Clock::duration elementary{};
+  Clock::duration free_form{};
+  std::size_t free_form_searches = 0;
+  Clock::duration edges{};
+  std::size_t edge_searches = 0;
 };
 
 // Distances of points from the faces of a shape, their edges and their
@@ -638,6 +795,16 @@ private:
 // periodic surface past the first (mitcad#4604). With a resolution, a
 // point found that near the shape (on a vertex or a face) is measured:
 // the faces and edges left are not tried (mitcad#4992).
+//
+// With a resolution, the faces and edges whose boxes lie within it are
+// first searched quickly (mitcad#5494): an elementary face by its whole
+// projection, a free-form face by the descent from its nearest seed, an
+// edge by a descent along its curve from the nearest of its points. A
+// point that lies on the shape (nearly every point of nearly equal shapes)
+// is found so without the free-form faces' grid searches and the edges'
+// projections, which on a modelled thread's whole faces and helices took
+// milliseconds a point. Only a point not found within the resolution so
+// is searched in full, as before.
 class SurfaceDistance {
 public:
   explicit SurfaceDistance(const TopoDS_Shape& shape, double resolution = 0.0)
@@ -659,6 +826,7 @@ public:
       // The projection keeps the edge's curve; it does not move once set up.
       item.projection = std::make_unique<BRepExtrema_ExtPC>();
       item.projection->Initialize(edge);
+      item.curve = std::make_unique<BRepAdaptor_Curve>(edge);
       m_edges.push_back(std::move(item));
     }
     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
@@ -680,26 +848,61 @@ public:
       best = std::min(best, p.SquareDistance(vertex));
     }
     if (best <= m_enough) {
+      ++m_cost.at_vertex;
       return std::sqrt(best);
     }
+    const Order faces = nearest_first(m_faces, p);
+    Order edges;
+    bool edges_ordered = false;
+    // The quick search of the faces and edges within the resolution
+    // (mitcad#5494): only those can give a distance within it.
+    if (m_enough > 0.0) {
+      const Clock::time_point started = Clock::now();
+      edges = nearest_first(m_edges, p);
+      edges_ordered = true;
+      const bool found = quick(p, faces, edges, best);
+      m_cost.quick += Clock::now() - started;
+      if (found) {
+        ++m_cost.quick_found;
+        return std::sqrt(best);
+      }
+    }
+    ++m_cost.in_full;
     // The faces first, nearest box first: a point on or near a face finds
     // its distance there, and the boxes of the others leave them out.
-    for (const std::size_t k : nearest_first(m_faces, p)) {
-      Face& item = m_faces[k];
-      if (square_distance(item.box, p) > best) {
+    for (const auto& [box, k] : faces) {
+      if (box > best) {
         break;
       }
-      item.projection->nearer(p, best, m_enough);
+      Face& item = m_faces[k];
+      const Clock::time_point started = Clock::now();
+      if (m_enough > 0.0 && box <= m_enough) {
+        // (Searched quickly already.)
+        item.projection->rest(p, best);
+      } else {
+        item.projection->nearer(p, best, m_enough);
+      }
+      if (item.projection->free_form()) {
+        m_cost.free_form += Clock::now() - started;
+        ++m_cost.free_form_searches;
+      } else {
+        m_cost.elementary += Clock::now() - started;
+      }
       if (best <= m_enough) {
         return std::sqrt(best);
       }
     }
+    if (!edges_ordered) {
+      edges = nearest_first(m_edges, p);
+    }
+    const Clock::time_point edges_started = Clock::now();
     const TopoDS_Vertex at = BRepBuilderAPI_MakeVertex(p).Vertex();
-    for (const std::size_t k : nearest_first(m_edges, p)) {
-      Edge& item = m_edges[k];
-      if (square_distance(item.box, p) > best) {
+    for (const auto& [box, k] : edges) {
+      if (box > best) {
         break;
       }
+      Edge& item = m_edges[k];
+      ++m_cost.edge_searches;
       item.projection->Perform(at);
       if (!item.projection->IsDone()) {
         continue;
@@ -708,10 +911,24 @@ public:
         best = std::min(best, item.projection->SquareDistance(i));
       }
     }
+    m_cost.edges += Clock::now() - edges_started;
     if (!std::isfinite(best)) {
       return std::nullopt;
     }
     return std::sqrt(best);
+  }
+
+  // What its distances took so far.
+  const DistanceCost& cost() const { return m_cost; }
+
+  // The time the faces' questions whether points lie in them took so far
+  // (mitcad#4992).
+  Clock::duration classified_spent() const {
+    Clock::duration spent{};
+    for (const Face& item : m_faces) {
+      spent += item.projection->classified_spent();
+    }
+    return spent;
   }
 
 private:
@@ -722,23 +939,141 @@ private:
   struct Edge {
     Bnd_Box box;
     std::unique_ptr<BRepExtrema_ExtPC> projection;
+    // Its curve, and points along it with their parameters for the quick
+    // search, set up at its first one.
+    std::unique_ptr<BRepAdaptor_Curve> curve;
+    std::vector<std::pair<double, gp_Pnt>> seeds;
+    bool seeded = false;
   };
 
-  // The items' indices by the distance of their boxes from `p`.
+  // The items' indices by the squared distance of their boxes from a point,
+  // nearest first, each with that distance.
+  using Order = std::vector<std::pair<double, std::size_t>>;
+
   template <class Item>
-  static std::vector<std::size_t> nearest_first(const std::vector<Item>& items, const gp_Pnt& p) {
-    std::vector<std::pair<double, std::size_t>> order;
+  static Order nearest_first(const std::vector<Item>& items, const gp_Pnt& p) {
+    Order order;
     order.reserve(items.size());
     for (std::size_t k = 0; k < items.size(); ++k) {
       order.emplace_back(square_distance(items[k].box, p), k);
     }
     std::sort(order.begin(), order.end());
-    std::vector<std::size_t> indices;
-    indices.reserve(order.size());
-    for (const auto& entry : order) {
-      indices.push_back(entry.second);
+    return order;
+  }
+
+  // The quick search of `p` (mitcad#5494): the faces, then the edges, whose
+  // boxes lie within the resolution, each by its quick search; whether one
+  // gave a distance within the resolution. Lowers `best` to distances of
+  // points of the shape only.
+  bool quick(const gp_Pnt& p, const Order& faces, const Order& edges, double& best) {
+    for (const auto& [box, k] : faces) {
+      if (box > m_enough) {
+        break;
+      }
+      m_faces[k].projection->quick(p, best);
+      if (best <= m_enough) {
+        return true;
+      }
     }
-    return indices;
+    for (const auto& [box, k] : edges) {
+      if (box > m_enough) {
+        break;
+      }
+      along_edge(m_edges[k], p, best);
+      if (best <= m_enough) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Lowers `best` to the squared distance of `p` from the edge's nearest
+  // seed, and from the point a descent along its curve from that seed ends
+  // at: points of the edge, so never nearer than the edge is. A helix of a
+  // modelled thread, one edge over all its turns, has hundreds of spans,
+  // and its projection samples every span for every point; the edge's
+  // middle of the other shape lies on it, and so do the vertices the other
+  // shape has along it where its faces are split (mitcad#5494).
+  static void along_edge(Edge& item, const gp_Pnt& p, double& best) {
+    const BRepAdaptor_Curve& curve = *item.curve;
+    const double t0 = curve.FirstParameter();
+    const double t1 = curve.LastParameter();
+    if (!item.seeded) {
+      item.seeded = true;
+      // Four points a knot span of a spline (17 at least, 2001 at most),
+      // 17 along any other curve.
+      int count = 17;
+      if (curve.GetType() == GeomAbs_BSplineCurve) {
+        count = std::clamp(4 * (curve.NbKnots() - 1) + 1, 17, 2001);
+      }
+      if (t1 > t0) {
+        item.seeds.reserve(static_cast<std::size_t>(count));
+        for (int k = 0; k < count; ++k) {
+          const double t = t0 + (t1 - t0) * k / (count - 1);
+          item.seeds.emplace_back(t, curve.Value(t));
+        }
+      }
+    }
+    const std::pair<double, gp_Pnt>* nearest = nullptr;
+    double from_seed = std::numeric_limits<double>::infinity();
+    for (const auto& seed : item.seeds) {
+      const double d = p.SquareDistance(seed.second);
+      if (d < from_seed) {
+        from_seed = d;
+        nearest = &seed;
+      }
+    }
+    if (nearest == nullptr) {
+      return;
+    }
+    best = std::min(best, from_seed);
+    const double tolerance = std::max(curve.Resolution(Precision::Confusion()), Precision::PConfusion());
+    best = std::min(best, descend_along(curve, p, nearest->first, t0, t1, tolerance));
+  }
+
+  // The squared distance of `p` from the curve's point at the parameter a
+  // descent from `t` ends at, within [t0, t1]: Gauss-Newton steps on the
+  // squared distance, each halved until it brings the curve's point
+  // nearer, until a step falls within `tolerance` or brings it no nearer.
+  // Every point it passes is a point of the curve.
+  static double descend_along(const BRepAdaptor_Curve& curve, const gp_Pnt& p, double t, double t0, double t1,
+                              double tolerance) {
+    gp_Pnt c;
+    gp_Vec d1;
+    curve.D1(t, c, d1);
+    double d = c.SquareDistance(p);
+    constexpr int most_steps = 64;
+    constexpr int most_halvings = 16;
+    for (int step = 0; step < most_steps && d > 0.0; ++step) {
+      const double a = d1.Dot(d1);
+      if (!(a > 0.0)) {
+        break;
+      }
+      // (The curve's point less `p`, along its tangent.)
+      const double s = -gp_Vec(p, c).Dot(d1) / a;
+      const bool last = std::abs(s) <= tolerance;
+      bool nearer = false;
+      double f = 1.0;
+      for (int halving = 0; halving < most_halvings && !nearer; ++halving) {
+        const double nt = std::clamp(t + f * s, t0, t1);
+        gp_Pnt nc;
+        gp_Vec nd1;
+        curve.D1(nt, nc, nd1);
+        const double nd = nc.SquareDistance(p);
+        if (nd < d) {
+          nearer = true;
+          t = nt;
+          c = nc;
+          d1 = nd1;
+          d = nd;
+        }
+        f *= 0.5;
+      }
+      if (last || !nearer) {
+        break;
+      }
+    }
+    return d;
   }
 
   // The squared resolution (0: none).
@@ -746,6 +1081,7 @@ private:
   std::vector<gp_Pnt> m_vertices;
   std::vector<Edge> m_edges;
   std::vector<Face> m_faces;
+  DistanceCost m_cost;
 };
 
 // One direction of a comparison: the points sampled on one shape, measured
@@ -796,11 +1132,20 @@ public:
     }
     out.every_face = m_measurable && !m_samples.points.empty() && m_next >= m_samples.first_round;
     out.seconds = std::chrono::duration<double>(m_spent).count();
+    // Where it went, for the import's report (mitcad#4992).
+    const DistanceCost& spent = m_distance.cost();
+    out.searched = spent.in_full;
+    out.searched_seconds = std::chrono::duration<double>(spent.elementary + spent.free_form + spent.edges).count();
+    out.free_form_seconds = std::chrono::duration<double>(spent.free_form).count();
+    out.classified_seconds = std::chrono::duration<double>(m_distance.classified_spent()).count();
     return out;
   }
 
   // Every point measured.
   bool complete() const { return !m_samples.points.empty() && m_result.samples == m_samples.points.size(); }
+
+  // What its points' distances took (mitcad#5494).
+  const DistanceCost& cost() const { return m_distance.cost(); }
 
 private:
   Samples m_samples;
@@ -837,6 +1182,41 @@ void measure(const std::vector<Direction*>& directions, const Deadline& deadline
   }
 }
 
+// Whether MITCAD_IMPORT_TRACE is set (the import's trace).
+bool import_trace_on() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_IMPORT_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_IMPORT_TRACE") != nullptr;
+#endif
+  }();
+  return on;
+}
+
+double seconds_of(Clock::duration duration) { return std::chrono::duration<double>(duration).count(); }
+
+// Where one direction's time went, in words, for the import's trace
+// (mitcad#5494).
+std::string cost_words(const char* which, double setup, const Deviation& deviation, const DistanceCost& cost) {
+  char text[640];
+  std::snprintf(text, sizeof text,
+                "%s: set up in %.2f s (its points sampled, the other's faces and edges prepared), %zu of %zu "
+                "points measured in %.2f s: %zu at a vertex, %zu by the quick search (%.2f s in all), %zu "
+                "searched in full (elementary faces %.2f s, free-form faces %.2f s in %zu searches, edges "
+                "%.2f s in %zu searches)",
+                which, setup, deviation.samples, deviation.points, deviation.seconds, cost.at_vertex,
+                cost.quick_found, seconds_of(cost.quick), cost.in_full, seconds_of(cost.elementary),
+                seconds_of(cost.free_form), cost.free_form_searches, seconds_of(cost.edges), cost.edge_searches);
+  return text;
+}
+
 } // namespace
 
 std::vector<std::optional<double>> surface_distances(const std::vector<gp_Pnt>& points,
@@ -869,7 +1249,10 @@ Comparison compare(const TopoDS_Shape& a, const TopoDS_Shape& b, const CompareOp
   // Both directions' points first, then measured in turns (mitcad#4992).
   double area_a = 0.0;
   double area_b = 0.0;
+  // (Each step's time for the import's trace, mitcad#5494.)
+  const Clock::time_point setup_started = Clock::now();
   Direction a_to_b(a, options.samples, b, options.resolution, &area_a);
+  const Clock::time_point a_set_up = Clock::now();
   std::optional<Direction> b_to_a;
   std::vector<Direction*> directions{&a_to_b};
   if (options.symmetric) {
@@ -877,6 +1260,7 @@ Comparison compare(const TopoDS_Shape& a, const TopoDS_Shape& b, const CompareOp
     b_to_a.emplace(b, options.samples, a, options.resolution, &area_b, options.b_sliver_width);
     directions.push_back(&*b_to_a);
   }
+  const Clock::time_point b_set_up = Clock::now();
   measure(directions, deadline, options.most_points);
   result.a_to_b = a_to_b.result();
   result.complete = a_to_b.complete();
@@ -888,16 +1272,28 @@ Comparison compare(const TopoDS_Shape& a, const TopoDS_Shape& b, const CompareOp
   const bool sampled = result.complete && options.symmetric;
   result.max_deviation = std::max(result.a_to_b.max, result.b_to_a.max);
 
+  const Clock::time_point volumes_started = Clock::now();
   const TopoDS_Shape solids_a = oriented_solids(a);
   const TopoDS_Shape solids_b = oriented_solids(b);
   result.volume_a = solid_volume(solids_a);
   result.volume_b = solid_volume(solids_b);
+  // Where the comparison's time went: each direction's setup and points,
+  // and the volumes (mitcad#5494: a body of 106 faces measured a quarter
+  // of its points in its ten seconds).
+  if (import_trace_on()) {
+    const std::string first = cost_words("the first's points", seconds_of(a_set_up - setup_started),
+                                         result.a_to_b, a_to_b.cost());
+    const std::string second =
+        b_to_a ? cost_words("the second's", seconds_of(b_set_up - a_set_up), result.b_to_a, b_to_a->cost())
+               : std::string("the second's not measured");
+    std::fprintf(stderr, "geometry: compare: %s; %s; the volumes in %.2f s\n", first.c_str(), second.c_str(),
+                 seconds_of(Clock::now() - volumes_started));
+  }
   // (An infinite limit: never, whatever was sampled; mitcad#4917.)
   const bool never = std::isinf(options.booleans_above) && options.booleans_above > 0.0;
   if (!never &&
       !(sampled && options.booleans_above > 0.0 && result.max_deviation <= options.booleans_above)) {
-    result.a_minus_b = difference(solids_a, solids_b, options.fuzzy, deadline);
-    result.b_minus_a = difference(solids_b, solids_a, options.fuzzy, deadline);
+    std::tie(result.a_minus_b, result.b_minus_a) = differences(solids_a, solids_b, options.fuzzy, deadline);
   }
   // With every point measured, differences the deviations rule out are a
   // boolean that took the shapes as apart: unknown.

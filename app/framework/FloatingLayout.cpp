@@ -866,6 +866,10 @@ void FloatingLayout::layoutCards() {
       (rightPanels > 0 && workspaceRoom < stackableLeft->sizing.width + stackableRight->sizing.width + kGap));
   const int cubeShift = rightPanels > 0 ? kMargin + rightPanels : 0;
   const int cubeArea = m_viewer->cubeAreaSize(); // at the cube's size (mitcad#2071)
+  // How far down the corner reaches, its axis triad's letters below the
+  // square included whichever way the view turns (mitcad#5669): the cards
+  // below the cube start there.
+  const int cubeDepth = std::max(cubeArea, m_viewer->cubeCornerDepth());
   const int cubeLeft = view.right() + 1 - cubeShift - cubeArea;
   const QRect cubeCorner(cubeLeft, view.top() + insetTop, cubeArea, cubeArea);
   // The cube in the lowest row's upper right corner (mitcad#2872, GitHub
@@ -908,7 +912,7 @@ void FloatingLayout::layoutCards() {
   const bool cubeAboveStack =
       cubeShown && stacked && (stackedRightPanel != nullptr || workspaceRoom - workspaceWidth < cubeArea);
   const int cubeTopInStack = nest ? nest->top : topLimit;
-  const int columnTop = cubeAboveStack ? std::max(topLimit, cubeTopInStack + cubeArea + kGap) : topLimit;
+  const int columnTop = cubeAboveStack ? std::max(topLimit, cubeTopInStack + cubeDepth + kGap) : topLimit;
   const int column = std::max(0, cardsBottom - columnTop - kGap * std::max(0, static_cast<int>(left.size()) - 1));
   std::vector<ColumnClaim> claims;
   int open = 0;
@@ -1104,8 +1108,11 @@ void FloatingLayout::layoutCards() {
     // mitcad#2872, mitcad#3093) stays there: the card starts below it and scrolls rather than move up
     // and push the cube into the view.
     // A cube moved elsewhere (mitcad#3347) keeps off the card instead: the
-    // card starts below the rows.
-    int top = cubeAtDefault ? std::max(view.top() + cubeTop + cubeArea, topLimit) : topLimit;
+    // card starts below the rows. Below the cube means below its axis
+    // triad's lowest reach too (cubeDepth, mitcad#5669): the triad's ends
+    // and letters reach below the corner's square in some turns of the
+    // view, the X axis's in the default one.
+    int top = cubeAtDefault ? std::max(view.top() + cubeTop + cubeDepth, topLimit) : topLimit;
     int limit = std::min(share, cardsBottom - top);
     QSize size = sized(entry, width, limit);
     const int tallLimit = std::min(share, cardsBottom - topLimit);
@@ -1240,6 +1247,22 @@ void FloatingLayout::layoutCards() {
   // The rows' cards: the free area starts below them, and the view picks
   // between them.
   m_viewer->setTopCards(rowCards, rowsBottom >= 0 ? rowsBottom - view.top() : 0);
+  // The cards' whole rectangles, a bare card's too: the view's hint keeps
+  // clear of them (mitcad#5568); last, so that the hint placed again then
+  // sees the top cards as well.
+  std::vector<QRect> cardSlots;
+  for (const Entry& entry : m_entries) {
+    if (visible(entry)) {
+      cardSlots.push_back(entry.card->slot().translated(-view.topLeft()));
+    }
+  }
+  if (m_band != nullptr && m_band->isShown()) {
+    cardSlots.push_back(m_band->slot().translated(-view.topLeft()));
+  }
+  if (overlayRow != nullptr && !overlayRow->isHidden()) {
+    cardSlots.push_back(overlaySlot.translated(-view.topLeft()));
+  }
+  m_viewer->setCardSlots(cardSlots);
   m_inLayout = false;
   logCards();
 }

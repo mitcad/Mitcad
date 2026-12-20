@@ -916,6 +916,10 @@ public:
 
   int edges() const { return static_cast<int>(m_edges.size()); }
 
+  bool straight(double x) const {
+    return m_edges[static_cast<std::size_t>(split(x).first)].straight;
+  }
+
   // How fast the rim's point at X and the angle moves along the path per
   // length of it, square to the tube's sides: 1 - (its offset from the
   // path) . (the path's curvature vector). The tube folds where it is
@@ -1560,8 +1564,40 @@ void add_slotted_faces(BRepBuilderAPI_Sewing& sewing, const PathTube& tube, doub
   };
   // The angle between the halves of the tube: opposite the slot.
   const auto opposite = [&](double x) { return kPi + ea + (eb - ea) * (x - xa) / (xb - xa); };
-  const auto add = [&](const NCollection_Array2<gp_Pnt>& grid) {
-    BRepBuilderAPI_MakeFace face(through_grid(grid), tolerance);
+  const auto add = [&](const NCollection_Array2<gp_Pnt>& grid, double station,
+                       bool grade_from, bool grade_to) {
+    const auto surface = through_grid(grid);
+    if ((grade_from || grade_to) && tube.straight(station)) {
+      gp_Pnt center;
+      gp_Dir tangent;
+      tube.at(station, center, tangent);
+      // A quadratic station parameter makes the derivative along a straight
+      // tube's axis almost zero at the end of the grid. Give the first
+      // interior row of poles an axial step there. The radial coordinates
+      // and the four sewing boundaries stay fixed.
+      const auto open_station = [&](bool first) {
+        const int end = first ? 1 : surface->NbUPoles();
+        const int inner = first ? end + 1 : end - 1;
+        const int sample = first ? 1 : grid.ColLength();
+        const int next_sample = first ? sample + 1 : sample - 1;
+        const gp_Vec inward = gp_Vec(tangent) * (first ? 1.0 : -1.0);
+        const double minimum_step = gp_Vec(grid(sample, 1), grid(next_sample, 1)).Dot(inward) / 4.0;
+        for (int v = 2; v < surface->NbVPoles(); ++v) {
+          const gp_Pnt pole = surface->Pole(inner, v);
+          const double step = gp_Vec(surface->Pole(end, v), pole).Dot(inward);
+          if (step < minimum_step) {
+            surface->SetPole(inner, v, pole.Translated(inward * (minimum_step - step)));
+          }
+        }
+      };
+      if (grade_from) {
+        open_station(true);
+      }
+      if (grade_to) {
+        open_station(false);
+      }
+    }
+    BRepBuilderAPI_MakeFace face(surface, tolerance);
     if (!face.IsDone()) {
       throw std::runtime_error(std::string(what) + ": the tube could not be built");
     }
@@ -1680,7 +1716,7 @@ void add_slotted_faces(BRepBuilderAPI_Sewing& sewing, const PathTube& tube, doub
                            : tube.rim(x, split + (edge + kTwoPi - split) * part, radius));
         }
       }
-      add(grid);
+      add(grid, (from + to) / 2.0, grade_from, grade_to);
     }
   }
 }

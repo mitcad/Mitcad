@@ -50,6 +50,14 @@ pub enum Motion {
         center: Option<Vec3>,
         factors: Vec3,
     },
+    /// Turned about the axes x, then y, then z through `origin` (none: the
+    /// selection's centre), by `angles` radians each, right-handed, and
+    /// then moved by `by` (Edit Form's Transform, mitcad#5529).
+    Turn {
+        origin: Option<Vec3>,
+        angles: Vec3,
+        by: Vec3,
+    },
 }
 
 /// What an edit made and took out, by stored ids.
@@ -189,8 +197,23 @@ fn check_motion(motion: &Motion) -> Result<(), String> {
             }
             Ok(())
         }
+        Motion::Turn { origin, angles, by } => {
+            if !finite3(*angles) || !finite3(*by) || origin.is_some_and(|o| !finite3(o)) {
+                return Err("the turn and the move must be finite".to_owned());
+            }
+            Ok(())
+        }
         Motion::Translate(_) => Ok(()),
     }
+}
+
+/// `v` turned about the unit axis `k` by `angle` radians, right-handed.
+fn turned_about(v: Vec3, k: Vec3, angle: f64) -> Vec3 {
+    let (sin, cos) = angle.sin_cos();
+    add(
+        add(scale(v, cos), scale(cross(k, v), sin)),
+        scale(k, dot(k, v) * (1.0 - cos)),
+    )
 }
 
 /// The point moved by the motion; `middle` is the selection's centre.
@@ -204,17 +227,21 @@ fn apply_motion(motion: &Motion, middle: Vec3, p: Vec3) -> Vec3 {
         } => {
             let o = origin.unwrap_or(middle);
             let k = unit(axis).unwrap_or([0.0, 0.0, 1.0]);
-            let v = sub(p, o);
-            let (sin, cos) = angle.sin_cos();
-            let turned = add(
-                add(scale(v, cos), scale(cross(k, v), sin)),
-                scale(k, dot(k, v) * (1.0 - cos)),
-            );
-            add(o, turned)
+            add(o, turned_about(sub(p, o), k, angle))
         }
         Motion::Scale { center, factors } => {
             let c = center.unwrap_or(middle);
             std::array::from_fn(|i| c[i] + (p[i] - c[i]) * factors[i])
+        }
+        Motion::Turn { origin, angles, by } => {
+            let o = origin.unwrap_or(middle);
+            let mut v = sub(p, o);
+            for (axis, angle) in angles.iter().enumerate() {
+                let mut k = [0.0; 3];
+                k[axis] = 1.0;
+                v = turned_about(v, k, *angle);
+            }
+            add(add(o, v), by)
         }
     }
 }
@@ -1532,6 +1559,86 @@ mod tests {
             )
             .unwrap_err()
             .contains("no symmetry plane")
+        );
+    }
+
+    /// Edit Form's Transform (mitcad#5529): turned about the selection's
+    /// centre, x then y then z, then moved.
+    #[test]
+    fn a_turn_then_a_move_in_one_motion() {
+        let mut cage = box_cage([0.0; 3], [20.0, 20.0, 20.0], [1, 1, 1]).unwrap();
+        let top = top_face(&cage);
+        let corners = cage.face(top).unwrap().vertices.clone();
+        let before: Vec<Vec3> = corners.iter().map(|v| cage.position(*v).unwrap()).collect();
+        let moved = transform(
+            &mut cage,
+            &Selection {
+                faces: vec![i64::from(top)],
+                ..Selection::default()
+            },
+            Motion::Turn {
+                origin: None,
+                angles: [0.0, 0.0, std::f64::consts::FRAC_PI_2],
+                by: [0.0, 0.0, 5.0],
+            },
+        )
+        .unwrap();
+        assert_eq!(moved.len(), 4);
+        // A quarter turn about z through the top's middle (0, 0, 10), then
+        // 5 up: (x, y, 10) goes to (-y, x, 15).
+        for (v, p) in corners.iter().zip(&before) {
+            let after = cage.position(*v).unwrap();
+            assert!(
+                (after[0] + p[1]).abs() < 1e-12
+                    && (after[1] - p[0]).abs() < 1e-12
+                    && (after[2] - 15.0).abs() < 1e-12,
+                "{p:?} went to {after:?}"
+            );
+        }
+        // x first, then y: (10, -10, 10) about the origin goes to
+        // (-10, -10, -10); y first would give (10, 10, -10).
+        let mut cage = box_cage([0.0; 3], [20.0, 20.0, 20.0], [1, 1, 1]).unwrap();
+        let corner = cage
+            .vertices
+            .iter()
+            .find(|v| v.at == [10.0, -10.0, 10.0])
+            .map(|v| v.id)
+            .unwrap();
+        transform(
+            &mut cage,
+            &Selection {
+                vertices: vec![i64::from(corner)],
+                ..Selection::default()
+            },
+            Motion::Turn {
+                origin: Some([0.0; 3]),
+                angles: [
+                    std::f64::consts::FRAC_PI_2,
+                    std::f64::consts::FRAC_PI_2,
+                    0.0,
+                ],
+                by: [0.0; 3],
+            },
+        )
+        .unwrap();
+        let after = cage.position(corner).unwrap();
+        assert!(after.iter().all(|c| (c + 10.0).abs() < 1e-12), "{after:?}");
+        // A turn that is no number is refused.
+        assert!(
+            transform(
+                &mut cage,
+                &Selection {
+                    vertices: vec![i64::from(corner)],
+                    ..Selection::default()
+                },
+                Motion::Turn {
+                    origin: None,
+                    angles: [f64::NAN, 0.0, 0.0],
+                    by: [0.0; 3],
+                },
+            )
+            .unwrap_err()
+            .contains("finite")
         );
     }
 

@@ -1,0 +1,162 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_RemoveFeatures: a face is not grown round its periodic direction
+where both its sides across that direction run on tangentially into faces
+that stay and the removed faces meet it only at its ends across it: a
+rounding between two kept faces, next to a removed feature along its
+length, is grown along its length only (mitcad#4956).
+
+The defeaturing fills the gap of a removed feature with the faces next to
+it, each grown by BRepLib::ExtendFace over the sides SidesToGrow picks
+(port patch 5018). A side bordered only by edges along which the face runs
+on tangentially into a face that stays is not grown; sides along a
+periodic direction were left as they are. A face on a periodic surface
+grown round by a full period or more (the kernel's own reach is the
+feature's diagonal) becomes the whole surface, closed along the surface's
+seam.
+
+On a reported plate with two pockets (mitcad#4956, follow-up of
+mitcad#4843 and mitcad#4912), the group at each pocket's far wall (the
+rounding between the wall's strip and its chamfer, the corner roundings
+down the chamfer, the strips above them and two foot patches) is removed.
+The rounding of 2 between each chamfer and the floor runs on tangentially
+into both, and the gap lies along its length, at its ends. Stock it was
+also grown round and closed all the way round (15 mm, MitCad's first
+reach, and the kernel's own); the first wall's, its range starting at
+exactly 0 at the chamfer, had its seam on its own edge with the chamfer:
+the body checked as valid but had 154 and 134 mm3 added instead of about
+22 taken, with edges of 2.3 to 2.9 mm. (The second wall's, from -1e-16,
+was closed with its seam turned opposite the face, port patch 2715, and
+came away right.)
+
+Now a side along a periodic direction is not grown either where both
+sides across that direction are such sides. The plate's foot roundings
+grow along their length only: both walls' groups come away valid, the
+first with 26 mm3 taken, the second with 22, both at once with 47, at a
+reach of 15 and with the kernel's own, the faces next to the gap trimmed
+to the same pieces at both walls.
+
+The same holds on the wedge of port test 3818 (a 60 degree wedge, its
+top outline rounded with 10, its bottom with 9.99, the six strips 0.01
+high between them removed): the bottom's corner roundings (spindle tori)
+and the top's corner spheres run on tangentially into the straight
+roundings round their axis. Stock they were grown all the way round, and
+the removal took 84 s in the OCCT lab and was refused; now they are grown
+across the strips only and the removal is done in 3 s, valid.
+
+The removed faces must meet the face only at its ends across that
+direction (edges on its other sides). On the same plate, an offset's first
+removal of the pockets' rim roundings of 0.5 at the underside (10 faces, a
+reach of 1.5) crosses a torus, the rounding of 3 between the underside and
+a boss's conical foot, at a slant; the torus runs on tangentially into
+both faces across its minor circle. Not grown round there, the gap's faces
+missed it and the removal deleted it, which MitCad refuses (a face beside
+the removed ones lost), and the offset fell back; the bundle check had
+the plate's test fail. Grown round as stock, it is kept: none lost,
+valid, 8 mm3 added, 370 faces, as the chain without the patch.
+
+A first version of this patch turned the seam of a face closed round off
+its edge (in BRepLib::ExtendFace) where its range started or ended on the
+seam, as port patch 2715 does for a face running across the seam. That
+fixed the plate, but every rounding (whose range starts at 0) grown round
+got the turned seam, and the wedge's removal ran past 900 s (turned on
+the straight roundings: the solid's rebuild after the trims; on the tori:
+the intersection of the grown faces, 163 s instead of 5); the bundle check
+had geometry.port.3818 at 180 s instead of 21 and a reported nut's
+rounding over its limit of 10 s. ExtendFace is stock again.
+
+DRAW's removefeatures takes `-maxext <length>`, the limit of the faces'
+growth (BRepAlgoAPI_Defeaturing::SetMaximumFaceExtension, port patch
+2459), so that a removal can be tried in DRAW with the reach MitCad gives.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4956.
+
+diff --git a/src/Draw/TKTopTest/BOPTest/BOPTest_RemoveFeaturesCommands.cxx b/src/Draw/TKTopTest/BOPTest/BOPTest_RemoveFeaturesCommands.cxx
+index 62d53577..bf88d086 100644
+--- a/src/Draw/TKTopTest/BOPTest/BOPTest_RemoveFeaturesCommands.cxx
++++ b/src/Draw/TKTopTest/BOPTest/BOPTest_RemoveFeaturesCommands.cxx
+@@ -85,6 +85,10 @@ int RemoveFeatures(Draw_Interpretor& theDI, int theArgc, const char** theArgv)
+         // enable the parallel processing mode
+         aRF.SetRunParallel(true);
+       }
++      else if (!strcmp(theArgv[i], "-maxext") && i + 1 < theArgc)
++      {
++        aRF.SetMaximumFaceExtension(atof(theArgv[++i]));
++      }
+       else
+       {
+         theDI << "Warning: " << theArgv[i] << " is a null shape. Skip it.\n";
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index d80eff25..3a4fd9ff 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -179,7 +179,17 @@ static void FindSolid(const TopoDS_Shape&
+ //          edge was grown 2.9 mm under that edge, lying on the floor; the
+ //          side wall cut it to the end of that growth while the floor cut
+ //          it at its edge, and a vertex of 2.4 to 2.9 mm closed the corner.
+-//          Sides along the periodic directions are left as they are.
++//          A side along a periodic direction is left as it is, unless both
++//          sides across that direction are such sides (mitcad#4956): a
++//          rounding between two faces that stay, to be grown along its
++//          length only. Grown round, it closed all the way round, its seam
++//          on its own edge with one of the two faces (where its range starts
++//          at the period's origin), and the gap's faces were trimmed to the
++//          wrong pieces. Only where the removed faces meet it at its ends
++//          across that direction: a rounding they cross at a slant (a rim
++//          rounding of a pocket across a torus between a plate and a boss's
++//          foot) is grown round as before, else the gap's faces miss it and
++//          the removal deletes it.
+ //=======================================================================
+ static void SidesToGrow(const TopoDS_Face&                                            theF,
+                         const NCollection_IndexedDataMap<TopoDS_Shape,
+@@ -204,6 +214,9 @@ static void SidesToGrow(const TopoDS_Face&
+   // Whether each side has edges, and whether all of them are tangent to kept faces
+   bool aHas[4]  = {false, false, false, false};
+   bool aKept[4] = {true, true, true, true};
++  // Whether a removed face meets the face elsewhere than at its ends across
++  // the u (0) and v (1) directions
++  bool aGapAcross[2] = {false, false};
+   for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
+   {
+     const TopoDS_Edge& aE = TopoDS::Edge(anExp.Current());
+@@ -231,6 +244,26 @@ static void SidesToGrow(const TopoDS_Face&
+     {
+       ++aSide;
+     }
++    // An edge with a removed face anywhere but at the face's ends across a
++    // direction: that direction's sides are grown as before (the gap needs
++    // the face grown across it)
++    const NCollection_List<TopoDS_Shape>* pLFR = theEFMap.Seek(aE);
++    if (pLFR != nullptr)
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator itLF(*pLFR); itLF.More(); itLF.Next())
++      {
++        if (!itLF.Value().IsSame(theF) && theRemoved.Contains(itLF.Value()))
++        {
++          for (int d = 0; d < 2; ++d)
++          {
++            // The ends across direction d: the sides of the other direction
++            const bool isAtEnd = aSide < 4 && aSide / 2 != d;
++            aGapAcross[d]      = aGapAcross[d] || !isAtEnd;
++          }
++          break;
++        }
++      }
++    }
+     if (aSide == 4)
+     {
+       continue;
+@@ -262,7 +295,10 @@ static void SidesToGrow(const TopoDS_Face&
+   const bool isPeriodic[4] = {aS->IsUPeriodic(), aS->IsUPeriodic(), aS->IsVPeriodic(), aS->IsVPeriodic()};
+   for (int i = 0; i < 4; ++i)
+   {
+-    if (aHas[i] && aKept[i] && !isPeriodic[i])
++    // The other side across the same direction: UMin with UMax, VMin with VMax
++    const int  anOther    = i ^ 1;
++    const bool isBothKept = aHas[i] && aKept[i] && aHas[anOther] && aKept[anOther] && !aGapAcross[i / 2];
++    if (aHas[i] && aKept[i] && (!isPeriodic[i] || isBothKept))
+     {
+       theGrow[i] = false;
+     }

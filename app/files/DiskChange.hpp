@@ -13,7 +13,7 @@
 #include <QString>
 #include <QtGlobal>
 
-class QFile;
+#include "OpenToRead.hpp"
 
 namespace mitcad {
 
@@ -47,9 +47,7 @@ private:
   std::optional<DiskLook> m_given;
 };
 
-// Opens the file to read. On Windows it can be renamed over or removed
-// meanwhile, as everywhere else: a reading does not stop another save.
-bool openToRead(QFile& file);
+// openToRead(file) is in OpenToRead.hpp (included above).
 
 // The file's digest, read piece by piece; none when it cannot be read or
 // `canceled` says to stop (asked between the pieces).

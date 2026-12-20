@@ -16,6 +16,10 @@
 //!   `tangent`, [`tangent_pick`]) takes its centre, or its near or far
 //!   tangent point against the other pick: a straight edge along its
 //!   normal, a point along the line from it.
+//! - A round picked first takes its tangent point against the pick after it
+//!   (mitcad#5674, `drawing_pick`'s `tangent` with `pick`,
+//!   [`stored_tangent_pick`]): the Dimension tool's Type Tangent Near and
+//!   Tangent Far and Re-attach's, whichever of the two picks is the round.
 //! - An extreme point that is a near or a far tangent point of the other
 //!   pick is named so ([`tangent_of`]: the pick list's words).
 //! - The Dimension tool measures a tangent point square to the straight edge
@@ -158,13 +162,44 @@ pub(super) fn tangent_pick<K: Kernel>(
     side: Tangent,
     from: Option<P2>,
 ) -> Result<Option<Candidate>, String> {
-    let Some(mut c) = doc.pick_at(view, at, Want::Circle) else {
+    let Some(c) = doc.pick_at(view, at, Want::Circle) else {
         return Ok(None);
     };
+    tangent_side(doc, view, c, side, from).map(Some)
+}
+
+/// A round picked already (mitcad#5674: the Dimension tool's Type Tangent
+/// Near or Tangent Far, and Re-attach's, when the round is the first pick
+/// and the straight edge or the point it is taken against comes second):
+/// the stored pick `c` as [`tangent_pick`] takes the round a click finds.
+/// None for a pick that is no whole circle, arc or round face (an edge, a
+/// point, a tangent point taken already).
+pub(super) fn stored_tangent_pick<K: Kernel>(
+    doc: &Document<K>,
+    view: &ViewAt<'_>,
+    c: Candidate,
+    side: Tangent,
+    from: Option<P2>,
+) -> Result<Option<Candidate>, String> {
+    if !super::whole(&c.pick) || !matches!(c.found.seen, Seen::Circle { .. } | Seen::Axis { .. }) {
+        return Ok(None);
+    }
+    tangent_side(doc, view, c, side, from).map(Some)
+}
+
+/// A round `c` as its centre, or as its tangent point nearest or furthest
+/// from the other pick.
+fn tangent_side<K: Kernel>(
+    doc: &Document<K>,
+    view: &ViewAt<'_>,
+    mut c: Candidate,
+    side: Tangent,
+    from: Option<P2>,
+) -> Result<Candidate, String> {
     if side == Tangent::Center {
         c.pick.point = Some(PickPoint::Center);
         c.found.seen = Seen::Point(c.found.seen.point());
-        return Ok(Some(c));
+        return Ok(c);
     }
     let reference = reference(view, from).ok_or_else(|| {
         "Tangent Near and Tangent Far are taken against another pick: pick a straight edge or \
@@ -180,7 +215,6 @@ pub(super) fn tangent_pick<K: Kernel>(
         negated(far)
     };
     extreme_pick(doc, view, &c, d)
-        .map(Some)
         .ok_or_else(|| "the view sees no tangent point of the circle that way".to_owned())
 }
 

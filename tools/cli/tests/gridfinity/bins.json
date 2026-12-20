@@ -1,6 +1,12 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
   {"comment": "The library's Gridfinity Bin (mitcad#2691) as tools/libraries/script_designs.py built it, opened (run --open; gridfinity-library-test.cmake): its rows and options. A bin is 42 n - 0.5 mm across, 7 u high and 4.4 mm more with the stacking lip; centred on the origin, its feet's bottom at z = 0."},
+  {"comment": "Opened, it shows its bodies alone (mitcad#5614): its construction planes hidden, no construction plane, axis or point and no sketch shown."},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "some": {"type": "construction_plane", "visible": false}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_plane", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_axis", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_point", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "sketch", "visible": true}}},
   {"comment": "1x1x3, the default row: 41.5 x 41.5 x 25.4, its foot frame of one cell of 42 mm."},
   {"expect": {"bodies": 1, "body": "Bin", "bbox": {"min": [-20.75, -20.75, 0], "max": [20.75, 20.75, 25.4]}, "tolerance": 1e-6}},
   {"expect": {"query": {"query": "mount_frames"}, "result": {"frames": [{"name": "foot", "kind": "foot", "footprint": [1, 1], "pitch": [42, 42]}, {"name": "base", "kind": "face"}]}}},

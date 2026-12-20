@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-preview.mitcad-ui (mitcad#5542): Drawing1 (D1) with one A3 sheet; in its model space two horizontal lines, 10,10 to 40,10 and 10,40 to 40,40 (their ends the snaps the previews follow), and two more at -10 and 60 that keep them well inside the Model tab's drawing area when the command line's history takes some of its height; and Drawing2 (D2), new, with nothing drawn: no 2D drafting yet (mitcad#5592)."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1",
+   "entities": [{"type": "LINE", "start": [10, 10], "end": [40, 10]},
+                {"type": "LINE", "start": [10, 40], "end": [40, 40]},
+                {"type": "LINE", "start": [10, -10], "end": [40, -10]},
+                {"type": "LINE", "start": [10, 60], "end": [40, 60]}]},
+  {"cmd": "add_drawing", "size": "A3"}
+]

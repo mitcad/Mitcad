@@ -2,10 +2,15 @@
 #include "mitcad/geometry/profile.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <exception>
+#include <limits>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -184,6 +189,93 @@ void require_loop_gap(const Frame& frame, const Loop& loop, double max_gap) {
   }
 }
 
+// Whether the import's trace is on (MITCAD_IMPORT_TRACE set): a profile
+// loop that does not close is traced on stderr (mitcad#5030).
+bool profile_traced() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_IMPORT_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_IMPORT_TRACE") != nullptr;
+#endif
+  }();
+  return on;
+}
+
+// At most this many profile loops that do not close are traced in one run:
+// an extrusion's guesses try the same regions hundreds of times.
+std::atomic<int> traced_loops{0};
+// And as many profiles whose healing fails as well.
+std::atomic<int> traced_heals{0};
+
+const char* kind_name(SegmentKind kind) {
+  switch (kind) {
+  case SegmentKind::Line:
+    return "line";
+  case SegmentKind::Arc:
+    return "arc";
+  case SegmentKind::Circle:
+    return "circle";
+  case SegmentKind::Ellipse:
+    return "ellipse";
+  case SegmentKind::EllipseArc:
+    return "elliptical arc";
+  case SegmentKind::BSpline:
+    return "B-spline";
+  }
+  return "curve";
+}
+
+std::string millimetres(double value) {
+  char text[32];
+  std::snprintf(text, sizeof text, "%.3e", value);
+  return text;
+}
+
+// Traces where a segment does not connect to the wire made of the segments
+// before it (mitcad#5030: the pieces of letters a profile circle crosses,
+// refused whether healed or not): how far each of its ends lies from the
+// nearest end of those segments (the wire takes it within the vertices'
+// tolerance), how far the segment before it ends from it, and their kinds
+// and sizes, so that a bundle check's trace tells a gap at a crossing from
+// a piece too short or a piece out of order.
+void trace_disconnected(const Loop& loop, std::size_t index, const TopoDS_Edge& edge,
+                        const std::vector<std::pair<gp_Pnt, gp_Pnt>>& before) {
+  if (!profile_traced() || traced_loops.fetch_add(1) >= 12) {
+    return;
+  }
+  const Segment& segment = loop.segments[index];
+  const BRepAdaptor_Curve curve(edge);
+  const gp_Pnt a = curve.Value(curve.FirstParameter());
+  const gp_Pnt b = curve.Value(curve.LastParameter());
+  const auto nearest = [&](const gp_Pnt& p) {
+    double best = std::numeric_limits<double>::infinity();
+    for (const auto& [first, last] : before) {
+      best = std::min({best, p.Distance(first), p.Distance(last)});
+    }
+    return best;
+  };
+  std::string line = "geometry: profile loop of " + std::to_string(loop.segments.size()) +
+                     " segments: segment " + std::to_string(index) + " " + segment.name + " (" +
+                     kind_name(segment.kind) + ", its ends " + millimetres(a.Distance(b)) +
+                     " mm apart) does not connect: its ends lie " + millimetres(nearest(a)) + " and " +
+                     millimetres(nearest(b)) + " mm from the nearest end of the segments before it";
+  if (!before.empty() && index > 0) {
+    const Segment& previous = loop.segments[index - 1];
+    const auto& [first, last] = before.back();
+    const double gap = std::min({last.Distance(a), last.Distance(b), first.Distance(a), first.Distance(b)});
+    line += "; the segment before it, " + previous.name + " (" + kind_name(previous.kind) + ", its ends " +
+            millimetres(first.Distance(last)) + " mm apart), ends " + millimetres(gap) + " mm from it";
+  }
+  std::fprintf(stderr, "%s\n", line.c_str());
+}
+
 // Builds the loop's wire and records the name of each of its edges.
 TopoDS_Wire make_wire(const Frame& frame, const Loop& loop,
                       std::vector<std::pair<TopoDS_Edge, std::string>>& names) {
@@ -191,10 +283,19 @@ TopoDS_Wire make_wire(const Frame& frame, const Loop& loop,
     throw std::invalid_argument("a profile loop has no segments");
   }
   BRepBuilderAPI_MakeWire wire;
-  for (const Segment& segment : loop.segments) {
-    wire.Add(make_edge(frame, segment));
+  // The ends of the edges taken so far, kept for the trace only.
+  std::vector<std::pair<gp_Pnt, gp_Pnt>> ends;
+  for (std::size_t i = 0; i < loop.segments.size(); ++i) {
+    const Segment& segment = loop.segments[i];
+    const TopoDS_Edge edge = make_edge(frame, segment);
+    wire.Add(edge);
     if (!wire.IsDone()) {
+      trace_disconnected(loop, i, edge, ends);
       throw segment_error(segment, "it does not connect to the previous segment of its loop");
+    }
+    if (profile_traced()) {
+      const BRepAdaptor_Curve curve(edge);
+      ends.emplace_back(curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter()));
     }
     names.emplace_back(wire.Edge(), segment.name);
   }
@@ -751,6 +852,14 @@ ProfileFace profile_with_gap(const Frame& frame, const Region& region, double ma
         throw;
       } catch (const Standard_OutOfMemory&) {
         throw;
+      } catch (const std::exception& healed) {
+        // Why the healing did not help either (mitcad#5030): the error
+        // reported stays the first one.
+        if (profile_traced() && traced_heals.fetch_add(1) < 12) {
+          std::fprintf(stderr, "geometry: profile %s, its gaps closed up to %s mm: %s\n", region.name.c_str(),
+                       millimetres(max_gap).c_str(), healed.what());
+        }
+        std::rethrow_exception(error);
       } catch (...) {
         std::rethrow_exception(error);
       }

@@ -20,11 +20,25 @@
 #
 # Imported with mitcad-cli import-f3d: Fillet3 and Fillet1 parametric and
 # verified against the file's history, without a retry on the file's state,
-# and no item falls back or comes in partly but OffsetFaces1 (item 69): the
+# and no item but OffsetFaces1 (item 69) falls back or comes in partly. The
 # file's offset moves the faces joined smoothly to the chosen ones and keeps
 # the roundings beside them at their radius; Offset Face's carry_tangent does
-# that (mitcad#4531), but the kernel's face removal refuses one rim rounding
-# beside the moved faces (mitcad#4600). Thread1 (item 37), suppressed in the
+# that (mitcad#4531) by the kernel's face removal of the roundings beside the
+# moved faces, group by group: the rim roundings at the plate's top (F70),
+# the foot roundings along the pockets' side walls (their corners closed by
+# port patch 5018), then each far wall's group, whose foot rounding starts
+# at its cylinder's seam on one wall (port patch 4956, mitcad#4956). Every
+# removal passes, and the chain is offset, on this plate through the
+# regions the moved faces enclose (the kernel's offset of the body leaves a
+# foot corner far from the pockets open); the roundings are then made again
+# on the moved faces. There the regions' sides alone took the material
+# behind each far wall and the corners the pockets' roundings fill for
+# hollows, so the far walls' upper strips and chamfers and the moved
+# roundings lost their names; such cells are now told apart by their
+# overlap with the regions (mitcad#5411), so that OffsetFaces1 comes in
+# parametric and verified; until a bundle's log shows it, the test also
+# accepts its fallback where the roundings are made again. Thread1 (item
+# 37), suppressed in the
 # file through the cut that made its three tapped holes (suppressed too),
 # comes in suppressed with its definition: no state of the file holds the
 # holes, so its faces are found by their names, the cut's side faces, with
@@ -97,9 +111,13 @@ foreach(entry IN LISTS designs)
     continue()
   endif()
   math(EXPR checked "${checked} + 1")
+  set(failed_before "${failed}")
   # With the offset's trace on (mitcad#5018): the report's rows on standard
-  # output, the trace on standard error, read apart.
+  # output, the trace on standard error, read apart. The shell trace gives
+  # the regions the moved faces enclose and the draft trace a rounding not
+  # made again (mitcad#5411), printed on a failure only.
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1
+                          MITCAD_SHELL_TRACE=1 MITCAD_DRAFT_TRACE=1
                           "${CLI}" import-f3d "${design}"
     RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(NOT code EQUAL 0)
@@ -119,6 +137,22 @@ foreach(entry IN LISTS designs)
       string(APPEND failed "\n  ${design_id} ${name}: ${row}")
     endif()
   endforeach()
+  # OffsetFaces1 (item 69): parametric and verified, or falling back only
+  # where its roundings are made again after every removal passed; a
+  # refused removal or any other reason fails. Its row is printed on a pass
+  # too: the regions route's cells told apart by their overlap (mitcad#5411)
+  # are to bring it in parametric, which the test requires once a bundle's
+  # log shows it.
+  set(offset_remade_fallback
+    " fallback +-> F[0-9, F]+: offset faces failed, the moved faces no longer meet the faces a rounding joined")
+  string(REGEX MATCH "\n +69 [^\n]*" row "${out}")
+  string(STRIP "${row}" row)
+  string(SUBSTRING "${row}" 0 400 row)
+  message("${label}: ${design_id} ${row}")
+  if(NOT row MATCHES "^69 OffsetFaces1 "
+     OR NOT (row MATCHES " parametric +-> F[0-9]+[^\n]*\\(verified\\)" OR row MATCHES "${offset_remade_fallback}"))
+    string(APPEND failed "\n  ${design_id} OffsetFaces1: ${row}")
+  endif()
   # Thread1 (item 37), suppressed in the file through the cut that made its
   # holes, with its definition: its faces found by their names (mitcad#4532).
   # (Its note's ';' is a ',' here, replaced above.)
@@ -129,14 +163,16 @@ foreach(entry IN LISTS designs)
     string(SUBSTRING "${row}" 0 400 row)
     string(APPEND failed "\n  ${design_id} Thread1: ${row}")
   endif()
-  # The rows that fall back or come in partly, but OffsetFaces1's.
+  # No other row falls back or comes in partly.
   string(REGEX MATCHALL "\n +[0-9]+ [^\n]*(fallback|partial) [^\n]*" odd "${out}")
   foreach(r IN LISTS odd)
     string(STRIP "${r}" r)
-    if(NOT r MATCHES "^69 OffsetFaces1 ")
-      string(SUBSTRING "${r}" 0 400 r)
-      string(APPEND failed "\n  ${design_id} not parametric: ${r}")
+    # (OffsetFaces1's row is checked above.)
+    if(r MATCHES "^69 OffsetFaces1 ")
+      continue()
     endif()
+    string(SUBSTRING "${r}" 0 400 r)
+    string(APPEND failed "\n  ${design_id} not parametric: ${r}")
   endforeach()
   # No item retried on the file's exact state.
   if(out MATCHES "\n +retry on state [0-9]+")
@@ -152,16 +188,18 @@ foreach(entry IN LISTS designs)
   # corners, where their growth on the floor left vertices of 2.4 to 2.9 mm
   # before port patch 5018. They are removed before the far walls' group
   # (F18 with F22, traced as F22), which is printed with the volume it
-  # takes where it comes away. On a failure here, the offset's steps
-  # carrying the tangent chain.
+  # takes where it comes away.
   string(REPLACE ";" "," err "${err}")
   string(REGEX MATCHALL "the roundings of F[0-9]+ at their gap: [^\n]*" gaps "${err}")
   list(REMOVE_DUPLICATES gaps)
   set(foot "")
+  set(walls "")
   foreach(g IN LISTS gaps)
     message("${label}: ${design_id} ${g}")
     if(g MATCHES "^the roundings of F24 at their gap: ")
       set(foot "${g}")
+    elseif(g MATCHES "^the roundings of F22 at their gap: ")
+      set(walls "${g}")
     endif()
   endforeach()
   set(foot_failed "")
@@ -170,12 +208,38 @@ foreach(entry IN LISTS designs)
   elseif(NOT foot MATCHES "\\(0 of them made by the removal\\)$")
     set(foot_failed "\n  ${design_id} foot corners: ${foot}")
   endif()
-  if(NOT foot_failed STREQUAL "")
-    string(APPEND failed "${foot_failed}")
-    string(REGEX MATCHALL "offset faces trace: carrying the tangent chain: [^\n]*" traced "${err}")
+  string(APPEND failed "${foot_failed}")
+  # The far walls' group (F18 with F22 and their corner patches, traced as
+  # F22), removed at both walls at once (mitcad#5607): its gap's line gives
+  # the volume taken in each region of its faces, one at each wall. Both
+  # walls take the same volume within the geometric tolerance (their
+  # difference at most 0.01 mm over the larger wall's removed faces), and
+  # no vertex beside the gap is above 0.01 mm. With patch 4956 alone, on
+  # an earlier replay's body, the walls took 26 and 22 mm3 (mitcad#4843).
+  if(walls STREQUAL "")
+    string(APPEND failed "\n  ${design_id} far walls: no removal of the far walls' group (the group F22) traced")
+  elseif(NOT walls MATCHES " in 2 regions: "
+         OR NOT walls MATCHES ", the regions' volumes differing by [0-9.]+ mm3, within the geometric tolerance's "
+         OR NOT walls MATCHES ", 0 above 0\\.01 mm \\(0 of them made by the removal\\)$")
+    string(APPEND failed "\n  ${design_id} far walls: ${walls}")
+  endif()
+  # On any failure of this design, the offset's own trace: its steps
+  # carrying the tangent chain (not the chain's and the roundings' lists,
+  # which the removals' own lines name again), the regions the moved faces
+  # enclose (each surface, region and name carried, and each name of the
+  # body not in their result; not the shell trace of other features), and a
+  # rounding whose sides no longer meet when it is made again (mitcad#5411).
+  if(NOT failed STREQUAL "" AND NOT failed STREQUAL "${failed_before}")
+    string(REGEX MATCHALL
+      "offset faces trace: [^\n]*|shell trace: region of moved faces: [^\n]*|draft features: no edge between [^\n]*"
+      traced "${err}")
     list(REMOVE_DUPLICATES traced)
     foreach(t IN LISTS traced)
-      string(SUBSTRING "${t}" 0 400 t)
+      if(t MATCHES "carrying the tangent chain: (in the chain|rounding beside it|  beside them|a corner patch between)")
+        continue()
+      endif()
+      # (A name not in the regions' result lists the faces on its wall.)
+      string(SUBSTRING "${t}" 0 900 t)
       string(APPEND failed "\n  ${design_id} trace: ${t}")
     endforeach()
   endif()

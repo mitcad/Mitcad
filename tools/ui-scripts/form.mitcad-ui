@@ -4,8 +4,10 @@
 #   1. Form: a box cage of 2 x 2 x 2 faces (the defaults), OK.
 #   2. Form1's double-click in the timeline opens Edit Form: the cage drawn
 #      over the view, 26 vertices, 48 edges, 24 faces, closed.
-#   3. A face of the top picked in the view and moved up 5 mm (Z
-#      Distance, Apply): one undo step, the body a solid.
+#   3. Display Box (mitcad#5525): the Form's body left out and the cage's
+#      faces shaded; a face of the top picked in the view and moved up
+#      5 mm (Z Distance, Apply), the preview the cage alone: one undo step,
+#      the body a solid. Display Smooth draws the body again.
 #   4. Extrude Faces: the same face extruded 5 mm, Apply: a solid.
 #   5. Crease, Semi-Sharp of Sharpness 1.5: an edge picked and creased,
 #      Apply: the edge is drawn semi-sharp, the body a solid.
@@ -14,7 +16,8 @@
 #      are equal about the plane.
 #   7. A vertex dragged in the view (Move, Select Vertices): put where it
 #      was let go, one undo step, the body a solid with equal halves.
-#   8. Close keeps the edits.
+#   8. Close, with Display Box chosen, keeps the edits and draws the body
+#      again.
 #   9. Form with Operation Cut and a box as its Objects: the box cut, a
 #      solid with less volume than its 108000 mm3.
 # Run by tools/ui-form-test.sh (Linux) and tools/ui-windows-form-test.ps1
@@ -43,18 +46,34 @@ wait-log '^Form edit Form1: cage of 26 vertices, 48 edges, 24 faces, closed$' 30
 wait-log '^Form cage face [0-9]+ [(][+]z[)] at ' 30
 wait-idle
 
-# 3. A face of the top moved up 5 mm.
+# 3. Display Box: the body left out, the cage shaded; a face of the top
+#    moved up 5 mm (Move: Transform is the default since mitcad#5529), the
+#    preview the cage alone; Smooth again.
 mark
+qt-choice input_display 'Box'
+wait-log '^Edit Form: Display = Box$' 30
+wait-log '^Form cage look: shaded faces$' 30
+wait-log '^Form edit display Box: the bodies of Form1 not drawn$' 30
+wait-idle
 click-logged '^Form cage face [0-9]+ [(][+]z[)] at '
 wait-log '^Form edit picked: [{]"edges":[[][]],"faces":[[][0-9]+[]],"vertices":[[][]][}]$' 30
 wait-idle
+qt-choice input_action 'Move'
+wait-log '^Edit Form: Edit = Move$' 30
+wait-idle
 type-in '^Panel Edit Form input move_z at ' '5'
-wait-log '^Form edit preview: [0-9]+ lines$' 60
+wait-log '^Form edit preview: [0-9]+ lines [(]cage only[)]$' 60
 wait-idle
 key Return
 wait-log '^Form edit Move in Form1: done: ' 60
 wait-log '^Form edit Form1: body F[0-9]+[.]b0 solid, volume ' 60
 wait-log '^Applied Edit Form [(]1[)]$' 30
+wait-idle
+mark
+qt-choice input_display 'Smooth'
+wait-log '^Edit Form: Display = Smooth$' 30
+wait-log '^Form cage look: lines$' 30
+wait-log '^Form edit display Smooth: the bodies of Form1 drawn$' 30
 wait-idle
 
 # 4. The same face extruded 5 mm (Extrude Faces keeps the picked face).
@@ -132,10 +151,17 @@ wait-log '^Form edit Drag in Form1: done: [{]"cmd":"form[.]set_positions"' 60
 wait-log '^Form edit Form1: body F[0-9]+[.]b0 solid, volume .*; halves equal about the symmetry plane$' 60
 wait-idle
 
-# 8. Close keeps the edits (the four applied and the drag).
+# 8. Close keeps the edits (the four applied and the drag); chosen with
+#    Display Box, it draws the body again (mitcad#5525).
+mark
+qt-choice input_display 'Box'
+wait-log '^Edit Form: Display = Box$' 30
+wait-log '^Form edit display Box: the bodies of Form1 not drawn$' 30
+wait-idle
 mark
 key Escape
 wait-log '^Closed Edit Form after 4$' 30
+wait-log '^Form edit display Smooth: the bodies of Form1 drawn$' 30
 wait-idle
 
 # 9. A Form cut from a box: 60 x 60 x 30 standing on XY, the Form's

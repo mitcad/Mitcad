@@ -833,6 +833,8 @@ mod material_value_tests {
         let mut steel = mitcad_model::material::built_in_material("steel")
             .unwrap()
             .clone();
+        // The built-in's own values (mitcad#5713) set aside: these alone.
+        steel.properties = Default::default();
         steel.properties.youngs_modulus = Some(200_000.0);
         steel.properties.max_service_temperature = Some(100.0);
         let c = TemperatureUnit::Celsius;

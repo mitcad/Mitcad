@@ -619,7 +619,7 @@ pub fn origin_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transfo
             Ok(identity_at(geom_ref::resolve_point(r, geometry)?))
         }
         GeomRef::Mount { feature, name } => r.mount(*feature, name),
-        GeomRef::Body(_) | GeomRef::SketchCurves { .. } => Err(format!(
+        GeomRef::Body(_) | GeomRef::SketchCurves { .. } | GeomRef::FeatureCurve(_) => Err(format!(
             "{geometry} gives no frame for a joint (a face, an edge, a point, a plane or an axis)"
         )),
     }
@@ -1129,9 +1129,12 @@ pub(crate) fn referenced_occurrences_but_profiles(def: &FeatureDef) -> Vec<Occur
         FeatureDef::SplitBody(s) => s.tool_links.values().collect(),
         FeatureDef::Extrude(x) => x.object_links.values().collect(),
         FeatureDef::Revolve(r) => r.object_links.values().collect(),
-        FeatureDef::ConstructionPlane(p) => {
-            p.links.values().chain(p.datum_links.values()).collect()
-        }
+        FeatureDef::ConstructionPlane(p) => p
+            .links
+            .values()
+            .chain(p.datum_links.values())
+            .chain(p.origin_links.values())
+            .collect(),
         FeatureDef::ConstructionAxis(a) => a.links.values().chain(a.datum_links.values()).collect(),
         FeatureDef::ConstructionPoint(p) => {
             p.links.values().chain(p.datum_links.values()).collect()
@@ -1221,6 +1224,14 @@ pub(crate) fn remap_occurrences(
     if crate::features::component_pattern::repeats_components(def) {
         for occurrence in crate::features::component_pattern::paths_mut(def) {
             path(&mut occurrence.0);
+        }
+        // And the occurrences of mirrored assemblies with their sources
+        // (mitcad#5590).
+        if let FeatureDef::Mirror(mirror) = def {
+            for inner in mirror.mirrored.iter_mut().flat_map(|m| m.inner.iter_mut()) {
+                inner.source = map(inner.source);
+                inner.image = map(inner.image);
+            }
         }
         return true;
     }

@@ -145,6 +145,12 @@ fn drags_along_and_past_either_end(
 
     let reach = right - left + 30.0;
     for sign in [1.0, -1.0] {
+        // A radius's value dragged past its axis takes it to the other
+        // half (mitcad#5481, annotate_radius_half_5481_tests.rs): past its
+        // rim only here.
+        if d.kind == AnnotationType::Radius && sign * (fa[0] - fb[0]) > 0.0 {
+            continue;
+        }
         let step = [sign * reach, 0.0];
         let mut dragged = d.clone();
         moved(&mut dragged, seen, f, Some(value), step);

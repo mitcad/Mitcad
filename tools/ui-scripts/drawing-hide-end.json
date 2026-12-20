@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-hide-end.mitcad-ui (mitcad#5481): a block 40 x 30 x 20 (F1.b0). Drawing1 (D1, A3, mm) has its front view at 1:1 with the block's box in the middle at (150, 150): the model's (x, z) on the sheet at (130 + x, 140 + z), its left side at x 130, its right side at x 170, its bottom at y 140 and its top at y 160. A horizontal dimension between its sides below it (annotation 1, its first end left) and a vertical one between its top and bottom to its right (annotation 2, its first end the top). All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 30, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [150, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "along": "horizontal",
+    "picks": [[130, 150], [170, 150]], "at": [150, 125]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "along": "vertical",
+    "picks": [[150, 160], [150, 140]], "at": [185, 150]}
+]

@@ -216,7 +216,11 @@ struct ThreadSpec {
   // (the bottom's far end where it has no radius), so that the corner and
   // the shoulder or the hole's floor beyond it stay whole, also where the
   // bottom lies on the crest's side of the root. They neither run out
-  // past the face's end nor along a chamfer's cone there. The undercut is
+  // past the face's end nor along a chamfer's cone there. What lies beyond
+  // the crest (a face outside an external thread's crest, inside an
+  // internal one's) is cut away there to a tenth of a pitch past where the
+  // transition reaches the crest (mitcad#5586), so that no fin of the face
+  // is left between the crest and the transition. The undercut is
   // cut after them. `undercut_flat_ends` keeps them as they were cut
   // before (designs saved before it): stopped flat at an end of the part
   // inside the face, and run on through the groove where the part reaches

@@ -20,9 +20,11 @@
 # was made along, so the contact does not change face there, and the
 # pieces are joined (mitcad#5070). The other three: at #48 (two) and #51
 # (one) an extrusion's side and a frame piece's imported face are closed
-# bands on one cylinder, and the face the join makes of them does not
-# check valid (mitcad#5098).
-face difference: 3
+# bands on one cylinder, their surfaces' parameters starting half a turn
+# apart; the merge left them apart or made a face of them that did not
+# check valid. They are made one face from their outer rims (mitcad#5098),
+# and the frame bodies have the file's face counts after #48 and #51.
+face difference: 0
 parametric: #22,#35,#42,#43,#45,#46
 inferred: #35
 check time: 46

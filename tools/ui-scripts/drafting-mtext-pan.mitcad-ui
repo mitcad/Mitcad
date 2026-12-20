@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: MIT
+# A long multiline text panned in the 2D drafting Model tab (mitcad#5321)
+# on drafting-mtext-pan.json (Drawing1, one empty A3 sheet) and the DXF
+# file the wrapper writes (MITCAD_DRAFTING_DXF): one multiline text of
+# 1 000 paragraphs, 2.5 high and 80 wide, its top left corner at the
+# origin, each paragraph a numbered list item (its marker, a tab to the
+# indent at 10, "Item <n>") with tabs to a right stop at 45 and a decimal
+# stop at 60 and a stacked fraction (\S1/2;), read as the drawing Notes.
+#   1. The Model tab shows the text whole; Zoom typed shows its first
+#      lines (x -5 to 85, y -60 to 0).
+#   2. Eight middle-button pans down the text, 40 each, past the window
+#      each view holds: every frame (the image painted) and every view
+#      asked for (`Drafting view time`, the query of the tiles the window
+#      needs) under 500 ms, the frame limit of the drafting line's Model
+#      tab test (drafting-model-tab.mitcad-ui), and the text laid out for
+#      none of them (`0 texts laid out`): it was laid out once, when it
+#      was read, and its layout kept.
+#   3. The text drawn where the pans brought it: ink along a slant over
+#      its lines at y -322 to -378, none left of it (above the UCS icon
+#      and the coordinates in the area's lower left corner).
+# Windows' session 0 paints a widget only when it is grabbed: each frame
+# is painted by a screenshot of the drawing area (screenshot-widget).
+# Run by tools/ui-windows-drafting-mtext-pan-test.ps1 (Windows),
+# tools/ui-drafting-mtext-pan-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-mtext-pan-test.sh (macOS).
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_DRAFTING_DXF}","name":"Notes"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+dblclick-logged '^Browser Root/Drawings/Notes at '
+wait-log '^Drawing opened: D2 Notes, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+
+# 1. The text whole, then its first lines.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D2'
+wait-log '^Drafting view: [0-9]+ tiles, [0-9]+ new, 1 entities, pixel '
+wait-log '^Drafting view time: [0-9]+ ms, [0-9]+ texts laid out'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/notes-whole.png'
+wait-log '^Drafting frame: [0-9]+ ms, [0-9]+ tiles, 1 entities'
+wait-log '^Drafting view origin '
+wait-idle
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")(?=.*"prompt":"First corner of the window")'
+type -5,-60
+key Return
+type 85,0
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"view":\{"change":"window")'
+wait-log '^Drafting view change: window on the model space'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/notes-top.png'
+wait-log '^Drafting frame: '
+expect-drafting-ink '${MITCAD_TEST_WORK}/notes-top.png' 3 90 10,-2 70,-58
+wait-idle
+
+# 2. Pans down the text, each frame and view within the limit, the text
+#    not laid out again.
+mark
+drafting-drag 40 -50 40 -10 middle
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/pan-1.png'
+drafting-drag 40 -90 40 -50 middle
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/pan-2.png'
+drafting-drag 40 -130 40 -90 middle
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/pan-3.png'
+drafting-drag 40 -170 40 -130 middle
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/pan-4.png'
+drafting-drag 40 -210 40 -170 middle
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/pan-5.png'
+drafting-drag 40 -250 40 -210 middle
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/pan-6.png'
+drafting-drag 40 -290 40 -250 middle
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/pan-7.png'
+drafting-drag 40 -330 40 -290 middle
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/pan-8.png'
+wait-log '^Drafting frame: '
+wait-log '^Drafting view time: [0-9]+ ms, 0 texts laid out$'
+expect-no-log '^Drafting view time: [0-9]+ ms, [1-9][0-9]* texts laid out'
+expect-no-log '^Drafting frame: ([5-9][0-9]{2}|[0-9]{4,}) ms'
+expect-no-log '^Drafting view time: ([5-9][0-9]{2}|[0-9]{4,}) ms'
+expect-no-log '^Drafting view refused'
+wait-idle
+
+# 3. The text where the pans brought it.
+expect-drafting-ink '${MITCAD_TEST_WORK}/pan-8.png' 3 90 10,-322 70,-378
+expect-drafting-ink '${MITCAD_TEST_WORK}/pan-8.png' 0 10 -3,-322 -3,-345
+wait-idle
+expect-never 'TestDriver: FAIL'

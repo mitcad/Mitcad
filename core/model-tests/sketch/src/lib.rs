@@ -41,3 +41,6 @@ mod sketch_dxf_finish_4682_tests;
 // A dense drawing inserted: its profiles counted in the insert's answer,
 // its regions in the sketch query (mitcad#4966).
 mod sketch_dense_dxf_4966_tests;
+// A sketch on a coordinate system or a joint origin keeps its frame with
+// `upright`; its YZ and XZ planes as own frames follow it (mitcad#5469).
+mod sketch_coordinate_system_5469_tests;

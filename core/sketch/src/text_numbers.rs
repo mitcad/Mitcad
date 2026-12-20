@@ -4,7 +4,9 @@
 //! parameter's name or an expression of parameters (`vitritext`,
 //! `dkrulo/2 + dodaybot/2`). An expression becomes the sketch's own
 //! parameter of the number (slot `texts[t5].height`, `texts[t5].x`,
-//! `texts[t5].y`, `texts[t5].angle`, `texts[t5].spacing`); a name is the
+//! `texts[t5].y`, `texts[t5].angle`, `texts[t5].spacing`; since mitcad#5708
+//! also `texts[t5].line_spacing`, `texts[t5].width_scale` and
+//! `texts[t5].frame_margin`); a name is the
 //! document's parameter itself. The records are the sketch's
 //! `text_numbers` (`{"text": "t5", "of": "height", "value": "d3"}`), kept
 //! as a pattern's values are; the text's own number keeps the last value,
@@ -40,11 +42,27 @@ pub enum TextNumberKind {
     Angle,
     /// The additional character spacing, percent.
     Spacing,
+    /// From one baseline to the next, mm; 0 for the font's (mitcad#5708).
+    LineSpacing,
+    /// The characters' width, percent of the font's (mitcad#5708).
+    WidthScale,
+    /// A text in a frame: the space kept free inside the frame's sides, mm
+    /// (mitcad#5708).
+    FrameMargin,
 }
 
 impl TextNumberKind {
     /// Every number, in the order the panel shows them.
-    pub const ALL: [Self; 5] = [Self::Height, Self::X, Self::Y, Self::Angle, Self::Spacing];
+    pub const ALL: [Self; 8] = [
+        Self::Height,
+        Self::X,
+        Self::Y,
+        Self::Angle,
+        Self::Spacing,
+        Self::LineSpacing,
+        Self::WidthScale,
+        Self::FrameMargin,
+    ];
 
     /// Its name in commands, queries and slots.
     pub fn field(self) -> &'static str {
@@ -54,6 +72,9 @@ impl TextNumberKind {
             Self::Y => "y",
             Self::Angle => "angle",
             Self::Spacing => "spacing",
+            Self::LineSpacing => "line_spacing",
+            Self::WidthScale => "width_scale",
+            Self::FrameMargin => "frame_margin",
         }
     }
 
@@ -72,11 +93,11 @@ impl TextNumberKind {
     /// an angle in degrees, the spacing a plain number (percent).
     fn unit(self, params: &Parameters) -> Unit {
         match self {
-            Self::Height | Self::X | Self::Y => {
+            Self::Height | Self::X | Self::Y | Self::LineSpacing | Self::FrameMargin => {
                 Unit::of_length(params.context().default_length_unit)
             }
             Self::Angle => Unit::DEG,
-            Self::Spacing => Unit::NONE,
+            Self::Spacing | Self::WidthScale => Unit::NONE,
         }
     }
 
@@ -88,6 +109,9 @@ impl TextNumberKind {
             Self::Y => t.at[1],
             Self::Angle => t.angle,
             Self::Spacing => t.spacing,
+            Self::LineSpacing => t.line_spacing,
+            Self::WidthScale => t.width_scale,
+            Self::FrameMargin => t.frame_margin,
         }
     }
 
@@ -99,12 +123,16 @@ impl TextNumberKind {
             Self::Y => t.at[1] = value,
             Self::Angle => t.angle = value,
             Self::Spacing => t.spacing = value,
+            Self::LineSpacing => t.line_spacing = value,
+            Self::WidthScale => t.width_scale = value,
+            Self::FrameMargin => t.frame_margin = value,
         }
     }
 
     /// Whether `value` can be this number of a text, refused in words: a
-    /// finite number, a height greater than zero and a spacing more than
-    /// -100 %.
+    /// finite number, a height greater than zero, a spacing more than
+    /// -100 %, a line spacing and a frame margin not negative and a width
+    /// scale more than 0 %.
     pub fn check(self, value: f64) -> Result<(), String> {
         if !value.is_finite() {
             return Err(said(
@@ -120,6 +148,19 @@ impl TextNumberKind {
             Self::Spacing if value <= -100.0 => Err(said(
                 "the character spacing of a text must be more than -100 %",
                 format!("the text's spacing is {value} percent"),
+            )),
+            // Line Spacing, Width Scale and Frame Margin (mitcad#5708).
+            Self::LineSpacing if value < 0.0 => Err(said(
+                "the line spacing of a text cannot be negative",
+                format!("the text's line spacing is {value} mm"),
+            )),
+            Self::WidthScale if value <= 0.0 => Err(said(
+                "the width scale of a text must be more than 0 %",
+                format!("the text's width scale is {value} percent"),
+            )),
+            Self::FrameMargin if value < 0.0 => Err(said(
+                "the frame margin of a text cannot be negative",
+                format!("the text's frame margin is {value} mm"),
             )),
             _ => Ok(()),
         }

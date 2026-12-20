@@ -30,6 +30,10 @@ mark
 click-logged '^Form cage face [0-9]+ [(][+]z[)] at '
 wait-log '^Form edit picked: [{]"edges":[[][]],"faces":[[][0-9]+[]],"vertices":[[][]][}]$' 30
 wait-idle
+# Move: Transform is the default since mitcad#5529.
+qt-choice input_action 'Move'
+wait-log '^Edit Form: Edit = Move$' 30
+wait-idle
 type-in '^Panel Edit Form input move_z at ' '5'
 wait-log '^Form edit preview: [0-9]+ lines$' 60
 wait-idle

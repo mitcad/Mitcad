@@ -822,6 +822,7 @@ mod tests {
             load,
             cores: 20.0,
             full_cores: 20.0,
+            whole_core_from: 0.0,
         })
     }
 
@@ -950,6 +951,7 @@ mod tests {
             load,
             cores: 20.0,
             full_cores: 20.0,
+            whole_core_from: 0.0,
         })
     }
 

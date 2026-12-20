@@ -108,10 +108,39 @@ fn the_corpus_histories_read() {
             if detail["_profile_listed"] == "regions" {
                 count("extrusions taking their listed regions", 1);
             }
+            if detail["_profile_listed_contours_besides"].is_u64() {
+                count(
+                    "later uses listing contours besides their regions (the regions taken as they are)",
+                    1,
+                );
+            }
+            // Their contours' regions, which the replay adds where the
+            // stored bodies agree (mitcad#5769).
+            if detail["_profile_listed_contours"].is_array() {
+                count(
+                    "later uses whose contours besides their regions the replay checks",
+                    1,
+                );
+            }
             match detail["_profile_listed_not_taken"].as_str() {
                 Some("regions") => count("listed regions read, not taken", 1),
                 Some("contours") => count("listed contours read, not taken", 1),
+                Some("regions_and_contours") => {
+                    count("listed regions and contours read, not taken", 1)
+                }
                 Some("boxes") => count("listed region boxes read, not taken", 1),
+                _ => {}
+            }
+            // What goes to the replay to be taken where the stored bodies
+            // agree (mitcad#5499), by what it lists.
+            match detail["_profile_listed_check"]["kind"].as_str() {
+                Some("regions") => count("listed regions the replay checks", 1),
+                Some("contours") => count("listed contours the replay checks", 1),
+                Some("regions_and_contours") => {
+                    count("listed regions and contours the replay checks", 1)
+                }
+                Some("points") => count("listed regions by points the replay checks", 1),
+                Some("boxes") => count("listed region boxes the replay checks", 1),
                 _ => {}
             }
             if detail["_profile_among_all"] == true {

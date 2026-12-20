@@ -343,6 +343,11 @@ QString Part::label() const {
 
 QJsonObject Part::ref() const {
   QJsonObject part;
+  // A sketch's region (mitcad#5762): the section alone.
+  if (!section.isEmpty()) {
+    part.insert(QStringLiteral("section"), section);
+    return part;
+  }
   if (!source.isEmpty()) {
     part.insert(QStringLiteral("source"), source);
   } else {

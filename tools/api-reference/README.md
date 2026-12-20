@@ -35,6 +35,9 @@ them.
 - The names `model_reference` lists: the commands and queries an
   external client may run (`core/model-api/src/classes.rs`) and the
   feature types (`FeatureDef::TYPE_NAMES`).
+- The queries' examples (`core/mcp/src/query_examples.rs`, mitcad#5594):
+  a request of each query whose topic file has no example of it; a
+  query's page shows the topic file's examples first, else this one.
 - The queries' purposes (`core/mcp/src/query_purposes.rs`, mitcad#2636):
   a sentence or two per query on what it is for, as a command's schema
   gives its purpose; `model_reference` answers the same sentence as a
@@ -77,7 +80,9 @@ something a user needs, rewrite it in its topic file without the ticket
 or the history, or move a whole section that is about the code inside
 under `<!-- mcp: internal -->`. The report also lists the names without
 an example or a description (*Gaps*); an example in the topic file (a
-code block or inline code `{"query": "<name>", …}`) gives the page one.
+code block or inline code `{"query": "<name>", …}`) gives the page one,
+and so does, for a query, a request appended to
+`core/mcp/src/query_examples.rs`. The check below keeps the list empty.
 
 ## The check
 
@@ -90,7 +95,11 @@ of `add_feature` (with an extrude), `sketch.add_line`, `bodies`,
 `measure` and `extrude`: their fields, a JSON example and their result.
 Every query page opens with its purpose (mitcad#2636), and every query
 `model_reference` lists has one, a clean sentence the cleaning keeps
-whole (the tests in `core/mcp/src/query_purposes.rs`). An output folder
+whole (the tests in `core/mcp/src/query_purposes.rs`). No name is under
+*Gaps* (mitcad#5594): every command, query and feature type page has a
+JSON example, so a new name without one is refused; the examples of
+`core/mcp/src/query_examples.rs` are each one request of their own
+permitted query (its tests). An output folder
 with files that are not pages of the reference is told. The example
 program itself is built by the same cargo test build.
 

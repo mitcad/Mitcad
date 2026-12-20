@@ -9,7 +9,6 @@
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QEvent>
-#include <QFont>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QListWidget>
@@ -20,6 +19,7 @@
 #include <QRect>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSizePolicy>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QtLogging>
@@ -29,6 +29,8 @@
 #include "../framework/LengthUnits.hpp"
 #include "../framework/MeasureReadout.hpp"
 #include "../framework/TestSync.hpp"
+#include "../framework/Theme.hpp"
+#include "../framework/WindowStyle.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "../view/MeasureReadoutOverlay.hpp"
 #include "MeasureHistory.hpp"
@@ -89,7 +91,14 @@ MeasureHistoryView::MeasureHistoryView(const MeasureHistory& history, QWidget* p
   setObjectName(QStringLiteral("measureHistory"));
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
-  layout->setSpacing(6);
+  // A space of the 4 px grid between its rows (docs/ui-conventions.md,
+  // Spacing; mitcad#5666).
+  layout->setSpacing(8);
+  // As high as its rows, the History folded or unfolded (mitcad#5666): the
+  // panel's spare height goes below its content, never between these rows.
+  // Without this the unfolded list made the section expanding, and its
+  // layout spread the spare height between its fixed-height rows.
+  setSizePolicy(sizePolicy().horizontalPolicy(), QSizePolicy::Fixed);
 
   // Measure measures (mitcad#1049): what kept a measurement as an
   // annotation (Keep as Dimension, Annotate ▾) is the Make tab's Annotate
@@ -136,13 +145,11 @@ MeasureHistoryView::MeasureHistoryView(const MeasureHistory& history, QWidget* p
   header->setSpacing(4);
   m_toggle = new QToolButton(this);
   m_toggle->setObjectName(QStringLiteral("measureHistoryToggle"));
-  m_toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   m_toggle->setArrowType(Qt::RightArrow);
   m_toggle->setCheckable(true);
-  m_toggle->setAutoRaise(true);
-  QFont bold = m_toggle->font();
-  bold.setBold(true);
-  m_toggle->setFont(bold);
+  // A flat section heading with its folding arrow, no box while unfolded
+  // (mitcad#5665).
+  setSectionHeadingStyle(m_toggle);
   m_more = new QToolButton(this);
   m_more->setObjectName(QStringLiteral("measureHistoryMenu"));
   m_more->setText(QStringLiteral("⋯"));
@@ -164,10 +171,16 @@ MeasureHistoryView::MeasureHistoryView(const MeasureHistory& history, QWidget* p
   m_list->setTextElideMode(Qt::ElideRight);
   m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+  // Its height is fitHeight's, not a share of the panel's spare height
+  // (mitcad#5666: a list is vertically expanding by default).
+  m_list->setSizePolicy(m_list->sizePolicy().horizontalPolicy(), QSizePolicy::Fixed);
   m_list->setContextMenuPolicy(Qt::CustomContextMenu);
   // The keyboard stays with the panel's fields and the view.
   m_list->setFocusPolicy(Qt::NoFocus);
   m_list->setVisible(false);
+  // The selected and the hovered row as the other lists' rounded, inset
+  // bands (mitcad#5668), not the style's square one flush with the frame.
+  stylePanelListRows(m_list);
   layout->addWidget(m_list);
 
   connect(m_toggle, &QToolButton::clicked, this, [this](bool open) {

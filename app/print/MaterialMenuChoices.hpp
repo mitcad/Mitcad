@@ -128,4 +128,28 @@ struct MaterialGroupRows {
 QVector<MaterialGroupRows> materialLibraryGroups(const QVector<MaterialChoice>& items, const MaterialMenuRows& rows,
                                                  const QStringList& groups);
 
+// Appearance ▸'s Clear Face Appearances (mitcad#5475): what it takes away
+// for the menu's targets, from the `bodies` query's rows. A body target
+// (`face` empty) whose faces have appearances or bindings of their own
+// loses all of them (`clear_face_appearances`); a face target loses only
+// its own (`set_face_appearance` with no appearance, by the names as
+// assigned that find the face: the face itself, a name it is found by now,
+// a binding's), unless its body is a target too. Targets with nothing of
+// their own add nothing; with nothing at all the entry is not shown.
+struct AppearanceTarget {
+  QString body;
+  QString face; // empty: the body
+};
+struct FaceAppearanceNames {
+  QString body;
+  QStringList faces; // as assigned, each once
+};
+struct FaceAppearanceClearing {
+  QStringList bodies;                  // in the targets' order, each once
+  QVector<FaceAppearanceNames> faces;  // per body, in the targets' order
+  int pickedFaces = 0;                 // the face targets that lose their own
+  bool isEmpty() const { return bodies.isEmpty() && faces.isEmpty(); }
+};
+FaceAppearanceClearing faceAppearanceClearing(const QJsonArray& bodies, const QVector<AppearanceTarget>& targets);
+
 } // namespace mitcad

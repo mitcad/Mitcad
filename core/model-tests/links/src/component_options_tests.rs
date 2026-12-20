@@ -671,3 +671,96 @@ fn the_components_query_says_which_components_have_options() {
     assert!(!doc.component_has_options(ComponentUid::ROOT));
     mitcad_model::testing::remove_temp(&dir);
 }
+
+/// The board's library part as `insert_component` names it.
+fn board_part() -> Value {
+    json!({"id": "test-shelves", "url": "https://example.org/shelves.git",
+           "rev": V1, "component": "board"})
+}
+
+#[test]
+fn a_library_part_inserted_unchanged_keeps_its_options_5555() {
+    // mitcad#5555: a library part whose design has options, inserted in its
+    // row with no values of its own (Place Component's card left as it
+    // opened: no `parameters`), has options to change as one inserted with
+    // values: the Browser's gear and Edit Options.
+    let mut doc = shelf();
+    let answer = command(
+        &mut doc,
+        json!({"cmd": "insert_component", "library": board_part()}),
+    )
+    .unwrap();
+    let board = uid(&answer);
+    assert!(doc.component_has_options(board));
+    assert_eq!(component_entry(&doc, board)["has_options"], true);
+    // Linked as its bodies in its row, as before: no derived part, the
+    // library reference marks its options.
+    assert!(doc.component_options(board).is_none());
+    let library = doc.assembly().component(board).unwrap().library.clone();
+    let library = library.expect("a library part");
+    assert!(library.options);
+    assert_eq!(library.config.as_deref(), Some("Standard"));
+    // Edit Options' card: the library design's options in the row's values
+    // and its rows, not "has no options"; no values of its own.
+    let configure = query(&doc, json!({"query": "configure", "component": board}));
+    assert_eq!(configure["component"], json!(board));
+    assert_eq!(configure["parameters"], json!({}), "{configure}");
+    assert_eq!(configure["error"], Value::Null, "{configure}");
+    assert_eq!(configure["config"], "Standard", "{configure}");
+    let names: Vec<&str> = configure["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Color", "Length"], "{configure}");
+    assert!(
+        (configure["options"][1]["value"].as_f64().unwrap() - 1200.0).abs() < 1e-6,
+        "{configure}"
+    );
+    assert_eq!(configure["rows"], json!(["Standard"]));
+    assert_eq!(configure["default_row"], "Standard");
+    // A value tried is shown, nothing changes.
+    let tried = query(
+        &doc,
+        json!({"query": "configure", "component": board,
+               "parameters": {"Length": "1000 mm"}}),
+    );
+    assert!(
+        (tried["options"][1]["value"].as_f64().unwrap() - 1000.0).abs() < 1e-6,
+        "{tried}"
+    );
+    assert!(doc.component_options(board).is_none());
+    // Edit Options changes it as one inserted with values, in its place
+    // and under its name, one undo step.
+    let occurrence = doc.assembly().occurrences_of(board).next().unwrap().uid;
+    let depth = doc.undo_depth();
+    let changed = command(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "component": board,
+               "parameters": {"Length": "900 mm"}}),
+    )
+    .unwrap();
+    let board = uid(&changed);
+    assert_eq!(doc.undo_depth(), depth + 1);
+    let label = doc.undo_label().unwrap_or_default().to_owned();
+    assert!(label.starts_with("Change Options of "), "{label}");
+    assert_eq!(
+        doc.assembly().occurrence(occurrence).unwrap().component,
+        board
+    );
+    assert!((length(&doc, board) - 900.0).abs() < 1e-6);
+    let options = doc.component_options(board).expect("a part with options");
+    assert_eq!(options.parameters["Length"], "900 mm");
+    assert_eq!(options.config.as_deref(), Some("Standard"));
+    assert!(doc.component_has_options(board));
+
+    // A copy has the design's own parameters: no options.
+    let copy = uid(&command(
+        &mut doc,
+        json!({"cmd": "insert_component", "library": board_part(), "link": false}),
+    )
+    .unwrap());
+    assert!(!doc.component_has_options(copy));
+    assert!(doc.component_options(copy).is_none());
+}

@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-snaps.mitcad-ui (mitcad#4738): Drawing1 (D1) with one A3 sheet; in its paper space two horizontal and two vertical lines crossing at 70,100, 100,100, 70,130 and 100,130, a vertical line ending at 260,50 and a horizontal one ending at 300,180 (the tracking points)."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0,
+   "entities": [{"type": "LINE", "start": [20, 100], "end": [120, 100]},
+                {"type": "LINE", "start": [70, 50], "end": [70, 150]},
+                {"type": "LINE", "start": [20, 130], "end": [120, 130]},
+                {"type": "LINE", "start": [100, 60], "end": [100, 160]},
+                {"type": "LINE", "start": [260, 20], "end": [260, 50]},
+                {"type": "LINE", "start": [330, 180], "end": [300, 180]}]}
+]

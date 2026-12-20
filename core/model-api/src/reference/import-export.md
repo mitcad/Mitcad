@@ -850,7 +850,7 @@ kernel builds, the outline a profile).
 | Command / query | Fields | Result |
 |---|---|---|
 | `sketch.import_svg` | `sketch`, `path` (.svg), `scale` (sketch mm per mm of the drawing, default 1), `at` (where the drawing's lower left corner goes, default [0, 0]), `stroke_outline` (default false: stroked paths also as bands of their stroke width) | as other edits, and `curves`, `points` (shared points made), `text_count`, `bands` (strokes made bands), `filled` (the keys of the sketch's regions the drawing paints), `size` ([w, h] mm), `warnings`, `region_count` (as Insert DXF's); undo step `Insert SVG into Sketch1` |
-| `svg_info` query | `path` (.svg) | `size` ([w, h] mm at scale 1), `shapes`, `paths`, `filled` and `stroked` (shapes), `texts`, `warnings` |
+| `svg_info` query | `path` (.svg) | `size` ([w, h] mm at scale 1), `shapes`, `paths`, `filled` and `stroked` (shapes), `texts`, `warnings`; for placing it (Insert SVG's corner handles) at scale 1 with `at` [0, 0]: `box` ([[x, y], [x, y]], its lower left and upper right corners: the viewport's, along an axis without a viewport size the content's), `preview` (polylines `[[x, y], …]`: each subpath sampled, a closed one back at its start, each text as the box it takes about, 0.6 of its height per character), `preview_complete` (false when the drawing has more than 50,000 preview points: the lines up to there). Everything of the drawing at a `scale` k and an `at` a is at a + k q for its point q here |
 
 `sketch.import_svg` (`sketch/svg.rs`) reads `path`, `rect` (rounded
 corners too), `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`
@@ -1102,9 +1102,23 @@ changes nothing: every body is written. The `instances` query with
 which File › Export counts as Visible bodies and which its web page and
 glTF types write.
 
+`"display_state": "Review"` writes the visible bodies as
+that Display State shows them, without applying it: its View › Show
+kinds, folder eyes, isolation and light bulbs decide, the design's own
+display stays as it is and no undo step is made. It stands for
+`"visible": true` (giving both is the same), with the same refusals; a
+state the design does not have is refused (`there is no display state
+Review`). See [Display States in renders, drawing views and
+exports](app-and-agents.md#display-states-in-renders-drawing-views-and-exports).
+
 In the application: File › Export's **Visible bodies (n)** for STL and 3MF
 files without plates (`app/COMMANDS.md`, "Export: Visible bodies for STL
-and 3MF"). Code: `ExportPlacement::visible` and `Document::export_bodies`
+and 3MF"). Through MCP: `model_export` of an STL or a 3MF
+without `bodies`, `plates`, `plate`, `occurrence`, `occurrences` and
+`whole` sends `"visible": true` (with `dialect` and `on_bed` too); listed
+`bodies` write hidden ones too, `"bodies": []` every body (`docs/mcp.md`).
+The `export` command itself and `mitcad-cli export` keep writing every
+body when none is listed. Code: `ExportPlacement::visible` and `Document::export_bodies`
 in `core/model/src/exchange.rs`, the command's `visible` in
 `core/model-api/src/exchange.rs`. Tests:
 `core/model-tests/files-exchange/src/visible_export_3191_tests.rs` (the

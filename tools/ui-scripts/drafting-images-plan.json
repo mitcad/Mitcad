@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The PDF page of tools/ui-scripts/drafting-images.mitcad-ui (mitcad#5219): a drawing with one A4 sheet holding a line from 40,120 to 160,120 (millimetres on the sheet) in its paper space; the wrappers plot it with mitcad-cli as plan.pdf, so that the page's vectors are a real PDF writer's."},
+  {"cmd": "add_drawing", "size": "A4"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0, "entities": [{"type": "LINE", "start": [40, 120], "end": [160, 120]}]}
+]

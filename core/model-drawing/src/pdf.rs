@@ -17,6 +17,12 @@
 //! text ("M10 볼트") switches fonts between its runs. A document title
 //! beyond Latin-1 is written in UTF-16.
 //!
+//! A sheet's 2D drafting as plotted (mitcad#4749, [`super::plot`]) is drawn
+//! over its items by [`write_plotted`]: each space's pen groups in their
+//! colors and line weights, a model space viewport's clipped to its
+//! window, on the paper its plot settings name; a hatch's gradient as a
+//! mesh shading clipped to its area (mitcad#5034, [`super::plot_gradient`]).
+//!
 //! A bold or italic text (a table's styled header, mitcad#5247) is written
 //! in Helvetica's standard faces Helvetica-Bold (`/F5`), Helvetica-Oblique
 //! (`/F6`) and Helvetica-BoldOblique (`/F7`), named by the pages only when
@@ -29,9 +35,12 @@ use std::fmt::Write as _;
 
 use super::P2;
 use super::pdf_image::{self, PdfImage};
+use super::plot::{PlotLayer, SheetPlot, dot_width, group_rgb, group_width};
+use super::plot_gradient::Paint;
+use super::plot_image;
 use super::shade::{self, Gradient};
 use super::sheet::{
-    Anchor, Item, LineWidths, Pen, Sheet, TextFace, font_size, is_wide, text_width_in,
+    Anchor, Item, LineWidths, Pen, Sheet, TextFace, font_size, is_wide, text_width, text_width_in,
 };
 use super::svg_image::{self, Cap, Join, Segment, Shape, Subpath, SvgImage};
 use super::template::ImageKind;
@@ -41,7 +50,7 @@ use mitcad_model::drawing::annotate_def::AnnotationColor;
 
 /// What a PDF holds of an image.
 enum Form {
-    /// An image object (PNG, JPEG).
+    /// An image object (PNG, JPEG; a plotted BMP, GIF or TIFF, mitcad#5318).
     Raster(PdfImage),
     /// Vector paths (SVG, mitcad#1627).
     Vector(SvgImage),
@@ -523,13 +532,45 @@ fn paint_shades(
     run.clear();
 }
 
+/// Sets the stroke and the fill ink (mitcad#3188, mitcad#5680): an
+/// annotation's color, or the sheet's black (None).
+fn set_ink(text: &mut String, color: Option<AnnotationColor>) {
+    match color {
+        Some(color) => {
+            let [r, g, b] = color.rgb();
+            let _ = write!(
+                text,
+                "{r} {g} {b} RG {r} {g} {b} rg",
+                r = n(r),
+                g = n(g),
+                b = n(b)
+            );
+        }
+        None => text.push_str("0 G 0 g"),
+    }
+}
+
 /// The page's content stream; its images are `/Im<index in images>`, its
 /// shaded faces' meshes `/Sh<index in shadings>`.
 /// A page's content stream; `fonts` notes the East Asian fonts its texts
 /// use (by [`EastAsian::index`]) and Helvetica's other faces (by their
-/// index in [`LATIN_FACES`], mitcad#5247).
+/// index in [`LATIN_FACES`], mitcad#5247). The tests'; the writer's is
+/// [`content_plotted`].
+#[cfg(test)]
 fn content(
     sheet: &Sheet,
+    images: &mut Images,
+    shadings: &mut Vec<(String, Vec<u8>)>,
+    fonts: &mut [bool; 6],
+) -> Vec<u8> {
+    content_plotted(sheet, None, images, shadings, fonts)
+}
+
+/// A page's content: the sheet, and its drafting as plotted over it on its
+/// plot's paper (mitcad#4749).
+fn content_plotted(
+    sheet: &Sheet,
+    plot: Option<&SheetPlot>,
     images: &mut Images,
     shadings: &mut Vec<(String, Vec<u8>)>,
     fonts: &mut [bool; 6],
@@ -537,6 +578,21 @@ fn content(
     let mut out: Vec<u8> = Vec::new();
     let mut text = String::new();
     let _ = writeln!(text, "{k} 0 0 {k} 0 0 cm", k = n(PT));
+    // A plot's paper (mitcad#4749): the sheet turned, scaled and centered
+    // on it.
+    if let Some(page) = plot.and_then(|p| p.page.as_ref()) {
+        let [a, b, c, d, e, f] = page.transform;
+        let _ = writeln!(
+            text,
+            "{} {} {} {} {} {} cm",
+            n(a),
+            n(b),
+            n(c),
+            n(d),
+            n(e),
+            n(f)
+        );
+    }
     let _ = writeln!(text, "1 J 1 j 0 G 0 g");
     let mut pen = None;
     let mut run: Vec<(&[P2], &Gradient)> = Vec::new();
@@ -546,23 +602,13 @@ fn content(
     for group in &sheet.groups {
         if group.color != ink {
             paint_shades(&mut run, &mut text, shadings);
-            match group.color {
-                Some(color) => {
-                    let [r, g, b] = color.rgb();
-                    let _ = writeln!(
-                        text,
-                        "{r} {g} {b} RG {r} {g} {b} rg",
-                        r = n(r),
-                        g = n(g),
-                        b = n(b)
-                    );
-                }
-                None => {
-                    let _ = writeln!(text, "0 G 0 g");
-                }
-            }
+            set_ink(&mut text, group.color);
+            text.push('\n');
             ink = group.color;
         }
+        // Its texts in an ink of their own (mitcad#5680): each one set in
+        // a state of its own, the group's ink back after it.
+        let own_text_ink = (group.text_color != group.color).then_some(group.text_color);
         for item in &group.items {
             if !matches!(item, Item::Shade { .. }) {
                 paint_shades(&mut run, &mut text, shadings);
@@ -687,6 +733,11 @@ fn content(
                     // (mitcad#5247), in a state of its own so that the
                     // pens' width and dashes stay.
                     let thicken = face.bold && east.is_some();
+                    if let Some(text_ink) = own_text_ink {
+                        text.push_str("q ");
+                        set_ink(&mut text, text_ink);
+                        text.push(' ');
+                    }
                     if thicken {
                         let _ = write!(text, "q {} w [] 0 d ", n(em * EAST_ASIAN_BOLD));
                     }
@@ -727,18 +778,371 @@ fn content(
                     if thicken {
                         text.push_str(" Q");
                     }
+                    if own_text_ink.is_some() {
+                        text.push_str(" Q");
+                    }
                     text.push('\n');
                 }
             }
         }
         paint_shades(&mut run, &mut text, shadings);
     }
+    if let Some(plot) = plot {
+        plot_content(&mut out, &mut text, plot, fonts, shadings, images);
+    }
     out.extend_from_slice(text.as_bytes());
     out
 }
 
+// --- A sheet's drafting as plotted (mitcad#4749) -------------------------------------
+
+/// A flat ring or polyline of a space as a path on the sheet: moved to its
+/// first point, lines to the others, closed when `close`.
+fn plot_path(text: &mut String, layer: &PlotLayer, points: &[f64], close: bool) {
+    for (i, [px, py]) in points.as_chunks::<2>().0.iter().enumerate() {
+        let [x, y] = layer.place(*px, *py);
+        let _ = writeln!(text, "{} {} {}", n(x), n(y), if i == 0 { "m" } else { "l" });
+    }
+    if close {
+        let _ = writeln!(text, "h");
+    }
+}
+
+/// A plotted text: Helvetica (East Asian runs in their font) stretched to
+/// its width, turned, slanted and mirrored as the renderer laid it out.
+fn plot_text(
+    out: &mut Vec<u8>,
+    text: &mut String,
+    layer: &PlotLayer,
+    run: &mitcad_model::drafting::TextRun,
+    fonts: &mut [bool; 6],
+) {
+    let height = run.height * layer.scale;
+    if !(height.is_finite() && height > 0.0) || run.text.is_empty() {
+        return;
+    }
+    let natural = text_width(&run.text, height);
+    let width = run.width * layer.scale;
+    let stretch = if natural > 0.0 && width > 0.0 {
+        width / natural
+    } else {
+        1.0
+    };
+    let (s, c) = run.rotation.sin_cos();
+    let slant = run.oblique.tan();
+    let (mut a, mut b) = (stretch * c, stretch * s);
+    let (mut cc, mut d) = (-s + slant * c, c + slant * s);
+    if run.mirror & 2 != 0 {
+        a = -a;
+        b = -b;
+    }
+    if run.mirror & 4 != 0 {
+        cc = -cc;
+        d = -d;
+    }
+    let [x, y] = layer.place(run.at[0], run.at[1]);
+    let size = n(font_size(height));
+    let _ = write!(
+        text,
+        "BT /F1 {size} Tf {} {} {} {} {} {} Tm ",
+        n(a),
+        n(b),
+        n(cc),
+        n(d),
+        n(x),
+        n(y)
+    );
+    let mut current: Option<EastAsian> = None;
+    for (i, (font, bytes)) in text_runs(&run.text, EastAsian::of(&run.text))
+        .into_iter()
+        .enumerate()
+    {
+        if i > 0 {
+            text.push(' ');
+        }
+        if font != current {
+            let name = font.map_or("/F1", EastAsian::resource);
+            let _ = write!(text, "{name} {size} Tf ");
+            if let Some(east) = font {
+                fonts[east.index()] = true;
+            }
+            current = font;
+        }
+        out.extend_from_slice(text.as_bytes());
+        text.clear();
+        out.extend_from_slice(&bytes);
+        text.push_str(" Tj");
+    }
+    text.push_str(" ET\n");
+}
+
+/// A sheet's drafting as plotted: each space's groups in its own graphics
+/// state, a viewport's clipped to its window; each group's wipeouts
+/// (white), fills, gradients ([`plot_gradient`]), lines, dots and texts in
+/// its color, line weight and opacity.
+fn plot_content(
+    out: &mut Vec<u8>,
+    text: &mut String,
+    plot: &SheetPlot,
+    fonts: &mut [bool; 6],
+    shadings: &mut Vec<(String, Vec<u8>)>,
+    images: &mut Images,
+) {
+    for layer in &plot.layers {
+        let _ = writeln!(text, "q");
+        if let Some([min, max]) = layer.clip {
+            let _ = writeln!(
+                text,
+                "{} {} {} {} re W n",
+                n(min[0]),
+                n(min[1]),
+                n(max[0] - min[0]),
+                n(max[1] - min[1])
+            );
+        }
+        for group in &layer.groups {
+            let [r, g, b] = group_rgb(group);
+            let (r, g, b) = (n(r), n(g), n(b));
+            let _ = writeln!(text, "q {r} {g} {b} RG {r} {g} {b} rg");
+            let _ = writeln!(text, "{} w", n(group_width(group)));
+            if let Some(alpha) = group.alpha {
+                let alpha = f64::from(alpha) / 255.0;
+                set_opacity(text, "Gs", alpha);
+                set_opacity(text, "Gf", alpha);
+            }
+            // Raster images under the group's lines (mitcad#5219).
+            for paint in &group.images {
+                plot_raster(text, layer, paint, images);
+            }
+            if !group.wipeouts.is_empty() {
+                let _ = writeln!(text, "q 1 g");
+                for ring in &group.wipeouts {
+                    plot_path(text, layer, ring, true);
+                    let _ = writeln!(text, "f");
+                }
+                let _ = writeln!(text, "Q");
+            }
+            for rings in &group.fills {
+                for ring in rings {
+                    plot_path(text, layer, ring, true);
+                }
+                let _ = writeln!(text, "f*");
+            }
+            for gradient in &group.gradients {
+                if let Some(paint) = Paint::of(gradient, layer, group_rgb(group)) {
+                    plot_gradient(text, layer, &gradient.rings, &paint, shadings);
+                }
+            }
+            for line in &group.lines {
+                if line.len() >= 4 {
+                    plot_path(text, layer, line, false);
+                    let _ = writeln!(text, "S");
+                }
+            }
+            if !group.dots.is_empty() {
+                let _ = writeln!(text, "q {} w", n(dot_width(group)));
+                for [px, py] in group.dots.as_chunks::<2>().0 {
+                    let [x, y] = layer.place(*px, *py);
+                    let _ = writeln!(text, "{} {} m {} {} l S", n(x), n(y), n(x), n(y));
+                }
+                let _ = writeln!(text, "Q");
+            }
+            for run in &group.texts {
+                // Within the clip boundaries of the clipped references it
+                // is drawn through (mitcad#5215): each a clip path, an
+                // inverted one's the page round its boundary (even-odd).
+                let clipped = !run.clips.is_empty();
+                if clipped {
+                    let _ = writeln!(text, "q");
+                    for clip in run.clips.iter().filter(|c| c.ring.len() >= 6) {
+                        if clip.inverted {
+                            let _ = writeln!(text, "-100000 -100000 200000 200000 re");
+                        }
+                        plot_path(text, layer, &clip.ring, true);
+                        let _ = writeln!(text, "W* n");
+                    }
+                }
+                plot_text(out, text, layer, run, fonts);
+                if clipped {
+                    let _ = writeln!(text, "Q");
+                }
+            }
+            let _ = writeln!(text, "Q");
+        }
+        let _ = writeln!(text, "Q");
+    }
+}
+
+/// The index in `images` of a plotted BMP, GIF or TIFF file (mitcad#5318),
+/// decoded once and added when it is not there (its outline when it
+/// cannot be decoded).
+fn bitmap_index(images: &mut Images, data: &ImageData, bytes: &[u8], mime: &str) -> usize {
+    if let Some(i) = images.iter().position(|(d, _)| d == data) {
+        return i;
+    }
+    let form = pdf_image::of_bitmap(bytes, mime).map_or(Form::Outline, Form::Raster);
+    images.push((data.clone(), form));
+    images.len() - 1
+}
+
+/// A 2D drafting image plotted (mitcad#5219): a PNG, JPEG, BMP, GIF or
+/// TIFF file (mitcad#5318) as an image object `/Im<index in images>`
+/// drawn onto its parallelogram, over white unless transparent, clipped by
+/// its boundary (inverted: outside it), faded and its brightness and
+/// contrast as the image's `/Decode` (an image whose file is not there or
+/// cannot be decoded: its frame alone, which the renderer drew).
+fn plot_raster(
+    text: &mut String,
+    layer: &PlotLayer,
+    paint: &mitcad_model::drafting::render::ImagePaint,
+    images: &mut Images,
+) {
+    let Some(file) = plot_image::read(paint) else {
+        return;
+    };
+    let data = ImageData::from_bytes(&file.bytes);
+    let mut i = match file.mime {
+        "image/png" => image_index(images, &data, ImageKind::Png),
+        "image/jpeg" => image_index(images, &data, ImageKind::Jpeg),
+        mime => bitmap_index(images, &data, &file.bytes, mime),
+    };
+    let Form::Raster(raster) = &images[i].1 else {
+        return;
+    };
+    if let Some((slope, intercept)) = plot_image::tone_map(paint.brightness, paint.contrast) {
+        // Each image object toned: the image's own, or a tiled image's
+        // tiles' (mitcad#5349).
+        let toned = raster
+            .colour_entries()
+            .iter()
+            .all(|e| toned_entries(e, slope, intercept).is_some());
+        if toned {
+            let adjusted = raster.with_colour_entries(|e| {
+                toned_entries(e, slope, intercept).unwrap_or_else(|| e.to_owned())
+            });
+            i = match images.iter().position(|(d, f)| {
+                d == &data
+                    && matches!(f, Form::Raster(p) if p.entries == adjusted.entries
+                        && p.colour_entries() == adjusted.colour_entries())
+            }) {
+                Some(k) => k,
+                None => {
+                    images.push((data.clone(), Form::Raster(adjusted)));
+                    images.len() - 1
+                }
+            };
+        }
+    }
+    let _ = writeln!(text, "q");
+    if paint.clip.len() >= 6 {
+        if paint.inverted {
+            plot_path(text, layer, &plot_image::outline(paint), true);
+        }
+        plot_path(text, layer, &paint.clip, true);
+        let _ = writeln!(text, "W* n");
+    }
+    // A PDF underlay page's image within the page's clip (mitcad#5319).
+    let page_rings: Vec<&Vec<f64>> = paint.page_clip.iter().filter(|r| r.len() >= 6).collect();
+    if !page_rings.is_empty() {
+        for ring in page_rings {
+            plot_path(text, layer, ring, true);
+        }
+        let _ = writeln!(text, "W* n");
+    }
+    if !paint.transparent {
+        let _ = writeln!(text, "q 1 g");
+        plot_path(text, layer, &plot_image::outline(paint), true);
+        let _ = writeln!(text, "f Q");
+    }
+    set_opacity(text, "Gf", 1.0 - f64::from(paint.fade.min(100)) / 100.0);
+    let [at, right, up] = plot_image::corners(layer, paint);
+    let _ = writeln!(
+        text,
+        "{} {} {} {} {} {} cm /Im{i} Do",
+        n(right[0] - at[0]),
+        n(right[1] - at[1]),
+        n(up[0] - at[0]),
+        n(up[1] - at[1]),
+        n(at[0]),
+        n(at[1])
+    );
+    let _ = writeln!(text, "Q");
+}
+
+/// An image object's entries with an image's brightness and contrast as
+/// its `/Decode` (mitcad#5219): each grey or RGB tone `t` shown as
+/// `t * slope + intercept`; each CMYK ink (mitcad#5349) so that its
+/// lightness (one less the ink) is, its samples kept inverted when an
+/// Adobe marker stores them so. None for other colours.
+fn toned_entries(entries: &str, slope: f64, intercept: f64) -> Option<String> {
+    let pair = |from: f64, to: f64| format!("{} {}", n(from), n(to));
+    let (base, pair, components) = if entries.contains("/DeviceGray") {
+        (entries.to_owned(), pair(intercept, intercept + slope), 1)
+    } else if entries.contains("/DeviceRGB") {
+        (entries.to_owned(), pair(intercept, intercept + slope), 3)
+    } else if entries.contains("/DeviceCMYK") {
+        // An ink c shown as 1 - ((1 - c) * slope + intercept).
+        let (none, full) = (1.0 - slope - intercept, 1.0 - intercept);
+        if entries.contains(pdf_image::CMYK_INVERTED) {
+            let base = entries.replace(pdf_image::CMYK_INVERTED, "");
+            (base, pair(full, none), 4)
+        } else {
+            (entries.to_owned(), pair(none, full), 4)
+        }
+    } else {
+        return None;
+    };
+    Some(format!(
+        "{base} /Decode [{}]",
+        vec![pair; components].join(" ")
+    ))
+}
+
+/// A hatch's gradient (mitcad#5034) as the Model tab paints it: a mesh
+/// shading `/Sh<index in shadings>` ([`mesh_shading`]) clipped to its
+/// rings (even-odd); one color (a monochrome plot's) a solid fill of them.
+fn plot_gradient(
+    text: &mut String,
+    layer: &PlotLayer,
+    rings: &[Vec<f64>],
+    paint: &Paint,
+    shadings: &mut Vec<(String, Vec<u8>)>,
+) {
+    if let Some(color) = paint.solid() {
+        let [r, g, b] = color.map(n);
+        let _ = writeln!(text, "q {r} {g} {b} rg");
+        for ring in rings {
+            plot_path(text, layer, ring, true);
+        }
+        let _ = writeln!(text, "f*");
+        let _ = writeln!(text, "Q");
+        return;
+    }
+    let mesh = paint.mesh();
+    let faces: Vec<(&[P2], &Gradient)> = mesh.iter().map(|(p, g)| (p.as_slice(), g)).collect();
+    let Some(shading) = mesh_shading(&faces) else {
+        return;
+    };
+    let _ = writeln!(text, "q");
+    for ring in rings {
+        plot_path(text, layer, ring, true);
+    }
+    let _ = writeln!(text, "W* n");
+    let _ = writeln!(text, "/Sh{} sh", shadings.len());
+    let _ = writeln!(text, "Q");
+    shadings.push(shading);
+}
+
 /// The sheets as a PDF document (version 1.4).
 pub fn write(sheets: &[Sheet], title: &str) -> Vec<u8> {
+    write_plotted(sheets, &[], title)
+}
+
+/// The sheets as a PDF document with their 2D drafting as plotted
+/// (mitcad#4749): `plots[i]` drawn over `sheets[i]` on the paper its
+/// settings name (a sheet without one, or past the end of `plots`, as
+/// [`write`] draws it).
+pub fn write_plotted(sheets: &[Sheet], plots: &[Option<SheetPlot>], title: &str) -> Vec<u8> {
     // Objects: 1 catalog, 2 pages, 3 font, 4 info, then a page and its
     // content per sheet.
     let mut objects: Vec<Vec<u8>> = Vec::new();
@@ -770,15 +1174,17 @@ pub fn write(sheets: &[Sheet], title: &str) -> Vec<u8> {
     let mut fonts = [false; 6];
     let contents: Vec<Vec<u8>> = sheets
         .iter()
-        .map(|s| {
+        .enumerate()
+        .map(|(i, s)| {
             let first = shadings.len();
-            let page = content(s, &mut images, &mut shadings, &mut fonts);
+            let plot = plots.get(i).and_then(Option::as_ref);
+            let page = content_plotted(s, plot, &mut images, &mut shadings, &mut fonts);
             page_shadings.push(first..shadings.len());
             page
         })
         .collect();
-    // The images' objects after the pages': each image's number, and its
-    // soft mask's right after it.
+    // The images' objects after the pages': each image's number, its soft
+    // mask's right after it, then a tiled image's tiles' (mitcad#5349).
     let first_image = 5 + 2 * pages;
     let mut numbers: Vec<Option<usize>> = Vec::new();
     let mut next = first_image;
@@ -786,7 +1192,7 @@ pub fn write(sheets: &[Sheet], title: &str) -> Vec<u8> {
         match form {
             Form::Raster(pdf) => {
                 numbers.push(Some(next));
-                next += if pdf.mask.is_some() { 2 } else { 1 };
+                next += 1 + usize::from(pdf.mask.is_some()) + pdf.tiles.len();
             }
             Form::Vector(_) | Form::Outline => numbers.push(None),
         }
@@ -856,11 +1262,17 @@ pub fn write(sheets: &[Sheet], title: &str) -> Vec<u8> {
                 .collect();
             format!(" /Shading << {} >>", entries.join(" "))
         };
+        // A plot's paper (mitcad#4749), else the sheet's own size.
+        let (width, height) = plots
+            .get(i)
+            .and_then(Option::as_ref)
+            .and_then(|p| p.page.as_ref())
+            .map_or((sheet.width, sheet.height), |p| (p.width, p.height));
         objects.push(
             format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << {font_resources} >>{x_objects}{states}{meshes} >> /Contents {} 0 R >>",
-                n(sheet.width * PT),
-                n(sheet.height * PT),
+                n(width * PT),
+                n(height * PT),
                 6 + 2 * i
             )
             .into_bytes(),
@@ -884,8 +1296,25 @@ pub fn write(sheets: &[Sheet], title: &str) -> Vec<u8> {
             object
         };
         let mask_number = pdf.mask.as_ref().map(|_| number + 1);
-        objects.push(stream_object(&pdf.entries, &pdf.stream, mask_number));
+        // A tiled image (mitcad#5349): a form naming its tiles' objects.
+        let first_tile = number + 1 + usize::from(pdf.mask.is_some());
+        let entries = if pdf.tiles.is_empty() {
+            pdf.entries.clone()
+        } else {
+            let names: Vec<String> = (0..pdf.tiles.len())
+                .map(|k| format!("/T{k} {} 0 R", first_tile + k))
+                .collect();
+            format!(
+                "{} /Resources << /XObject << {} >> >>",
+                pdf.entries,
+                names.join(" ")
+            )
+        };
+        objects.push(stream_object(&entries, &pdf.stream, mask_number));
         if let Some((entries, stream)) = &pdf.mask {
+            objects.push(stream_object(entries, stream, None));
+        }
+        for (entries, stream) in &pdf.tiles {
             objects.push(stream_object(entries, stream, None));
         }
     }

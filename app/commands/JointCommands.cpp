@@ -38,6 +38,8 @@
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "ConstraintTypeChoice.hpp"
+#include "JointNaming.hpp"
+#include "OriginPoint.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737).
@@ -1468,6 +1470,18 @@ QJsonObject jointFocusedPreview(const QJsonObject& def, const QString& input, co
 
 } // namespace
 
+// Where a pick puts a point, as a joint origin on it (mitcad#5474,
+// OriginPoint.hpp: Move/Copy's points).
+std::optional<gp_Pnt> originPointOf(const SelectionItem& item, const CommandContext& context) {
+  const auto frame = originFrame(item, context);
+  if (!frame) {
+    return std::nullopt;
+  }
+  return frame->origin;
+}
+
+QString originPointCaption(const SelectionItem& item) { return originCaption(item); }
+
 CommandDef jointCommand(const CommandContext& context) {
   CommandDef def;
   def.id = QStringLiteral("assemble.joint");
@@ -1496,14 +1510,16 @@ CommandDef jointCommand(const CommandContext& context) {
                                 QObject::tr("An edge or axis of origin B's component that its Z axis points along"));
   def.inputs += kindInputs();
   def.inputs += {
-      // Across the joint's Z axis (mitcad#4298), above Offset along it.
+      // Across the joint's Z axis (mitcad#4298), above Z Offset along it.
+      // The `offset` field is named Z Offset beside X Offset and Y Offset
+      // (mitcad#5683): the stored key stays `offset`.
       valueInput(QStringLiteral("x_offset"), QObject::tr("X Offset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Along the joint's X axis as Angle turns it"))
           .withManipulator(jointSideOffsetHandle(false)),
       valueInput(QStringLiteral("y_offset"), QObject::tr("Y Offset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Along the joint's Y axis as Angle turns it"))
           .withManipulator(jointSideOffsetHandle(true)),
-      valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
+      valueInput(QStringLiteral("offset"), QObject::tr("Z Offset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Along the joint's Z axis"))
           .withManipulator(jointOffsetHandle),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
@@ -1521,7 +1537,15 @@ CommandDef jointCommand(const CommandContext& context) {
   // The component that holds the picks, when the question made it the
   // joint's (or declined it; mitcad#1856).
   def.inputs += {hidden(QStringLiteral("holder")), hidden(QStringLiteral("kept"))};
-  def.addOptions = intoHolder(context);
+  // Named after its type, and renamed when an edit changes it, as
+  // Preferences > Assembly asks (mitcad#5485).
+  def.addOptions = [holder = intoHolder(context)](QJsonObject& command, const CommandState& state) {
+    holder(command, state);
+    addKindNaming(command, KindNaming::Joints);
+  };
+  def.editOptions = [](QJsonObject& command, const CommandState&) {
+    addKindFollowing(command, KindNaming::Joints);
+  };
   def.enabled = [&context] { return occurrenceCount(context) > 0; };
   // The handles stand on the joint's origin where the preview puts it.
   def.previewReported = keepPlacements;
@@ -4137,6 +4161,14 @@ CommandDef motionLinkCommand(const CommandContext& context) {
   def.describe = [](const CommandState&, const CommandContext& context) {
     const QJsonObject link = linkOf(jointsOf(context), [](const QJsonObject&) { return true; });
     return link.isEmpty() ? QStringLiteral("Added motion link") : QStringLiteral("Added motion link %1").arg(linkLine(link));
+  };
+  // Named after its type, and renamed when an edit changes it, as
+  // Preferences > Assembly asks (mitcad#5485).
+  def.addOptions = [](QJsonObject& command, const CommandState&) {
+    addKindNaming(command, KindNaming::MotionLinks);
+  };
+  def.editOptions = [](QJsonObject& command, const CommandState&) {
+    addKindFollowing(command, KindNaming::MotionLinks);
   };
   return def;
 }

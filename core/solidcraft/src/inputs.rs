@@ -464,6 +464,16 @@ pub fn inputs(feature: &Value) -> Vec<Input> {
             w.expr("/margin", "Margin", Length);
             w.expr("/depth", "Depth", Length);
         }
+        // A captured position's moves (format 69): each move's distances
+        // and its turn; its origin is a placement (mitcad#5520).
+        "capture_position" => {
+            for k in 0..w.count("/moves") {
+                w.expr(&format!("/moves/{k}/translate/0"), "X distance", Length);
+                w.expr(&format!("/moves/{k}/translate/1"), "Y distance", Length);
+                w.expr(&format!("/moves/{k}/translate/2"), "Z distance", Length);
+                w.expr(&format!("/moves/{k}/angle"), "Angle", Angle);
+            }
+        }
         _ => {}
     }
     w.out

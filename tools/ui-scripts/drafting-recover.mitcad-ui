@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+# Recover of a damaged DXF file (mitcad#5229) on a synthetic plate that the
+# wrapper writes cut inside its circle (MITCAD_DRAFTING_CUT_DXF, cut.dxf:
+# two lines, then a circle whose group code has lost its value, no end of
+# the entities' section, no EOF):
+#   1. File › Open of the cut file: the reader refuses it and Recover is
+#      offered in a Question dialog with the reader's reason; Recover is
+#      taken.
+#   2. The file opens as a new design with the drawing cut, its two lines
+#      read, the model's summary logged and the status line saying what
+#      was mended in words.
+#   3. The drawing's Model tab draws the two lines.
+# Windows' session 0 paints a widget only when it is grabbed: the frame is
+# painted by a screenshot of the drawing area (screenshot-widget).
+# Run by tools/ui-windows-drafting-recover-test.ps1 (Windows),
+# tools/ui-drafting-recover-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-recover-test.sh (macOS).
+wait-idle
+
+# 1. The cut file refused, Recover offered and taken. On macOS the
+#    dialog's title is not shown: its text is matched too.
+mark
+open-file '${MITCAD_DRAFTING_CUT_DXF}'
+wait-log '^Recover offered for cut[.]dxf: .*without a value' 60
+focus-dialog '^Recover$|^Could not open cut[.]dxf[.]$'
+look-picture recover-question dialog
+button '^Recover$'
+wait-log '^Recover taken for cut[.]dxf$' 30
+
+# 2. A new design with the drawing, what was mended said in words.
+wait-log '^Recovering cut[.]dxf$' 30
+wait-log '^Opened cut[.]dxf as the drawing cut: 2 entities read, ' 120
+wait-log '^Recovered cut[.]dxf: Recovered 2 entities: .*1 section closed where it broke off' 30
+wait-log '^Recover detail: ' 30
+wait-log '^Status warning: Recovered 2 entit.* of cut[.]dxf: .*Audit ' 30
+look-picture recover-report
+expect-no-log '^Could not open .*cut[.]dxf'
+wait-idle
+dblclick-logged '^Browser .*/Drawings/cut at '
+wait-log '^Drawing opened: D1 cut, sheet 1 of '
+wait-log '^Drawing Model tab at '
+wait-idle
+
+# 3. The model space with the two lines.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Drafting view: [0-9]+ tiles, [0-9]+ new, [0-9]+ entities, pixel '
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/recover-model.png'
+look-picture recover-model
+wait-log '^Drafting frame: '
+wait-log '^Drafting view origin '
+wait-idle
+expect-drafting-ink '${MITCAD_TEST_WORK}/recover-model.png' 85 100 10,0 90,0
+expect-drafting-ink '${MITCAD_TEST_WORK}/recover-model.png' 85 100 100,5 100,45
+expect-no-log '^Drafting view refused'
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Publish to Library's preview (mitcad#5612), on library-preview.json (a box,
+# a construction plane through it, a sketch's circle round it; the origin,
+# the grid and the orientation cube in the view): the preview Publish to
+# Library would take now, saved as ${MITCAD_TEST_WORK}/preview.png. Run by
+# tools/ui-library-preview-test.sh, which checks the picture's log line.
+expect-ever 'View area' 600
+wait-idle 600
+window-resize 1000 760
+wait-idle
+key F6
+wait-idle
+sleep 500
+mark
+save-library-preview '${MITCAD_TEST_WORK}/preview.png'
+wait-log '^Library preview 512 x 512: the bodies at ' 30
+expect-never 'TestDriver: FAIL'

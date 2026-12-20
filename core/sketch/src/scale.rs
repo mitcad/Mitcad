@@ -354,6 +354,7 @@ impl SketchEdit<'_> {
             t.at = map(t.at);
             t.height *= factor;
             t.line_spacing *= factor;
+            t.frame_margin *= factor;
         }
         for d in &mut self.def.dimensions {
             if let Some(at) = d.text {
@@ -831,6 +832,7 @@ impl SketchEdit<'_> {
             }
             t.height *= factor;
             t.line_spacing *= factor;
+            t.frame_margin *= factor;
         }
         for d in self
             .def
@@ -1074,6 +1076,7 @@ impl SketchEdit<'_> {
             if let Some(text) = self.def.texts.iter_mut().find(|x| x.id == t) {
                 text.height *= factor;
                 text.line_spacing *= factor;
+                text.frame_margin *= factor;
                 // A text on a path runs along its curve's copy.
                 if let Some(path) = &mut text.path
                     && let Some(c) = copies.get(&path.curve)

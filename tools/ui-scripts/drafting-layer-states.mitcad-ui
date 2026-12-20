@@ -1,0 +1,296 @@
+# SPDX-License-Identifier: MIT
+# Layer merge, delete and layer states of 2D drafting (mitcad#5224) on
+# drafting-layer-states.json: Drawing1 with one A3 sheet, the layers A,
+# B, Walls and C, and a line on each of A, B and C on the sheet.
+#   0. Walls' handle is A while a layer is named A (mitcad#5311): the
+#      layer panel names the layer by its name, so each change of Walls
+#      changes Walls, not layer A. Walls turned off, frozen and locked in
+#      the list (Turn All On, Thaw All and Unlock All give it back),
+#      renamed in place to Outer and back, made current by Make Current
+#      and by its Current cell (layer 0 current again by its cell),
+#      isolated (Unisolate gives it back) and given the color Red.
+#   1. Merge Layers… in the sheet panel's Layers section: Walls (checked
+#      as the selected layer) unchecked, A and B checked,
+#      Into Walls, Merge: both lines on Walls, A and B gone, one undo step.
+#   2. C chosen in the layer list by its Lock (locked), Unlock All
+#      unlocks it; Delete Layer asks, as C has an entity: Move and Delete
+#      into layer 0 (the default): the line on layer 0, C gone.
+#   3. A layer state saved on the command line: Layer, State, Save,
+#      "Before", Enter for no description, Enter to end.
+#   4. The layers changed: Walls turned off in the list.
+#   5. The state restored on the command line: Layer, State, Restore,
+#      "Before", Enter to end: Walls on again.
+# The dialogs are modal: focus-dialog sends the steps to them.
+# Run by tools/ui-windows-drafting-layer-states-test.ps1 (Windows),
+# tools/ui-drafting-layer-states-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-layer-states-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing panel draftLayerList width '
+wait-log '^Drawing command line at '
+look-picture layer-states-start
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=A.entities' '^1$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=C.entities' '^1$'
+
+# 0. Walls (handle A) changed from the panel while a layer is named A
+#    (mitcad#5311): every command names Walls by its name.
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.handle' '^A$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'current' '^0$'
+# Off, frozen and locked by its cells (each click selects its row too).
+reveal-widget draftLayerList
+wait-idle
+mark
+click-logged '^Drawing panel draftLayerList cell Walls/on at '
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_layer")(?=.*"layer":"Walls")(?=.*"on":false)'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.on' '^false$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=A.on' '^true$'
+reveal-widget draftLayerList
+wait-idle
+mark
+click-logged '^Drawing panel draftLayerList cell Walls/frozen at '
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_layer")(?=.*"layer":"Walls")(?=.*"frozen":true)'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.frozen' '^true$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=A.frozen' '^false$'
+reveal-widget draftLayerList
+wait-idle
+mark
+click-logged '^Drawing panel draftLayerList cell Walls/locked at '
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_layer")(?=.*"layer":"Walls")(?=.*"locked":true)'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.locked' '^true$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=A.locked' '^false$'
+expect-no-log '^Drawing command refused'
+# Given back by Turn All On, Thaw All and Unlock All.
+mark
+reveal-widget draftLayerTools
+click-logged '^Drawing panel draftLayerOnAll at '
+wait-log '^Drawing command: (?=.*"cmd":"drafting_all_layers")(?=.*"operation":"on")'
+wait-idle
+mark
+reveal-widget draftLayerTools
+click-logged '^Drawing panel draftLayerThawAll at '
+wait-log '^Drawing command: (?=.*"cmd":"drafting_all_layers")(?=.*"operation":"thaw")'
+wait-idle
+mark
+reveal-widget draftLayerTools
+click-logged '^Drawing panel draftLayerUnlockAll at '
+wait-log '^Drawing command: (?=.*"cmd":"drafting_all_layers")(?=.*"operation":"unlock")'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.on' '^true$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.frozen' '^false$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.locked' '^false$'
+# Renamed in place (a double-click on its name, the name typed over,
+# Return): the old name sent as the layer, then back to Walls.
+reveal-widget draftLayerList
+wait-idle
+mark
+dblclick-logged '^Drawing panel draftLayerList cell Walls/name at '
+wait-idle
+type Outer
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_layer")(?=.*"layer":"Walls")(?=.*"name":"Outer")'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Outer.handle' '^A$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=A.entities' '^1$'
+reveal-widget draftLayerList
+wait-idle
+mark
+dblclick-logged '^Drawing panel draftLayerList cell Outer/name at '
+wait-idle
+type Walls
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_layer")(?=.*"layer":"Outer")(?=.*"name":"Walls")'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.handle' '^A$'
+expect-no-log '^Drawing command refused'
+# Make Current on the selected Walls, then layer 0 current again by its
+# Current cell; Walls current by its own Current cell, then layer 0.
+mark
+reveal-widget draftLayerTools
+click-logged '^Drawing panel draftLayerMakeCurrent at '
+wait-log '^Drawing command: (?=.*"cmd":"drafting_current_layer")(?=.*"layer":"Walls")'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'current' '^Walls$'
+reveal-widget draftLayerList
+wait-idle
+mark
+click-logged '^Drawing panel draftLayerList cell 0/current at '
+wait-log '^Drawing command: (?=.*"cmd":"drafting_current_layer")(?=.*"layer":"0")'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'current' '^0$'
+reveal-widget draftLayerList
+wait-idle
+mark
+click-logged '^Drawing panel draftLayerList cell Walls/current at '
+wait-log '^Drawing command: (?=.*"cmd":"drafting_current_layer")(?=.*"layer":"Walls")'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'current' '^Walls$'
+reveal-widget draftLayerList
+wait-idle
+mark
+click-logged '^Drawing panel draftLayerList cell 0/current at '
+wait-log '^Drawing command: (?=.*"cmd":"drafting_current_layer")(?=.*"layer":"0")'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'current' '^0$'
+expect-no-log '^Drawing command refused'
+# Walls selected again (a click on its name asks for nothing), isolated:
+# Walls on, the others off; Unisolate gives them back.
+reveal-widget draftLayerList
+wait-idle
+mark
+click-logged '^Drawing panel draftLayerList cell Walls/name at '
+wait-idle
+mark
+reveal-widget draftLayerTools
+click-logged '^Drawing panel draftLayerIsolate at '
+wait-log '^Drawing command: (?=.*"cmd":"drafting_isolate_layers")(?=.*"layers":\["Walls"\])'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.on' '^true$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=A.on' '^false$'
+mark
+reveal-widget draftLayerTools
+click-logged '^Drawing panel draftLayerUnisolate at '
+wait-log '^Drawing command: .*"cmd":"drafting_unisolate_layers"'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=A.on' '^true$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'current' '^0$'
+# The selected Walls' Color: Red.
+mark
+reveal-widget draftLayerColor
+qt-choice draftLayerColor Red
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_layer")(?=.*"layer":"Walls")(?=.*"color":1\b)'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.color' '^1$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=A.color' '^7$'
+expect-no-log '^Drawing command refused'
+
+# 1. A and B merged into Walls.
+mark
+reveal-widget draftLayerTools
+click-logged '^Drawing panel draftLayerMerge at '
+focus-dialog '^Merge Layers$'
+look-picture layer-states-merge-layers-dialog dialog
+# Walls, still selected from step 0, comes checked (the dialog checks the
+# selected layer): unchecked, as it is the layer merged into.
+button '^Walls$' draftMergeLayer
+button '^A$' draftMergeLayer
+button '^B$' draftMergeLayer
+qt-choice draftMergeInto Walls
+look-picture layer-states-merge-layers-filled dialog
+button '^Merge$' draftMergeLayersOk
+expect-dialog-gone '^Merge Layers$'
+focus-main
+wait-log '^Drawing command: .*"cmd":"drafting_merge_layers"'
+look-picture layer-states-merge-layers-done
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.entities' '^2$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers' '^(?!.*"name":"A")(?!.*"name":"B").*$'
+expect-model-text '{"query":"document"}' 'undo' '^Merge layers into Walls of Drawing1$'
+expect-no-log '^Drawing command refused'
+
+# 2. C chosen (its Lock), Unlock All, then deleted with its line moved to
+#    layer 0.
+# (The panel logged C's cells when it was built again after the merge:
+# the latest place is clicked.)
+reveal-widget draftLayerList
+wait-idle
+mark
+click-logged '^Drawing panel draftLayerList cell C/locked at '
+wait-log '^Drawing command: .*"cmd":"drafting_edit_layer"'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=C.locked' '^true$'
+mark
+reveal-widget draftLayerTools
+click-logged '^Drawing panel draftLayerUnlockAll at '
+wait-log '^Drawing command: .*"cmd":"drafting_all_layers"'
+look-picture layer-states-layers-unlocked-all
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=C.locked' '^false$'
+mark
+reveal-widget draftLayerTools
+click-logged '^Drawing panel draftLayerDelete at '
+focus-dialog '^Delete Layer$'
+look-picture layer-states-delete-layer-dialog dialog
+expect-widget-property draftDeleteLayerTarget currentText 0
+button '^Move and Delete$' draftDeleteLayerMove
+expect-dialog-gone '^Delete Layer$'
+focus-main
+wait-log '^Drawing command: (?=.*"cmd":"drafting_delete_layers")(?=.*"entities":"move")'
+look-picture layer-states-delete-layer-done
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers' '^(?!.*"name":"C").*$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=0.entities' '^1$'
+expect-model-text '{"query":"document"}' 'undo' '^Delete layer C of Drawing1$'
+expect-no-log '^Drawing command refused'
+
+# 3. A layer state saved on the command line (the field takes the keys,
+#    see drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+type layer
+key Return
+wait-log '^Drafting command line: (?=.*"command":"layer")(?=.*"prompt":"Layer option [(]Enter to end[)]")'
+type state
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Layer state option")'
+look-picture layer-states-layer-state-options
+type save
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Name of the new layer state")'
+type Before
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Description of the layer state [(]Enter for none[)]")'
+look-picture layer-states-layer-state-description
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Layer option [(]Enter to end[)]")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'states' '"name":"Before"'
+expect-no-log '^Drawing command refused'
+
+# 4. Walls turned off in the list.
+reveal-widget draftLayerList
+wait-idle
+mark
+click-logged '^Drawing panel draftLayerList cell Walls/on at '
+wait-log '^Drawing command: .*"cmd":"drafting_edit_layer"'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.on' '^false$'
+
+# 5. The state restored: Walls on again.
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+type layer
+key Return
+wait-log '^Drafting command line: (?=.*"command":"layer")(?=.*"prompt":"Layer option [(]Enter to end[)]")'
+type state
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Layer state option")'
+type restore
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Layer state to restore")'
+look-picture layer-states-layer-state-restore
+type Before
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Layer option [(]Enter to end[)]")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.on' '^true$'
+look-picture layer-states-layer-state-restored
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

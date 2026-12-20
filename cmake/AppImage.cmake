@@ -97,6 +97,9 @@ install(FILES "${PROJECT_SOURCE_DIR}/third_party/material-properties/LICENSE"
 # SolidCraft's format upgrade steps, adapted for the .solidcraft import (third_party/solidcraft).
 install(FILES "${PROJECT_SOURCE_DIR}/third_party/solidcraft/LICENSE-MIT"
   DESTINATION ${mitcad_doc_dir}/licenses/solidcraft)
+# CADCraft's drafting store, adapted for the drawings' 2D drafting (third_party/cadcraft, mitcad#4734).
+install(FILES "${PROJECT_SOURCE_DIR}/third_party/cadcraft/LICENSE-MIT"
+  DESTINATION ${mitcad_doc_dir}/licenses/cadcraft)
 # QtKeychain, linked statically (cmake/Keychain.cmake).
 install(FILES "${MITCAD_QTKEYCHAIN_LICENSE}" DESTINATION ${mitcad_doc_dir}/licenses/qtkeychain)
 set(mitcad_vcpkg_share "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share")

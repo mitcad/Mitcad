@@ -21,10 +21,12 @@
 #include "CommandFactories.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "CommandSupport.hpp"
+#include "FramePicks.hpp"
 #include "MeshToolsSupport.hpp"
 #include "MoveDragMotion.hpp"
 #include "MoveFaceText.hpp"
 #include "MoveTarget.hpp"
+#include "OriginPoint.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737). Combine's Targets
@@ -65,9 +67,10 @@ const QString kFrameToFrame = QStringLiteral("frame_to_frame");
 bool isWholeFrame(const SelectionItem& item) { return item.kind == SelectKind::Plane; }
 
 // What gives a frame axis's direction, as Coordinate System's axes take:
-// an axis, a straight or circular edge, a sketch line, a cylinder, cone or
-// torus face, a plane or a planar face.
-bool givesFrameDirection(const SelectionItem& item) { return isAxial(item) || isPlanar(item); }
+// an axis, a straight or circular edge, a sketch line, circle or arc, a
+// cylinder, cone or torus face, a plane or a planar face, a curve
+// feature's straight curve or a point (mitcad#5478, isFrameDirection).
+bool givesFrameDirection(const SelectionItem& item) { return isFrameDirection(item); }
 
 // Point to Point's Along (mitcad#2339): the whole motion, or only its
 // distance along one axis of the move's component; icon buttons, their
@@ -86,6 +89,34 @@ const QHash<QString, QString> kMoveAlongIcons = {{QStringLiteral("all"), QString
 // circular edge as its centre).
 constexpr SelectFilter kMovePointKinds = kPointKinds | SelectKind::Edge;
 bool isMovePoint(const SelectionItem& item) { return item.kind != SelectKind::Edge || isCircular(item); }
+
+// Move/Copy's points (mitcad#5474, GitHub mitcad/Mitcad#1752): Origin
+// Point, Target Point, Point to Position's Point and Pivot Point also take
+// a straight edge, its middle, and a planar face, its middle on its plane
+// (the model's resolve_move_point; a joint origin's Edge midpoint and Face
+// center). Move Face's motion keeps kMovePointKinds.
+constexpr SelectFilter kMoveCopyPointKinds = kMovePointKinds | SelectKind::Face;
+bool isMoveCopyPoint(const SelectionItem& item) {
+  switch (item.kind) {
+  case SelectKind::Edge:
+    return isCircular(item) || isLine(item);
+  case SelectKind::Face:
+    return isPlanar(item);
+  default:
+    return true;
+  }
+}
+
+// Point to Point's Origin (mitcad#5474): from the Origin Point, or from
+// the middle of what moves (the model's `origin`: `middle`, the box
+// around the moved bodies, or around the moved components and every
+// component a rigid group moves with them); Origin Point is hidden then.
+// Move/Copy's and Pose Component's; Move Face's points stay points.
+const QString kMoveOrigin = QStringLiteral("origin");
+const QString kOriginPoint = QStringLiteral("point");
+const QString kOriginMiddle = QStringLiteral("middle");
+const Choices kMoveOrigins = {{kOriginPoint, QStringLiteral("Point")}, {kOriginMiddle, QStringLiteral("Middle")}};
+bool fromMiddle(const CommandState& state) { return state.choice(kMoveOrigin) == kOriginMiddle; }
 
 // What moves: bodies, or occurrences of components (picked in the browser,
 // or through a body they place); Move Face's faces (it has no Move Object).
@@ -1217,7 +1248,8 @@ QJsonObject transformOf(const CommandState& state, const CommandContext& context
   if (type == QStringLiteral("free")) {
     const QString kind = pivotKindOf(state);
     if (kind == kPivotPoint && state.items(kPivotPick).isEmpty()) {
-      error = Built::failure(QObject::tr("Select the pivot point: a vertex, a point or a circle's center."),
+      error = Built::failure(QObject::tr("Select the pivot point: a point, a vertex, a circle center, an edge midpoint "
+                                         "or a planar face center."),
                              kPivotPick);
       return {};
     }
@@ -1315,6 +1347,11 @@ QJsonObject transformOf(const CommandState& state, const CommandContext& context
     if (!along.isEmpty() && along != QStringLiteral("all")) {
       points.insert(QStringLiteral("along"), along);
     }
+    // From the middle of what moves (mitcad#5474): no Origin Point.
+    if (fromMiddle(state)) {
+      points.insert(kMoveOrigin, kOriginMiddle);
+      return picked(points, QStringLiteral("to"), state.items(QStringLiteral("to")).first());
+    }
     return picked(picked(points, QStringLiteral("from"), state.items(QStringLiteral("from")).first()),
                   QStringLiteral("to"), state.items(QStringLiteral("to")).first());
   }
@@ -1373,7 +1410,11 @@ bool loadTransform(const QJsonObject& transform, CommandState& state, const QJso
   }
   if (type == QStringLiteral("point_to_point")) {
     state.setChoice(QStringLiteral("type"), type);
-    state.setItems(QStringLiteral("from"), {pickedItemOf(transform, QStringLiteral("from"), state, context)});
+    // Its Origin (mitcad#5474): Middle has no Origin Point.
+    const bool middle = str(transform, "origin") == kOriginMiddle;
+    state.setChoice(kMoveOrigin, middle ? kOriginMiddle : kOriginPoint);
+    state.setItems(QStringLiteral("from"),
+                   middle ? Selection() : Selection{pickedItemOf(transform, QStringLiteral("from"), state, context)});
     state.setItems(QStringLiteral("to"), {pickedItemOf(transform, QStringLiteral("to"), state, context)});
     const QString along = str(transform, "along");
     state.setChoice(QStringLiteral("along"), along.isEmpty() ? QStringLiteral("all") : along);
@@ -1447,6 +1488,11 @@ bool transformEditable(const QJsonObject& transform, const CommandContext& conte
     return isShowable(transform.value(QStringLiteral("axis")), context);
   }
   if (type == QStringLiteral("point_to_point")) {
+    // From the middle of what moves (mitcad#5474): Move/Copy's alone, its
+    // Target Point one the panel can show; Move Face has no Origin.
+    if (str(transform, "origin") == kOriginMiddle) {
+      return !along && isShowable(transform.value(QStringLiteral("to")), context);
+    }
     return isShowable(transform.value(QStringLiteral("from")), context) &&
            isShowable(transform.value(QStringLiteral("to")), context);
   }
@@ -1666,15 +1712,16 @@ QVector<InputDef> motionInputs(const Choices& types, bool along) {
                                            "point or a circle's center"))
                   .withAccepts([](const SelectionItem& item) { return isWholeFrame(item) || isMovePoint(item); })
                   .withVisible(frameType)
-           << selectionInput(frameKey(side, "z"), zLabel, kAxisKinds | SelectKind::Plane, 0, 1)
-                  .withTooltip(QObject::tr("An edge, an axis, a plane (its normal) or a cylinder (its axis); the "
+           << selectionInput(frameKey(side, "z"), zLabel, kFrameDirectionKinds, 0, 1)
+                  .withTooltip(QObject::tr("An edge, axis, straight curve, circle, plane, cylinder or point; the "
                                            "component's Z when empty"))
                   .withAccepts(givesFrameDirection)
+                  .withRefusedHint([](const SelectionItem& item, const CommandState&) { return notACurveFeature(item); })
                   .withVisible(axesVisible)
-           << selectionInput(frameKey(side, "x"), xLabel, kAxisKinds | SelectKind::Plane, 0, 1)
-                  .withTooltip(QObject::tr("An edge, an axis, a plane or a cylinder, turned square to Z; the "
-                                           "component's X when empty"))
+           << selectionInput(frameKey(side, "x"), xLabel, kFrameDirectionKinds, 0, 1)
+                  .withTooltip(QObject::tr("As the Z axis takes, turned square to Z; the component's X when empty"))
                   .withAccepts(givesFrameDirection)
+                  .withRefusedHint([](const SelectionItem& item, const CommandState&) { return notACurveFeature(item); })
                   .withVisible(axesVisible)
            << flipInput(frameKey(side, "flip_z"), flipZ)
                   .withTooltip(QObject::tr("Turn the frame's Z axis round"))
@@ -1885,9 +1932,9 @@ CommandDef moveCommand(const CommandContext& context) {
         choiceInput(kPivotKind, QObject::tr("Pivot"), kPivotKinds, kPivotMiddle)
             .withTooltip(QObject::tr("What the angles turn about and the distances move from"))
             .withVisible(freeType),
-        selectionInput(kPivotPick, QObject::tr("Pivot Point"), kMovePointKinds, 1, 1)
-            .withAccepts(isMovePoint)
-            .withTooltip(QObject::tr("A vertex, a point or a circle's center"))
+        selectionInput(kPivotPick, QObject::tr("Pivot Point"), kMoveCopyPointKinds, 1, 1)
+            .withAccepts(isMoveCopyPoint)
+            .withTooltip(QObject::tr("A point, vertex, circle center, edge midpoint or planar face center"))
             .withVisible([](const CommandState& state) {
               return state.choice(QStringLiteral("type")) == QStringLiteral("free") &&
                      pivotKindOf(state) == kPivotPoint;
@@ -1901,14 +1948,68 @@ CommandDef moveCommand(const CommandContext& context) {
       def.inputs.insert(at++, input);
     }
   }
+  // Point to Point's Origin above Origin Point (mitcad#5474, GitHub
+  // mitcad/Mitcad#1752): Point, as before, or Middle, the middle of what
+  // moves, which hides Origin Point.
+  {
+    int at = 0;
+    while (at < def.inputs.size() && def.inputs.at(at).id != QLatin1String("from")) {
+      ++at;
+    }
+    def.inputs.insert(at, choiceInput(kMoveOrigin, QObject::tr("Origin"), kMoveOrigins, kOriginPoint)
+                              .withTooltip(QObject::tr("Point: from the Origin Point; Middle: from the middle of "
+                                                       "what moves"))
+                              .withVisible(choiceIs(QStringLiteral("type"), QStringLiteral("point_to_point"))));
+  }
   // Point to Point's points made visible on dense geometry (mitcad#3544,
   // GitHub mitcad/Mitcad#1191): the point a click takes marked, and the
   // close-up beside the pick list. Move/Copy's alone, not Move Face's.
+  // Its points, Point to Position's Point and Pivot Point also take a
+  // straight edge and a planar face, their middles (mitcad#5474), with the
+  // close-up too.
   for (InputDef& input : def.inputs) {
-    if (input.id == QLatin1String("from") || input.id == QLatin1String("to")) {
-      input.withPickCloseUp();
+    if (input.id == QLatin1String("from")) {
+      input.filter = kMoveCopyPointKinds;
+      input.withAccepts(isMoveCopyPoint)
+          .withTooltip(QObject::tr("The point that moves: a point, vertex, circle center, edge midpoint or planar "
+                                   "face center"))
+          .withVisible([](const CommandState& state) {
+            return state.choice(QStringLiteral("type")) == QStringLiteral("point_to_point") && !fromMiddle(state);
+          });
+    } else if (input.id == QLatin1String("to")) {
+      input.filter = kMoveCopyPointKinds;
+      input.withAccepts(isMoveCopyPoint)
+          .withTooltip(QObject::tr("Where the Origin Point goes: a point, vertex, circle center, edge midpoint or "
+                                   "planar face center"));
+    } else if (input.id == QLatin1String("point")) {
+      input.filter = kMoveCopyPointKinds;
+      input.withAccepts(isMoveCopyPoint)
+          .withTooltip(QObject::tr("Moves to the position: a point, vertex, circle center, edge midpoint or planar "
+                                   "face center"));
+    } else if (input.id != kPivotPick) {
+      continue;
     }
+    input.withPickCloseUp();
   }
+  // Where a click on a point would put it, captioned as a joint origin's
+  // (mitcad#5474, mitcad#4350): Point, Circle center, Edge midpoint, Face
+  // center, at the point the model resolves for the pick.
+  def.hoverMarker = [](const QString& input, const SelectionItem& item, const CommandState&,
+                       const CommandContext& context) -> std::optional<PreviewMarker> {
+    if (input != QLatin1String("from") && input != QLatin1String("to") && input != QLatin1String("point") &&
+        input != kPivotPick) {
+      return std::nullopt;
+    }
+    if (!isMoveCopyPoint(item)) {
+      return std::nullopt;
+    }
+    const auto point = originPointOf(item, context);
+    if (!point) {
+      return std::nullopt;
+    }
+    return PreviewMarker{originPointCaption(item), *point};
+  };
+  def.hoverMarkerByItem = true;
   def.inputs << checkInput(QStringLiteral("copy"), QObject::tr("Create Copy"), false)
                     .withTooltip(QObject::tr("Move copies of the bodies; the originals stay"))
                     .withVisible(bodies)
@@ -2091,7 +2192,7 @@ CommandDef poseCommand(const CommandContext& context) {
   CommandDef def = moveCommand(context);
   def.id = QStringLiteral("assemble.pose");
   def.name = QObject::tr("Pose Component");
-  def.icon = QStringLiteral("move");
+  def.icon = QStringLiteral("pose-component");
   def.tooltip = QObject::tr("Moves components for this session only, without a timeline feature");
   def.shortcut = QKeySequence();
   def.keywords = {QStringLiteral("assembly pose"), QStringLiteral("stage"), QStringLiteral("position")};

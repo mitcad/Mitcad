@@ -102,6 +102,9 @@ impl<K: Kernel> Document<K> {
         }
         let state = self.single_body_design(&gathered, path)?;
         let text = crate::file::single_file(&state);
+        // The process's guard right before the file is replaced
+        // (mitcad-cli: a destination open in a running MitCad, mitcad#5703).
+        crate::file::check_design_write(&absolute).map_err(invalid)?;
         crate::file::write_atomically(&absolute, text.as_bytes())
             .map_err(|e| invalid(format!("the file could not be written: {e}")))?;
         Ok(SavedSingleBody {

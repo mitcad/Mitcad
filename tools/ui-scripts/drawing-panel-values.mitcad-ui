@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# The drawing panel shows its values whole at its least width (mitcad#5501,
+# docs/ui-conventions.md "A narrow form": a value is never elided), on the
+# hollow rounded part of tools/cli/tests/drawing_hollow_hidden_runs.json
+# (Drawing1: a front view and the section A-A below it).
+#   1. Drawing1 opened, nothing selected: the sheet's panel with its
+#      Drawing settings open, dragged to its least width, 230 px; no label, text or drop-down of
+#      it is narrower than its whole text or longest choice (the drop-downs
+#      under their labels where the two do not fit side by side; a label
+#      longer than 45 % of the form wraps its words).
+#   2. The front view selected: its panel's values whole.
+#   3. The section A-A selected: its panel's values whole.
+# Run by tools/ui-drawing-panel-values-test.sh (Linux), in the Floating and
+# the Docked layout.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+# The panel at its least width (230 px) by its edge dragged toward the
+# sheet's side: its default may be wider (mitcad#5543). It is first made
+# wider, so that the second drag always changes its width and its places
+# are logged again (a width remembered from an earlier run may be 230
+# already, and the panel logs its places only when they change).
+wait-log '^Drawing panel edge at '
+wait-idle
+mark
+drag-from '^Drawing panel edge at ' -60 0
+wait-log '^Drawing panel width [0-9]+ remembered$'
+wait-log '^Drawing panel edge at '
+wait-idle
+mark
+drag-from '^Drawing panel edge at ' 120 0
+wait-log '^Drawing panel width 230 remembered$'
+wait-log '^Drawing panel width 230$'
+wait-log '^Drawing panel drawingDefaultPaperUnits (at |out of sight$)'
+wait-idle
+wait-log '^Drawing panel cut values: none$'
+
+# 2. The front view's panel.
+mark
+click-logged '^Drawing view 1 at '
+wait-log '^Drawing view 1 selected'
+wait-idle
+wait-log '^Drawing panel cut values: none$'
+
+# 3. The section's panel.
+mark
+click-logged '^Drawing view 2 at '
+wait-log '^Drawing view 2 selected'
+wait-idle
+wait-log '^Drawing panel cut values: none$'

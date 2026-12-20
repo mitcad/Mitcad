@@ -1,0 +1,13 @@
+{
+  "about": "MitCad's own entries behind the built-in materials the bundled dataset has none of (mitcad#5713): their names, classes and densities; their other values are MitCad's supplement files', each with its source (docs/material-files.md). MIT licence.",
+  "format": "mitcad-materials",
+  "version": 1,
+  "units": {"density": "g/cm3"},
+  "materials": [
+    {"id": "copper", "name": "Copper", "class": "metal", "density": 8.913, "reference": {"source": "MitCad material data", "material": "C11000 electrolytic tough pitch copper, annealed"}},
+    {"id": "brass", "name": "Brass", "class": "metal", "density": 8.525, "reference": {"source": "MitCad material data", "material": "C26000 cartridge brass 70/30, annealed"}},
+    {"id": "glass", "name": "Glass", "class": "other", "density": 2.5, "reference": {"source": "MitCad material data", "material": "Soda-lime float glass, annealed"}},
+    {"id": "water", "name": "Water", "class": "other", "density": 0.99821, "reference": {"source": "MitCad material data", "material": "Liquid water at 20 C"}},
+    {"id": "resin_standard", "name": "Resin - Standard", "class": "resin", "density": 1.15, "reference": {"source": "MitCad material data", "material": "Standard photopolymer resin, post-cured"}}
+  ]
+}

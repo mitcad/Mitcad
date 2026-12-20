@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# The drafting command line's input history, U typed, a variable typed and
+# Match Properties (mitcad#5228) on drafting-command-history.json:
+# Drawing1 with one A3 sheet, a line on layer Walls at y 40 and one on
+# layer 0 at y 80 in its paper space.
+#   1. LTSCALE typed alone: its value 1 the default, 2 taken, one undo
+#      step.
+#   2. A circle drawn (C, its center, its radius), one undo step.
+#   3. Up three times recalls C, which Enter starts again; Esc ends it,
+#      nothing drawn.
+#   4. U undoes the circle through the window's Undo; LTSCALE stays 2.
+#   5. MA: the line on Walls the source, ALL the destinations: the line on
+#      layer 0 takes layer Walls; Esc ends it, one undo step.
+# Run by tools/ui-windows-drafting-command-history-test.ps1 (Windows),
+# tools/ui-drafting-command-history-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-command-history-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# The field takes the keys (as in drafting-command-line.mitcad-ui: focused
+# by name, Shift alone activating the window).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+wait-idle
+
+# 1. A variable typed by name.
+mark
+type LTSCALE
+key Return
+wait-log '^Drafting command line: (?=.*"command":"setvar")(?=.*"prompt":"New value for LTSCALE")(?=.*"default":"1")'
+look-picture command-history-history-setvar
+type 2
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Variable in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'ltscale' '^2(\.0)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. A circle.
+mark
+type c
+key Return
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Center point")'
+type 200,150
+key Return
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Radius")'
+look-picture command-history-history-circle-radius
+type 10
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Circle in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[210,150],"tolerance":0.5}' 'entity.type' '^CIRCLE$'
+wait-idle
+
+# 3. Up recalls the inputs, newest first: 10, 200,150, then C.
+mark
+key up
+wait-log '^Drafting input recalled: 10$'
+key up
+wait-log '^Drafting input recalled: 200,150$'
+key up
+wait-log '^Drafting input recalled: c$'
+look-picture command-history-history-recalled
+key Return
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Center point")'
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+expect-no-log '^Drafting command line: .*"undo":'
+wait-idle
+
+# 4. U undoes the circle, as the window's Undo.
+mark
+type u
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo_request":\{"action":"undo","steps":1\})'
+wait-log '^Drafting undo typed: 1 step\(s\)$'
+wait-log '^Undo: Circle in the paper space of Sheet1 of Drawing1$'
+look-picture command-history-history-undo
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[210,150],"tolerance":0.5}' 'entity' '^null$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'ltscale' '^2(\.0)?$'
+
+# 5. Match Properties copies the layer.
+mark
+type ma
+key Return
+wait-log '^Drafting command line: (?=.*"command":"match_properties")(?=.*"prompt":"Source object")'
+type 300,40
+key Return
+wait-log '^Drafting command line: (?=.*"command":"match_properties")(?=.*"prompt":"Destination objects")'
+type all
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Destination objects")(?=.*"selected":[1-9])'
+look-picture command-history-history-match-properties
+key Return
+wait-log '^Drafting command line: (?=.*"message":"The properties were copied onto [0-9]+ objects?\.")'
+look-picture command-history-history-match-done
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")(?=.*"undo":"Match Properties in the paper space of Sheet1 of Drawing1")'
+# (An entity's layer by its handle: Walls, the layer the design adds, is 8.)
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[300,80],"tolerance":0.5}' 'entity.layer' '^8$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

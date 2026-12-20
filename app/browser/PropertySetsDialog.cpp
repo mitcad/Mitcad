@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "PropertySetsDialog.hpp"
 #include "PropertyFormsDialog.hpp"
+#include "PropertyTable.hpp"
+#include "PropertyTexts.hpp"
 #include "framework/ModelMessages.hpp"
 
 #include <algorithm>
@@ -84,33 +86,13 @@ QString text(const QJsonObject& object, const char* field) {
   return object.value(QLatin1String(field)).toString();
 }
 
-// What the source column says: the source, and whether the value is the
-// component's (on an occurrence) or the user changed what its source gave.
-QString sourceText(const QJsonObject& property) {
-  // A standing row (Part number, Description; mitcad#2138) stores nothing
-  // yet: no source.
-  if (property.value(QStringLiteral("standing")).toBool()) {
-    return QString();
-  }
-  QString source = text(property, "source");
-  QStringList notes;
-  if (property.value(QStringLiteral("inherited")).toBool()) {
-    notes << QObject::tr("inherited");
-  }
-  if (property.value(QStringLiteral("overrides")).toBool()) {
-    notes << QObject::tr("overrides");
-  }
-  if (property.value(QStringLiteral("edited")).toBool()) {
-    notes << QObject::tr("edited");
-  }
-  return notes.isEmpty() ? source : QStringLiteral("%1, %2").arg(source, notes.join(QStringLiteral(", ")));
-}
-
 // Whether values of a base type take decimals of their own (mitcad#4791):
-// numbers and quantities, as the model's `takes_own_decimals`.
+// numbers and quantities, and texts, whose decimals are their parameter
+// references' (mitcad#5675), as the model's `has_own_decimals`.
 bool takesDecimals(const QString& base) {
   static const QStringList bases{QStringLiteral("number"), QStringLiteral("length"), QStringLiteral("area"),
-                                 QStringLiteral("volume"), QStringLiteral("mass"),   QStringLiteral("angle")};
+                                 QStringLiteral("volume"), QStringLiteral("mass"),   QStringLiteral("angle"),
+                                 QStringLiteral("text")};
   return bases.contains(base);
 }
 
@@ -119,25 +101,17 @@ bool takesDecimals(const QString& base) {
 constexpr int kMaxDecimals = 6;
 
 // A Decimals choice (mitcad#4791): Automatic (-1) or 0 to 6, `current`
-// chosen.
-QComboBox* decimalsChoice(int current) {
+// chosen. A property's Automatic says what it gives (mitcad#5675): the
+// design's Decimals `design` when it has them (0 to 6), `Automatic (3)`.
+QComboBox* decimalsChoice(int current, int design = -1) {
   auto* choice = new QComboBox;
-  choice->addItem(QObject::tr("Automatic"), -1);
+  choice->addItem(design >= 0 ? QObject::tr("Automatic (%1)").arg(design) : QObject::tr("Automatic"), -1);
   for (int d = 0; d <= kMaxDecimals; ++d) {
     choice->addItem(QString::number(d), d);
   }
   choice->setCurrentIndex(std::max(0, choice->findData(current)));
   choice->setAccessibleName(QObject::tr("Decimals"));
   return choice;
-}
-
-// The standard types, as the model names them.
-const QStringList& standardTypes() {
-  static const QStringList types{QStringLiteral("text"),   QStringLiteral("integer"), QStringLiteral("number"),
-                                 QStringLiteral("length"), QStringLiteral("area"),    QStringLiteral("volume"),
-                                 QStringLiteral("mass"),   QStringLiteral("angle"),   QStringLiteral("boolean"),
-                                 QStringLiteral("date")};
-  return types;
 }
 
 // The small buttons after a print row's value (mitcad#655): Edit and ↺, by
@@ -208,13 +182,15 @@ public:
           index.sibling(index.row(), 0).data(kPropertyRole).toMap().value(QStringLiteral("written")).toString();
       // A number shown rounded or grouped (mitcad#4791) is edited as its
       // value, without thousands separators.
-      const QString plain =
-          index.sibling(index.row(), 0).data(kPropertyRole).toMap().value(QStringLiteral("edit_text")).toString();
+      const QVariantMap property = index.sibling(index.row(), 0).data(kPropertyRole).toMap();
+      const QString plain = property.value(QStringLiteral("edit_text")).toString();
+      // Its units as the cell shows them (mitcad#5575: "mm²", not "mm^2").
+      const QString base = property.value(QStringLiteral("base")).toString();
       if (auto* line = qobject_cast<QLineEdit*>(editor); line != nullptr && !written.isEmpty()) {
         line->setText(written);
         qDebug().noquote() << QStringLiteral("Property sets editing as written: %1").arg(written);
       } else if (line != nullptr && !plain.isEmpty()) {
-        line->setText(plain);
+        line->setText(propertyShownUnits(plain, base));
         qDebug().noquote() << QStringLiteral("Property sets editing as its value: %1").arg(plain);
       }
     }
@@ -224,7 +200,10 @@ public:
       QStyledItemDelegate::setModelData(editor, model, index);
     }
   }
-  void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+  // Without the selected state, on the row's band (PropertyTable,
+  // mitcad#5606), as the table's other columns are painted.
+  void paint(QPainter* painter, const QStyleOptionViewItem& given, const QModelIndex& index) const override {
+    const QStyleOptionViewItem option = tableCellOption(given);
     QStyleOptionViewItem cell = option;
     const GlyphPlaces places = layoutGlyphs(cell, index);
     if (places.isEmpty()) {
@@ -313,44 +292,8 @@ private:
   }
 };
 
-// F2 edits the current row's value, as double-click does.
-class PropertyTable : public QTreeWidget {
-public:
-  explicit PropertyTable(std::function<void(QTreeWidgetItem*, int)> edit) : m_edit(std::move(edit)) {}
-
-  QModelIndex indexOf(const QTreeWidgetItem* item, int column) const { return indexFromItem(item, column); }
-  QTreeWidgetItem* itemOf(const QModelIndex& index) const { return itemFromIndex(index); }
-  // The view's option of a cell, as it gives it to the delegate.
-  QStyleOptionViewItem cellOption(const QModelIndex& index) const {
-    QStyleOptionViewItem option;
-    initViewItemOption(&option);
-    option.rect = visualRect(index);
-    return option;
-  }
-
-protected:
-  void keyPressEvent(QKeyEvent* event) override {
-    if (event->key() == Qt::Key_F2 && currentItem() != nullptr && state() != QAbstractItemView::EditingState) {
-      m_edit(currentItem(), 1);
-      return;
-    }
-    QTreeWidget::keyPressEvent(event);
-  }
-  // Typing a key's first letters goes to its row by its name (the first
-  // column), also after a click in the Value column made a value the
-  // current cell: Qt's search looks in the current cell's column, where no
-  // name is, and the row out of sight stayed there (0.66.0-rc1).
-  void keyboardSearch(const QString& search) override {
-    const QModelIndex current = currentIndex();
-    if (current.isValid() && current.column() != 0) {
-      selectionModel()->setCurrentIndex(current.siblingAtColumn(0), QItemSelectionModel::NoUpdate);
-    }
-    QTreeWidget::keyboardSearch(search);
-  }
-
-private:
-  std::function<void(QTreeWidgetItem*, int)> m_edit;
-};
+// The table itself, a selected row as the accent's band (mitcad#5606), is
+// PropertyTable (PropertyTable.hpp).
 
 // The glyphs' places in a row's cell (the column's delegate is a
 // PrintValueDelegate), in the viewport's coordinates, as painted.
@@ -370,33 +313,35 @@ class AddPropertyDialog : public QDialog {
   Q_DECLARE_TR_FUNCTIONS(mitcad::AddPropertyDialog)
 
 public:
-  // `types`: the design's own types by name with their base types.
+  // `types`: the design's own types by name with their base types;
+  // `designDecimals`: the design's Decimals, -1 for Automatic, which a
+  // property's Automatic gives (mitcad#5675).
   AddPropertyDialog(DocumentHost& host, const QJsonArray& levels, const QList<QPair<QString, QString>>& types,
-                    QWidget* parent)
+                    int designDecimals, QWidget* parent)
       : QDialog(parent), m_host(host) {
     setWindowTitle(tr("Add Property"));
     auto* form = new QFormLayout(this);
+    // The levels and types in the window's words (mitcad#5598); each
+    // item's data the stored owner, type and base.
     m_level = new QComboBox;
-    for (const QJsonValue& value : levels) {
-      const QJsonObject level = value.toObject();
-      m_level->addItem(QStringLiteral("%1 %2").arg(text(level, "level"), text(level, "name")), text(level, "owner"));
+    m_level->setObjectName(QStringLiteral("propertyAddLevel"));
+    for (const PropertyChoice& level : propertyLevelChoices(levels)) {
+      m_level->addItem(level.text, level.value);
     }
     m_set = new QLineEdit(QStringLiteral("Properties"));
     m_key = new QLineEdit;
     m_type = new QComboBox;
-    for (const QString& type : standardTypes()) {
-      m_type->addItem(type, type);
-    }
-    for (const auto& [name, base] : types) {
-      m_type->addItem(name, base);
+    m_type->setObjectName(QStringLiteral("propertyAddType"));
+    for (const PropertyChoice& type : propertyTypeChoices(types)) {
+      m_type->addItem(type.text, type.base);
+      m_type->setItemData(m_type->count() - 1, type.value, kTypeRole);
     }
     m_value = new QLineEdit;
-    // The property's own decimals (mitcad#4791), for numbers and
-    // quantities.
-    m_decimals = decimalsChoice(-1);
+    // The property's own decimals (mitcad#4791), for numbers, quantities
+    // and texts (mitcad#5675).
+    m_decimals = decimalsChoice(-1, designDecimals);
     m_decimals->setObjectName(QStringLiteral("propertyAddDecimals"));
-    m_decimals->setToolTip(
-        tr("Automatic: masses, areas and volumes take the design's decimals, other values as many as they have"));
+    m_decimals->setToolTip(tr("Automatic: the design's Decimals when it has them, else as many as the value has"));
     m_error = new QLabel;
     m_error->setWordWrap(true);
     setErrorStyleSheet(m_error);
@@ -422,15 +367,21 @@ public:
   }
 
 private:
+  // A type item's stored name; its Qt::UserRole holds its base type.
+  static constexpr int kTypeRole = Qt::UserRole + 1;
+
   void add() {
     const QString key = m_key->text().trimmed();
+    const QString type = m_type->currentData(kTypeRole).toString();
+    const QString base = m_type->currentData().toString();
     QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_property")},
                         {QStringLiteral("owner"), m_level->currentData().toString()},
                         {QStringLiteral("set"), m_set->text().trimmed()},
                         {QStringLiteral("key"), key},
-                        {QStringLiteral("type"), m_type->currentText()}};
+                        {QStringLiteral("type"), type}};
     if (!m_value->text().trimmed().isEmpty()) {
-      command.insert(QStringLiteral("value"), m_value->text().trimmed());
+      // Typed with ² and ³ as the window shows units (mitcad#5598).
+      command.insert(QStringLiteral("value"), propertyTypedUnits(m_value->text().trimmed(), base));
     }
     const int decimals = m_decimals->currentData().toInt();
     if (m_decimals->isEnabled() && decimals >= 0) {
@@ -438,7 +389,7 @@ private:
     }
     if (m_host.runModelCommand(command)) {
       qDebug().noquote() << QStringLiteral("Added property %1/%2 (%3)%4")
-                                .arg(m_set->text().trimmed(), key, m_type->currentText(),
+                                .arg(m_set->text().trimmed(), key, type,
                                      command.contains(QStringLiteral("decimals"))
                                          ? QStringLiteral(" with %1 decimals").arg(decimals)
                                          : QString());
@@ -460,19 +411,18 @@ private:
 };
 
 // Decimals… of a property's row (mitcad#4791): its own decimals, or
-// Automatic: the design's for masses, areas and volumes, else as many as
-// the value has.
+// Automatic: the design's Decimals `design` when it has them (mitcad#5675,
+// shown as `Automatic (3)`), else as many as the value has.
 class PropertyDecimalsDialog : public QDialog {
   Q_DECLARE_TR_FUNCTIONS(mitcad::PropertyDecimalsDialog)
 
 public:
-  PropertyDecimalsDialog(const QString& key, int current, QWidget* parent) : QDialog(parent) {
+  PropertyDecimalsDialog(const QString& key, int current, int design, QWidget* parent) : QDialog(parent) {
     setWindowTitle(tr("Decimals of %1").arg(key));
     auto* form = new QFormLayout(this);
-    m_choice = decimalsChoice(current);
+    m_choice = decimalsChoice(current, design);
     m_choice->setObjectName(QStringLiteral("propertyDecimalsChoice"));
-    m_choice->setToolTip(
-        tr("Automatic: masses, areas and volumes take the design's decimals, other values as many as they have"));
+    m_choice->setToolTip(tr("Automatic: the design's Decimals when it has them, else as many as the value has"));
     form->addRow(tr("Decimals"), m_choice);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("propertyDecimalsOk"));
@@ -504,8 +454,13 @@ public:
     layout->addWidget(m_list, 1);
     auto* form = new QFormLayout;
     m_name = new QLineEdit;
+    // The base types in words, each item's data the stored name
+    // (mitcad#5598).
     m_base = new QComboBox;
-    m_base->addItems(standardTypes());
+    m_base->setObjectName(QStringLiteral("propertyTypesBase"));
+    for (const PropertyChoice& type : propertyTypeChoices()) {
+      m_base->addItem(type.text, type.value);
+    }
     m_values = new QLineEdit;
     m_values->setPlaceholderText(tr("Allowed values, separated by commas (any when empty)"));
     m_unit = new QLineEdit;
@@ -559,15 +514,7 @@ private:
           m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("property_types")}});
       for (const QJsonValue& value : answer.value(QStringLiteral("types")).toArray()) {
         const QJsonObject type = value.toObject();
-        QStringList values;
-        for (const QJsonValue& v : type.value(QStringLiteral("values")).toArray()) {
-          values << text(v.toObject(), "text");
-        }
-        auto* item = new QListWidgetItem(
-            QStringLiteral("%1 (%2)%3")
-                .arg(text(type, "name"), text(type, "base"),
-                     values.isEmpty() ? QString() : QStringLiteral(": ") + values.join(QStringLiteral(", "))),
-            m_list);
+        auto* item = new QListWidgetItem(propertyTypeRow(type), m_list);
         item->setData(Qt::UserRole, text(type, "name"));
         item->setToolTip(text(type, "description"));
       }
@@ -578,23 +525,25 @@ private:
 
   void define() {
     const QString name = m_name->text().trimmed();
+    const QString base = m_base->currentData().toString();
     QJsonArray values;
     for (const QString& value : m_values->text().split(QLatin1Char(','), Qt::SkipEmptyParts)) {
       if (!value.trimmed().isEmpty()) {
-        values.append(value.trimmed());
+        values.append(propertyTypedUnits(value.trimmed(), base));
       }
     }
     QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("define_property_type")},
                         {QStringLiteral("name"), name},
-                        {QStringLiteral("base"), m_base->currentText()},
+                        {QStringLiteral("base"), base},
                         {QStringLiteral("values"), values},
                         {QStringLiteral("description"), m_description->text().trimmed()}};
     if (!m_unit->text().trimmed().isEmpty()) {
-      command.insert(QStringLiteral("unit"), m_unit->text().trimmed());
+      // A unit typed with ² and ³ as the list shows them (mitcad#5598).
+      command.insert(QStringLiteral("unit"), propertyTypedUnits(m_unit->text().trimmed(), base));
     }
     if (m_host.runModelCommand(command)) {
       m_error->clear();
-      qDebug().noquote() << QStringLiteral("Property type defined: %1 (%2)").arg(name, m_base->currentText());
+      qDebug().noquote() << QStringLiteral("Property type defined: %1 (%2)").arg(name, base);
       m_name->clear();
       m_values->clear();
       m_unit->clear();
@@ -651,7 +600,7 @@ PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QD
   auto* decimalsLabel = new QLabel(tr("Decimals"));
   m_decimals = decimalsChoice(-1);
   m_decimals->setObjectName(QStringLiteral("propertySetsDecimals"));
-  m_decimals->setToolTip(tr("Decimals of masses, volumes and areas, saved with the design for its title blocks too"));
+  m_decimals->setToolTip(tr("Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design"));
   decimalsLabel->setBuddy(m_decimals);
   m_thousands = new QCheckBox(tr("Thousands separator"));
   m_thousands->setObjectName(QStringLiteral("propertySetsThousands"));
@@ -668,7 +617,6 @@ PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QD
 
   m_table = new PropertyTable([this](QTreeWidgetItem* item, int column) { edit(item, column); });
   m_table->setObjectName(QStringLiteral("propertySetsTable"));
-  panel::setCompactIndentation(m_table, panel::Indent::Tree);
   m_table->setColumnCount(4);
   m_table->setHeaderLabels({tr("Property"), tr("Value"), tr("Type"), tr("Source")});
   m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -999,10 +947,9 @@ void PropertySetsDialog::refresh() {
     const QJsonObject level = levelValue.toObject();
     const QString kind = text(level, "level");
     const QString owner = text(level, "owner");
-    // A body by its name alone, not "Body Body1" (mitcad#655).
-    const QString title = kind == QStringLiteral("body")         ? text(level, "name")
-                          : kind == QStringLiteral("occurrence") ? tr("Occurrence %1").arg(text(level, "name"))
-                                                                 : tr("Component %1").arg(text(level, "name"));
+    // A body by its name alone, not "Body Body1" (mitcad#655); the root as
+    // the Browser names it (mitcad#5575).
+    const QString title = propertyLevelTitle(level);
     titles << title;
     auto* top = new QTreeWidgetItem(m_table, {title});
     top->setData(kKey, kLevelRole, kind);
@@ -1044,9 +991,12 @@ void PropertySetsDialog::refresh() {
         if (!plain.isEmpty()) {
           row->setToolTip(kKey, text(property, "key"));
         }
-        row->setText(kValue, text(property, "text"));
-        row->setText(kType, text(property, "type"));
-        row->setText(kSource, sourceText(property));
+        // In the interface's words (mitcad#5575): units with ² and ³, the
+        // type and the source named as the user knows them.
+        const QString base = text(property, "base");
+        row->setText(kValue, propertyShownValue(property));
+        row->setText(kType, propertyTypeLabel(text(property, "type")));
+        row->setText(kSource, propertySourceText(property));
         row->setData(kKey, kLevelRole, kind);
         row->setData(kKey, kOwnerRole, owner);
         row->setData(kKey, kSetRole, setName);
@@ -1056,10 +1006,14 @@ void PropertySetsDialog::refresh() {
         if (!readOnly) {
           row->setFlags(row->flags() | Qt::ItemIsEditable);
         } else {
-          row->setForeground(kValue, palette().color(QPalette::Disabled, QPalette::Text));
+          // Read-only (a computed value): the secondary text, at the text
+          // contrast on both themes (mitcad#5603; the disabled text's grey
+          // read 3.4 to 4.0:1), not a disabled control's.
+          row->setForeground(kValue, themeColor(ColorRole::TextSecondary, palette()));
         }
         if (property.contains(QStringLiteral("source_value"))) {
-          row->setToolTip(kSource, tr("%1 gave %2").arg(text(property, "source"), text(property, "source_value")));
+          row->setToolTip(kSource, tr("%1 gave %2").arg(propertySourceLabel(text(property, "source")),
+                                                         propertyShownUnits(text(property, "source_value"), base)));
           row->setToolTip(kValue, row->toolTip(kSource));
         }
         // A value that refers to other values (mitcad#4504): shown filled
@@ -1079,12 +1033,14 @@ void PropertySetsDialog::refresh() {
           row->setToolTip(kValue, tip.join(QLatin1Char('\n')));
         }
         if (text(property, "type") != text(property, "base")) {
-          row->setToolTip(kType, tr("Own type, based on %1").arg(text(property, "base")));
+          row->setToolTip(kType, tr("Own type, based on %1").arg(propertyTypeLabel(base)));
         }
         if (rowName(row) == current) {
           m_table->setCurrentItem(row);
         }
-        QString logged = QStringLiteral("%1 = %2 (%3)").arg(rowName(row), row->text(kValue), row->text(kSource));
+        // The log keeps the model's words.
+        QString logged =
+            QStringLiteral("%1 = %2 (%3)").arg(rowName(row), text(property, "text"), propertySourceLog(property));
         // Its own decimals (mitcad#4791), said in the value's tooltip too.
         if (property.value(QStringLiteral("decimals")).isDouble()) {
           const int own = property.value(QStringLiteral("decimals")).toInt();
@@ -1615,10 +1571,17 @@ void PropertySetsDialog::edit(QTreeWidgetItem* item, int /*column*/) {
 
 void PropertySetsDialog::editChoice(QTreeWidgetItem* item, const QStringList& choices) {
   auto* combo = new QComboBox;
-  combo->addItems(choices);
+  // Shown with their units as the cell shows them (mitcad#5575), each the
+  // value as the model reads it in its data.
+  const QVariantMap property = item->data(kKey, kPropertyRole).toMap();
+  const QString base = property.value(QStringLiteral("base")).toString();
+  for (const QString& choice : choices) {
+    combo->addItem(propertyShownUnits(choice, base), choice);
+  }
   // The choices are the values as written (mitcad#4791: not rounded).
-  const QString plain = item->data(kKey, kPropertyRole).toMap().value(QStringLiteral("edit_text")).toString();
-  combo->setCurrentText(plain.isEmpty() ? item->text(kValue) : plain);
+  const QString plain = property.value(QStringLiteral("edit_text")).toString();
+  const QString value = property.value(QStringLiteral("text")).toString();
+  combo->setCurrentIndex(std::max(0, combo->findData(plain.isEmpty() ? value : plain)));
   m_table->setItemWidget(item, kValue, combo);
   const QString name = rowName(item);
   const QString owner = item->data(kKey, kOwnerRole).toString();
@@ -1627,7 +1590,7 @@ void PropertySetsDialog::editChoice(QTreeWidgetItem* item, const QStringList& ch
   // The model command rebuilds the table, this combo box too: not while
   // it is still handling its change.
   connect(combo, &QComboBox::currentIndexChanged, this, [this, combo, name, owner, set, key](int) {
-    const QString chosen = combo->currentText();
+    const QString chosen = combo->currentData().toString();
     // The rebuild deletes the combo box: the keyboard that chose in it goes
     // on in the table, not in the next widget of the window (typing a row's
     // name and F2 after a choice reached nothing, mitcad#2248).
@@ -1671,29 +1634,34 @@ void PropertySetsDialog::cellEdited(QTreeWidgetItem* item, int column) {
     return;
   }
   const QVariantMap property = item->data(kKey, kPropertyRole).toMap();
+  // Units are shown with ² and ³ (mitcad#5575): what is typed is compared
+  // as shown and set as the model reads it ("mm^2").
+  const QString base = property.value(QStringLiteral("base")).toString();
   const QString typed = item->text(kValue).trimmed();
+  const QString shownTyped = propertyShownUnits(propertyTypedUnits(typed, base), base);
+  const QString shownValue = propertyShownValue(QJsonObject::fromVariantMap(property));
   // A value that refers to others left as written (mitcad#4504): shown
   // filled in again, nothing set.
   const QString written = property.value(QStringLiteral("written")).toString();
   if (!written.isEmpty() && typed == written.trimmed()) {
     m_building = true;
-    item->setText(kValue, property.value(QStringLiteral("text")).toString());
+    item->setText(kValue, shownValue);
     m_building = false;
     return;
   }
   // A number shown rounded or grouped left as its value (mitcad#4791):
   // shown so again, nothing set.
   const QString plain = property.value(QStringLiteral("edit_text")).toString();
-  if (!plain.isEmpty() && typed == plain.trimmed()) {
+  if (!plain.isEmpty() && shownTyped == propertyShownUnits(plain.trimmed(), base)) {
     m_building = true;
-    item->setText(kValue, property.value(QStringLiteral("text")).toString());
+    item->setText(kValue, shownValue);
     m_building = false;
     return;
   }
-  if (typed == property.value(QStringLiteral("text")).toString()) {
+  if (shownTyped == shownValue) {
     return;
   }
-  setValue(item, typed);
+  setValue(item, propertyTypedUnits(typed, base));
 }
 
 void PropertySetsDialog::setValue(QTreeWidgetItem* item, const QString& typed) {
@@ -1778,8 +1746,8 @@ void PropertySetsDialog::rowMenu(const QPoint& at) {
     return;
   }
   const QVariantMap property = item->data(kKey, kPropertyRole).toMap();
-  // A stored number or quantity of this level: a computed, an inherited
-  // or a library's value has none of its own.
+  // A stored number, quantity or text (mitcad#5675) of this level: a
+  // computed, an inherited or a library's value has none of its own.
   const bool own = takesDecimals(property.value(QStringLiteral("base")).toString()) &&
                    !property.value(QStringLiteral("read_only")).toBool() &&
                    !property.value(QStringLiteral("inherited")).toBool() &&
@@ -1789,7 +1757,7 @@ void PropertySetsDialog::rowMenu(const QPoint& at) {
   QAction* decimals = menu.addAction(tr("Decimals…"));
   decimals->setEnabled(own);
   if (!own) {
-    decimals->setToolTip(tr("Only a number or quantity stored on this level has decimals of its own"));
+    decimals->setToolTip(tr("Only a number, quantity or text stored on this level has decimals of its own"));
   }
   menu.setToolTipsVisible(true);
   qDebug().noquote() << QStringLiteral("Context menu: %1").arg(decimals->text());
@@ -1814,7 +1782,8 @@ void PropertySetsDialog::editDecimals(QTreeWidgetItem* item) {
   const QString key = item->data(kKey, kNameRole).toString();
   const QString name = rowName(item);
   const QVariant current = property.value(QStringLiteral("decimals"));
-  PropertyDecimalsDialog dialog(key, current.isValid() ? current.toInt() : -1, this);
+  PropertyDecimalsDialog dialog(key, current.isValid() ? current.toInt() : -1, m_decimals->currentData().toInt(),
+                                this);
   qDebug().noquote() << QStringLiteral("Property decimals dialog opened for %1").arg(name);
   prepareModal(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted) {
@@ -1849,7 +1818,8 @@ void PropertySetsDialog::addProperty() {
   } catch (const std::exception&) {
     // Standard types only.
   }
-  AddPropertyDialog dialog(m_host, m_answer.value(QStringLiteral("levels")).toArray(), own, this);
+  AddPropertyDialog dialog(m_host, m_answer.value(QStringLiteral("levels")).toArray(), own,
+                           m_decimals->currentData().toInt(), this);
   qDebug().noquote() << "Add Property dialog opened";
   prepareModal(&dialog);
   execDialog(&dialog);

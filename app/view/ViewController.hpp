@@ -14,6 +14,7 @@
 #include <QStringList>
 
 #include "../OcctViewer.hpp"
+#include "../browser/ComponentColors.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/Selection.hpp"
 #include "TurntableAnimation.hpp"
@@ -59,6 +60,10 @@ struct ViewSettings {
     orthographicFaces = projection == CameraProjection::PerspectiveOrthographicFaces;
   }
   bool componentColors = false;
+  // Component Colors' grouping (mitcad#5523, `view/componentColorGrouping`
+  // by its id, saved with KeyComponentColors): For Each Component by
+  // default.
+  ComponentColorGrouping componentColorGrouping = ComponentColorGrouping::Component;
   // Follow System on every platform (mitcad#2145; macOS only before): a
   // dark window never sits over a light view by default, also after
   // Preferences › Restore Defaults.
@@ -235,6 +240,9 @@ public:
   std::function<QString()> cloudAccount;
   std::function<void()> cloudTurnOn;
   std::function<void()> cloudTurnOff;
+  // Component Colors' grouping changed (mitcad#5523): the window draws its
+  // bodies again with the new palette indices (MainWindow::showBodies).
+  std::function<void()> componentColorGroupingChanged;
   // The 3D mouse's settings changed outside Preferences (Lock Rotation, a
   // device's default button, mitcad#1910): saved, and the view and an open
   // Navigation page follow.
@@ -451,6 +459,10 @@ private:
   QString m_documentName;
   QString m_lengthUnit = QStringLiteral("mm"); // the design's (mitcad#1210)
   void setRendered(bool on);
+  // View › Component Colors' groupings (mitcad#5523): sets the grouping,
+  // turns Component Colors on when it is off, saves and logs both
+  // ("Component colors on (by occurrence)").
+  void setComponentColorGrouping(ComponentColorGrouping grouping);
   QString m_preferencesPage = QStringLiteral("general"); // the page Preferences opens on
   // Show Build Volume (mitcad#640): on or off for the window's session.
   void setBuildVolumeShown(bool shown);

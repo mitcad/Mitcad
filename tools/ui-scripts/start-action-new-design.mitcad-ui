@@ -10,6 +10,7 @@ wait-idle
 expect-ever '^Start page hidden$' 10
 expect-widget-property startPage visible false
 expect-document-windows 1
+expect-document-frame-design open
 sleep 1000
 expect-never '^Open dialog'
 expect-never 'TestDriver: FAIL'

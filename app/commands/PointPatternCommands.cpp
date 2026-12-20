@@ -9,6 +9,7 @@
 #include "../framework/ModelShapes.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
+#include "PatternOptions.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737).
@@ -123,6 +124,8 @@ CommandDef pointPatternCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Adjust computes each copy where it is; Identical moves the "
                                    "original's result"))
           .withVisible(sourceMode("features")),
+      // Join (mitcad#5483): as the other patterns'.
+      patternOperationInput(QObject::tr("Join the copies to their original body where they touch")),
       textInput(QStringLiteral("context"), QString()).withVisible([](const CommandState&) { return false; }),
   };
   def.enabled = [&context] { return hasBodies(context); };
@@ -179,6 +182,8 @@ CommandDef pointPatternCommand(const CommandContext& context) {
     if (mode == QStringLiteral("features")) {
       result.def.insert(QStringLiteral("compute"), state.choice(QStringLiteral("compute")));
     }
+    // Join of bodies writes `combine` (mitcad#5483).
+    setPatternOperation(result.def, mode, state.choice(QStringLiteral("operation")));
     return result;
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
@@ -208,6 +213,7 @@ CommandDef pointPatternCommand(const CommandContext& context) {
       state.setItems(QStringLiteral("anchor"), {pointItem(anchor, local, model)});
     }
     state.setChoice(QStringLiteral("compute"), feature.value(QStringLiteral("compute")).toString(QStringLiteral("adjust")));
+    state.setChoice(QStringLiteral("operation"), patternOperationOf(feature));
   };
   def.canEdit = [&context](const QJsonObject& feature) {
     const auto showable = [&context](const QJsonValue& point) {

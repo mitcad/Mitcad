@@ -11,6 +11,7 @@
 #include <gp_Ax1.hxx>
 
 #include "mitcad/geometry/shape.hpp"
+#include "mitcad/geometry/target.hpp"
 
 namespace mitcad::geometry {
 
@@ -32,6 +33,14 @@ namespace mitcad::geometry {
 //   end(<key>)     the far end (of side two with two sides)
 // A full turn has no caps. `key` is the face reference the feature stores
 // (`face` is that reference as found in the body now).
+//
+// mitcad#5751: with `target` the face turns the positive way up to the
+// target instead of by `angle1` (which is then not used; no `angle2`, no
+// offset), as a revolution of sketch profiles up to an object does (see
+// revolve.hpp): the face turned almost a full turn, trimmed where it first
+// reaches the target's plane, face or body (with a body's `through`, its
+// last face), the target's faces where it ends named `end(<key>)`. A turn
+// that does not cross the target with the whole face is refused in words.
 struct FaceRevolveSpec {
   std::string feature;
   std::string face;
@@ -39,6 +48,7 @@ struct FaceRevolveSpec {
   gp_Ax1 axis;
   double angle1 = 0.0;
   std::optional<double> angle2;
+  std::optional<Target> target;
 };
 
 ShapePtr revolve_face(const Shape& body, const FaceRevolveSpec& spec);

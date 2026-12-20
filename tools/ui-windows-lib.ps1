@@ -21,7 +21,9 @@
 # drop-down lists by `qt-choice`, the command search by `command
 # tools.search`), as long as the app does not ask the system to activate
 # them: the system refuses that in session 0, Qt sees the application lose
-# the focus and closes every popup (the command search did, mitcad#1477). The
+# the focus and closes every popup (the command search did, mitcad#1477; it
+# now asks only while the system's foreground window is the app's, which it
+# is not in session 0, mitcad#5556). The
 # tests therefore start commands with shortcuts, which they assign in
 # settings of their own (Ui-Init -Shortcuts, as Tools > Keyboard Shortcuts
 # would), and type into dialogs, which are windows of their own. Qt never
@@ -540,6 +542,9 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   $env:MITCAD_AUTOSAVE_DIR = $script:UiAutosave
   # Crash reports of the test's own (mitcad#62): none offered from the user's.
   $env:MITCAD_CRASH_DIR = Join-Path $script:UiOut 'crashes'
+  # A picture of the screen at a failed test driver step (mitcad#5742):
+  # screen.fail-<script line>.png in the test's output folder.
+  $env:MITCAD_TEST_FAILURE_PICTURE = Join-Path $script:UiOut 'screen'
   $env:MITCAD_THUMBNAIL_DIR = $script:UiThumbnails
   # The store of computed results (P7d) is off unless a test turns it on
   # (Ui-ResultStore), as in the Linux tests.
@@ -548,7 +553,25 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   # so the helpers read it meanwhile.
   $options = @('--no-native-dialogs')
   if (-not $Recovery) { $options += '--no-recovery' }
-  if (-not $DefaultChrome -and -not ($Arguments | Where-Object { $_ -like '--chrome*' })) {
+  # A look review's run (tools/ui-windows-drafting-look-test.ps1,
+  # mitcad#5347): the layout and the theme it asks for, the toolbar as it
+  # is by default (its labels), and the pictures of the `look` steps.
+  if ($env:MITCAD_TEST_LOOK_THEME -and (Test-Path (Join-Path $script:UiSettings 'Mitcad\Mitcad.ini'))) {
+    $iniFile = Join-Path $script:UiSettings 'Mitcad\Mitcad.ini'
+    if (-not (Select-String -Path $iniFile -Pattern '^\[appearance\]' -Quiet)) {
+      Add-Content -Encoding ascii $iniFile @('[appearance]', "theme=$($env:MITCAD_TEST_LOOK_THEME)")
+    }
+    # A test whose ink checks read black ink on white (drafting-images'
+    # image and PDF page, black by their files): the Model tab's drawing
+    # area white whatever the theme (Preferences > Display's choice).
+    if ($env:MITCAD_TEST_LOOK_MODEL_BACKGROUND -and
+        -not (Select-String -Path $iniFile -Pattern '^\[drafting\]' -Quiet)) {
+      Add-Content -Encoding ascii $iniFile @('[drafting]', "background\model=$($env:MITCAD_TEST_LOOK_MODEL_BACKGROUND)")
+    }
+  }
+  if ($env:MITCAD_TEST_LOOK_CHROME -and -not ($Arguments | Where-Object { $_ -like '--chrome*' })) {
+    $options += "--chrome=$($env:MITCAD_TEST_LOOK_CHROME)"
+  } elseif (-not $DefaultChrome -and -not ($Arguments | Where-Object { $_ -like '--chrome*' })) {
     $options += '--chrome=docked'
     # Laid out as the tests were written: the Docked toolbar has the
     # toolbar panel's labels by default since mitcad#2082 (Ui-IconsOnly).
@@ -1637,7 +1660,9 @@ function Ui-QuickAccessPlace([string]$Description, [string]$Line) {
 }
 
 function Ui-Finish([string]$Name) {
-  if ((Ui-LogLines) | Where-Object { $_.Contains('OCCT view event failed') }) {
+  # The test driver's echo of a step that names the text (expect-never
+  # '...|OCCT view event failed') is no failure.
+  if ((Ui-LogLines) | Where-Object { $_.Contains('OCCT view event failed') -and -not $_.StartsWith('TestDriver:') }) {
     Ui-Fail 'OCCT reported a failed view operation'
   }
   Ui-StopApp

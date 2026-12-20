@@ -637,14 +637,14 @@ pub fn chains(segs: Vec<Seg>) -> Vec<Chain> {
 
 /// Closed outlines nested into regions: an outline inside an even number
 /// of others is a region's outer outline, one inside an odd number an
-/// island of the smallest outer outline around it.
+/// island of the smallest outer outline around it. An outline is inside
+/// another when all of it is (within [`JOIN`]): outlines that overlap (two
+/// strokes of a raised letter given as outlines of their own) are islands
+/// side by side, whichever of their points lies in the other
+/// (mitcad#5747); a stroke counted inside its neighbour became an area to
+/// clear of its own, its outline lost as an island.
 pub fn regions(loops: &[Contour]) -> Vec<Region> {
-    let inside = |inner: &Contour, outer: &Contour| {
-        inner
-            .vertices
-            .first()
-            .is_some_and(|v| outer.contains([v.x, v.y]))
-    };
+    let inside = |inner: &Contour, outer: &Contour| outer.encloses(inner, JOIN);
     let depth: Vec<usize> = loops
         .iter()
         .enumerate()
@@ -788,6 +788,31 @@ mod tests {
         let with_island = found.iter().find(|r| !r.islands.is_empty()).unwrap();
         assert!((with_island.outer.area().abs() - 900.0).abs() < 1e-9);
         assert!((with_island.islands[0].area().abs() - 25.0).abs() < 1e-9);
+    }
+
+    /// Two strokes of a raised letter given as outlines of their own, the
+    /// arm's first point inside the stem (mitcad#5747): both are islands of
+    /// the plaque's floor, the arm no area to clear of its own; a square
+    /// inside one of them, all of it, is still nested in it.
+    #[test]
+    fn overlapping_outlines_are_islands_side_by_side() {
+        let floor = Contour::rectangle([0.0, 0.0], [30.0, 30.0]);
+        let stem = Contour::rectangle([10.0, 5.0], [14.0, 25.0]);
+        let arm = Contour::polygon(&[[12.0, 12.0], [20.0, 22.0], [18.0, 23.0], [11.0, 14.0]]);
+        assert!(stem.contains([12.0, 12.0]));
+        let found = regions(&[floor.clone(), stem.clone(), arm.clone()]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].outer, floor);
+        assert_eq!(found[0].islands, vec![stem.clone(), arm]);
+        // A floor inside the stem, all of it: a region of its own.
+        let inner = Contour::rectangle([11.0, 6.0], [13.0, 8.0]);
+        let found = regions(&[floor, stem, inner.clone()]);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(
+            found
+                .iter()
+                .any(|r| r.outer == inner && r.islands.is_empty())
+        );
     }
 
     #[test]

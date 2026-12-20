@@ -40,8 +40,17 @@
 //!   flat face, lays the roll's blank in the plane touching it at its
 //!   start ([`develop_joined`]).
 //!
-//! Other sheet metal features and ordinary features do not change the
-//! sheet yet: they are refused in words, and the feature is edited.
+//! - **Cuts** (mitcad#5356). A roll of its own takes Sheet Cut and the
+//!   holes and cuts of ordinary features through its thickness at right
+//!   angles to it, as a Lofted Flange's sheet does (`lofted_cut.rs`): the
+//!   body is the cut's result and the cut's edges on the front are laid
+//!   into the blank by the chart's own map ([`flat_side`]: a developed cut
+//!   is drawn on the front or the back of a flat region, a line of the
+//!   profile at right angles to the axis).
+//!
+//! Other sheet metal features, and every feature on a roll joined to a
+//! sheet, do not change the sheet yet: they are refused in words, and the
+//! feature is edited.
 
 use std::f64::consts::TAU;
 
@@ -1709,6 +1718,41 @@ pub(crate) fn rolled_panel(state: &SheetState) -> Option<PanelId> {
             (SheetDomainRef::Panel(id), SheetEmbedding::Rolled(_)) => Some(id),
             _ => None,
         })
+}
+
+/// Whether a body's sheet is a Contour Roll's (mitcad#5356: Sheet Cut
+/// takes it on its own, as it takes a Lofted Flange's).
+pub(crate) fn is_rolled<K: Kernel>(ctx: &mut EvalContext<'_, K>, body: BodyUid) -> bool {
+    ctx.require_sheet(body)
+        .is_ok_and(|state| rolled_panel(&state).is_some())
+}
+
+/// The material direction of the flat region of a roll whose front (along
+/// it) or back (against it) holds a sketch's plane (mitcad#5356): a line of
+/// the profile at right angles to the axis (along a path, to the path's
+/// plane) turns, or runs, in one plane; None where no flat region's front
+/// or back holds it.
+pub(crate) fn flat_side(r: &RolledEmbedding, frame: &SketchFrame, t: f64) -> Option<[f64; 3]> {
+    let n = frame.normal();
+    if dot(n, r.axis).abs() < 1.0 - 1e-9 {
+        return None;
+    }
+    for piece in &r.pieces {
+        if piece.centre.is_some() || (piece.end[1] - piece.start[1]).abs() > 1e-9 {
+            continue;
+        }
+        // Towards the back along the axis: +1 or -1.
+        let back = r.back_normal(0.5 * (piece.from + piece.to))?[1];
+        let front = add(r.centre, scale(r.axis, piece.start[1]));
+        let offset = dot(sub(frame.origin, front), r.axis);
+        if offset.abs() <= 1e-6 {
+            return Some(scale(r.axis, back));
+        }
+        if (offset - t * back).abs() <= 1e-6 {
+            return Some(scale(r.axis, -back));
+        }
+    }
+    None
 }
 
 #[cfg(test)]

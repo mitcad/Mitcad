@@ -11,7 +11,9 @@
 //!   the cylindrical face at the pick nearer to it, z out of the face's
 //!   end; a frame or a point is a fixed point with its axes; an edge point
 //!   the straight edge's middle. Picks are in the occurrence's component's
-//!   coordinates.
+//!   coordinates; the face or edge the snap names is found by its name
+//!   first, as SolidCraft finds it (a circle centre's pick is the centre,
+//!   off the face, mitcad#5520).
 //! - SolidCraft mates the origins (B's z against A's) unless `flip`;
 //!   MitCad's z axes point the same way unless `flip`: the flip is turned
 //!   over. The joint's values are its position, its limits MitCad's.
@@ -788,7 +790,7 @@ fn origin<K: Kernel>(
     match snap.get("type").and_then(Value::as_str).unwrap_or("") {
         "face_center" => {
             let pick = vec3(&snap["pick"]).ok_or("a face center without its pick")?;
-            let (body, face) = im.face_at(component, None, pick)?;
+            let (body, face) = im.face_named(component, None, pick, snap_name(snap, "face"))?;
             out["geometry"] = json!({"body": body.to_string(), "face": face});
             if snap.get("x").is_some_and(|x| !x.is_null()) {
                 notes.push("the turn of the origin's frame about z is MitCad's".to_owned());
@@ -796,7 +798,7 @@ fn origin<K: Kernel>(
         }
         "circle_center" => {
             let pick = vec3(&snap["pick"]).ok_or("a circle center without its pick")?;
-            let (body, face) = im.face_at(component, None, pick)?;
+            let (body, face) = im.face_named(component, None, pick, snap_name(snap, "face"))?;
             let shape = im.doc.body_shape(body).ok_or("the body is gone")?;
             let kernel = im.doc.kernel();
             let name: mitcad_model::FaceName =
@@ -864,7 +866,7 @@ fn origin<K: Kernel>(
         }
         "edge" => {
             let pick = vec3(&snap["pick"]).ok_or("an edge origin without its pick")?;
-            let (body, edge) = im.edge_at(component, None, pick)?;
+            let (body, edge) = im.edge_named(component, None, pick, snap_name(snap, "edge"))?;
             out["geometry"] = json!({"body": body.to_string(), "edge": edge});
             if snap.get("corner").is_some_and(|c| !c.is_null()) {
                 notes.push("an origin at an edge's corner is at the edge's middle".to_owned());
@@ -1007,4 +1009,14 @@ fn occurrence_path<K: Kernel>(
         .map(|o| im.component_of(o.component))
         .unwrap_or(ComponentUid::ROOT);
     Ok((chain.join("/"), component))
+}
+
+/// The face or edge name a snap saves beside its pick (`face`, `edge`):
+/// SolidCraft finds the geometry by it first (`Snap` in its
+/// `crates/doc/src/joints.rs`). A circle centre's pick is the circle's
+/// centre, off the round face it names (mitcad#5520).
+fn snap_name<'a>(snap: &'a Value, key: &str) -> Option<&'a str> {
+    snap.get(key)
+        .and_then(Value::as_str)
+        .filter(|n| !n.is_empty())
 }

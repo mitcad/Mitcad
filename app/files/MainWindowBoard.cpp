@@ -31,7 +31,7 @@ void MainWindow::registerBoardCommand() {
   CommandDef board;
   board.id = QStringLiteral("insert.board");
   board.name = tr("Insert Board…");
-  board.icon = QStringLiteral("insert-component");
+  board.icon = QStringLiteral("insert-board");
   board.tooltip = tr("Links a circuit board from its .kicad_pcb file with its components");
   board.kind = CommandDef::Kind::Action;
   board.mode = CommandDef::Mode::Model;

@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# Tube (mitcad#5761; app/COMMANDS.md "Tube"), in an empty design:
+#   1. Tube opened from the Solid tab's Create group, where it follows
+#      Cylinder, and placed on the XY plane by its row in the browser, with
+#      its defaults (Outer Diameter 20 mm, Inner Diameter 16 mm, Height
+#      30 mm): OK adds Tube1 (F1), one body of pi (10^2 - 8^2) 30 =
+#      1080 pi mm3 with four faces, two flat (the ends) and two
+#      cylindrical (the outside and the bore).
+#   2. Tube1 edited from the timeline: its values come back in the panel;
+#      Inner Diameter 20 mm (not below Outer Diameter) is refused in words
+#      on the panel; 12 mm makes the wall thicker, 1920 pi mm3.
+#   3. Undo and Redo go back to the first tube and to the thicker one.
+# The volumes and face counts are logged (MITCAD_LOG_VOLUMES=1 and the
+# captured numbers). Run by tools/ui-primitive-tube-test.sh (Linux),
+# tools/ui-windows-primitive-tube-test.ps1 (Windows) and
+# tools/ui-macos-primitive-tube-test.sh (macOS).
+expect-ever 'Browser arrow Root/Origin at' 30
+expect-ever '^Ribbon SOLID/CREATE at ' 30
+wait-idle
+
+# 1. Tube from the Create group, on XY.
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: .* [|] Cylinder [|] Tube [|] Cone [|] ' 10
+popup Tube
+expect-log '^Command Tube started' 30
+click-logged '^Browser arrow Root/Origin at '
+wait-idle 60
+expect-log '^Browser Root/Origin/XY at ' 10
+mark
+click-logged '^Browser Root/Origin/XY at '
+expect-log '^Place Tube: .*plane xy' 30
+wait-log '^Preview Tube: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added Tube as F1$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-bodies 1 3392.9200658769764
+capture-model-number tubeFaces '{"query":"faces","body":"F1.b0","limit":50}' total
+expect-near ${tubeFaces} 4 0 0
+capture-model-number tubeFlat '{"query":"faces","body":"F1.b0","surface":"plane"}' total
+expect-near ${tubeFlat} 2 0 0
+capture-model-number tubeRound '{"query":"faces","body":"F1.b0","surface":"cylinder"}' total
+expect-near ${tubeRound} 2 0 0
+
+# 2. Edited: an Inner Diameter not below Outer Diameter is refused, 12 mm
+# is taken.
+mark
+dblclick-logged '^Timeline Tube1 at '
+wait-log '^Editing F1 with Tube$' 30
+wait-log '^Preview Tube: ok' 60
+wait-idle
+expect-input-text diameter '^20([.]0+)? mm$'
+expect-input-text inner_diameter '^16([.]0+)? mm$'
+expect-input-text height '^30([.]0+)? mm$'
+mark
+type-in '^Panel Tube input inner_diameter at ' '20 mm'
+wait-log '^Preview Tube: failed: .*Inner Diameter must be above 0 and below Outer Diameter' 30
+wait-log '^Panel Tube error: .*Inner Diameter must be above 0 and below Outer Diameter' 10
+wait-idle
+mark
+type-in '^Panel Tube input inner_diameter at ' '12 mm'
+wait-log '^Preview Tube: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F1' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-bodies 1 6031.857894892403
+capture-model-number thickFaces '{"query":"faces","body":"F1.b0","limit":50}' total
+expect-near ${thickFaces} 4 0 0
+
+# 3. Undo: the first tube again; Redo: the thicker one.
+mark
+command edit.undo
+wait-idle
+expect-model-bodies 1 3392.9200658769764
+mark
+command edit.redo
+wait-idle
+expect-model-bodies 1 6031.857894892403
+expect-never 'OCCT view event failed|TestDriver: FAIL'

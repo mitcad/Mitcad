@@ -330,7 +330,27 @@ output) is in [Sketch-wide behaviour](#sketch-wide-behaviour).
     to the end of the last advance, also with `cap_height`) and `ink_top`
     (the top of the lines, a frame's top or `valign` top or middle, is the
     first line's highest outline point instead of the capitals' top or the
-    ascender); the `.ipt` import sets all three.
+    ascender); the `.ipt` import sets all three, Edit Text's Line Spacing
+    sets `line_spacing`.
+  - `width_scale` (percent of the font's width, default 100 and left out
+    of the file at 100): each glyph and its advance scaled along the
+    baseline; the wrap, the alignment, `fit` on a path and `spacing` take
+    the scaled widths.
+  - `frame_margin` (mm, default 0): a text in a frame wraps and aligns in
+    the frame less this on each of its four sides; a margin that leaves no
+    room is refused in words.
+  - `fit_frame`: a text in a frame that is taller than the frame less its
+    margin, or has a line wider than it (as the wrap measures lines), is
+    laid out smaller until it fits: its `height` and `line_spacing` by the
+    same factor, the largest that fits, never more than its own; the
+    `sketch` query's text then has `height_used` (mm), the height it is
+    laid out at.
+  - A driving angle dimension (`sketch.add_dimension`, type `angle`) on a
+    side of a text's frame turns the frame and the text: where the frame's
+    sides are held Horizontal and Vertical (a frame drawn with
+    `{"corner", "diagonal"}` at angle 0), those four constraints become
+    three Perpendicular ones first, so the frame stays square and the
+    dimension takes its turn.
 
   **Glyph contours.** Each glyph contour (`t9.g<k>.c<j>`, from the font's
   outlines through the kernel's `font_glyphs`; the bundled Droid Sans when
@@ -577,7 +597,14 @@ output) is in [Sketch-wide behaviour](#sketch-wide-behaviour).
     offset's corner, its height a point distance). A shared corner starts
     where the two offset curves cross, an arc's free ends at the source's
     angles, and each helper across an arc's gap where the solve holds it
-    (across the arc's middle, a circle's level with its centre).
+    (across the arc's middle, a circle's level with its centre). A helper
+    whose end on the source is an end of the source arc itself (`sketch.trim`
+    or `sketch.break` cut the source circle where the helper meets it, and
+    the shared end replaced the helper's point-on-curve) is not moved to the
+    middle: that end stays where the arc ends, the helper's other end goes
+    out along the radius through it, and the solve holds it only by the
+    arc's end. The trimmed arc keeps what the trim kept, the offset stays
+    live.
   - **Free ends stay where they are dragged.** A free end of a result is
     one no corner of the offset (two results' shared point, a round
     corner's arc), no active constraint or driving dimension
@@ -1834,9 +1861,32 @@ plane's frame unless they ask.
   its extrudes keep +Y). The command stays one undo step (`Add Sketch2`).
   `sketch.redefine_plane` with `upright` gives a sketch moved to a new
   plane the same frame, XZ's seen from FRONT too.
+- Planes that keep their own frame: a coordinate system and
+  a joint origin say their in-plane X and Y themselves, so `upright` is
+  not applied on them, by `sketch.create` or `sketch.redefine_plane`: the
+  sketch's x, y and normal are the frame's X, Y and Z, and no own frame is
+  stored. The upright turn is applied on the origin planes, construction
+  planes and faces as above; a developed face's sketch is upright already.
+- A coordinate system's YZ and XZ planes are own frames on it (`frame` in
+  the coordinate system's plane coordinates; with `frame`, `upright` does
+  nothing): `{"x_axis": [0, 1, 0], "y_axis": [0, 0, 1]}` lies on its YZ
+  plane (x along its Y, y along its Z, normal its X), `{"x_axis": [1, 0,
+  0], "y_axis": [0, 0, 1]}` on its XZ plane (x along its X, y along its Z,
+  normal its -Y, seen from its -Y as the origin's XZ is). Create Sketch
+  sends them for a pick of the triad's X or Y line. The sketch follows the
+  coordinate system when its references change.
+
+```json
+{"cmd": "sketch.create", "plane": "F5", "upright": true,
+ "frame": {"origin": [0, 0, 0], "x_axis": [0, 1, 0], "y_axis": [0, 0, 1]}}
+```
 
 Tests: `upright_frames_put_the_design_z_up` and
-`a_plane_seen_from_a_side_turns_its_normal_there` (`core/sketch/src/def.rs`).
+`a_plane_seen_from_a_side_turns_its_normal_there` (`core/sketch/src/def.rs`);
+`sketch_coordinate_system_5469_tests.rs` (`core/model-tests/sketch`: a
+coordinate system's and a joint origin's frame kept, its YZ and XZ planes
+following it), `cli.coordinate_system_sketch_reported` (a reported design)
+and `tools/ui-coordinate-system-sketch-test.sh` (the triad's lines).
 
 ### A sketch's origin on its plane
 
@@ -2149,7 +2199,11 @@ parameters, and the text follows it: `sketch.add_text`'s `height`,
 (`"height": "TextH"`, `"at": [0, "Width / 2 + 3 mm"]`, `"angle": "30 deg"`).
 `sketch.add_code` and `sketch.edit_code` take `module` (the module size,
 the code's `height`) and `at` (the corner of its modules) so too ([QR
-codes](#qr-codes)).
+codes](#qr-codes)). So do `line_spacing` (mm), `width_scale`
+(a plain number, percent) and `frame_margin` (mm) do too (slots
+`texts[t9].line_spacing`, `texts[t9].width_scale`,
+`texts[t9].frame_margin`); a negative line spacing or frame margin and a
+width scale of 0 % or less are refused in words.
 
 - A parameter's name makes the number follow that parameter; an
   expression of parameters becomes the sketch's own parameter of the
@@ -2472,8 +2526,8 @@ with a Korean note and Latin notes through both files;
 | `sketch.create` | `plane` (default `xy`; `xz`, `yz`, a construction plane `"F5"`, a planar face `{"face": …, "body": …}` (`body` optional; `placed`, a frame carried with the face, may be given, see [A face sketch keeps its place when the face tilts](core.md#a-face-sketch-keeps-its-place-when-the-face-tilts)) or a cylindrical or conical face `{"face": …, "body": …, "developed": {"angle": …}}`, see [Sketches on cylindrical and conical faces](#sketches-on-cylindrical-and-conical-faces)), `frame` (its own frame on the plane), `name` (optional; default the next `Sketch<n>`), `occurrence` and `context` (optional: a plane of another component, linked as `plane_link`, see [Geometry of other components](sketch-projections.md#geometry-of-other-components)), `upright` (default false; without `frame`: the frame that shows the design upright, see [An upright sketch frame](#an-upright-sketch-frame)), `origin` (optional: `"face_center"`, a vertex, an edge's centre or middle, or a construction point, see [A sketch's origin on its plane](#a-sketchs-origin-on-its-plane)), `project_face` (default false: on a planar face, its outline projected into the sketch, linked, in the same undo step; see [The face's outline in a sketch on a face](sketch-projections.md#the-faces-outline-in-a-sketch-on-a-face)), `project_face_construction` (default false: with `project_face`, the outline's curves are construction geometry, bounding no profile; see [The face's outline as construction geometry](sketch-projections.md#the-faces-outline-as-construction-geometry)) | adds a planar sketch at the timeline marker; one undo step `Add Sketch2`; result `uid`, `name`; with `project_face`, `projected` (the outline's entities) or `warnings` (why it was not projected); refusals of a plane or an origin as in [A sketch's origin on its plane](#a-sketchs-origin-on-its-plane) and [Sketches on cylindrical and conical faces](#sketches-on-cylindrical-and-conical-faces) |
 | `sketch.redefine_plane` | `plane` (optional, as `sketch.create`; left out: the sketch keeps its plane), `occurrence`, `context` (as `sketch.create`), `offset`, `x`, `y`, `angle` (values: numbers or expressions, kept as the sketch's own parameters; left out: kept, a plain zero: none), `flip` (left out: kept), `upright` (on a new plane: the upright frame), `origin` (as `sketch.create`, or `"plane"` for the plane's own; left out: kept on the same plane, dropped on another) | the sketch moved to another plane or face and placed there, its 2D coordinates kept; a plane or origin made at or after the sketch, or one the sketch does not find, is refused and the document is unchanged; result `uid`, `name`, `plane`, `plane_link`, `placement`, `plane_changed`, `label`, `parameters`, `warnings`, `frame`, `origin`, and `failed_features`; one undo step `Redefine Plane of Sketch1` (see [Redefine Sketch Plane](#redefine-sketch-plane)) |
 | `set_sketch_place` | `sketch` (a sketch of either kind, `sketch` or `spatial_sketch`), `occurrence` (the occurrence path from the root to the sketch's component, `O2`, `O1/O4`; empty or left out: none kept) | keeps the occurrence a sketch of a component placed several times was made at, display state saved with the design; an undo step `Place Sketch4` that recomputes nothing (none when nothing changes); refused for a sketch that is not there, a feature that is no sketch, or a path that is not one or does not lead to the sketch's component; answer `{}` (see [Where a sketch of a component placed several times was made](#where-a-sketch-of-a-component-placed-several-times-was-made)) |
-| `sketch.add_text` | `text` (may be left out with `value`), `height` (required), `at` (or `frame`; `at` is a position [x, y] only: a text has no point there), `angle`, `spacing` (percent) — `height`, `angle`, `spacing` and each coordinate of `at` a number or a parameter's name or an expression the text follows (see [Text numbers as parameters](#text-numbers-as-parameters)) — `font`, `bold`, `italic`, `align` (`left`, `center`, `right`), `valign` (`baseline`, `bottom`, `middle`, `top`), `frame` (three point ids, or `{"corner": [x, y], "diagonal": [x, y]}`: a new construction rectangle, turned by `angle`), `path` (`{"curve", "valign", "above", "fit"}`, see [Text on a path across the curve](#text-on-a-path-across-the-curve)), `flip_x`, `flip_y`, `cap_height`, `wrap`, `line_spacing`, `pen_align`, `ink_top`, `no_kerning`, `glyphs` (stored outlines, see the sketch definition's `texts`), `font_file` (a font file's path instead of `font`: the file's family becomes `font`, its outlines of the text are stored; a file that cannot be read or is not a font is refused), `value` (a text parameter's name or a text expression the text follows, [Text parameters](parameters.md#text-parameters)) | a text whose glyphs bound profiles; result `texts` [its id]; undo step `Add Text to Sketch1`; see [Sketch texts and QR codes](#sketch-texts-and-qr-codes) |
-| `sketch.edit_text` | `id`, and any of `text`, `at`, `height`, `angle`, `spacing` (each a number, or a parameter or expression the text follows; a number replaces one), `font`, `bold`, `italic`, `align`, `valign`, `path` (the whole path, with its `valign`; a path given drops the place's parameters), `flip_x`, `flip_y`, `cap_height`, `wrap`, `line_spacing`, `pen_align`, `ink_top`, `no_kerning`, `font_file` (a font file's path; `""` leaves the file for `font`), `value` (a text parameter's name or a text expression the text follows; `""` stops it following one and keeps its string, [Text parameters](parameters.md#text-parameters)) | the fields left out stay; a new `text`, `font`, `bold` or `italic` drops the text's stored `glyphs`; for a text in a font file it stores the file's outlines again (refused when the file is not there, or when its path came with the design and no `font_file` is given), and another `font` leaves the file; see [Sketch texts and QR codes](#sketch-texts-and-qr-codes) |
+| `sketch.add_text` | `text` (may be left out with `value`), `height` (required), `at` (or `frame`; `at` is a position [x, y] only: a text has no point there), `angle`, `spacing` (percent) — `height`, `angle`, `spacing` and each coordinate of `at` a number or a parameter's name or an expression the text follows (see [Text numbers as parameters](#text-numbers-as-parameters)) — `font`, `bold`, `italic`, `align` (`left`, `center`, `right`), `valign` (`baseline`, `bottom`, `middle`, `top`), `frame` (three point ids, or `{"corner": [x, y], "diagonal": [x, y]}`: a new construction rectangle, turned by `angle`), `path` (`{"curve", "valign", "above", "fit"}`, see [Text on a path across the curve](#text-on-a-path-across-the-curve)), `flip_x`, `flip_y`, `cap_height`, `wrap`, `line_spacing` (mm), `width_scale` (percent, default 100) and `frame_margin` (mm) — each a number or a parameter or expression the text follows —, `fit_frame`, `pen_align`, `ink_top`, `no_kerning`, `glyphs` (stored outlines, see the sketch definition's `texts`), `font_file` (a font file's path instead of `font`: the file's family becomes `font`, its outlines of the text are stored; a file that cannot be read or is not a font is refused), `value` (a text parameter's name or a text expression the text follows, [Text parameters](parameters.md#text-parameters)) | a text whose glyphs bound profiles; result `texts` [its id]; undo step `Add Text to Sketch1`; see [Sketch texts and QR codes](#sketch-texts-and-qr-codes) |
+| `sketch.edit_text` | `id`, and any of `text`, `at`, `height`, `angle`, `spacing` (each a number, or a parameter or expression the text follows; a number replaces one), `font`, `bold`, `italic`, `align`, `valign`, `path` (the whole path, with its `valign`; a path given drops the place's parameters), `flip_x`, `flip_y`, `cap_height`, `wrap`, `line_spacing`, `width_scale`, `frame_margin` (each a number or a parameter or expression the text follows), `fit_frame`, `pen_align`, `ink_top`, `no_kerning`, `font_file` (a font file's path; `""` leaves the file for `font`), `value` (a text parameter's name or a text expression the text follows; `""` stops it following one and keeps its string, [Text parameters](parameters.md#text-parameters)) | the fields left out stay; a new `text`, `font`, `bold` or `italic` drops the text's stored `glyphs`; for a text in a font file it stores the file's outlines again (refused when the file is not there, or when its path came with the design and no `font_file` is given), and another `font` leaves the file; see [Sketch texts and QR codes](#sketch-texts-and-qr-codes) |
 | `sketch.add_code` | `text` (the content), `at` (the lower left corner of its modules, default [0, 0]), `module` (the module size, mm, default 1) — `module` and each coordinate of `at` a number or a parameter's name or an expression the code follows — `angle` (radians, a number), `kind` (`qr`), `ecc` (`L`, `M` default, `Q`, `H`) | a text with `code` (see the sketch definition's `texts`), `texts` [its id]; undo step `Add QR Code to Sketch1`; a content no QR code holds (too long for the level) or a module size not greater than zero (with the values the expressions give) is refused in words; see [QR codes](#qr-codes) |
 | `sketch.edit_code` | `id` (`t5`), and any of `text`, `at`, `module` (`at` and `module` as in `sketch.add_code`; a number replaces a parameter), `angle`, `ecc` | undo step `Edit QR Code in Sketch1`; refused as `sketch.add_code` |
 | `sketch.explode_text` | `text` (`t5`: a text or a QR code) | the text becomes plain, unconstrained, not construction lines and splines (degree 2 or 3, by their control points) where it is laid out at the command, the pieces of each contour sharing their end points; its frame or path curve stays; later features' names of its pieces rewritten to the new curves (a name that cannot be mapped is a warning); result: the editing commands' fields (`entities`, `removed`: the text), `made` (the new curves in order: contour by contour, piece by piece), `rewritten` (`{"uid", "name"}` of each feature changed), `warnings`; undo step `Explode Text in Sketch1`; refused in words for a text that does not exist or has no outlines; see [Explode Text](#explode-text) |
@@ -3618,7 +3672,11 @@ Code: `core/sketch/src/modify.rs` (`SketchEdit::trim`, `extend`,
   piece has the old middle), and so do a line's `equal`, a `symmetric` of
   the curve and an arc length, each counted in `notes` in words; a line's
   `length` becomes a driven `distance` between its old ends, with a note.
-- **Refused** in words for a split at an end of the curve, where nothing
+- **At a joint**, `point` at an end of the curve where another curve ends
+  too, or where a point-to-point `coincident` holds another curve's end,
+  separates the joint instead ([Separating a joint](#separating-a-joint)):
+  `made` is the curve, `separated` says what was done.
+- **Refused** in words for a split at a free end of the curve, where nothing
   crosses it and no point lies on it (`crossings`), for a closed curve
   with fewer than two cuts or that `point` would open at one point, and
   for a projected curve (`sketch.convert_projected` first); an offset's
@@ -6134,3 +6192,244 @@ parameters; crossed radii keep one closed profile of the whole area) and
 (the reporter's design under `MITCAD_MITCAD_REPORTED`: solved, shown and
 one profile at 30 mm and at 15 and 40 mm; with the dimension removed, one
 degree of freedom, two rim drags, one undo; with it, nothing changes).
+
+## Separating a joint
+
+Where the ends of two or more curves are one point (a `coincident`
+between two curve ends merged them, a curve was drawn from another's end,
+`sketch.extend`, `sketch.trim` or `sketch.break` joined them), the curves
+share that point, and nothing but undo would part them.
+`sketch.separate_point` parts them again:
+
+```json
+{"cmd": "sketch.separate_point", "sketch": "F1", "point": "p3"}
+```
+
+| Command | Fields | Effect |
+|---|---|---|
+| `sketch.separate_point` | `point` (the shared point, or a curve's end that point-to-point `coincident` constraints hold at other curves' ends); `curves` (optional: only these curves get ends of their own) | each curve ending at `point` but the first (in the sketch's order) gets a new end point at the same place, and the point-to-point `coincident` constraints that hold other curves' ends at `point` are removed; with `curves`, only those curves are freed (the others keep the point; naming every curve there frees all but the first) and only the constraints that hold their ends go; result: `made` (the new points), `separated`, `notes`; one undo step (`Separate Joint in Sketch1`) and a work step `separate_point` |
+
+- **What goes where.** A constraint or a dimension on the point goes with
+  the end of the first curve of the joint it names (in the joint's
+  order): a `tangent` of the second curve with another curve at the point
+  goes to the second curve's new end. One that names no curve of the
+  joint (a distance to another point, a point on another curve) stays on
+  the point, the first curve's end. A `tangent` of two curves of the
+  joint stays at the first one's end.
+- **The answer.** `separated`: `point`, `freed` (`{curve, point}` for
+  each curve that got an end of its own), `released` (the `coincident`
+  constraints removed), `moved` and `stayed` (the constraints and
+  dimensions on the point that went with a freed curve's end or stayed).
+  `notes` say the same in words for the status line ("the joint was
+  separated: a curve got an end of its own where the curves met", "a
+  constraint or dimension went with the end of the curve it names").
+- **Refused** in words for a point where nothing is joined (no other
+  curve ends there and no `coincident` holds another curve's end there:
+  "nothing is joined at this point"), for a curve in `curves` that does
+  not end there, and for a shared point of projected geometry, of an
+  offset that follows its source, of a pattern or of a block instance.
+  The sketch's axis lines keep the origin and are never freed.
+- **Split at Point.** `sketch.break` with `mode` `point` at an end of the
+  curve does the same where curves are joined there: `made` is the curve
+  and `separated` the answer above. At a free end it is refused: "the
+  curve already ends there and nothing is joined there".
+- **The joints.** The `sketch` query lists `joints`: each point where the
+  ends of two or more curves meet that `sketch.separate_point` separates,
+  `{point, curves}` with the curves in the sketch's order (not the points
+  of projected geometry, offsets, patterns or blocks, and not the axes'
+  origin alone). Sketch mode draws the Coincident symbol at each; its
+  selection item is `joint:<point>`, and Delete (the key or the context
+  menu) sends `sketch.separate_point`. Separate ends that a `coincident`
+  holds show that constraint's own symbol, whose Delete removes it.
+
+Code: `core/sketch/src/separate.rs` (`SketchEdit::separate_point`,
+`joints`), `core/sketch/src/modify/breaks.rs`
+(`SketchEdit::break_or_separate`), `app/sketch/SketchOverlay.cpp`
+(`glyphEntries`), `app/sketch/SketchController.cpp` (`deleteSelection`).
+Tests: `core/sketch/src/separate_point_5551_tests.rs` (a merged joint of
+two lines separated and one line dragged away alone; Split at Point at
+the merged joint by its place and by its point; three curves at one
+point; only the curves named; a joint with a dimension and a tangent, the
+tangent staying or going with the freed line; separate ends held by a
+`coincident`, by `separate_point` and by Split at Point; a free end
+refused; the axes keep the origin), `tools/cli/tests/sketch_separate_point.json`
+(`cli.sketch_separate_point`: the joint listed, separated, undone, split
+at, refused at a free end) and the UI test
+`tools/ui-sketch-separate-joint-test.sh` (Windows and macOS wrappers:
+two lines joined with Coincident, the joint's symbol deleted and one line
+dragged away alone, the same with Split at Point).
+
+## Simplify Spline
+
+`sketch.simplify_spline` removes the points a
+spline's shape does not need, within a tolerance. The spline changes in
+place: the same id and kind, the same degree and rationality, no new
+point.
+
+```json
+{"cmd": "sketch.simplify_spline", "sketch": "F1", "curve": "c12", "tolerance": 0.01,
+ "keep_constrained": true, "keep_end_directions": true}
+```
+
+| Field | Meaning |
+|---|---|
+| `curve` | one `spline` (by control points, rational too) or `fitted_spline`, open or closed |
+| `tolerance` | how far the result may be from the original, mm; default 0.01; refused unless a number above 0 |
+| `keep_constrained` | default true: points with a constraint or a dimension, fixed points and fit points with their own tangent stay; false lets them go, their constraints and dimensions with them |
+| `keep_end_directions` | default true: an open spline keeps its end directions |
+
+- **How:** greedy removal by Remove Point's own operation
+  ([`sketch.remove_spline_point`](#remove-point-on-a-spline)). Each step
+  tries removing every point that may go (a fitted spline fitted again
+  through the rest, a control point removed with one knot), takes the
+  trial nearest the original (on a tie the first in the stored order) and
+  makes it when it is within the tolerance; the spline is solved again
+  after each removal, and the steps end when no trial fits.
+- **Deviation:** measured both ways by sampling, as Convert to Curve's
+  check: from points along the spline as it was when the command started
+  to the trial, and from points along the trial back; the larger counts.
+- **Kept:** an open spline's ends; a closed spline by control points'
+  closing point; points other curves use; with `keep_constrained` the
+  constrained, dimensioned and fixed points and own tangents; a spline by
+  control points' corners (an interior knot as often as the degree): the
+  corner's point and knot stay and its directions on both sides do not
+  turn, likewise a closed one's directions where it closes; with
+  `keep_end_directions` a spline by control points keeps its end
+  directions (within rounding: an exact knot removal does), and a fitted
+  spline's ends get their own tangents in the directions they had (an end
+  a Tangent or Smooth already holds keeps that). A trial that would move a
+  point that stays put (shared, fixed, constrained, an end or a corner's
+  point) is not made. Conditions on the curve itself stay.
+- **Checked:** the sketch is solved once more at the end; a solved spline
+  further from the original than the tolerance, or a sketch that no
+  longer solves, is refused in words and nothing changes.
+- **Unchanged, not refused:** when no point goes the design and its undo
+  history stay as they are and `unchanged` says why: `fewest_points` (an
+  open fitted spline has 2, a closed one 3, a spline by control points
+  its degree + 1), `all_kept` (every point is kept) or
+  `none_within_tolerance`.
+- **Refused in words:** a curve that is no spline, a projected spline, a
+  derived offset's spline (also a linked Convert to Curve's spline and a
+  block instance's), an equation curve, a fixed spline, a tolerance that
+  is not a number above 0.
+- A pattern's spline is freed from its pattern, as Remove Point frees it
+  (a note says so).
+- One undo step `Simplify Spline in <sketch>`; none when nothing changed.
+
+The answer has the editing commands' fields (when points went) and
+`simplify`: `curve`, `status` (`simplified` or `unchanged`), `unchanged`
+and `reason` (null when points went), `points_before`, `points_after` (a
+closed control point spline's closing point counted once),
+`removed_points`, `removed_conditions` and `removed_condition_kinds`
+(each `{"id", "dimension", "type"}`: what went with the points),
+`deviation` and `tolerance` (mm), and `original` (`type` and `geometry`
+of the spline as it was, as the `sketch` query gives a curve's; the
+panel draws it behind the preview).
+
+The app: **Simplify Spline…** in the sketch's Modify group and in a
+spline's context menu, with Tolerance, Keep Constrained Points, Keep End
+Directions and Show Curvature ([app/COMMANDS.md](../../../../app/COMMANDS.md#simplify-spline-mitcad5550)).
+
+Code: `core/sketch/src/simplify_spline.rs`,
+`core/model-api/src/sketch_simplify_spline.rs`,
+`mitcad_solver::fitted_spline_2d` (the solve's interpolation for the
+trials). Tests: `core/sketch/src/simplify_spline_5550_tests.rs` (exact
+knot removal, a rational quadratic, collinear points, a sine with and
+without end directions, protected points, a corner knot, a closed
+spline, nothing to simplify, refusals),
+`core/model-tests/sketch-curves/src/sketch_simplify_spline_5550_tests.rs`
+(the answer, undo and redo, no undo step when unchanged, each preview
+from the original, a dimensioned point kept or going with its dimension,
+a pattern freed, refusals, saved and opened again) and
+`tools/cli/tests/sketch_simplify_spline.json`.
+
+## Sketch Fillet on a mirrored arc
+
+`sketch.fillet` at a corner of a circular arc that a `symmetric` of the
+whole curve ties to another arc (as `sketch.mirror` ties a copied arc, or
+such a constraint added directly, also one of the ends only) rounds only
+the picked corner:
+
+- Before the arc's end moves to the fillet, the symmetry moves to a new
+  construction arc along the arc's old extent (its **full side**: the
+  same centre and the old ends), as `sketch.trim` and `sketch.extend` do
+  ([`whole_full_side`](../../../sketch/src/modify.rs)). The symmetry keeps
+  its strength (`radii`, `centres`). So the other arc keeps its ends where
+  they were, joined to its neighbours, and its own corners can be rounded
+  in turn, by curves or by corner points, one after another in either
+  order or all at once.
+- Either arc of the pair, and either arc of a line–arc or arc–arc corner,
+  is handled; a line's symmetry already moved to the line's full side
+  ([Sketch Chamfer and Fillet keep midpoints and equal
+  lengths](#sketch-chamfer-and-fillet-keep-midpoints-and-equal-lengths)).
+- The old corner stays as a point on the arc's circle. While the arc and
+  its full side still share the arc's other end, the full side holds the
+  corner there; the point-on-curve that a fillet of an arc otherwise adds
+  is left out, as it would repeat that. A fillet at the arc's other end
+  adds it, which ties the arc to the full side's circle.
+- The sketch solves with no new conflict or repeat and the freedom it had;
+  a later dimension change still moves both arcs together. Each fillet is
+  one undo step.
+
+Code: `core/sketch/src/modify.rs` (`SketchEdit::fillet_curves`,
+`keep_shared_corner`, `on_concentric_arc`). Tests:
+`core/sketch/src/fillet_mirror_5730_tests.rs` (a shallow arc mirrored
+about a fixed line and its copy joined by sides 63.5 mm long: the pairs
+rounded one after another in both orders, sides sharing the ends or held
+to them, a side arc for arc–arc corners, a pair tied directly at full
+strength, without radii and by the ends only, all four corners at once by
+points and by curves, a height change afterwards; an arc without a
+symmetry keeps its point-on-curve) and
+`core/model-tests/sketch-curves/src/sketch_fillet_mirror_5730_tests.rs`
+(the same profile through the commands: curve and point picks, both
+orders, all four at once, one closed region with four tangent fillets,
+undo and redo of each step).
+
+## One sketch per DXF layer
+
+`sketch.import_dxf_layers` (Insert DXF's **One sketch per layer**) brings the chosen layers of a DXF drawing into new sketches, one
+sketch per layer, each named as its layer, in one command:
+
+```json
+{"cmd": "sketch.import_dxf_layers", "plane": "xy", "path": "/drawings/plate.dxf",
+ "at": [10, 10], "layers": ["Outline", "Notes"]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `plane`, `occurrence`, `context` | the plane of every new sketch, as `sketch.create`'s: an origin plane, a construction plane, a planar face (`{"face", "body"}`), and where it was picked |
+| `path` | the `.dxf` file |
+| `unit` | the unit of a drawing that names none: `mm` (default), `cm`, `m`, `in`, `ft`; a drawing's own unit wins |
+| `at` | where the drawing's origin goes, in sketch coordinates, the same for every sketch (default [0, 0]); the application works it out once from the box of all the checked layers (Lower left corner, Center) |
+| `layers` | the layers, one sketch each, in this order (required; a layer named twice makes one sketch). The reader's layer `0` is the layer of an entity whose file names none |
+
+- The file is read and converted to millimetres once and split by layer
+  in one pass (`mitcad_dxf::Drawing::on_each_layer`) before any geometry
+  goes in. Each layer's entities are inserted as `sketch.import_dxf`
+  inserts a drawing, on their own: no end of one layer is joined to an
+  end of another.
+- A sketch is named as its layer; two sketches, or a sketch and an older
+  feature, may share the name. A blank layer name gets the ordinary
+  generated name (`Sketch3`). Address the sketches by the `uid`s the
+  answer gives, not by name.
+- One undo step `Insert plate.dxf` for all of them; Redo brings them all
+  back. Nothing is made when the list is empty, when the drawing has
+  nothing on a listed layer, or when a layer cannot be inserted, also one
+  whose entities are all left out (nothing a sketch can take): the refusal
+  names the layer, and every sketch made for the file before it goes
+  again, with no step left to redo.
+- The answer: `sketches`, one per layer in the order of `layers`, each
+  `{"uid", "name", "layer", "curves", "points", "text_count",
+  "region_count", "warnings"}` (`warnings` the entities left out of that
+  layer), and the totals `curves`, `points`, `text_count` and `warnings`
+  (the reader's warnings and every layer's).
+- A file IO command: refused to external clients, as `sketch.import_dxf`.
+  `sketch.import_dxf` stays as it was: one sketch, all the layers or the
+  ones listed.
+
+Code: `core/model-api/src/sketch_dxf_layers.rs`,
+`core/dxf/src/types.rs` (`Drawing::on_each_layer`); the dialog
+`app/files/FileDialogs.cpp` (`askDxfInsert`) and
+`app/files/MainWindowFiles.cpp` (`MainWindow::importDrawing`). Tests:
+`core/model-tests/api/src/dxf_layer_sketches_5748_tests.rs`, the shared
+UI script `tools/ui-scripts/dxf-layer-sketches.mitcad-ui`.

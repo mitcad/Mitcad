@@ -38,6 +38,6 @@ focus-main
 
 # The inserted label names a field and keeps its original case.
 command insert.image_reference
-expect-ever '^Message band: hint Опорне зображення[.] Виберіть об’єкт для поля «площина»[.]' 10
+expect-ever '^Message band: hint Опорне зображення[.] Виберіть об’єкт для поля «Площина»[.]' 10
 key Escape
 focus-main

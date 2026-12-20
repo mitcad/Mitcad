@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# Place Component's view hint whole and in the free room (mitcad#5568), in
+# an empty design (place-on-ground.json) with the bin of
+# place-on-ground-bin.json in the test's library:
+#   1. a wide window (1900 x 1000): Insert from Library places the bin; the
+#      view's hint says its whole sentence, and the message band names
+#      Place On as the panel shows it and says what to do;
+#   2. the checkpoint `sleep 301`: the hint's place, the cards and the
+#      orientation cube's corner as they are then (read by the test);
+#   3. a narrow window (1000 x 720), the checkpoint `sleep 302`.
+# Run by tools/ui-view-hint-whole-test.sh in the Floating and the Docked
+# layout.
+expect-ever 'View area'
+wait-idle
+window-resize 1900 1000
+sleep 500
+wait-idle
+
+# 1. Insert from Library: Place Component with its hint.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+type 'Bin'
+wait-log '^Library browser selected test-ground/bin: version '
+wait-log '^Library form of test-ground/bin$'
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-ground/bin$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^View hint Place Component: Click where Bin mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin$'
+expect-ever '^Message band: hint Place Component: Click a face, a plane, a hole or a baseplate grid for Place On, or press Enter to drop it in at the origin[.]' 10
+expect-no-log '^Message band: hint Place Component: select place on'
+wait-log '^Inspect Place Component: place part Bin: no pick, shown at the origin with options .*, Enter drops it in$' 30
+wait-idle
+sleep 800
+wait-idle
+
+# 2. The wide window's checkpoint.
+sleep 301
+
+# 3. A narrow window and its checkpoint.
+window-resize 1000 720
+sleep 800
+wait-idle
+sleep 302
+
+key Escape
+wait-idle

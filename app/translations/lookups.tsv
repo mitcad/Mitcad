@@ -4784,12 +4784,14 @@ QObject	z(t)		-
 QObject	● Used in this design		-
 RemoteController	&Dismiss		-
 RemoteController	S&ync Now		-
+RenderDevice	CPU: %1		-
 RibbonLabel	3D Roughing		-
 RibbonLabel	Add		-
 RibbonLabel	Add Light		-
 RibbonLabel	Analysis		-
 RibbonLabel	Angle		-
 RibbonLabel	Animate		-
+RibbonLabel	Annotations		-
 RibbonLabel	Appearance		-
 RibbonLabel	Appearances		-
 RibbonLabel	Arc		-
@@ -4848,7 +4850,6 @@ RibbonLabel	Midplane		-
 RibbonLabel	Mount		-
 RibbonLabel	Nest		-
 RibbonLabel	New Setup		-
-RibbonLabel	Notes		-
 RibbonLabel	Offset		-
 RibbonLabel	Offset Curve		-
 RibbonLabel	On Face		-
@@ -7899,8 +7900,6 @@ mitcad::StartPage	Browse your files		-
 mitcad::StartPage	Close		-
 mitcad::StartPage	Closes the notice		-
 mitcad::StartPage	Community		-
-mitcad::StartPage	Component Libraries		-
-mitcad::StartPage	Connect AI Assistant		-
 mitcad::StartPage	Connected without an account		-
 mitcad::StartPage	Connects MitCad to MitCad Cloud: you sign in once in your browser		-
 mitcad::StartPage	Create a design or pick up where you left off.		-
@@ -7911,7 +7910,6 @@ mitcad::StartPage	Every recent design		-
 mitcad::StartPage	Feedback with files, no browser		-
 mitcad::StartPage	Finds the designs, projects and cloud folders whose name holds the text		-
 mitcad::StartPage	Import File…		-
-mitcad::StartPage	Keyboard Shortcuts		-
 mitcad::StartPage	Learn step by step in a design		-
 mitcad::StartPage	MitCad Cloud		-
 mitcad::StartPage	MitCad Cloud storage		-
@@ -7951,10 +7949,8 @@ mitcad::StartPage	The reports you sent to MitCad Cloud, their status and the rep
 mitcad::StartPage	Tools and workflows		-
 mitcad::StartPage	Turn on MitCad Cloud		-
 mitcad::StartPage	Turning it on signs you in and accepts the %1; see the %2.		-
-mitcad::StartPage	Tutorials		-
 mitcad::StartPage	Undo		-
 mitcad::StartPage	Undoes the last move, rename or delete		-
-mitcad::StartPage	User Guide		-
 mitcad::StartPage	Welcome to MitCad		-
 mitcad::StartPage	What's New in %1		-
 mitcad::StartProjectCard	Cancel		-
@@ -8207,7 +8203,6 @@ mitcad::ViewController	Browser Activate button:		-
 mitcad::ViewController	Browser Show eye:		-
 mitcad::ViewController	Browser row spacing:		-
 mitcad::ViewController	C&amera:		-
-mitcad::ViewController	CPU: %1		-
 mitcad::ViewController	Camera		-
 mitcad::ViewController	Cancel the command, step back in a sketch tool, clear the selection		-
 mitcad::ViewController	Card		-

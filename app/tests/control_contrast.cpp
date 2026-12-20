@@ -27,6 +27,13 @@
 //      not the palette's (mitcad#2955; pure red and green here): none of
 //      them shows, the band does and the row's text reads on it at least
 //      3:1; the table's plain delegate shows the red.
+//   9. the same table (Edit Parameters', mitcad#5611) with its cells
+//      painted through TableCellDelegate, on a style that frames the
+//      current cell square in pure red, with the palette's highlight pure
+//      red: a current spanned group row with nothing selected ("Published")
+//      and a current row of cells show no red pixel and no frame or fill
+//      across the row; selected, the row is the band with a rounded corner.
+//      The table's plain delegate shows the red frame.
 // The run's style, palette and Icon size are put back.
 #include "UnitTests.hpp"
 
@@ -40,6 +47,7 @@
 #include <QApplication>
 #include <QColor>
 #include <QImage>
+#include <QItemSelectionModel>
 #include <QLineEdit>
 #include <QPainter>
 #include <QPalette>
@@ -416,6 +424,107 @@ void ownSelectionTests(bool dark, const QString& portable) {
   }
 }
 
+// Item 9: a style that frames the current cell square in the highlight's
+// pure red, as a platform style frames a table's current row (mitcad#5611).
+class FocusFrameStyle : public QProxyStyle {
+public:
+  using QProxyStyle::QProxyStyle;
+
+  void drawPrimitive(PrimitiveElement element, const QStyleOption* option, QPainter* painter,
+                     const QWidget* widget) const override {
+    if (element == PE_FrameFocusRect) {
+      painter->save();
+      painter->setPen(kSystemHighlight);
+      painter->setBrush(Qt::NoBrush);
+      painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+      painter->restore();
+      return;
+    }
+    QProxyStyle::drawPrimitive(element, option, painter, widget);
+  }
+};
+
+void currentRowTests(bool dark, const QString& portable) {
+  QPalette palette = mitcad::themePalette(dark);
+  for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive}) {
+    palette.setColor(group, QPalette::Highlight, kSystemHighlight);
+    palette.setColor(group, QPalette::HighlightedText, kSystemHighlightedText);
+  }
+  QApplication::setPalette(palette);
+  const QString theme = dark ? QStringLiteral("dark") : QStringLiteral("light");
+  FocusFrameStyle style(QStyleFactory::create(portable));
+  for (const bool cells : {true, false}) {
+    for (const bool groupRow : {true, false}) {
+      for (const bool selected : {false, true}) {
+        BandTable table;
+        table.setStyle(&style);
+        if (cells) {
+          table.setItemDelegate(new mitcad::TableCellDelegate<QStyledItemDelegate>(&table));
+        }
+        table.setColumnCount(3);
+        table.setHeaderHidden(true);
+        table.setRootIsDecorated(false);
+        table.resize(320, 140);
+        auto* group = new QTreeWidgetItem(&table, {QStringLiteral("Published")});
+        group->setFirstColumnSpanned(true);
+        auto* row = new QTreeWidgetItem(group, {QStringLiteral("Width"), QStringLiteral("mm"), QStringLiteral("3")});
+        group->setExpanded(true);
+        QTreeWidgetItem* chosen = groupRow ? group : row;
+        table.show();
+        table.activateWindow();
+        QApplication::processEvents();
+        table.setFocus(Qt::OtherFocusReason);
+        QApplication::processEvents();
+        if (selected) {
+          table.setCurrentItem(chosen);
+        } else {
+          table.setCurrentItem(chosen, 0, QItemSelectionModel::NoUpdate);
+          table.clearSelection();
+        }
+        const QString name =
+            QStringLiteral("%1 table with a current row, %2, %3, %4")
+                .arg(theme, cells ? QStringLiteral("cell delegate") : QStringLiteral("plain delegate"),
+                     groupRow ? QStringLiteral("group row") : QStringLiteral("cell row"),
+                     selected ? QStringLiteral("selected") : QStringLiteral("nothing selected"));
+        CHECK(table.hasFocus(), name + QStringLiteral(": no focus, so no current-row mark to check"));
+        const QImage whole = table.grab().toImage();
+        const QImage image = whole.isNull() ? QImage() : whole.copy(table.viewport()->geometry());
+        CHECK(!image.isNull(), name);
+        if (image.isNull()) {
+          continue;
+        }
+        if (!cells) {
+          // The style's square frame of the current cell: what the check
+          // finds.
+          CHECK(systemColoured(image) > 0, name + QStringLiteral(": no focus frame to find"));
+          continue;
+        }
+        CHECK(systemColoured(image) == 0,
+              name + QStringLiteral(": %1 pixel(s) in the style's highlight or focus frame colours")
+                         .arg(systemColoured(image)));
+        const QRect rect = table.visualItemRect(chosen);
+        const int mid = rect.center().y();
+        const QColor base = palette.color(QPalette::Base);
+        const QColor edge = image.pixelColor(0, mid);
+        const QColor inside = image.pixelColor(image.width() - 6, mid);
+        CHECK(distance(edge, base) <= 2, name + QStringLiteral(": the row reaches the edge (%1)").arg(edge.name()));
+        if (!selected) {
+          // No square band or frame across the current row.
+          CHECK(distance(inside, base) <= 2, name + QStringLiteral(": %1 across the current row").arg(inside.name()));
+          const QColor top = image.pixelColor(image.width() / 2, rect.top());
+          CHECK(distance(top, base) <= 2, name + QStringLiteral(": a frame %1 along the current row").arg(top.name()));
+          continue;
+        }
+        CHECK(distance(inside, base) > 8, name + QStringLiteral(": no band (%1 on %2)").arg(inside.name(), base.name()));
+        CHECK(inside.blue() > inside.red(), name + QStringLiteral(": the band %1 is not the accent's").arg(inside.name()));
+        const QColor corner = image.pixelColor(mitcad::panel::kRowInset, rect.top() + 1);
+        CHECK(distance(corner, base) < distance(corner, inside),
+              name + QStringLiteral(": the corner %1 is square (the band %2)").arg(corner.name(), inside.name()));
+      }
+    }
+  }
+}
+
 } // namespace
 
 int controlContrastTests() {
@@ -483,6 +592,8 @@ int controlContrastTests() {
   tableRowTests(true);
   ownSelectionTests(false, portable);
   ownSelectionTests(true, portable);
+  currentRowTests(false, portable);
+  currentRowTests(true, portable);
 
   QApplication::setStyle(keptStyle);
   QApplication::setPalette(keptPalette);

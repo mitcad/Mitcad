@@ -1,0 +1,195 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset: a face rebuilt before one of its edges was rebuilt for another face
+is built again; a degenerated edge that is the offset of no edge is no
+cone's apex; continuity is coded only between offset faces (mitcad#5367).
+
+A reported body joined of a plate 2 thick, a loft from its top to a circle,
+a ball on that circle and a cylinder of the ball's radius (the ball meets
+the loft at 1.7 degrees at a vertex of tolerance 0.55 and tangentially past
+it), shelled inside with the plate's bottom and the tube's end removed,
+the arc join (MitCad's Rounded): the offset failed at every thickness from
+0.1 to 1 ("the offset faces do not close up"), the closed offset raised
+BRepAlgo_Image::FirstImageFrom.
+
+- BRepOffset_MakeLoops::BuildFaces rebuilds the faces not touched by the
+  intersections one after another, each with its edges as they are when its
+  turn comes. The tube round the edge between the plate's side and the loft
+  (an inside edge, which the inward arc join rounds) kept that edge, which
+  had no image yet; the loft's offset, built after it, rebuilt the edge
+  with the vertex another of its edges had been cut at and bound the copy
+  as the edge's image. The two faces held different edges, the shells had
+  that edge free twice, and the offset was not done (which side depended on
+  the order of the faces). After the pass, a face whose faces still hold an
+  edge that has an image since is built again from the edges' images,
+  until none is left so.
+- CorrectConicalFaces took a degenerated edge of an offset face whose curve
+  stays sin(1.7 degrees) times the offset from its vertex (above the 2 %
+  bound of patch 5056) for a cone's apex and asked the edge it is the offset
+  of, which it is not (Root threw). Such an edge is a point within its
+  vertex's tolerance (0.55), as below that bound: the tolerance is widened
+  to the curve where narrower.
+- EncodeRegularity asked the root of each face the edge's ascendants hold;
+  a face that is no offset face has none (Root threw). Such an edge is left
+  as it is.
+
+With these the wall 1 inside is built, valid, 6129.65 mm3 (0.97 times the
+kept faces' area times the wall), and the closed offsets 1 and 2 inside of
+the body with the removed faces moved out by a quarter of the wall are
+valid. The wall 2 inside still fails: the plate is 2 thick and strips of
+the ball's side are narrower than the wall, so their offsets vanish in it.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
+index be5b4cdf..f9c4a9a9 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
+@@ -980,13 +980,9 @@ void BRepOffset_MakeLoops::BuildFaces(const NCollection_List<TopoDS_Shape>& LF,
+   // Loop on all faces //.
+   //----------------------------------
+   Message_ProgressScope aPS(theRange, "Building faces", LF.Extent());
+-  for (itr.Initialize(LF); itr.More(); itr.Next(), aPS.Next())
+-  {
+-    if (!aPS.More())
+-    {
+-      return;
+-    }
+-    TopoDS_Face F = TopoDS::Face(itr.Value());
++  // (mitcad#5367) One face rebuilt: as the loop below did it, now also for
++  // a face built before one of its edges was rebuilt for another face.
++  const auto aBuildFace = [&](const TopoDS_Face& F) {
+     Loops.Init(F);
+     ToRebuild = false;
+     NCollection_List<TopoDS_Shape> AddedEdges;
+@@ -1122,6 +1118,77 @@ void BRepOffset_MakeLoops::BuildFaces(const NCollection_List<TopoDS_Shape>& LF,
+         }
+       }
+     }
++  };
++  for (itr.Initialize(LF); itr.More(); itr.Next(), aPS.Next())
++  {
++    if (!aPS.More())
++    {
++      return;
++    }
++    aBuildFace(TopoDS::Face(itr.Value()));
++  }
++  // (mitcad#5367) A face is rebuilt with its edges as they are when its
++  // turn comes: an edge that has no image yet is kept as it is, and a face
++  // rebuilt later may then rebuild that edge (its vertices replaced by
++  // those of edges cut before), so that the two faces of the edge hold
++  // different edges and the shell does not close there (a reported body
++  // joined of a plate, a loft, a ball and a cylinder, shelled inside with
++  // the arc join: the tube round the edge between the plate's side and the
++  // loft kept the edge, the loft's offset took its rebuilt copy, and the
++  // offset was not done, "the offset faces do not close up"). A face whose
++  // faces still hold an edge rebuilt since is built again from the edges'
++  // images, until none is left so.
++  for (int aPass = 0; aPass < LF.Extent(); ++aPass)
++  {
++    NCollection_List<TopoDS_Shape> aStale;
++    for (itr.Initialize(LF); itr.More(); itr.Next())
++    {
++      const TopoDS_Shape&            aF = itr.Value();
++      NCollection_List<TopoDS_Shape> aBuilt;
++      if (Image.HasImage(aF))
++      {
++        Image.LastImage(aF, aBuilt);
++      }
++      else
++      {
++        aBuilt.Append(aF);
++      }
++      bool bStale = false;
++      for (itl.Initialize(aBuilt); itl.More() && !bStale; itl.Next())
++      {
++        for (TopExp_Explorer aExp(itl.Value(), TopAbs_EDGE); aExp.More() && !bStale; aExp.Next())
++        {
++          const TopoDS_Shape& aE = aExp.Current();
++          if (!Image.HasImage(aE))
++          {
++            continue;
++          }
++          const NCollection_List<TopoDS_Shape>& aLCE = Image.Image(aE);
++          bStale = !(aLCE.Extent() == 1 && aLCE.First().IsSame(aE));
++        }
++      }
++      if (bStale)
++      {
++        aStale.Append(aF);
++      }
++    }
++    if (aStale.IsEmpty())
++    {
++      break;
++    }
++    for (itr.Initialize(aStale); itr.More(); itr.Next())
++    {
++      const TopoDS_Shape& aF = itr.Value();
++      if (Image.HasImage(aF))
++      {
++        const NCollection_List<TopoDS_Shape> aOld = Image.Image(aF);
++        for (itl.Initialize(aOld); itl.More(); itl.Next())
++        {
++          Image.Remove(itl.Value());
++        }
++      }
++      aBuildFace(TopoDS::Face(aF));
++    }
+   }
+   Loops.GetVerticesForSubstitute(myVerVerMap);
+   if (myVerVerMap.IsEmpty())
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 381bc333..aaad06de 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -7913,6 +7913,22 @@ void BRepOffset_MakeOffset::CorrectConicalFaces()
+             }
+             continue;
+           }
++          // (mitcad#5367) Nor is a degenerated edge that is the offset of
++          // no edge of the shape: only an edge's offset ends in a cone's
++          // apex (the root below). On a reported joined body, where a ball
++          // meets a loft at 1.7 degrees at a vertex of tolerance 0.55, an
++          // offset face ends in a degenerated edge round that vertex, its
++          // curve sin(1.7 degrees) times the offset from it: a point within
++          // the vertex's tolerance (widened to the curve where narrower),
++          // as above; asking its root threw.
++          if (!myInitOffsetEdge.IsImage(anEdge))
++          {
++            if (!aDegVertex.IsNull() && aSpread > BRep_Tool::Tolerance(aDegVertex))
++            {
++              BRep_Builder().UpdateVertex(aDegVertex, aSpread);
++            }
++            continue;
++          }
+           // Cones.Append( aFace );
+           // Circs.Append( anEdge );
+           // TopoDS_Vertex Vdeg = TopExp::FirstVertex( anEdge );
+@@ -7962,7 +7978,9 @@ void BRepOffset_MakeOffset::CorrectConicalFaces()
+       for (Explo.Init(aFace, TopAbs_EDGE); Explo.More(); Explo.Next())
+       {
+         DegEdge = TopoDS::Edge(Explo.Current());
+-        if (BRep_Tool::Degenerated(DegEdge))
++        // (mitcad#5367: a degenerated edge that is the offset of no edge has
++        // no apex, see above)
++        if (BRep_Tool::Degenerated(DegEdge) && myInitOffsetEdge.IsImage(DegEdge))
+         {
+           TopoDS_Edge   OrEdge = TopoDS::Edge(myInitOffsetEdge.Root(DegEdge));
+           TopoDS_Vertex VF     = TopExp::FirstVertex(OrEdge);
+@@ -9799,6 +9817,15 @@ void BRepOffset_MakeOffset::EncodeRegularity()
+     {
+       continue;
+     }
++    // (mitcad#5367) Only the faces built as offsets of the shape's faces,
++    // edges or vertices have a root to code the continuity by: a face the
++    // edge's ascendants hold besides (on a reported joined body, shelled
++    // inside with the arc join) threw here, and the offset that was built
++    // failed at its last steps. Such an edge is left as it is.
++    if (!myInitOffsetFace.IsImage(F1) || !myInitOffsetFace.IsImage(F2))
++    {
++      continue;
++    }
+ 
+     const TopoDS_Shape& Root1 = myInitOffsetFace.Root(F1);
+     const TopoDS_Shape& Root2 = myInitOffsetFace.Root(F2);

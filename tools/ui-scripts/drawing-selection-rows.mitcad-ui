@@ -1,0 +1,200 @@
+# SPDX-License-Identifier: MIT
+# The shared rows of several selected drawing items (mitcad#5471, GitHub
+# mitcad/Mitcad#1749) on drawing-selection-rows.json: Drawing1 with the
+# front view 1 (Hidden Edges on) and the top view 2 (off), both base views
+# at 1:1, three linear dimensions on view 1 (annotations 1 to 3, the second
+# with the prefix Ø) and the text ALPHA (annotation 4). Run in the Docked
+# layout and in the Floating one.
+#   1. Views 1 and 2 by Ctrl+click: Scale and Rotation shared, Hidden Edges
+#      partly checked. Scale 1:2 sets both as one undo step; one Undo
+#      restores both. A click on Hidden Edges sets it in view 2 (view 1
+#      has it); Undo. The right-click menu on view 2 turns Hidden Edges on
+#      in both the same way; Undo.
+#   2. The three dimensions by a crossing box: Prefix blank (they differ),
+#      left blank changes nothing; 2X typed sets all three. Decimals 1,
+#      Text Before, Arrows and Text Height each set all three; one Undo
+#      takes the last back from all three.
+#   3. ALPHA and dimension 1 (Ctrl+click): Text Height and Color only;
+#      Text Height sets both; Undo.
+# Run by tools/ui-drawing-selection-rows-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-log '^Drawing view 2 at '
+wait-log '^Drawing annotation 4 at '
+wait-idle
+
+# 1. Two views by Ctrl+click.
+mark
+click-logged '^Drawing view 1 at '
+wait-log '^Drawing view 1 selected$'
+wait-idle
+mark
+click-logged '^Drawing view 2 at ' ctrl
+wait-log '^Drawing selection: view 1, view 2$'
+wait-log '^Drawing panel selection rows: Scale 1:1 [|] Rotation 0 [|] Hidden Edges mixed [|] Tangent Edges (on|off) [|] Shaded off [|] Center Marks (on|off)$'
+wait-log '^Drawing panel drawingSelectionScale at '
+wait-log '^Drawing panel drawingSelectionStyle_hidden_lines at '
+expect-no-log '^Drawing panel selection Color'
+wait-idle
+expect-widget-property drawingSelectionStyle_hidden_lines tristate true
+
+# Scale 1:2: both views, one step; one Undo restores both.
+capture-undo-depth views
+mark
+qt-choice drawingSelectionScale '1:2'
+wait-log '^Drawing command: \[(?=.*"view":1)(?=.*"view":2)(?=.*"scale":"1:2")'
+wait-log '^Drawing panel selection rows: Scale 1:2 [|] '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${views} 1
+mark
+key ctrl+z
+wait-log '^Drawing panel selection rows: Scale 1:1 [|] '
+wait-idle
+expect-undo-depth ${views} 0
+
+# Hidden Edges partly checked: a click turns it on in view 2.
+mark
+click-logged '^Drawing panel drawingSelectionStyle_hidden_lines at '
+wait-log '^Drawing command: \[(?=.*"view":2)(?=.*"hidden_lines":true)'
+wait-log '^Drawing panel selection rows: Scale 1:1 [|] Rotation 0 [|] Hidden Edges on [|] '
+expect-no-log '^Drawing command: \[(?=.*"view":1)'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${views} 1
+mark
+key ctrl+z
+wait-log '^Drawing panel selection rows: Scale 1:1 [|] Rotation 0 [|] Hidden Edges mixed [|] '
+wait-idle
+
+# The right-click menu on one of the selected views: the same for both.
+mark
+drawing-sheet-context-menu 250 150 'Hidden Edges'
+wait-log '^Context menu: Hidden Edges [|] Tangent Edges [|] Shaded [|] Center Marks [|] Delete [|] Copy$'
+wait-log '^Drawing command: \[(?=.*"view":2)(?=.*"hidden_lines":true)'
+wait-log '^Drawing panel selection rows: Scale 1:1 [|] Rotation 0 [|] Hidden Edges on [|] '
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawing panel selection rows: Scale 1:1 [|] Rotation 0 [|] Hidden Edges mixed [|] '
+wait-idle
+
+# 2. The three dimensions by a crossing box (right to left) through their
+#    lines, below the view.
+mark
+drawing-sheet-click 60 250
+wait-log '^Drawings card selected the sheet$'
+wait-idle
+mark
+drawing-sheet-drag 91 136 89 105
+wait-log '^Drawing box selection: crossing, 3 items$'
+wait-log '^Drawing selection: annotation [123], annotation [123], annotation [123]$'
+wait-log '^Drawing panel selection rows: Prefix mixed [|] Tolerance none [|] Decimals automatic [|] Text Before none [|] Text After none [|] Arrows auto [|] Text Height none$'
+wait-log '^Drawing panel selection Color: auto$'
+wait-log '^Drawing panel drawingSelectionPrefix text at '
+wait-idle
+expect-widget-property drawingSelectionPrefix currentIndex -1
+
+# Prefix left blank: nothing changes; 2X typed: all three.
+capture-undo-depth dims
+mark
+click-logged '^Drawing panel drawingSelectionPrefix text at '
+key Tab
+wait-idle
+expect-no-log '^Drawing command'
+expect-undo-depth ${dims} 0
+mark
+click-logged '^Drawing panel drawingSelectionPrefix text at '
+type '2X'
+key Tab
+wait-log '^Drawing command: \[(?=.*"annotation":1)(?=.*"annotation":2)(?=.*"annotation":3)(?=.*"prefix":"2X")'
+wait-log '^Drawing panel selection rows: Prefix 2X [|] '
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# Decimals 1 in its dialog: all three.
+mark
+click-logged '^Drawing panel drawingSelectionDecimals at '
+wait-log '^Annotation Decimals dialog opened: 3 selected item.* null$'
+focus-dialog '^Annotation Decimals$'
+key Down
+key Down
+key Return
+focus-main
+wait-log '^Annotation Decimals dialog: 1$'
+wait-log '^Drawing command: \[(?=.*"annotation":1)(?=.*"annotation":2)(?=.*"annotation":3)(?=.*"decimals":1)'
+wait-log '^Drawing panel selection rows: Prefix 2X [|] Tolerance none [|] Decimals 1 [|] '
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# Text Before (the rows stay where they were logged: an edit logs no new
+# positions).
+mark
+click-logged '^Drawing panel drawingSelectionBefore at '
+type '3X'
+key Tab
+wait-log '^Drawing command: \[(?=.*"annotation":1)(?=.*"annotation":2)(?=.*"annotation":3)(?=.*"before":"3X")'
+wait-log '^Drawing panel selection rows: .*[|] Text Before 3X [|] '
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# Arrows Outside.
+mark
+qt-choice drawingSelectionArrows 'Outside'
+wait-log '^Drawing command: \[(?=.*"annotation":1)(?=.*"annotation":2)(?=.*"annotation":3)(?=.*"arrows":"outside")'
+wait-log '^Drawing panel selection rows: .*[|] Arrows outside [|] Text Height none$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# Text Height 5.
+mark
+click-logged '^Drawing panel drawingSelectionHeight at '
+type '5'
+key Tab
+wait-log '^Drawing command: \[(?=.*"annotation":1)(?=.*"annotation":2)(?=.*"annotation":3)(?=.*"height":5)'
+wait-log '^Drawing panel selection rows: .*[|] Arrows outside [|] Text Height 5$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${dims} 5
+
+# One Undo: the last edit taken back from all three, the others kept.
+mark
+key ctrl+z
+wait-log '^Drawing panel selection rows: Prefix 2X [|] Tolerance none [|] Decimals 1 [|] Text Before 3X [|] Text After none [|] Arrows outside [|] Text Height none$'
+wait-idle
+expect-undo-depth ${dims} 4
+
+# 3. A text and a dimension: Text Height and Color only.
+mark
+click-logged '^Drawing annotation 4 at '
+wait-log '^Drawing annotation 4 selected$'
+wait-idle
+mark
+click-logged '^Drawing annotation 1 at ' ctrl
+wait-log '^Drawing selection: annotation [14], annotation [14]$'
+wait-log '^Drawing panel selection rows: Text Height none$'
+wait-log '^Drawing panel selection Color: '
+wait-log '^Drawing panel drawingSelectionHeight at '
+expect-no-log '^Drawing panel drawingSelectionPrefix at '
+expect-no-log '^Drawing panel drawingSelectionArrows at '
+wait-idle
+capture-undo-depth mixed
+mark
+click-logged '^Drawing panel drawingSelectionHeight at '
+type '4'
+key Tab
+wait-log '^Drawing command: \[(?=.*"annotation":1)(?=.*"annotation":4)(?=.*"height":4)'
+wait-log '^Drawing panel selection rows: Text Height 4$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${mixed} 1
+mark
+key ctrl+z
+wait-log '^Drawing panel selection rows: Text Height none$'
+wait-idle
+expect-undo-depth ${mixed} 0
+expect-never 'TestDriver: FAIL'

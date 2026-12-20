@@ -201,6 +201,8 @@ bool MainWindow::readOnlyModelCommand(const QString& name) {
       QStringLiteral("pose_occurrence"), QStringLiteral("set_assembly_pose"),
       QStringLiteral("reset_assembly_pose"), QStringLiteral("pose_by_move"),
       QStringLiteral("set_movement_level"),
+      // A drawing's 2D drafting written as DXF (mitcad#4748): read only.
+      QStringLiteral("drafting_export_dxf"),
   };
   return allowed.contains(name);
 }

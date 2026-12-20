@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-sheet-drawn-dimensions.mitcad-ui (mitcad#5553): Drawing1 (D1, A3) with no view, its sheet empty, for geometry drawn on the sheet and dimensioned there."},
+  {"cmd": "add_drawing", "size": "A3"}
+]

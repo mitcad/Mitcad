@@ -2388,7 +2388,11 @@ their class (`core/f3d-decode/src/classes.rs`, `ITEM_TYPES` and
   extrusion's, the face by its point and names, and refuses profiles
   moved or turned on the face (no MitCad counterpart). Both embosses of
   the backup corpus (`547b68ad` item 29, `d73c1f69` item 15, planar,
-  sunk) are parametric and verified against the history.
+  sunk) are parametric and verified against the history. An embossed
+  text (mitcad#5404) has a text profile source only: the decoder gives
+  its sketch and its text (`_f3d_text_profiles` with `whole`: an emboss
+  selects a text whole, every letter of it), and the import takes the
+  letters' regions, as for an extrusion of a text's letters.
   Bodies derived from other designs (`DerivedContext`) come in as MitCad's
   derives where the documents they come from are found (*Derived designs*
   below); where they are not found among the references (mitcad#4016: a

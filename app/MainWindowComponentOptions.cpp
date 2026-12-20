@@ -24,6 +24,7 @@
 #include "commands/EditOptionsCommand.hpp"
 #include "commands/MountCommands.hpp"
 #include "files/Libraries.hpp"
+#include "forms/ParameterForm.hpp"
 #include "framework/CommandPanel.hpp"
 #include "framework/CommandSession.hpp"
 #include "framework/ModelMessages.hpp"
@@ -31,6 +32,28 @@
 #include "library/PlacingOptions.hpp"
 
 namespace mitcad {
+namespace {
+
+// The card's own inputs and its options form in one label column and one
+// control column (mitcad#5567; docs/ui-conventions.md, "A parameter
+// form"): the form's label column leaves the card's labels their room,
+// and the card's fields start and end where the form's controls do, as
+// the form's width changes.
+void alignWithForm(CommandPanel& panel, ParameterForm* form) {
+  if (form == nullptr) {
+    return;
+  }
+  form->setOuterControlsStart(panel.inputControlsNeed());
+  const QPointer<ParameterForm> guarded(form);
+  QObject::connect(form, &ParameterForm::columnsChanged, &panel, [&panel, guarded] {
+    if (guarded) {
+      panel.alignInputs(guarded, guarded->controlsStart(), guarded->controlsEnd());
+    }
+  });
+  panel.alignInputs(form, form->controlsStart(), form->controlsEnd());
+}
+
+} // namespace
 
 void MainWindow::editComponentOptions(const QJsonObject& target) {
   if (!m_optionsCard) {
@@ -94,6 +117,7 @@ void MainWindow::addComponentOptions(CommandPanel& panel, const CommandDef& def)
       }
     });
     panel.addSection(options);
+    alignWithForm(panel, options->form());
     qDebug().noquote() << QStringLiteral("Edit Options opened for %1").arg(name);
     if (session) {
       session->previewAgain();
@@ -146,6 +170,7 @@ void MainWindow::addComponentOptions(CommandPanel& panel, const CommandDef& def)
       }
     });
     panel.addSection(options);
+    alignWithForm(panel, options->form());
   }
 }
 

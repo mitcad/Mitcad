@@ -19,14 +19,28 @@
 //   another build OCCT's "cannot join the roundings" at a vertex). With
 //   the port's patches 1640 to 1659 (mitcad#1494, #1499, #1500, #1530, #1532, #1533:
 //   rides on the end faces, the tip's rounding rolling on the eave's obtuse
-//   edge, the corners at the eaves' ends) each builds a valid closed solid,
-//   at 0.7, 0.8, 0.862, 0.865 and 1.1 too, its volume checked against the
-//   roundings' union.
+//   edge, the corners at the eaves' ends) the geometry kernel builds a
+//   valid closed solid at each, at 0.7, 0.8, 0.862, 0.865 and 1.1 too, its
+//   volume checked against the roundings' union.
+//
+// Since mitcad#5310 the fillet refuses the slab from 0.862 on: there the
+// kernel leaves each eave's obtuse edge sharp, the tip's rounding rolling
+// on it (from 0.87, port patch 1650) or riding so near it that the obtuse
+// edge's own rounding is dropped (1658). The two cannot meet on the eave's
+// middle line either: the obtuse edge's ball touches the eave 0.577 r
+// from its edge, nearer than the middle line (0.753) below r = 1.30, so a
+// ball touching the underside and passing through the middle line would
+// bulge out through the eave. The fillet fails with the narrow face's
+// words and the edges left sharp; what the kernel builds there is still
+// checked, unchecked for edges left sharp (detail::LeftSharpUncheckedScope).
+// The eave's two long edges alone: refused with 0.9 and 1, built with 0.5;
+// the tip's edge alone with 0.9 rolls over the eave (edge overflow).
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -41,12 +55,16 @@
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 
+#include "../src/dressup_words.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/extrude.hpp"
+#include "mitcad/geometry/user_error.hpp"
 #include "bundled_test.hpp"
 
 namespace test {
@@ -132,6 +150,26 @@ ShapePtr all_edges_rounded(const Shape& body, double radius, std::string& error)
   }
   return nullptr;
 }
+
+// The name of the slab's edge along x at the section's point p, or empty.
+std::string edge_along_x(const Shape& body, const gp_Pnt2d& p) {
+  for (int e = 0; e < body.edge_count(); ++e) {
+    TopoDS_Vertex a, b;
+    TopExp::Vertices(body.edge(e), a, b);
+    if (a.IsNull() || b.IsNull()) {
+      continue;
+    }
+    const gp_Pnt pa = BRep_Tool::Pnt(a), pb = BRep_Tool::Pnt(b);
+    const auto at = [&](const gp_Pnt& q) { return std::abs(q.Y() - p.X()) < 1e-6 && std::abs(q.Z() - p.Y()) < 1e-6; };
+    if (at(pa) && at(pb) && std::abs(pa.X() - pb.X()) > 1.0) {
+      return body.edge_name(e);
+    }
+  }
+  return {};
+}
+
+// The fillet's error up to its placed tail: the words the person reads.
+std::string plain_words(const std::string& error) { return error.substr(0, error.find(kPlacedTail)); }
 
 // ------------------------------------------------- the roundings' union
 //
@@ -378,33 +416,138 @@ double union_volume(double r) {
   return polygon_area(s) * length - length * removed_area + length * added_area - 2.0 * ends;
 }
 
+// The slab rounded on all its edges with the radius (`rounded`, or null with
+// its error): a valid closed solid whose volume agrees with the roundings'
+// union.
+void check_rounded(const ShapePtr& rounded, const std::string& error, double radius) {
+  CHECK(rounded != nullptr);
+  if (!rounded) {
+    std::fprintf(stderr, "  radius %.3f: %s\n", radius, error.c_str());
+    return;
+  }
+  std::printf("  radius %.3f: %d faces\n", radius, rounded->face_count());
+  CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
+  CHECK(one_closed_solid(rounded->occt()));
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(rounded->occt(), props, 1e-9, true);
+  const double model = union_volume(radius);
+  std::printf("    volume %.6f, the roundings' union %.6f, difference %.6f\n", props.Mass(), model,
+              props.Mass() - model);
+  // The corners take a little more than the union (a ball's corner at a
+  // convex vertex of three 90 degree edges about 0.06 r^3 more; 14
+  // vertices), never less beyond the integration's error (0.03).
+  CHECK(props.Mass() - model <= 0.03);
+  CHECK(props.Mass() - model >= -1.5 * radius * radius * radius);
+}
+
 void test_slab() {
   const ShapePtr body = slab();
   // 7 sides and the two ends; 21 edges.
   CHECK(body->face_count() == 9);
   CHECK(body->edge_count() == 21);
-  for (const double radius : {0.5, 0.7, 0.8, 0.862, 0.865, 0.9, 1.0, 1.1}) {
+  const std::vector<gp_Pnt2d> s = section();
+  const std::string left_obtuse = edge_along_x(*body, s[1]);
+  const std::string right_obtuse = edge_along_x(*body, s[4]);
+  CHECK(!left_obtuse.empty() && !right_obtuse.empty());
+  // Every rounding built: the eaves' obtuse edges ride on the tips' contact
+  // lines from 0.652 on (0016, 1658).
+  for (const double radius : {0.5, 0.7, 0.8}) {
     std::string error;
-    const ShapePtr rounded = all_edges_rounded(*body, radius, error);
-    CHECK(rounded != nullptr);
-    if (!rounded) {
-      std::fprintf(stderr, "  radius %.3f: %s\n", radius, error.c_str());
+    check_rounded(all_edges_rounded(*body, radius, error), error, radius);
+  }
+  // The eaves' obtuse edges left sharp by the kernel (1658's drop, then
+  // 1650's): what the kernel builds checked as before, unchecked for edges
+  // left sharp, and the fillet's check of it (mitcad#5310) refusing it in
+  // words, an obtuse edge named.
+  std::vector<std::string> edges;
+  for (int e = 0; e < body->edge_count(); ++e) {
+    edges.push_back(body->edge_name(e));
+  }
+  for (const double radius : {0.862, 0.865, 0.9, 1.0, 1.1}) {
+    std::string unchecked_error;
+    ShapePtr built;
+    {
+      const detail::LeftSharpUncheckedScope unchecked;
+      built = all_edges_rounded(*body, radius, unchecked_error);
+    }
+    check_rounded(built, unchecked_error, radius);
+    if (!built) {
       continue;
     }
-    std::printf("  radius %.3f: %d faces\n", radius, rounded->face_count());
-    CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
-    CHECK(one_closed_solid(rounded->occt()));
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(rounded->occt(), props, 1e-9, true);
-    const double model = union_volume(radius);
-    std::printf("    volume %.6f, the roundings' union %.6f, difference %.6f\n", props.Mass(), model,
-                props.Mass() - model);
-    // The corners take a little more than the union (a ball's corner at a
-    // convex vertex of three 90 degree edges about 0.06 r^3 more; 14
-    // vertices), never less beyond the integration's error (0.03).
-    CHECK(props.Mass() - model <= 0.03);
-    CHECK(props.Mass() - model >= -1.5 * radius * radius * radius);
+    FilletSet all;
+    all.edges = edges;
+    all.radius = radius;
+    std::string error;
+    try {
+      detail::refuse_fillet_edges_left_sharp(*body, {all}, *built);
+    } catch (const std::runtime_error& failure) {
+      error = failure.what();
+    }
+    std::printf("  radius %.3f refused: %s\n", radius, plain_words(error).c_str());
+    CHECK(error.rfind("fillet failed; the roundings of two edges reach ", 0) == 0);
+    CHECK(plain_words(error).find("the face would vanish under them") != std::string::npos);
+    CHECK(plain_words(error).find("would be left sharp") != std::string::npos);
+    CHECK(plain_words(error).find("E{") == std::string::npos);
+    const std::string placed = error.find(kPlacedTail) == std::string::npos ? std::string()
+                                                                             : error.substr(error.find(kPlacedTail));
+    CHECK(placed.find(left_obtuse) != std::string::npos || placed.find(right_obtuse) != std::string::npos);
   }
+  // The fillet itself refuses (once, at 1: the same build and check).
+  std::string error;
+  CHECK(all_edges_rounded(*body, 1.0, error) == nullptr);
+  CHECK(error.rfind("fillet failed; the roundings of two edges reach ", 0) == 0);
+  CHECK(plain_words(error).find("would be left sharp") != std::string::npos);
+}
+
+// The left eave's two long edges alone (mitcad#5310). With 0.9 and 1 the
+// tip's rounding rolls on the obtuse edge and the kernel drops the obtuse
+// edge's own (1650): the fillet fails with the eave's words, the largest
+// radius that fits both (0.652: 1.506 / (tan 60.04 + tan 29.96)) and the
+// obtuse edge named as left sharp. With 0.5 both fit (1.15 of 1.506):
+// built, neither edge left. The tip's edge alone with 0.9 rolls over the
+// eave on the obtuse edge (edge overflow): built as before.
+void test_eave_long_edges() {
+  const ShapePtr body = slab();
+  const std::vector<gp_Pnt2d> s = section();
+  const std::string tip = edge_along_x(*body, s[0]);
+  const std::string obtuse = edge_along_x(*body, s[1]);
+  CHECK(!tip.empty() && !obtuse.empty());
+  for (const double radius : {0.9, 1.0}) {
+    std::string error;
+    try {
+      fillet("F7", *body, {tip, obtuse}, radius);
+    } catch (const std::exception& failure) {
+      error = failure.what();
+    }
+    std::printf("  radius %.1f: %s\n", radius, plain_words(error).c_str());
+    CHECK(error.rfind("fillet failed; the roundings of two edges reach ", 0) == 0);
+    CHECK(plain_words(error).find(" mm into the face between them, which is only 1.51 mm wide there: the face would "
+                                  "vanish under them; the largest radius that fits both is 0.652 mm; a selected "
+                                  "edge would be left sharp") != std::string::npos);
+    CHECK(error.find("edge " + obtuse + " would be left sharp") != std::string::npos);
+    CHECK(plain_words(error).find("E{") == std::string::npos);
+  }
+
+  std::string error;
+  try {
+    const ShapePtr fits = fillet("F7", *body, {tip, obtuse}, 0.5);
+    CHECK(BRepCheck_Analyzer(fits->occt()).IsValid());
+    CHECK(one_closed_solid(fits->occt()));
+    CHECK(fits->find_edges(tip).empty());
+    CHECK(fits->find_edges(obtuse).empty());
+  } catch (const std::exception& failure) {
+    error = failure.what();
+  }
+  CHECK(error.empty());
+
+  try {
+    const ShapePtr overflow = fillet("F7", *body, {tip}, 0.9);
+    CHECK(BRepCheck_Analyzer(overflow->occt()).IsValid());
+    CHECK(one_closed_solid(overflow->occt()));
+  } catch (const std::exception& failure) {
+    error = failure.what();
+  }
+  CHECK(error.empty());
 }
 
 } // namespace
@@ -412,6 +555,7 @@ void test_slab() {
 
 MITCAD_BUNDLED_TEST(fillet_roof_slab) {
   test::guarded("roof slab", test::test_slab);
+  test::guarded("eave's long edges", test::test_eave_long_edges);
   if (test::failures == 0) {
     std::puts("test_fillet_roof_slab: all checks passed");
   }

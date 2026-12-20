@@ -298,8 +298,14 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
             .collect();
         let mut parts = parts;
         // BUILD's library sources (mitcad#375), with the derived parts
-        // made from them.
-        for source in self.state().library_sources.iter() {
+        // made from them. A section of a sketch of the design (mitcad#5762)
+        // is no library's part: `build_parts` names it (`section`).
+        for source in self
+            .state()
+            .library_sources
+            .iter()
+            .filter(|s| s.section.is_none())
+        {
             let mut uses: Vec<mitcad_model::ids::FeatureUid> = self
                 .features()
                 .filter(|f| matches!(&f.def, mitcad_model::features::FeatureDef::DerivedPart(d) if d.source == source.id))

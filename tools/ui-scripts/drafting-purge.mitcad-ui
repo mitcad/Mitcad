@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MIT
+# Purge, Audit and Overkill of 2D drafting (mitcad#4757) on
+# drafting-purge.json: Drawing1 with an unused layer Old and two
+# overlapping lines on its sheet.
+#   1. Purge (PU), Layers, Enter for every name: layer Old purged, the
+#      report shown over the command line, one undo step.
+#   2. Audit, Enter for No: the drawing checked, its report shown, nothing
+#      changed.
+#   3. Overkill on the two lines picked on the sheet, Enter for the
+#      settings as they are: the second line combined into the first,
+#      which reaches from 250,40 to 400,40.
+# Run by tools/ui-windows-drafting-purge-test.ps1 (Windows),
+# tools/ui-drafting-purge-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-purge-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+expect-model-text '{"query":"drafting_purgeable","drawing":"D1"}' 'removed.layers' '"Old"'
+
+# The field takes the keys (see drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 1. Purge of the layers.
+mark
+type pu
+key Return
+wait-log '^Drafting command line: (?=.*"command":"purge")(?=.*"prompt":"Unused entries to purge")'
+type layers
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Names to purge [(][*] for all[)]")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Purge in the paper space of Sheet1 of Drawing1")'
+wait-log '^Panel Drafting result values: Purged = 1, Layers = 1$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers' '^(?!.*"Old").*$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. Audit, the check alone.
+mark
+type audit
+key Return
+wait-log '^Drafting command line: (?=.*"command":"audit")(?=.*"prompt":"Fix the defects found[?]")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?!.*"undo":)'
+wait-log '^Panel Drafting result values: Defects found = '
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Overkill on the two lines.
+mark
+type overkill
+key Return
+wait-log '^Drafting command line: (?=.*"command":"overkill")(?=.*"prompt":"Select entities to remove duplicates from")'
+drawing-sheet-click 260 40
+wait-log '^Drafting selection: 1 selected by click'
+drawing-sheet-click 390 40
+wait-log '^Drafting selection: 2 selected by click'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Press Enter to remove the duplicates, or change a setting")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Overkill in the paper space of Sheet1 of Drawing1")'
+wait-log '^Panel Drafting result values: Entities erased = 1, Duplicates = 0, Overlaps combined = 1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[390,40],"tolerance":0.5}' 'entity.start' '^\[250,40\]$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[390,40],"tolerance":0.5}' 'entity.end' '^\[400,40\]$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

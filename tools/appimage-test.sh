@@ -33,7 +33,9 @@
 #      (mitcad#1654, mitcad#1089, mitcad#2031): none of them in usr/lib.
 #   2. Copied into a folder of its own and started with an empty
 #      environment (env -i; PATH /usr/bin:/bin, and update checks off):
-#      --version, then the demo block's screenshot (--screenshot), while
+#      --version, --chat-references (it reads WebP and PDF files: Qt's
+#      WebP plugin and Qt PDF deployed, mitcad#5480), then the demo
+#      block's screenshot (--screenshot), while
 #      every library the running Mitcad has loaded (/proc/<pid>/maps) is
 #      the AppImage's or the system's, and its desktop file (Exec the
 #      AppImage) and icons are in the user's data folder.
@@ -267,6 +269,14 @@ for file in AppRun mitcad.desktop mitcad.png .DirIcon usr/bin/mitcad usr/bin/mit
   usr/plugins/tls/libqopensslbackend.so usr/plugins/printsupport/libcupsprintersupport.so \
   usr/share/doc/mitcad/LICENSE usr/share/doc/mitcad/THIRD-PARTY-NOTICES.txt \
   usr/share/doc/mitcad/licenses/droid-sans/LICENSE.txt usr/share/doc/mitcad/licenses/qtkeychain/COPYING; do
+  [ -e "$DIR/$file" ] || ui_fail "the AppImage has no $file"
+done
+# The chat's WebP and PDF references (mitcad#5480, mitcad#5589): Qt's image
+# plugins of the qtimageformats and qtpdf modules and Qt PDF itself, which
+# --chat-references below needs to say both readable.
+for file in usr/plugins/imageformats/libqwebp.so usr/plugins/imageformats/libqpdf.so \
+  usr/plugins/imageformats/libqtiff.so usr/plugins/imageformats/libqtga.so \
+  usr/plugins/imageformats/libqwbmp.so usr/plugins/imageformats/libqicns.so usr/lib/libQt6Pdf.so.6; do
   [ -e "$DIR/$file" ] || ui_fail "the AppImage has no $file"
 done
 # The annotations' lettering (mitcad#902) and its licence, when the source
@@ -583,6 +593,13 @@ if [ -n "$BUILT" ]; then
   [ "$("$BUILT" --version | sed -n 's/^MitCad //p')" = "$VERSION" ] || ui_fail "the AppImage is not the build's version"
 fi
 echo "ok   --version: MitCad $VERSION"
+# The chat's WebP and PDF references (mitcad#5480): every package reads
+# both (Qt's WebP plugin and Qt PDF deployed in it), whatever the build was
+# configured with.
+references=$(cd "$WORK" && plain "$COPY" --chat-references 2>&1) || ui_fail "--chat-references failed: $references"
+grep -q "^Chat references: WebP readable, PDF readable;" <<< "$references" ||
+  ui_fail "the AppImage does not read both WebP and PDF files: $references"
+echo "ok   $references"
 
 (cd "$WORK" && plain "$COPY" --demo --screenshot "$WORK/demo.png" > "$WORK/plain.log" 2>&1) &
 starter=$!
@@ -648,7 +665,11 @@ echo "ok   rendered ($(grep -oE "Render view [0-9]+: $MITCAD_RENDER_SAMPLES samp
 # GPU, the automatic choice renders on it with the AppImage's kernels.
 device=$(grep -o "Render device: .*" "$UI_LOG" | tail -1)
 # The running AppImage's worker (section 1's extracted copy is gone).
-if env -i PATH=/usr/bin:/bin "$appdir/usr/bin/mitcad-render" --list-devices 2> /dev/null | grep -q '"type":"CUDA"'; then
+# Only its "devices" count: "gpu_types" names CUDA in every CUDA build,
+# also where the driver is missing (mitcad#5527).
+worker_devices=$(env -i PATH=/usr/bin:/bin "$appdir/usr/bin/mitcad-render" --list-devices 2> /dev/null) || worker_devices='{}'
+if python3 -c 'import json, sys; sys.exit(0 if any(d.get("type") == "CUDA" for d in json.loads(sys.argv[1]).get("devices", [])) else 1)' \
+     "$worker_devices" 2> /dev/null; then
   [ "$CUBINS" -gt 0 ] || ui_fail "the worker has a CUDA device but the AppImage no kernels"
   grep -q "(CUDA) (asked for auto)" <<< "$device" || ui_fail "the AppImage's worker did not render on the GPU: $device"
 fi

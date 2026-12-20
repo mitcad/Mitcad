@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# File › Open of a .dwg with 2D content (mitcad#4752) on the 2D test
+# drawing of the DWG reader that the wrapper writes (MITCAD_DRAFTING_DWG,
+# mitcad-cli import-dwg --write-test plan.dwg --version R2018 --case 2d):
+#   1. The file opens through the import process as a design with the
+#      drawing plan, logged as a DXF file's drawing is.
+#   2. The drawing's Model tab shows its model space: the entity of a
+#      class not decoded is drawn by its proxy graphics (a line from
+#      (90, 0) to (100, 10)), the multileader by its leader line (from
+#      (140, 0) to (148, 10)).
+# Windows' session 0 paints a widget only when it is grabbed: the frame is
+# painted by a screenshot of the drawing area (screenshot-widget).
+# Run by tools/ui-windows-drafting-dwg-open-test.ps1 (Windows),
+# tools/ui-drafting-dwg-open-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-dwg-open-test.sh (macOS).
+wait-idle
+
+# 1. The .dwg opened as a drawing.
+mark
+open-file '${MITCAD_DRAFTING_DWG}'
+wait-log '^Import of plan[.]dwg started' 60
+wait-log '^Opened plan[.]dwg as the drawing plan: [0-9]+ entities read, ' 180
+wait-idle
+dblclick-logged '^Browser .*/Drawings/plan at '
+wait-log '^Drawing opened: D1 plan, sheet 1 of '
+wait-log '^Drawing Model tab at '
+wait-idle
+
+# 2. The model space with the proxy's graphics and the multileader.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Drafting view: [0-9]+ tiles, [0-9]+ new, [0-9]+ entities, pixel '
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/dwg-model.png'
+wait-log '^Drafting frame: '
+wait-log '^Drafting view origin '
+wait-idle
+expect-drafting-ink '${MITCAD_TEST_WORK}/dwg-model.png' 85 100 91,1 99,9
+expect-drafting-ink '${MITCAD_TEST_WORK}/dwg-model.png' 85 100 141,1.25 147,8.75
+expect-no-log '^Drafting view refused'
+wait-idle
+expect-never 'TestDriver: FAIL'

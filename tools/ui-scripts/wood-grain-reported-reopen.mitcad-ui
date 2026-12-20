@@ -2,7 +2,8 @@
 # The reported design of wood-grain-reported.mitcad-ui (mitcad#2624,
 # mitcad#3775) opened again after Body2's move and the save: both plates
 # drawn with the Pine's texture again. Run by
-# tools/ui-macos-wood-grain-reported-test.sh, which checks in the log that
+# tools/ui-macos-wood-grain-reported-test.sh and
+# tools/ui-windows-wood-grain-reported-test.ps1, which check in the log that
 # each body keeps the grain offset it had at first.
 expect-ever 'View area' 60
 wait-idle 600

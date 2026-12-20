@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5720 (MitCad Cloud report #2198): the reporter's design welded by weld_branch_reported.json and saved, opened again: Weld1 (F13) recomputes as saved, its bead all round the branch's outer seam (about 1699.27 mm3), one valid solid touching both pipes without overlapping them."},
+  {"expect": {"feature": "Weld1", "status": "ok"}},
+  {"expect": {"bodies": 4}},
+  {"expect": {"body": "F13.b0", "volume": 1699.27, "tolerance": 0.01}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F13.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}]}}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F6.b0", "F12.b0", "F13.b0"], "min_volume": 0.1},
+    "result": {"bodies": 3, "pairs": []}}},
+  {"expect": {"query": {"query": "welds"}, "tolerance": 1e-4, "result": {"welds": [{"name": "Weld1", "joints": 2,
+    "all_around": true, "length": 534.904962}]}}}
+]

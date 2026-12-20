@@ -4,8 +4,8 @@
 // length row's label and the drag hint that names it (mitcad#4021), Flip
 // while symmetric, the options in words; the
 // Pattern Type a selection made before the command picks (mitcad#1290); the
-// Operation of Mirror and Circular Pattern as `combine` and back
-// (mitcad#2617); the copies' cell names a new pattern asks for
+// Operation of Mirror and the patterns as `combine` and back, its row
+// (mitcad#2617, mitcad#5483); the copies' cell names a new pattern asks for
 // (mitcad#2815); Rectangular Pattern's Layout (mitcad#3209); components
 // (mitcad#3111).
 #include "UnitTests.hpp"
@@ -238,6 +238,50 @@ void operationTests() {
   CHECK(newBodyOperation() == QStringLiteral("new_body"));
 }
 
+// The Operation row of every pattern of bodies (mitcad#5483): Rectangular
+// Pattern, Pattern on Path, Pattern at Points and Table Pattern take the
+// row Circular Pattern and Mirror have. New Body by default, then Join;
+// shown for the Pattern Type Bodies only, hidden for Features, Faces and
+// Components. Join of bodies saves `combine: true` and loads back as Join
+// for each pattern's definition; New Body leaves the definition as a
+// design made before saved it.
+void operationRowTests() {
+  const mitcad::InputDef row = patternOperationInput(QStringLiteral("Join the copies"));
+  CHECK(row.id == QStringLiteral("operation"));
+  CHECK(row.type == mitcad::InputDef::Type::Choice);
+  CHECK(row.tooltip == QStringLiteral("Join the copies"));
+  CHECK(row.defaultChoice == newBodyOperation());
+  CHECK(row.choices.size() == 2);
+  CHECK(row.choices.value(0).first == newBodyOperation());
+  CHECK(row.choices.value(0).second == QStringLiteral("New Body"));
+  CHECK(row.choices.value(1).first == joinOperation());
+  CHECK(row.choices.value(1).second == QStringLiteral("Join"));
+  CHECK(static_cast<bool>(row.visible));
+  if (row.visible) {
+    for (const char* type : {"bodies", "features", "faces", "components"}) {
+      mitcad::CommandState state;
+      state.setChoice(QStringLiteral("object_type"), QString::fromLatin1(type));
+      CHECK(row.visible(state) == (QString::fromLatin1(type) == QStringLiteral("bodies")));
+    }
+  }
+
+  for (const char* kind : {"rectangular_pattern", "path_pattern", "pattern_at_points", "table_pattern"}) {
+    const QJsonObject made{{QStringLiteral("type"), QString::fromLatin1(kind)}};
+    QJsonObject joined = made;
+    setPatternOperation(joined, QStringLiteral("bodies"), joinOperation());
+    CHECK(joined.value(QStringLiteral("combine")) == QJsonValue(true));
+    CHECK(patternOperationOf(joined) == joinOperation());
+    // New Body: the definition as before, and it loads as New Body.
+    setPatternOperation(joined, QStringLiteral("bodies"), newBodyOperation());
+    CHECK(joined == made);
+    CHECK(patternOperationOf(made) == newBodyOperation());
+    // Components keep no `combine` (their copies are not joined).
+    QJsonObject components = made;
+    setPatternOperation(components, QStringLiteral("components"), joinOperation());
+    CHECK(components == made);
+  }
+}
+
 // Copies named by their cells (mitcad#2815): a new pattern of features or
 // faces asks for `cell_names`, one of bodies does not; an edited pattern
 // keeps what it was loaded with.
@@ -414,6 +458,39 @@ void incrementTests() {
         QStringLiteral("one direction, quantity 6, angle 360 deg, angle step 5 deg"));
 }
 
+// Scale Across the Pattern Only (mitcad#5710): checked, the definition
+// gets `size_step_mode: "in_plane"`; unchecked the key is left out, as
+// every pattern made before saves; read back from a definition, and in the
+// options' words.
+void sizeStepModeTests() {
+  const QString mode = QStringLiteral("size_step_mode");
+  QJsonObject def{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")}};
+  setSizeStepMode(def, true);
+  CHECK(def.value(mode).toString() == QStringLiteral("in_plane"));
+  CHECK(scalesAcrossPatternOnly(def));
+  setSizeStepMode(def, false);
+  CHECK(!def.contains(mode));
+  CHECK(def.size() == 1);
+  CHECK(!scalesAcrossPatternOnly(def));
+  CHECK(!scalesAcrossPatternOnly(QJsonObject{{mode, QStringLiteral("uniform")}}));
+
+  const QJsonObject across{
+      {QStringLiteral("type"), QStringLiteral("rectangular_pattern")},
+      {QStringLiteral("direction1"),
+       QJsonObject{{QStringLiteral("axis"), QStringLiteral("x")},
+                   {QStringLiteral("quantity"), 10},
+                   {QStringLiteral("distance"), QStringLiteral("10 mm")},
+                   {QStringLiteral("size_step"), QStringLiteral("90")}}},
+      {QStringLiteral("direction2"),
+       QJsonObject{{QStringLiteral("axis"), QStringLiteral("y")},
+                   {QStringLiteral("quantity"), 6},
+                   {QStringLiteral("distance"), QStringLiteral("10 mm")}}},
+      {mode, QStringLiteral("in_plane")}};
+  CHECK(patternOptionsText(across) ==
+        QStringLiteral("direction 1 one direction, quantity 10, spacing 10 mm, size per step 90 %; direction 2 one "
+                       "direction, quantity 6, spacing 10 mm; sized across the pattern only"));
+}
+
 } // namespace
 
 int patternOptionsTests() {
@@ -424,10 +501,12 @@ int patternOptionsTests() {
   optionsTextTests();
   preselectedTypeTests();
   operationTests();
+  operationRowTests();
   cellNamesTests();
   layoutTests();
   toObjectTests();
   incrementTests();
+  sizeStepModeTests();
   return failures;
 }
 MITCAD_UNIT_TEST(patternOptionsTests);

@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. -->
-<!-- Insert Points (mitcad#3342): Insert DXF's plane and arrow, a file's points on the plane instead of a drawing's outline. -->
+<!-- Insert Points (mitcad#3342, mitcad#5503): Insert DXF's plane and arrow, a file's points (an airfoil's) above the plane instead of a drawing's outline. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
-  <path d="M2 21 L6 13 H22 L18 21 Z" fill="#dbe7f7"/>
-  <circle cx="8" cy="18.5" r="1.3" fill="#1f5fc0" stroke="none"/>
-  <circle cx="11.5" cy="16" r="1.3" fill="#1f5fc0" stroke="none"/>
-  <circle cx="15" cy="18" r="1.3" fill="#1f5fc0" stroke="none"/>
-  <circle cx="18" cy="15.5" r="1.3" fill="#1f5fc0" stroke="none"/>
-  <path d="M12 1.5 V10 M9 7 L12 10 L15 7" stroke="#e07b1a" stroke-width="1.8"/>
+  <path d="M2 22 L5.5 15 H22 L18.5 22 Z" fill="#dbe7f7"/>
+  <circle cx="3.5" cy="10" r="1.7" fill="#1f5fc0" stroke="none"/>
+  <circle cx="6.5" cy="4.5" r="1.7" fill="#1f5fc0" stroke="none"/>
+  <circle cx="11" cy="3" r="1.7" fill="#1f5fc0" stroke="none"/>
+  <circle cx="14" cy="7" r="1.7" fill="#1f5fc0" stroke="none"/>
+  <circle cx="9" cy="11.5" r="1.7" fill="#1f5fc0" stroke="none"/>
+  <path d="M18.5 1.5 V11.5 M15.5 8.5 L18.5 11.5 L21.5 8.5" stroke="#e07b1a" stroke-width="1.8"/>
 </svg>

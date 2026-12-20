@@ -111,6 +111,7 @@ RenderMode::RenderMode(OcctViewer& viewer, std::function<void(QObject*, std::fun
   connect(m_client, &render::RenderClient::ready, this, &RenderMode::workerReady);
   connect(m_client, &render::RenderClient::failed, this, &RenderMode::workerFailed);
   connect(m_client, &render::RenderClient::workerFallback, this, &RenderMode::workerFallback);
+  connect(m_client, &render::RenderClient::deviceInUseChanged, this, &RenderMode::deviceInUseChanged);
   connect(m_client, &render::RenderClient::sceneApplied, this, &RenderMode::sceneApplied);
   connect(m_client, &render::RenderClient::frameAvailable, this, &RenderMode::showFrame, Qt::QueuedConnection);
   // The CPU took over from the render device (mitcad#50): it renders, not as
@@ -162,6 +163,8 @@ void RenderMode::setEnabled(bool enabled) {
   }
   m_enabled = enabled;
   m_ready = false;
+  m_held = false;
+  m_viewResend = false;
   m_lastView.clear();
   // A new worker holds no meshes.
   m_workerMeshes.clear();
@@ -181,7 +184,13 @@ void RenderMode::setEnabled(bool enabled) {
     qInfo().noquote() << QStringLiteral("Rendered view on");
     m_client->setDevice(render::renderDeviceChoice());
     m_viewer.setRenderedMode(true);
-    m_client->start();
+    if (isResting()) {
+      // An output render runs (mitcad#5741): the worker starts after it.
+      m_held = true;
+      qInfo().noquote() << QStringLiteral("Rendered view rests during an output render: its worker starts after it");
+    } else {
+      m_client->start();
+    }
   } else {
     qInfo().noquote() << QStringLiteral("Rendered view off");
     m_client->stop();
@@ -200,6 +209,70 @@ void RenderMode::setPaused(bool paused) {
   if (m_enabled && m_ready && m_documentVisible) {
     m_client->send({{QStringLiteral("cmd"), QStringLiteral("pause")}, {QStringLiteral("paused"), paused}});
   }
+  // A worker that an output render stopped while Pause was on starts now.
+  if (!paused) {
+    wake();
+  }
+}
+
+void RenderMode::rest(const QObject* holder, bool resting) {
+  if (holder == nullptr) {
+    return;
+  }
+  const auto found = m_restHolders.find(holder);
+  if (resting == (found != m_restHolders.end())) {
+    return;
+  }
+  if (!resting) {
+    disconnect(found->second);
+    m_restHolders.erase(found);
+    if (m_restHolders.empty()) {
+      if (!m_held) {
+        qInfo().noquote() << QStringLiteral("Rendered view rests no longer");
+      }
+      wake();
+    }
+    return;
+  }
+  const bool first = m_restHolders.empty();
+  // A holder that goes away (a closed window, an export's job) lets go.
+  m_restHolders.emplace(holder, connect(holder, &QObject::destroyed, this, [this, holder] { rest(holder, false); }));
+  if (!first) {
+    return;
+  }
+  if (!m_enabled) {
+    qInfo().noquote() << QStringLiteral("Rendered view rests during an output render: the rendered view is off");
+    return;
+  }
+  // The worker ends, and with it its render buffers, its device memory and
+  // its threads (a paused session would keep them all, and a camera or
+  // scene change would start it again); the last frame stays in the view.
+  const qint64 pid = m_client->processId();
+  const bool running = m_client->isRunning();
+  m_client->stop();
+  m_ready = false;
+  m_held = true;
+  // Mesh files the stopped worker never read.
+  for (const auto& [sequence, file] : m_meshFiles) {
+    QFile::remove(file);
+  }
+  m_meshFiles.clear();
+  qInfo().noquote() << (running ? QStringLiteral("Rendered view rests during an output render: worker stopped (pid %1)")
+                                      .arg(pid)
+                                : QStringLiteral("Rendered view rests during an output render: no worker running"));
+}
+
+void RenderMode::wake() {
+  if (isResting() || !m_held || !m_enabled) {
+    return;
+  }
+  if (m_paused) {
+    qInfo().noquote() << QStringLiteral("Rendered view rests no longer: its worker starts at Resume");
+    return;
+  }
+  m_held = false;
+  qInfo().noquote() << QStringLiteral("Rendered view rests no longer: worker started");
+  m_client->start();
 }
 
 void RenderMode::setDocumentVisible(bool visible) {
@@ -244,8 +317,10 @@ void RenderMode::workerReady(const QString& renderer) {
   m_ready = true;
   m_client->send(
       {{QStringLiteral("cmd"), QStringLiteral("pause")}, {QStringLiteral("paused"), !m_documentVisible || m_paused}});
-  // The new worker needs its own camera, frame memory, environment and meshes.
-  m_lastView.clear();
+  // The new worker needs its own camera, frame memory, environment and
+  // meshes. The camera goes to it even when it is the last one sent (a
+  // worker started again after an output render's rest, mitcad#5741).
+  m_viewResend = true;
   m_sentEnvironment.clear();
   m_workerMeshes.clear();
   // Full-resolution previews (docs/rendering.md, "Previews"): none unless
@@ -624,7 +699,7 @@ void RenderMode::sendView() {
   }
   QJsonObject view = viewCommand();
   const QString key = viewKey(view);
-  if (key == m_lastView) {
+  if (key == m_lastView && !m_viewResend) {
     // The camera came back to the view the worker renders (a click, a
     // navigation that ended where it began): its frame again, if the view
     // dropped it.
@@ -633,6 +708,11 @@ void RenderMode::sendView() {
     }
     return;
   }
+  // A new worker of the camera and size the view still shows the last
+  // frame of (after an output render's rest, mitcad#5741): that frame stays
+  // until the new worker's first one comes.
+  const bool keepFrame = m_viewResend && key == m_lastView && m_viewer.showsRenderedImage();
+  m_viewResend = false;
   m_lastView = key;
   view.insert(QStringLiteral("sequence"), static_cast<qint64>(++m_view));
   const QJsonArray size = view.value(QStringLiteral("size")).toArray();
@@ -642,7 +722,9 @@ void RenderMode::sendView() {
   m_client->send(view);
   // The last frame shows another camera: the bodies are drawn until the
   // first frame of this one comes.
-  m_viewer.setRenderedImage(QImage());
+  if (!keepFrame) {
+    m_viewer.setRenderedImage(QImage());
+  }
   m_sinceView.start();
   m_firstFrameLogged = false;
   m_firstDenoisedLogged = false;

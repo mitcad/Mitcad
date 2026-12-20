@@ -336,18 +336,27 @@ fn a_multiple_selection_is_colored_and_reset_in_one_step() {
         assert_eq!(drawn_color(&doc, id).as_deref(), Some("#00ff00"), "{id}");
     }
 
-    // What takes no color is refused one, in words; an unknown color too.
-    let note = command(
+    // What takes no color is refused one, in words (a line drawn on the
+    // sheet keeps its pen in the sheet's ink, mitcad#5680); an unknown
+    // color too.
+    let line = command(
         &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text", "at": [20, 30],
-               "text": "Break sharp edges"}),
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "type": "line", "sheet": 0,
+               "points": [[20, 20], [60, 20]]}),
     );
     let error = refused(
         &mut doc,
         json!({"cmd": "edit_drawing_annotation", "drawing": "D1",
-               "annotation": note["annotation"], "color": "red"}),
+               "annotation": line["annotation"], "color": "red"}),
     );
     assert!(error.contains("has a color of its own"), "{error}");
+    assert!(error.contains("keeps the sheet's ink"), "{error}");
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1",
+               "annotation": line["annotation"], "text_color": "auto"}),
+    );
+    assert!(error.contains("keeps the sheet's ink"), "{error}");
     let error = refused(
         &mut doc,
         json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1,
@@ -593,4 +602,490 @@ fn a_hole_callout_is_colored_whole() {
         "no text of it left on TEXT"
     );
     std::fs::remove_dir_all(&dir).ok();
+}
+
+// --- Texts, symbols, balloons and tables, texts apart from lines ---------
+// (mitcad#5680, GitHub #1773)
+
+/// The edit of annotation `id`'s `field` (`color` or `text_color`) to
+/// `value`, checked to be one undo step labelled `label`.
+fn set(doc: &mut Document<MockKernel>, id: u64, field: &str, value: Value, label: &str) {
+    let depth = undo_depth(doc);
+    let mut edit = json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id});
+    edit[field] = value;
+    command(doc, edit);
+    assert_eq!(undo_depth(doc), depth + 1, "{id} {field}: one step");
+    assert_eq!(undo_label(doc), label, "{id} {field}");
+}
+
+/// The group annotation `id` is drawn in.
+fn group_of(doc: &Document<MockKernel>, id: u64) -> Value {
+    sheet(doc)["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["id"] == format!("A{id}"))
+        .cloned()
+        .unwrap_or_else(|| panic!("no group of annotation {id}"))
+}
+
+/// The ink annotation `id`'s texts are drawn in apart from its lines
+/// (`#rrggbb`), None while they are in its color.
+fn drawn_text_color(doc: &Document<MockKernel>, id: u64) -> Option<String> {
+    group_of(doc, id)["text_color"].as_str().map(str::to_owned)
+}
+
+/// Annotation `id` set to red and back to Auto from its panel, each one
+/// undo step labelled `Color <what> <id> of Drawing1`; undo and redo
+/// between; its texts in its color throughout (Same as Color).
+fn colored_and_back(doc: &mut Document<MockKernel>, id: u64, what: &str) {
+    let entry = annotation(doc, id);
+    assert_eq!(entry["broken"], false, "{entry}");
+    assert_eq!(entry["takes_color"], true, "{entry}");
+    assert!(entry.get("color").is_none(), "Auto by default: {entry}");
+    assert_eq!(drawn_color(doc, id), None, "{what}");
+    let label = format!("Color {what} {id} of Drawing1");
+    set(doc, id, "color", json!("red"), &label);
+    assert_eq!(annotation(doc, id)["color"], "red", "{what}");
+    assert_eq!(drawn_color(doc, id).as_deref(), Some("#ff0000"), "{what}");
+    assert_eq!(drawn_text_color(doc, id), None, "{what}: Same as Color");
+    set(doc, id, "color", Value::Null, &label);
+    assert!(annotation(doc, id).get("color").is_none(), "{what}");
+    assert_eq!(drawn_color(doc, id), None, "{what}");
+    command(doc, json!({"cmd": "undo"}));
+    assert_eq!(drawn_color(doc, id).as_deref(), Some("#ff0000"), "{what}");
+    command(doc, json!({"cmd": "redo"}));
+    assert_eq!(drawn_color(doc, id), None, "{what}");
+}
+
+/// The id an add answered.
+fn added(answer: &Value) -> u64 {
+    answer["annotation"].as_u64().unwrap()
+}
+
+/// The plate with a leader note on its front view's left side (5).
+fn noted() -> (Document<MockKernel>, Vec<String>) {
+    let (mut doc, names) = plate();
+    let note = added(&command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "note",
+               "picks": [{"body": "F2.b0", "edge": names[0]}], "text": "DEBURR"}),
+    ));
+    assert_eq!(note, 5);
+    (doc, names)
+}
+
+#[test]
+fn notes_symbols_and_what_is_placed_on_the_sheet_take_a_color() {
+    let (mut doc, names) = noted();
+    let pick = |edge: &str| json!({"body": "F2.b0", "edge": edge});
+    let add = |doc: &mut Document<MockKernel>, what: Value| -> u64 {
+        let mut c = json!({"cmd": "add_drawing_annotation", "drawing": "D1"});
+        for (key, value) in what.as_object().unwrap() {
+            c[key] = value.clone();
+        }
+        added(&command(doc, c))
+    };
+    let datum = add(
+        &mut doc,
+        json!({"view": 1, "type": "datum", "picks": [pick(&names[1])]}),
+    );
+    let frame = add(
+        &mut doc,
+        json!({"view": 1, "type": "frame", "picks": [pick(&names[1])],
+               "frame": {"characteristic": "perpendicularity", "value": 0.05, "datums": ["A"]}}),
+    );
+    let finish = add(
+        &mut doc,
+        json!({"view": 1, "type": "finish", "picks": [pick(&names[0])],
+               "finish": {"process": "removal", "text": "Ra 1.6"}}),
+    );
+    let weld = add(
+        &mut doc,
+        json!({"view": 1, "type": "weld", "picks": [pick(&names[1])], "at": [160, 100],
+               "weld": {"arrow_side": {"symbol": "v", "size": 10}}}),
+    );
+    let edge_break = add(
+        &mut doc,
+        json!({"view": 1, "type": "edge_break", "at": [80, 150],
+               "picks": [{"body": "F2.b0", "edge": names[0], "point": "start"}],
+               "edge_break": {"deviation": "either", "upper": 0.05, "lower": -0.05}}),
+    );
+    let text = add(
+        &mut doc,
+        json!({"sheet": 0, "type": "text", "at": [20, 30], "text": "Break sharp edges"}),
+    );
+    let sheet_finish = add(
+        &mut doc,
+        json!({"sheet": 0, "type": "finish", "at": [30, 250],
+               "finish": {"process": "removal", "text": "Ra 6.3"}}),
+    );
+    let table = add(
+        &mut doc,
+        json!({"sheet": 0, "type": "custom_table", "at": [250, 100]}),
+    );
+    for (id, what) in [
+        (5, "note"),
+        (datum, "datum label"),
+        (frame, "feature control frame"),
+        (finish, "surface finish symbol"),
+        (weld, "weld symbol"),
+        (edge_break, "edge break symbol"),
+        // On the sheet: a text is a note, a custom table a table.
+        (text, "note"),
+        (sheet_finish, "surface finish symbol"),
+        (table, "table"),
+    ] {
+        colored_and_back(&mut doc, id, what);
+        assert_eq!(annotation(&doc, id)["takes_text_color"], true, "{what}");
+    }
+    // A center mark writes no text: Color, no Text Color, refused in words.
+    let mark = annotation(&doc, 4);
+    assert_eq!(mark["takes_color"], true);
+    assert_eq!(mark["takes_text_color"], false);
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 4,
+               "text_color": "auto"}),
+    );
+    assert!(error.contains("no text color"), "{error}");
+
+    // All of them red with blue texts, saved and opened again.
+    let ids = [
+        5,
+        datum,
+        frame,
+        finish,
+        weld,
+        edge_break,
+        text,
+        sheet_finish,
+        table,
+    ];
+    for id in ids {
+        command(
+            &mut doc,
+            json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
+                   "color": "red", "text_color": "blue"}),
+        );
+        assert_eq!(drawn_color(&doc, id).as_deref(), Some("#ff0000"), "{id}");
+        assert_eq!(
+            drawn_text_color(&doc, id).as_deref(),
+            Some("#0000ff"),
+            "{id}"
+        );
+    }
+    let saved = doc.to_json();
+    let file: Value = serde_json::from_str(&saved).unwrap();
+    let notes = file["drawings"][0]["sheets"][0]["notes"]
+        .as_array()
+        .unwrap();
+    for id in [text, sheet_finish, table] {
+        let note = notes.iter().find(|n| n["id"] == id).unwrap();
+        assert_eq!(note["color"], "red", "{note}");
+        assert_eq!(note["text_color"], "blue", "{note}");
+    }
+    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
+    assert_eq!(loaded.to_json(), saved);
+    command(&mut loaded, json!({"cmd": "recompute"}));
+    for id in ids {
+        assert_eq!(annotation(&loaded, id)["color"], "red", "{id}");
+        assert_eq!(annotation(&loaded, id)["text_color"], "blue", "{id}");
+    }
+    // A text on the sheet edited otherwise keeps its colors.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": text,
+               "text": "Break all sharp edges"}),
+    );
+    assert_eq!(drawn_color(&doc, text).as_deref(), Some("#ff0000"));
+    assert_eq!(drawn_text_color(&doc, text).as_deref(), Some("#0000ff"));
+}
+
+#[test]
+fn a_dimension_and_a_note_have_red_lines_and_a_black_text() {
+    let (mut doc, _) = noted();
+    let dir = own_folder("annotation-text-colors");
+    for (id, what) in [(1, "dimension"), (5, "note")] {
+        let label = format!("Color {what} {id} of Drawing1");
+        set(&mut doc, id, "color", json!("red"), &label);
+    }
+    // Red throughout (Same as Color): the files as mitcad#3188 wrote them.
+    let same_svg = std::fs::read_to_string(export(&mut doc, &dir, "same.svg")).unwrap();
+    let same_dxf = mitcad_dxf::read_file(export(&mut doc, &dir, "same.dxf")).unwrap();
+    assert!(same_dxf.layer("DIMENSION_RED_TEXT").is_some());
+    assert!(same_dxf.layer("NOTE_RED_TEXT").is_some());
+
+    // Text Color Auto: the commenter's red lines and arrows, black texts.
+    for (id, what) in [(1, "dimension"), (5, "note")] {
+        let label = format!("Color {what} {id} of Drawing1");
+        set(&mut doc, id, "text_color", json!("auto"), &label);
+        assert_eq!(annotation(&doc, id)["text_color"], "auto");
+        assert_eq!(drawn_color(&doc, id).as_deref(), Some("#ff0000"));
+        assert_eq!(drawn_text_color(&doc, id).as_deref(), Some("#000000"));
+    }
+    // SVG: the lines and arrows red, the texts without a paint (black).
+    let svg = std::fs::read_to_string(export(&mut doc, &dir, "sheet.svg")).unwrap();
+    for (id, text) in [("A1", ">40</text>"), ("A5", ">DEBURR</text>")] {
+        let start = svg.find(&format!(r#"id="{id}">"#)).expect("its group");
+        let group = &svg[start..start + svg[start..].find("</g>").unwrap()];
+        assert!(group.contains(r##"stroke="#ff0000""##), "{group}");
+        assert!(
+            group.contains(r##"fill="#ff0000" stroke="none""##),
+            "{group}"
+        );
+        let line = group.lines().find(|l| l.contains(text)).expect("its text");
+        assert!(!line.contains("fill="), "{line}");
+    }
+    // PDF: each text in black in a state of its own inside the red.
+    let pdf = std::fs::read(export(&mut doc, &dir, "sheet.pdf")).unwrap();
+    let pdf = String::from_utf8_lossy(&pdf);
+    let red = pdf.find("1 0 0 RG 1 0 0 rg").expect("the red ink");
+    for text in ["(40) Tj", "(DEBURR) Tj"] {
+        let at = pdf[red..].find(text).expect(text) + red;
+        let state = pdf[..at].rfind("q 0 G 0 g BT").expect("its black");
+        assert!(state > red, "{text}");
+    }
+    // DXF read back: the lines on the red layers, the texts on TEXT.
+    let dxf = mitcad_dxf::read_file(export(&mut doc, &dir, "sheet.dxf")).unwrap();
+    assert_eq!(dxf.layer("DIMENSION_RED_THIN").map(|l| l.color), Some(1));
+    assert_eq!(dxf.layer("NOTE_RED_THIN").map(|l| l.color), Some(1));
+    assert!(dxf.layer("DIMENSION_RED_TEXT").is_none());
+    assert!(dxf.layer("NOTE_RED_TEXT").is_none());
+    for text in ["40", "DEBURR"] {
+        assert!(
+            dxf.entities.iter().any(|e| e.layer == "TEXT"
+                && matches!(&e.geometry, Geometry::Text(t) if t.content == text)),
+            "{text} on TEXT"
+        );
+    }
+    assert_eq!(dxf.entities.len(), same_dxf.entities.len());
+    // DWG read back: the same layers.
+    let bytes = std::fs::read(export(&mut doc, &dir, "sheet.dwg")).unwrap();
+    let file = mitcad_dwg::read(&bytes).unwrap();
+    assert!(file.failed.is_empty(), "{:?}", file.failed);
+    let back = mitcad_dwg::flat::drawing(&file);
+    assert_eq!(back.layer("NOTE_RED_THIN").map(|l| l.color), Some(1));
+    assert!(back.layer("NOTE_RED_TEXT").is_none());
+
+    // A text in another color than its lines: green on red.
+    set(
+        &mut doc,
+        5,
+        "text_color",
+        json!("green"),
+        "Color note 5 of Drawing1",
+    );
+    assert_eq!(drawn_text_color(&doc, 5).as_deref(), Some("#00ff00"));
+    let dxf = mitcad_dxf::read_file(export(&mut doc, &dir, "green.dxf")).unwrap();
+    assert_eq!(dxf.layer("NOTE_GREEN_TEXT").map(|l| l.color), Some(3));
+    assert!(dxf.entities.iter().any(|e| e.layer == "NOTE_GREEN_TEXT"
+        && matches!(&e.geometry, Geometry::Text(t) if t.content == "DEBURR")));
+    let svg = std::fs::read_to_string(export(&mut doc, &dir, "green.svg")).unwrap();
+    assert!(svg.contains(r##" fill="#00ff00">DEBURR</text>"##));
+
+    // Several selected: Same as Color for both as one step; one undo.
+    let depth = undo_depth(&doc);
+    for id in [1, 5] {
+        command(
+            &mut doc,
+            json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
+                   "text_color": null}),
+        );
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "merge_undo", "depth": depth,
+               "label": "Set the text color of the selected annotations of Drawing1"}),
+    );
+    assert_eq!(undo_depth(&doc), depth + 1);
+    for id in [1, 5] {
+        assert!(annotation(&doc, id).get("text_color").is_none(), "{id}");
+        assert_eq!(drawn_text_color(&doc, id), None, "{id}");
+    }
+    // Same as Color writes the files as before the text color.
+    let svg = std::fs::read_to_string(export(&mut doc, &dir, "again.svg")).unwrap();
+    assert_eq!(svg, same_svg);
+    let dxf = mitcad_dxf::read_file(export(&mut doc, &dir, "again.dxf")).unwrap();
+    assert_eq!(dxf.layers, same_dxf.layers);
+    assert_eq!(dxf.entities, same_dxf.entities);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(drawn_text_color(&doc, 1).as_deref(), Some("#000000"));
+    assert_eq!(drawn_text_color(&doc, 5).as_deref(), Some("#00ff00"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A component Block of one block 12 x 8 x 5, placed once, seen from the
+/// top at 1:1 on D1 with a parts list (1) and a balloon on the block (2).
+fn ballooned() -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    let occurrence = command(
+        &mut doc,
+        json!({"cmd": "create_component", "name": "Block"}),
+    )["occurrence"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 12, "height": 8},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
+              "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+        ]),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "activate_component", "component": "C0"}),
+    );
+    let body: BodyUid = "F2.b0".parse().unwrap();
+    let edge = doc
+        .kernel()
+        .edges(doc.body_shape(body).unwrap())
+        .unwrap()
+        .into_iter()
+        .find_map(|e| e.name)
+        .unwrap();
+    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
+               "at": [150, 150], "scale": "1:1"}),
+    );
+    let list = added(&command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list",
+               "at": [330, 280]}),
+    ));
+    let balloon = added(&command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "balloon",
+               "picks": [{"body": "F2.b0", "occurrence": occurrence, "edge": edge}]}),
+    ));
+    assert_eq!((list, balloon), (1, 2));
+    doc
+}
+
+/// A table's grid blue and its cells' texts green, in the query's group
+/// and on the DXF's layers of its category; then both set back.
+fn table_in_two_colors(doc: &mut Document<MockKernel>, id: u64, what: &str, category: &str) {
+    let label = format!("Color {what} {id} of Drawing1");
+    set(doc, id, "color", json!("blue"), &label);
+    set(doc, id, "text_color", json!("green"), &label);
+    assert_eq!(drawn_color(doc, id).as_deref(), Some("#0000ff"), "{what}");
+    assert_eq!(
+        drawn_text_color(doc, id).as_deref(),
+        Some("#00ff00"),
+        "{what}"
+    );
+    let dir = own_folder(&format!("table-colors-{id}-{category}"));
+    let dxf = mitcad_dxf::read_file(export(doc, &dir, "sheet.dxf")).unwrap();
+    let green = format!("{category}_GREEN_TEXT");
+    assert_eq!(dxf.layer(&green).map(|l| l.color), Some(3), "{what}");
+    assert!(
+        dxf.entities.iter().any(|e| e.layer == green),
+        "{what}: its texts"
+    );
+    let blue = format!("{category}_BLUE_");
+    assert!(
+        dxf.entities.iter().any(|e| e.layer.starts_with(&blue)),
+        "{what}: its grid, {:?}",
+        dxf.layers
+    );
+    std::fs::remove_dir_all(&dir).ok();
+    set(doc, id, "text_color", Value::Null, &label);
+    set(doc, id, "color", Value::Null, &label);
+    assert_eq!(drawn_color(doc, id), None, "{what}");
+    assert_eq!(drawn_text_color(doc, id), None, "{what}");
+}
+
+#[test]
+fn a_balloon_and_each_table_kind_take_a_color_and_their_texts_one() {
+    // A parts list and a balloon.
+    let mut doc = ballooned();
+    colored_and_back(&mut doc, 1, "parts list");
+    colored_and_back(&mut doc, 2, "balloon");
+    table_in_two_colors(&mut doc, 1, "parts list", "PARTS_LIST");
+    // A balloon's circle, leader and number in its color, its number
+    // apart with a Text Color.
+    set(
+        &mut doc,
+        2,
+        "color",
+        json!("red"),
+        "Color balloon 2 of Drawing1",
+    );
+    set(
+        &mut doc,
+        2,
+        "text_color",
+        json!("auto"),
+        "Color balloon 2 of Drawing1",
+    );
+    let group = group_of(&doc, 2);
+    assert_eq!(group["color"], "#ff0000", "{group}");
+    assert_eq!(group["text_color"], "#000000", "{group}");
+    let items = group["items"].as_array().unwrap();
+    assert!(items.iter().any(|i| i.get("text").is_some()), "{group}");
+    assert!(
+        items
+            .iter()
+            .any(|i| i.get("arc").is_some() || i.get("polyline").is_some()),
+        "its circle: {group}"
+    );
+
+    // A hole table.
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().box_holes.set(Some(6.6));
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
+              "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+            {"cmd": "add_drawing", "size": "A3"},
+            {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
+             "at": [100, 150], "scale": "1:1"},
+        ]),
+    );
+    let table = added(&command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "hole_table",
+               "at": [200, 220]}),
+    ));
+    colored_and_back(&mut doc, table, "hole table");
+    table_in_two_colors(&mut doc, table, "hole table", "HOLE_TABLE");
+
+    // A bend table.
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 1, "bend_radius": 2,
+              "allowance": {"type": "k_factor", "k": 0.4}, "reference_side": "front",
+              "bend_relief": {"type": "round", "width": 1, "depth": 3},
+              "corner_relief": {"type": "rectangular", "width": 1, "depth": 3}}},
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [0, 0], "width": 40, "height": 20},
+            {"cmd": "add_feature", "def": {"type": "sheet_face", "rules": "F1",
+              "profiles": [{"sketch": "F2", "region": R}]}},
+            {"cmd": "add_drawing", "size": "A3"},
+        ]),
+    );
+    let view = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front",
+               "subject": {"type": "flat_pattern", "body": "F3.b0"}, "at": [150, 150],
+               "scale": "1:1"}),
+    )["view"]
+        .clone();
+    let table = added(&command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": view,
+               "type": "bend_table", "at": [100, 120]}),
+    ));
+    colored_and_back(&mut doc, table, "bend table");
+    table_in_two_colors(&mut doc, table, "bend table", "BEND_TABLE");
 }

@@ -4,8 +4,10 @@
 #include "check.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -576,6 +578,312 @@ void test_removed_face_with_an_image_keeps_its_names() {
   }
 }
 
+// The names of a shape's edges as they were worked out by the faces' names
+// themselves (before mitcad#5608): the edges grouped by the name of their two
+// faces' first names, each group numbered among every edge whose faces
+// match those names, in the geometric order.
+std::vector<std::string> edge_names_by_the_names(const Shape& shape) {
+  const auto primary = [&shape](int f) {
+    return f < 0 || shape.face_names(f).empty() ? std::string() : shape.face_names(f).front();
+  };
+  std::map<std::string, std::vector<int>> groups;
+  for (int i = 0; i < shape.edge_count(); ++i) {
+    const std::array<int, 2> pair = shape.edge_faces(i);
+    if (pair[0] >= 0 && pair[1] >= 0 && !primary(pair[0]).empty() && !primary(pair[1]).empty()) {
+      groups[make_edge_name(primary(pair[0]), primary(pair[1]))].push_back(i);
+    }
+  }
+  std::vector<std::string> names(static_cast<std::size_t>(shape.edge_count()));
+  for (const auto& [name, members] : groups) {
+    const std::array<int, 2> pair = shape.edge_faces(members.front());
+    const std::string a = primary(pair[0]);
+    const std::string b = primary(pair[1]);
+    std::vector<int> candidates;
+    for (int j = 0; j < shape.edge_count(); ++j) {
+      const std::array<int, 2> at = shape.edge_faces(j);
+      if (at[0] < 0 || at[1] < 0) {
+        continue;
+      }
+      const NameList& first = shape.face_names(at[0]);
+      const NameList& second = shape.face_names(at[1]);
+      if ((face_matches(first, a) && face_matches(second, b)) || (face_matches(first, b) && face_matches(second, a))) {
+        candidates.push_back(j);
+      }
+    }
+    if (candidates.size() <= 1) {
+      names[static_cast<std::size_t>(members.front())] = name;
+      continue;
+    }
+    std::vector<TopoDS_Shape> shapes;
+    for (const int j : candidates) {
+      shapes.push_back(shape.edge(j));
+    }
+    std::vector<int> sorted;
+    for (const std::size_t k : detail::edge_order(shapes)) {
+      sorted.push_back(candidates[k]);
+    }
+    for (const int member : members) {
+      const auto position = std::find(sorted.begin(), sorted.end(), member) - sorted.begin();
+      names[static_cast<std::size_t>(member)] = make_edge_name(a, b, static_cast<int>(position));
+    }
+  }
+  return names;
+}
+
+// The names of a shape's vertices as they were worked out by the faces'
+// names themselves (before mitcad#5608), as edge_names_by_the_names.
+std::vector<std::string> vertex_names_by_the_names(const Shape& shape) {
+  std::map<NameList, std::vector<int>> groups;
+  for (int i = 0; i < shape.vertex_count(); ++i) {
+    NameList primaries;
+    bool named = true;
+    for (const int f : shape.vertex_faces(i)) {
+      if (shape.face_names(f).empty()) {
+        named = false;
+      } else {
+        primaries.push_back(shape.face_names(f).front());
+      }
+    }
+    if (named && !primaries.empty()) {
+      std::sort(primaries.begin(), primaries.end());
+      groups[primaries].push_back(i);
+    }
+  }
+  const auto matches = [&shape](int j, const NameList& faces) {
+    const std::vector<int>& at = shape.vertex_faces(j);
+    if (at.size() != faces.size()) {
+      return false;
+    }
+    std::vector<bool> used(at.size(), false);
+    for (const std::string& reference : faces) {
+      bool found = false;
+      for (std::size_t k = 0; k < at.size() && !found; ++k) {
+        if (!used[k] && face_matches(shape.face_names(at[k]), reference)) {
+          used[k] = true;
+          found = true;
+        }
+      }
+      if (!found) {
+        return false;
+      }
+    }
+    return true;
+  };
+  std::vector<std::string> names(static_cast<std::size_t>(shape.vertex_count()));
+  for (const auto& [faces, members] : groups) {
+    std::vector<int> candidates;
+    for (int j = 0; j < shape.vertex_count(); ++j) {
+      if (matches(j, faces)) {
+        candidates.push_back(j);
+      }
+    }
+    if (candidates.size() <= 1) {
+      names[static_cast<std::size_t>(members.front())] = make_vertex_name(faces);
+      continue;
+    }
+    std::vector<TopoDS_Shape> shapes;
+    for (const int j : candidates) {
+      shapes.push_back(shape.vertex(j));
+    }
+    std::vector<int> sorted;
+    for (const std::size_t k : detail::vertex_order(shapes)) {
+      sorted.push_back(candidates[k]);
+    }
+    for (const int member : members) {
+      const auto position = std::find(sorted.begin(), sorted.end(), member) - sorted.begin();
+      names[static_cast<std::size_t>(member)] = make_vertex_name(faces, static_cast<int>(position));
+    }
+  }
+  return names;
+}
+
+// Faces named after long outlines (mitcad#5608): an extrusion's end faces
+// named after a region of hundreds of curves have names of kilobytes. The
+// edges and vertices are named by the numbers of their faces' names, not by
+// the names themselves; their names are the same as worked out by the names
+// (edge_names_by_the_names, vertex_names_by_the_names): those of one pair of
+// faces numbered among all such edges, those of one face's pieces (a name's
+// parts before '#') matched as references, unnamed beside an unnamed face.
+void test_long_face_names_name_edges_and_vertices_as_their_names() {
+  std::string region;
+  for (int c = 1; region.size() < 13000; c += 2) {
+    region += (region.empty() ? "" : ",") + std::string("c") + std::to_string(c) + "[c" + std::to_string(c + 1) +
+              ",c" + std::to_string(c + 2) + "]";
+  }
+  const std::string top = "F2:end(r{" + region + "})";
+  const std::string bottom = "F2:start(r{" + region + "})";
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  std::vector<Shape::NamedFace> named;
+  for (int k = 0; k < 12; ++k) {
+    const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(3.0 * k, 0.0, 0.0), 1.0, 1.0, 1.0).Shape();
+    builder.Add(compound, box);
+    int f = 0;
+    for (TopExp_Explorer it(box, TopAbs_FACE); it.More(); it.Next(), ++f) {
+      // The box's top and bottom by where they lie, the sides by their
+      // place in the box's faces (the same on every box).
+      Bnd_Box bounds;
+      BRepBndLib::Add(it.Current(), bounds);
+      double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+      bounds.Get(x0, y0, z0, x1, y1, z1);
+      NameList names;
+      if (z0 > 0.5) {
+        names.push_back(top);
+      } else if (z1 < 0.5) {
+        // Even boxes: a piece of the long bottom; odd boxes: none.
+        if (k % 2 == 0) {
+          names.push_back(bottom + "#" + std::to_string(k));
+        }
+      } else if (k % 2 == 0) {
+        // Sides of their own; one with a second name.
+        names.push_back("F1:side(c" + std::to_string(f) + ")#" + std::to_string(k));
+        if (k == 2 && f == 0) {
+          names.push_back("F9:extra");
+        }
+      } else {
+        // Sides named alike on every odd box: their edges and corners at
+        // the top numbered.
+        names.push_back("F3:wall(c" + std::to_string(f) + ")");
+      }
+      if (!names.empty()) {
+        named.push_back({it.Current(), names});
+      }
+    }
+  }
+  const Shape shape(compound, named);
+  CHECK(shape.face_count() == 72);
+  const std::vector<std::string> edges = edge_names_by_the_names(shape);
+  const std::vector<std::string> vertices = vertex_names_by_the_names(shape);
+  int long_names = 0;
+  int numbered = 0;
+  int unnamed = 0;
+  for (int i = 0; i < shape.edge_count(); ++i) {
+    CHECK(shape.edge_name(i) == edges[static_cast<std::size_t>(i)]);
+    const std::string& name = shape.edge_name(i);
+    long_names += name.size() > 13000 ? 1 : 0;
+    numbered += name.find("}#") != std::string::npos ? 1 : 0;
+    unnamed += name.empty() ? 1 : 0;
+    if (!name.empty()) {
+      CHECK(shape.find_edges(name) == std::vector<int>{i});
+    }
+  }
+  // Each box's four top edges named after the top; the even boxes' four
+  // bottom edges after a piece of the bottom; the odd boxes' top and
+  // upright edges numbered, six alike each; the odd boxes' bottom edges
+  // unnamed.
+  CHECK(long_names == 12 * 4 + 6 * 4);
+  CHECK(numbered == 6 * 4 + 6 * 4);
+  CHECK(unnamed == 6 * 4);
+  int numbered_corners = 0;
+  int unnamed_corners = 0;
+  for (int i = 0; i < shape.vertex_count(); ++i) {
+    CHECK(shape.vertex_name(i) == vertices[static_cast<std::size_t>(i)]);
+    const std::string& name = shape.vertex_name(i);
+    numbered_corners += name.find("}#") != std::string::npos ? 1 : 0;
+    unnamed_corners += name.empty() ? 1 : 0;
+    if (!name.empty()) {
+      CHECK(shape.find_vertices(name) == std::vector<int>{i});
+    }
+  }
+  // The odd boxes' top corners numbered, six alike each; their bottom
+  // corners unnamed.
+  CHECK(numbered_corners == 6 * 4);
+  CHECK(unnamed_corners == 6 * 4);
+}
+
+// A shape of many faces finds a vertex through the vertices of the faces
+// its reference names (mitcad#5736): the same vertices as checking every
+// vertex, every vertex's own name gives the vertex, and whether a
+// reference resolves (resolves_vertex, resolves_edge) is what find_vertices
+// and find_edges find, without their geometric order.
+void test_large_shapes_find_vertices_by_their_faces() {
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  std::vector<Shape::NamedFace> named;
+  for (int k = 0; k < 20; ++k) {
+    const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(3.0 * k, 0.0, 0.0), 1.0, 1.0, 1.0).Shape();
+    builder.Add(compound, box);
+    int f = 0;
+    for (TopExp_Explorer it(box, TopAbs_FACE); it.More(); it.Next(), ++f) {
+      named.push_back({it.Current(), NameList{"F1:side(c" + std::to_string(f) + ")#" + std::to_string(k)}});
+    }
+  }
+  const Shape shape(compound, named);
+  CHECK(shape.face_count() == 120);
+  CHECK(shape.vertex_count() == 160);
+  // Every vertex whose faces match the references, one face each.
+  const auto matching = [&](const NameList& faces) {
+    std::vector<int> found;
+    for (int i = 0; i < shape.vertex_count(); ++i) {
+      const std::vector<int>& at = shape.vertex_faces(i);
+      if (at.size() != faces.size()) {
+        continue;
+      }
+      std::vector<bool> used(at.size(), false);
+      bool all = true;
+      for (const std::string& reference : faces) {
+        bool found_one = false;
+        for (std::size_t k = 0; k < at.size() && !found_one; ++k) {
+          if (!used[k] && face_matches(shape.face_names(at[k]), reference)) {
+            used[k] = true;
+            found_one = true;
+          }
+        }
+        all = all && found_one;
+      }
+      if (all) {
+        found.push_back(i);
+      }
+    }
+    return found;
+  };
+  int named_vertices = 0;
+  for (int i = 0; i < shape.vertex_count(); ++i) {
+    const std::string& name = shape.vertex_name(i);
+    if (name.empty()) {
+      continue;
+    }
+    ++named_vertices;
+    CHECK(shape.find_vertices(name) == std::vector<int>{i});
+    CHECK(shape.matching_vertices(name) == std::vector<int>{i});
+    CHECK(shape.resolves_vertex(name));
+  }
+  CHECK(named_vertices == 160);
+  // A corner of every box (each box's "#k" faces), of one box, and faces
+  // that meet nowhere (opposite sides).
+  for (const NameList& faces : std::vector<NameList>{{"F1:side(c0)", "F1:side(c2)", "F1:side(c4)"},
+                                                     {"F1:side(c1)#7", "F1:side(c3)#7", "F1:side(c5)#7"},
+                                                     {"F1:side(c0)", "F1:side(c1)", "F1:side(c2)"}}) {
+    const std::vector<int> expected = matching(faces);
+    CHECK(shape.matching_vertices(make_vertex_name(faces)) == expected);
+    std::vector<int> found = shape.find_vertices(make_vertex_name(faces));
+    std::sort(found.begin(), found.end());
+    CHECK(found == expected);
+    CHECK(shape.resolves_vertex(make_vertex_name(faces)) == !expected.empty());
+  }
+  const NameList corners{"F1:side(c0)", "F1:side(c2)", "F1:side(c4)"};
+  CHECK(shape.matching_vertices(make_vertex_name(corners)).size() == 20);
+  CHECK(shape.resolves_vertex(make_vertex_name(corners, 19)));
+  CHECK(!shape.resolves_vertex(make_vertex_name(corners, 20)));
+  CHECK(shape.find_vertices(make_vertex_name(corners, 20)).empty());
+  CHECK(!shape.resolves_vertex(make_vertex_name({"F1:side(c0)", "F1:side(c1)", "F1:side(c2)"})));
+  // Edges, counted as find_edges numbers them.
+  CHECK(shape.resolves_edge(make_edge_name("F1:side(c0)", "F1:side(c2)", -1)));
+  CHECK(shape.resolves_edge(make_edge_name("F1:side(c0)", "F1:side(c2)", 19)));
+  CHECK(!shape.resolves_edge(make_edge_name("F1:side(c0)", "F1:side(c2)", 20)));
+  CHECK(!shape.resolves_edge(make_edge_name("F1:side(c0)", "F1:side(c1)", -1)));
+  for (int i = 0; i < shape.edge_count(); ++i) {
+    if (!shape.edge_name(i).empty()) {
+      CHECK(shape.resolves_edge(shape.edge_name(i)));
+    }
+  }
+  // A vertex reference is no edge reference, nor the reverse.
+  CHECK(!shape.resolves_edge(make_vertex_name(corners)));
+  CHECK(!shape.resolves_vertex(make_edge_name("F1:side(c0)", "F1:side(c2)", -1)));
+}
+
 } // namespace
 
 void naming_tests() {
@@ -590,6 +898,8 @@ void naming_tests() {
   test_symmetric_edges_and_vertices_keep_their_numbers_under_noise();
   test_distinct_edges_and_vertices_keep_the_earlier_order();
   test_removed_face_with_an_image_keeps_its_names();
+  test_long_face_names_name_edges_and_vertices_as_their_names();
+  test_large_shapes_find_vertices_by_their_faces();
 }
 
 } // namespace test

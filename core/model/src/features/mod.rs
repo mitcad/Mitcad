@@ -523,6 +523,12 @@ pub use cut_tool::CutTool;
 // Circular and Path Pattern (mitcad#5440).
 pub mod pattern_steps;
 pub use pattern_steps::{CopyOverride, ParamStep, PatternBoundary};
+// Tube: a cylinder less a coaxial cylinder, beside the other primitives
+// (mitcad#5761).
+pub use primitive::TubeDef;
+// A Sweep's, Pipe's or Loft's path that meets itself or passes closer to
+// itself than the profile is wide, across its pieces (mitcad#5639).
+pub(crate) mod path_meets;
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -786,6 +792,8 @@ feature_types! {
     SupportRegions(SupportRegionsDef),
     // Wrap Body (mitcad#5024).
     WrapBody(WrapBodyDef),
+    // Tube (mitcad#5761).
+    Tube(TubeDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -1093,6 +1101,39 @@ pub trait Evaluate<K: Kernel> {
     fn preview_tool(&self, _ctx: &mut EvalContext<'_, K>) -> Option<K::Shape> {
         None
     }
+
+    // Scaled copies of a feature's tool (mitcad#5626).
+
+    /// The point where feature `feature`'s tool meets the face or sketch
+    /// plane it starts on: a hole's start on its face, an extrusion's
+    /// middle on its start plane. A Size per Step scales the copies of a
+    /// pattern of features about it carried to each copy, so that a
+    /// smaller cut still opens its face and a smaller boss still stands on
+    /// it. None: the tool's centre of mass.
+    fn scale_anchor(
+        &self,
+        _ctx: &mut EvalContext<'_, K>,
+        _feature: FeatureUid,
+    ) -> Option<Result<[f64; 3], String>> {
+        None
+    }
+
+    /// The tool of feature `feature` (this definition) built again as its
+    /// copy at `placement`, a rigid motion with a uniform `factor` (a Size
+    /// per Step's copy scaled about [`Evaluate::scale_anchor`]), or with
+    /// `factor` within a plane only (a Size per Step across the pattern
+    /// only, mitcad#5710): a hole
+    /// keeps its start on the face, its depth and its extent, and only its
+    /// diameters take the factor. None: patterns move the tool scaled.
+    fn scaled_tool(
+        &self,
+        _ctx: &mut EvalContext<'_, K>,
+        _feature: FeatureUid,
+        _placement: &Transform,
+        _factor: f64,
+    ) -> Option<Result<K::Shape, String>> {
+        None
+    }
 }
 
 /// What a feature produced. A failed feature produces nothing and the body
@@ -1163,6 +1204,10 @@ pub struct FeatureOutput<S> {
     /// mitcad#3866): what a path along the curve checks those pieces with
     /// (`path::equation_sources`). None: no piece is.
     pub(crate) curve_equations: Option<Vec<Option<path::EquationSource>>>,
+    /// The sources of a Mirror of components whose copies came out turned,
+    /// not mirrored (mitcad#5521): the document gives each a mirrored
+    /// component of its own.
+    pub(crate) unmirrored: Vec<component_pattern::Unmirrored>,
 }
 
 impl<S> Default for FeatureOutput<S> {
@@ -1190,6 +1235,7 @@ impl<S> Default for FeatureOutput<S> {
             router: None,
             path_limits: None,
             curve_equations: None,
+            unmirrored: Vec::new(),
         }
     }
 }
@@ -1512,6 +1558,11 @@ pub struct EvalContext<'a, K: Kernel> {
     /// `datum_links`, mitcad#1035, mitcad#1039): their datums and sketch
     /// frames are moved into the feature's coordinates.
     pub(crate) datum_links: std::collections::BTreeMap<FeatureUid, crate::links::OccurrenceLink>,
+    /// The origin datums of other components that the feature's references
+    /// name, by their links (a construction plane's `origin_links`,
+    /// mitcad#5112): moved into the feature's coordinates.
+    pub(crate) origin_links:
+        std::collections::BTreeMap<crate::datum::OriginDatum, crate::links::OccurrenceLink>,
     next_body: u32,
     /// The pieces of bodies it splits (mitcad#408).
     pub(crate) pieces: pieces::PieceState,
@@ -1611,6 +1662,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             flex: None,
             geom_links: std::collections::BTreeMap::new(),
             datum_links,
+            origin_links: std::collections::BTreeMap::new(),
             next_body: 0,
             unpack_time: std::time::Duration::ZERO,
             piece_choices: Vec::new(),

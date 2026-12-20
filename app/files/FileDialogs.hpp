@@ -29,6 +29,10 @@ struct ExportChoice {
   // STL and 3MF without plates (mitcad#3191): only the bodies the design
   // shows (the model's `visible`), not the hidden ones.
   bool visibleOnly = false;
+  // With visibleOnly (mitcad#5547): the Display State whose bodies are
+  // written, without applying it (the model's `display_state`); empty: the
+  // design's display.
+  QString displayState;
   // IGES (mitcad#3540): "sketch" writes the curves of `sketch` as wire
   // geometry, in `unit`; "bodies" (the default) the bodies.
   QString source;
@@ -111,13 +115,18 @@ QString exportStartPlates(bool hasPlates, const QString& dialect);
 // file and a 3MF file without plates offer Visible bodies (n) beside All
 // bodies, and start with it when nothing selected supplies bodies; with
 // none shown the dialog says so instead of exporting the hidden ones.
+// `displayStates` (mitcad#5547): the design's Display States, each with how
+// many bodies it shows; with Visible bodies a Display State row offers
+// them (ExportChoice::displayState, the model's `display_state`), and a
+// state that shows none is said, not exported.
 std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int selectedBodies, int visibleBodies,
                                       const QVector<QPair<QString, QString>>& sketches,
                                       const QString& sketch, bool occurrences, const QString& designUnit,
                                       const ExportPlates& plates = {},
                                       const QVector<QPair<QString, QString>>& frames = {},
                                       const QVector<QPair<QString, QString>>& others = {},
-                                      const QString& startOther = QString());
+                                      const QString& startOther = QString(),
+                                      const QVector<QPair<QString, int>>& displayStates = {});
 
 bool confirmExportOverwrite(QWidget* parent, const QStringList& files);
 
@@ -145,14 +154,14 @@ struct DxfChoice {
   // corner goes; the scale, and stroked paths as bands of their width.
   double scale = 1.0;
   bool strokeOutline = false;
+  // Insert DXF's One sketch per layer (mitcad#5748): a new sketch for each
+  // of `layers`, which then names every checked layer, also when all are.
+  bool perLayer = false;
 };
 std::optional<DxfChoice> askDxfInsert(QWidget* parent, const QString& file,
                                       const QVector<QPair<QString, QString>>& planes, const QJsonObject& info);
-// Insert SVG (mitcad#473): the plane of a new sketch (as Insert DXF), the
-// scale, where the lower left corner goes and the stroke bands. `info`:
-// the model's `svg_info` of the file.
-std::optional<DxfChoice> askSvgInsert(QWidget* parent, const QString& file,
-                                      const QVector<QPair<QString, QString>>& planes, const QJsonObject& info);
+// Insert SVG (mitcad#473) is placed by its panel since mitcad#5709
+// (files/MainWindowSvgPlace.cpp), not by a dialog.
 
 // Insert Points (mitcad#2232): the plane of a new sketch (as Insert DXF;
 // none: into the edited sketch), a spline or points, and for plain points

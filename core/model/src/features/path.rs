@@ -1795,7 +1795,8 @@ pub(crate) fn refuse_crossing<K: Kernel>(
         let source = (*source)?;
         spline_crossing(&piece.curve, source.tolerance).map(|at| (at, source, piece))
     }) else {
-        return Ok(());
+        // Any path, its pieces against each other (mitcad#5639).
+        return refuse_meeting(path, pieces, &sources, what);
     };
     let feature = source.feature;
     let message = match what {
@@ -1820,6 +1821,110 @@ pub(crate) fn refuse_crossing<K: Kernel>(
         "{message} ({} ({feature}), path piece {}, at ({:.4}, {:.4}, {:.4}))",
         ctx.feature_name(feature),
         piece.name,
+        at[0],
+        at[1],
+        at[2]
+    );
+    Err(crate::notice::said_at(
+        message,
+        detail,
+        [crate::notice::NoticePlace::point(at)],
+    ))
+}
+
+/// Whether Chain Selection added curves to the picked ones of `path`
+/// (mitcad#5639): a chained path of a sketch's or a 3D sketch's curves
+/// whose `pieces` are more than the curves listed.
+pub(crate) fn chain_added(path: &CurvePath, pieces: &[PathCurve]) -> bool {
+    match path {
+        CurvePath::Sketch(SketchCurves {
+            curves,
+            chain: true,
+            ..
+        })
+        | CurvePath::Spatial(SpatialPath {
+            curves,
+            chain: true,
+            ..
+        })
+        | CurvePath::Path(PathRef::Spatial(SpatialPath {
+            curves,
+            chain: true,
+            ..
+        })) => pieces.len() > curves.len(),
+        _ => false,
+    }
+}
+
+/// The names of the pieces `pieces` (indices into `path`) in a detail:
+/// "path piece c3" or "path pieces c12 and c3".
+pub(crate) fn piece_names(path: &[PathCurve], pieces: [usize; 2]) -> String {
+    let name = |k: usize| path.get(k).map_or("?", |p| p.name.as_str());
+    if pieces[0] == pieces[1] {
+        format!("path piece {}", name(pieces[0]))
+    } else {
+        format!("path pieces {} and {}", name(pieces[0]), name(pieces[1]))
+    }
+}
+
+/// [`refuse_crossing`] for any path (mitcad#5639): its pieces checked
+/// against each other away from their joints, and each against itself
+/// (a 3D Equation Curve's piece by the curve's own check, a helix's turns
+/// by the Pipe's), [`super::path_meets::crossing`]. Refused in words with
+/// the place painted on hover; a chained path whose Chain Selection added
+/// curves to the picked ones says so.
+fn refuse_meeting(
+    path: &CurvePath,
+    pieces: &[PathCurve],
+    sources: &[Option<EquationSource>],
+    what: CrossingUse,
+) -> Result<(), String> {
+    use super::path_meets::{Checked, crossing};
+    let Some(meeting) = crossing(pieces, &Checked::new(pieces, sources)) else {
+        return Ok(());
+    };
+    let message = match (what, chain_added(path, pieces)) {
+        (CrossingUse::SweepPath, false) => {
+            "the path crosses or touches itself, so the sweep along it would cross itself \
+             there; change the path so that it does not"
+        }
+        (CrossingUse::SweepPath, true) => {
+            "the path crosses or touches itself, so the sweep along it would cross itself \
+             there: Chain Selection also took the curves joined to the picked ones; turn it \
+             off to sweep along the picked curves alone"
+        }
+        (CrossingUse::PipePath, false) => {
+            "the path crosses or touches itself, so the pipe along it would cross itself \
+             there; change the path so that it does not"
+        }
+        (CrossingUse::PipePath, true) => {
+            "the path crosses or touches itself, so the pipe along it would cross itself \
+             there: Chain Selection also took the curves joined to the picked ones; turn it \
+             off to run the pipe along the picked curves alone"
+        }
+        (CrossingUse::LoftRail, false) => {
+            "a rail crosses or touches itself, so the loft through it would cross itself \
+             there; change the rail so that it does not"
+        }
+        (CrossingUse::LoftRail, true) => {
+            "a rail crosses or touches itself, so the loft through it would cross itself \
+             there: Chain Selection also took the curves joined to the picked ones; turn it \
+             off to follow the picked curves alone"
+        }
+        (CrossingUse::LoftCenterLine, false) => {
+            "the center line crosses or touches itself, so the loft along it would cross \
+             itself there; change the center line so that it does not"
+        }
+        (CrossingUse::LoftCenterLine, true) => {
+            "the center line crosses or touches itself, so the loft along it would cross \
+             itself there: Chain Selection also took the curves joined to the picked ones; \
+             turn it off to follow the picked curves alone"
+        }
+    };
+    let at = meeting.at;
+    let detail = format!(
+        "{message} ({}, at ({:.4}, {:.4}, {:.4}))",
+        piece_names(pieces, meeting.pieces),
         at[0],
         at[1],
         at[2]

@@ -593,20 +593,50 @@ impl Drop for FileLock {
 }
 
 /// Adds the runs to the file under its lock (`update`), recording each
-/// run.
+/// run. The tests named in `untimed` (`keeps_timing_mark`, mitcad#5631)
+/// keep no timing-sensitive mark: their record clears it.
 pub fn save_runs(
     path: &Path,
     runs: &[(String, Run)],
     machine: &Machine,
     sensitive_load: f64,
+    untimed: &[String],
 ) -> Result<(), String> {
     update(path, |profiles| {
         profiles.machine = machine.clone();
         for (name, run) in runs {
             let profile = profiles.tests.entry(name.clone()).or_default();
             record(profile, run.clone(), sensitive_load);
+            if untimed.contains(name) {
+                clear_timing_mark(profile);
+            }
         }
     })
+}
+
+/// Whether a test of the kind is held to a calm host by its history's
+/// timing-sensitive mark (`TestProfile::sensitive`, mitcad#5631): every
+/// kind but a corpus test. A corpus test fails by a design's import (a
+/// child that exits with an error) or by its run's deadline, not by a
+/// time limit of its own; its runs load their host by themselves (two to
+/// three children of several cores each); so any failure of one in a
+/// bundle with an import change marked it, and the passes under load that
+/// clear a mark (`SENSITIVE_CLEAR_PASSES`) never came on the nodes, which
+/// it loads to 0.3 to 0.4. Marked, it waited for a node without UI
+/// entries below the sensitive load, at most `queue::SENSITIVE_NODES` of
+/// them at once, and no node was held for it (`World::hold_for_long`):
+/// `f3d.corpus_designs` parts 3, 5 and 8 so started only once a check's UI
+/// step had no entries left to place, 290 to 630 s after the step's other
+/// tests had ended (bundle-dev-1078 to -1082), and the third waited for
+/// another part's node.
+pub fn keeps_timing_mark(kind: Kind) -> bool {
+    kind != Kind::Corpus
+}
+
+/// Drops a test's timing-sensitive mark (`keeps_timing_mark`).
+pub fn clear_timing_mark(profile: &mut TestProfile) {
+    profile.sensitive = false;
+    profile.loaded_passes = 0;
 }
 
 /// Adds the corpus tests' file runs to the file under its lock (`update`):
@@ -842,6 +872,69 @@ mod tests {
         assert_eq!(state, (false, 0));
         // Calm passes do not.
         assert_eq!(passed((true, 2), 0.2), (true, 2));
+    }
+
+    #[test]
+    fn a_corpus_test_keeps_no_timing_mark() {
+        // mitcad#5631: a corpus part's failure under load (a design's
+        // import) marked it timing-sensitive, and its calm passes on the
+        // nodes never cleared the mark.
+        assert!(!keeps_timing_mark(kind_of("f3d.corpus_designs.5", &[])));
+        assert!(!keeps_timing_mark(kind_of(
+            "f3d.models_loft",
+            &["corpus".to_owned()]
+        )));
+        assert!(keeps_timing_mark(kind_of("cli.dense_dxf_timing", &[])));
+        assert!(keeps_timing_mark(kind_of("app.ui-sketch", &[])));
+        // Its record clears an old mark, and a failure under load sets none.
+        let dir = std::env::temp_dir().join(format!("mitcad-5631-profiles-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("profiles.json");
+        let part = "f3d.corpus_designs.5".to_owned();
+        let other = "cli.fillet_timing".to_owned();
+        let mut profiles = Profiles::default();
+        for name in [&part, &other] {
+            profiles.tests.insert(
+                name.clone(),
+                TestProfile {
+                    runs: vec![run(ResultKind::Passed, 1.0, 1.0, 1.0)],
+                    ..TestProfile::default()
+                },
+            );
+        }
+        profiles.tests.get_mut(&part).unwrap().sensitive = true;
+        profiles.tests.get_mut(&part).unwrap().loaded_passes = 3;
+        fs::write(&path, serde_json::to_string(&profiles).unwrap()).unwrap();
+        let passed = run(ResultKind::Passed, 2.0, 1.0, 1.0);
+        save_runs(
+            &path,
+            &[(part.clone(), passed)],
+            &Machine::default(),
+            0.7,
+            std::slice::from_ref(&part),
+        )
+        .unwrap();
+        let read = load(&path).unwrap();
+        assert!(!read.tests[&part].sensitive);
+        assert_eq!(read.tests[&part].loaded_passes, 0);
+        let failed = Run {
+            load: 0.9,
+            ..run(ResultKind::Failed, 2.0, 1.0, 1.0)
+        };
+        let runs = [(part.clone(), failed.clone()), (other.clone(), failed)];
+        save_runs(
+            &path,
+            &runs,
+            &Machine::default(),
+            0.7,
+            std::slice::from_ref(&part),
+        )
+        .unwrap();
+        let read = load(&path).unwrap();
+        assert!(!read.tests[&part].sensitive);
+        // Another test failing under load is marked as before.
+        assert!(read.tests[&other].sensitive);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

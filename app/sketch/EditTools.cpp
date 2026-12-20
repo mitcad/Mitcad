@@ -152,7 +152,8 @@ public:
           "Break: click a curve to split it where the curves around the click cross it or points lie on it."));
       return;
     case ClickMode::Split:
-      m_c.hint(QObject::tr("Split at Point: click a curve where it is to be split."));
+      m_c.hint(QObject::tr("Split at Point: click a curve where it is to be split, or where curves meet to "
+                           "separate them."));
       return;
     case ClickMode::Trim:
       break;
@@ -420,7 +421,22 @@ private:
     m_curve.clear();
     m_split.reset();
     m_c.setHover(QString());
-    if (splits) {
+    if (const QJsonObject separated = result.value(QStringLiteral("separated")).toObject(); !separated.isEmpty()) {
+      // Split at Point at a joint separated it (mitcad#5551): "Split at
+      // Point separated joint p3 at (10, 0): c4 at p7", for UI tests.
+      QStringList freed;
+      for (const QJsonValue& v : separated.value(QStringLiteral("freed")).toArray()) {
+        const QJsonObject f = v.toObject();
+        freed << QStringLiteral("%1 at %2").arg(f.value(QStringLiteral("curve")).toString(),
+                                                 f.value(QStringLiteral("point")).toString());
+      }
+      for (const QJsonValue& v : separated.value(QStringLiteral("released")).toArray()) {
+        freed << QStringLiteral("%1 removed").arg(v.toString());
+      }
+      qDebug().noquote() << QStringLiteral("Split at Point separated joint %1 at %2: %3")
+                                .arg(separated.value(QStringLiteral("point")).toString(), text(on),
+                                     freed.join(QStringLiteral(", ")));
+    } else if (splits) {
       // The pieces and what holds them, for the log (mitcad#2108).
       QStringList pieces;
       for (const auto& piece : result.value(QStringLiteral("made")).toArray()) {
@@ -1543,10 +1559,13 @@ private:
         set(*m_alongArc == ArcMeasure::Length ? QStringLiteral("arc_length") : QStringLiteral("arc_angle"),
             {{"arc", c->id}});
       } else if (c->isCircle() || c->isArc()) {
-        // As Preferences › Sketch says (Auto: a circle's diameter, an
+        // As Preferences › Sketch says (Auto: a circle's diameter, a slot's
+        // end arc's diameter, the slot's width (mitcad#5479), any other
         // arc's radius), unless the menu or the value editor's R/Ø switch
         // chose for this placement (mitcad#3213).
-        const bool diameter = m_diameter.value_or(circleDimensionIsDiameter(m_circleDefault, c->isArc()));
+        const bool slotEnd = !m_diameter && m_circleDefault == CircleDimension::Auto && c->isArc() &&
+                             isSlotEnd(*c, model.curves, model.constraints);
+        const bool diameter = m_diameter.value_or(circleDimensionIsDiameter(m_circleDefault, c->isArc(), slotEnd));
         set(diameter ? QStringLiteral("diameter") : QStringLiteral("radius"), {{"curve", c->id}});
       } else if (c->isEllipse()) {
         const V2 major = polar(c->curve.rotation);
@@ -2029,6 +2048,12 @@ int needed(const QString& type, const QStringList& picks, const SketchModel& mod
   if (type == QStringLiteral("symmetric")) {
     return 3;
   }
+  if (type == QStringLiteral("midpoint") && picks.size() >= 2 && isPoint(model, picks[0]) &&
+      isPoint(model, picks[1])) {
+    // Two points, then a third held at their middle (mitcad#5711, GitHub
+    // mitcad/Mitcad#1775).
+    return 3;
+  }
   return 2;
 }
 
@@ -2374,6 +2399,14 @@ QString refusal(const QString& type, const QStringList& picks, const QString& en
     if (index == 0) {
       return (point || lineOrArc) ? QString() : QObject::tr("pick a point, a line or an arc");
     }
+    // Three points (mitcad#5711, GitHub mitcad/Mitcad#1775): after a point
+    // a second point too, then a third, held at the middle of the two.
+    if (index == 2 && pickedPoints() == 2) {
+      return point ? QString() : QObject::tr("pick a third point to hold at the middle of the two");
+    }
+    if (index == 1 && pickedPoints() == 1) {
+      return (point || lineOrArc) ? QString() : QObject::tr("pick a line, an arc or a second point");
+    }
     if (pickedPoints() > 0) {
       return lineOrArc ? QString() : QObject::tr("pick a line or an arc");
     }
@@ -2423,6 +2456,55 @@ bool joinsMidpoints(const QString& type, const QStringList& picks, const SketchM
   });
 }
 
+// Whether Midpoint's picks are three points (mitcad#5711, GitHub
+// mitcad/Mitcad#1775): the last one held at the middle of the other two,
+// added as a Symmetry of the two about it (build).
+bool middleOfPoints(const QString& type, const QStringList& picks, const SketchModel& model) {
+  return type == QStringLiteral("midpoint") && picks.size() == 3 &&
+         std::all_of(picks.begin(), picks.end(), [&model](const QString& id) { return isPoint(model, id); });
+}
+
+// Three selected points for Midpoint (mitcad#5711), in the order the
+// constraint takes them: the point nearest the middle of the other two
+// last, as the one held there; on a tie the later selected. Other picks
+// as they are.
+QStringList middlePointLast(const QString& type, const QStringList& picks, const SketchModel& model) {
+  if (!middleOfPoints(type, picks, model)) {
+    return picks;
+  }
+  std::optional<V2> at[3];
+  for (int i = 0; i < 3; ++i) {
+    at[i] = model.pointAt(picks[i]);
+    if (!at[i]) {
+      return picks;
+    }
+  }
+  int middle = 2;
+  double best = std::numeric_limits<double>::infinity();
+  for (int i = 2; i >= 0; --i) {
+    const V2& a = *at[(i + 1) % 3];
+    const V2& b = *at[(i + 2) % 3];
+    const double off = std::hypot(at[i]->x - (a.x + b.x) / 2.0, at[i]->y - (a.y + b.y) / 2.0);
+    if (off < best) {
+      best = off;
+      middle = i;
+    }
+  }
+  QStringList ordered;
+  for (int i = 0; i < 3; ++i) {
+    if (i != middle) {
+      ordered << picks[i];
+    }
+  }
+  return ordered << picks[middle];
+}
+
+// What Midpoint on three points added (mitcad#5711), for the status line.
+QString middleOfPointsAdded() {
+  return QObject::tr("Midpoint added: the middle point is held halfway between the other two, kept as a Symmetry "
+                     "about it.");
+}
+
 // Where the spline of a Perpendicular with a line was clicked (mitcad#3946),
 // for `sketch.add_constraint`'s `near`: the right angle is kept at the
 // crossing nearest it. Null for other constraints and for picks taken from
@@ -2459,6 +2541,12 @@ QJsonObject build(const QString& type, const QStringList& picks, const SketchMod
     const QString first = SketchModel::midpointId(picks[0]);
     const QString second = SketchModel::midpointId(picks[1]);
     return obj(QStringLiteral("coincident"), {{"point", first}, {"entity", second}});
+  }
+  if (middleOfPoints(type, picks, model)) {
+    // Midpoint on three points (mitcad#5711, GitHub mitcad/Mitcad#1775):
+    // the first two a half turn apart about the third, which so stays at
+    // their middle (a Symmetry about a center point, mitcad#3394).
+    return obj(QStringLiteral("symmetric"), {{"a", picks[0]}, {"b", picks[1]}, {"axis", picks[2]}});
   }
   if (type == QStringLiteral("coincident") || type == QStringLiteral("midpoint")) {
     // A point of the sketch first, else a midpoint (mitcad#3356).
@@ -2922,7 +3010,9 @@ QVector<QStringList> selectionSets(const QString& type, const QStringList& picks
   }
   if (ordered.size() == picks.size() &&
       (type == QStringLiteral("fix") || static_cast<int>(ordered.size()) == needed(type, ordered, model))) {
-    return {ordered};
+    // Midpoint's three points: the one nearest the others' middle is held
+    // there (mitcad#5711).
+    return {middlePointLast(type, ordered, model)};
   }
   if (!pairwise(type) || picks.size() < 2) {
     return {};
@@ -3081,6 +3171,9 @@ public:
       // Midpoint on two lines or arcs (mitcad#4629): the hint says that
       // their midpoints were joined, not a point put at a middle.
       const bool joined = joinsMidpoints(m_type, m_picks, view());
+      // Midpoint on three points (mitcad#5711): the hint says that the
+      // last is held at the middle, kept as a Symmetry.
+      const bool middle = middleOfPoints(m_type, m_picks, view());
       // Where each pick was clicked, when all were (not when the first came
       // from the selection).
       const std::vector<V2> clicks = m_clicks.size() == static_cast<std::size_t>(m_picks.size())
@@ -3095,8 +3188,12 @@ public:
                        retained.isEmpty() ? nullptr : &retained);
       m_picks.clear();
       m_clicks.clear();
+      if (!refused && middle) {
+        added = middleOfPointsAdded();
+        qDebug().noquote() << QStringLiteral("Midpoint held a point at the middle of two points");
+      }
       if (!refused && !retained.isEmpty()) {
-        giveBackSelection(retained);
+        giveBackSelection(retained, added);
         return;
       }
       if (!refused && joined) {
@@ -3298,8 +3395,9 @@ private:
   // one, applyEach), unless something else was selected meanwhile, so the
   // next constraint or Construction takes them without picking them again;
   // the tool ends at this pick's release. The tool's own clicked picks
-  // stay its own.
-  void giveBackSelection(const Selection& retained) {
+  // stay its own. `added`, when given, says what was added instead
+  // (Midpoint on three points, mitcad#5711).
+  void giveBackSelection(const Selection& retained, const QString& added = QString()) {
     m_finished = true;
     m_c.setPicked({});
     m_c.setHover(QString());
@@ -3319,7 +3417,9 @@ private:
     }
     qDebug().noquote() << QStringLiteral("%1 gives back the selection: %2")
                               .arg(name(), names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", ")));
-    if (keep) {
+    if (!added.isEmpty()) {
+      m_c.hint(added);
+    } else if (keep) {
       m_c.hint(QObject::tr("%1 added; the selection is kept for the next command.").arg(name()));
     } else {
       m_c.hint(QObject::tr("%1 added.").arg(name()));
@@ -3460,8 +3560,13 @@ private:
                          : m_type == QStringLiteral("horizontal_vertical")
                              ? QObject::tr("a line or a spline handle, or two points or midpoints")
                          // Two lines or arcs join their midpoints (mitcad#4629).
+                         // Or three points, the last held at the middle
+                         // (mitcad#5711).
+                         : m_type == QStringLiteral("midpoint") && m_picks.size() == 2 &&
+                                 needed(m_type, m_picks, view()) == 3
+                             ? QObject::tr("the point to hold at the middle of the two")
                          : m_type == QStringLiteral("midpoint")
-                             ? QObject::tr("a point and a line or arc, or two lines or arcs")
+                             ? QObject::tr("a point and a line or arc, two lines or arcs, or three points")
                          // A line mirrors, a point is a center (mitcad#3394).
                          : m_type == QStringLiteral("symmetric")
                              ? (m_picks.size() >= 2 ? QObject::tr("a line to mirror about or a point as the center")
@@ -3591,11 +3696,19 @@ bool constrainSelection(SketchController& c, const QString& type) {
   }
   // Decided on the sketch with those picks as the fixed entities they
   // stand for, as the tool does.
-  const QVector<QStringList> sets = selectionSets(type, picks, constraintView(c));
+  const SketchModel view = constraintView(c);
+  const QVector<QStringList> sets = selectionSets(type, picks, view);
   if (sets.isEmpty()) {
     return false;
   }
+  // Three points for Midpoint (mitcad#5711): the middle one held there.
+  const bool middle = sets.size() == 1 && middleOfPoints(type, sets.first(), view);
   const bool done = sets.size() == 1 ? apply(c, type, sets.first()) : applyEach(c, type, sets);
+  if (done && middle) {
+    qDebug().noquote() << QStringLiteral("Midpoint held %1 at the middle of %2 and %3")
+                              .arg(sets.first()[2], sets.first()[0], sets.first()[1]);
+    c.hint(middleOfPointsAdded());
+  }
   if (done && !keepSelectionAfterConstraint()) {
     // Keep selection off (mitcad#4537, GitHub mitcad/Mitcad#1543): the
     // selection is cleared once the constraint is added, so the next click

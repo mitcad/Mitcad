@@ -7,6 +7,7 @@
 
 #include <QChar>
 #include <QJsonArray>
+#include <QObject>
 
 namespace mitcad::sketch {
 
@@ -43,6 +44,36 @@ QString textWithLineBreaks(const QString& typed) {
   text.replace(QChar(QChar::LineSeparator), QLatin1Char('\n'));
   text.replace(QChar(QChar::ParagraphSeparator), QLatin1Char('\n'));
   return text;
+}
+
+void insertTextLayout(QJsonObject& cmd, const TextData& text, bool onPath, const TextLayoutInput& input) {
+  // A field's expression, or its default where it is empty.
+  const auto put = [&cmd](const char* key, const std::optional<QString>& value, double empty) {
+    if (!value) {
+      return;
+    }
+    if (value->trimmed().isEmpty()) {
+      cmd.insert(QLatin1String(key), empty);
+    } else {
+      cmd.insert(QLatin1String(key), *value);
+    }
+  };
+  if (!onPath) {
+    put("line_spacing", input.lineSpacing, 0.0);
+  }
+  put("width_scale", input.widthScale, 100.0);
+  if (wrapInFrameShown(text, onPath)) {
+    put("frame_margin", input.frameMargin, 0.0);
+    cmd.insert(QStringLiteral("fit_frame"), input.fitFrame);
+  }
+}
+
+QString fittedHeightText(const TextData& text, double unitMillimetres, const QString& unit) {
+  if (!text.fitFrame || text.heightUsed <= 0.0 || unitMillimetres <= 0.0) {
+    return QString();
+  }
+  return QObject::tr("Made smaller to fit the frame: %1 %2 high")
+      .arg(QString::number(text.heightUsed / unitMillimetres, 'g', 4), unit);
 }
 
 } // namespace mitcad::sketch

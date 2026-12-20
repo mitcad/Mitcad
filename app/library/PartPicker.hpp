@@ -152,6 +152,12 @@ public:
   // The part's whole picture, read now (the native grid's hover card,
   // mitcad#813); Qt's hover reads it through image().
   static constexpr int kPreviewRole = Qt::UserRole + 6;
+  // True when the tile has no picture to show (mitcad#5613): none in the
+  // library, or one that could not be read; false while it is being read.
+  static constexpr int kNoImageRole = Qt::UserRole + 7;
+  // The icon a tile without a picture shows (noPictureIcon, mitcad#5651):
+  // the library icon for a whole library to get, else the component icon.
+  static constexpr int kNoImageIconRole = Qt::UserRole + 8;
 
   explicit PartGridModel(QObject* parent = nullptr);
 

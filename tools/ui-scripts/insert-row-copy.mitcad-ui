@@ -74,7 +74,7 @@ wait-idle
 expect-model-bodies 1 90000
 capture-undo-depth baseline
 mark
-context-menu-logged '^Browser Root/@NAME@:1 at ' 'Update Link'
+context-menu-logged '^Browser Root/@NAME@:1 at ' 'Link/Update Link'
 wait-log '^Update Link C[0-9]+: [1-9][0-9]* updated' 60
 wait-idle
 expect-model-bodies 1 120000

@@ -1067,6 +1067,14 @@ m/min</translation>
         <translation>Пробиване на дълбоки отвори с пълно прибиране на инструмента</translation>
     </message>
     <message>
+        <source>By Count</source>
+        <translation>По брой</translation>
+    </message>
+    <message>
+        <source>By Spacing</source>
+        <translation>По разстояние</translation>
+    </message>
+    <message>
         <source>From Tool Library…</source>
         <translation>От библиотеката с инструменти…</translation>
     </message>
@@ -1549,6 +1557,14 @@ m/min</translation>
     <message>
         <source>Points on Faces</source>
         <translation>Точки върху стените</translation>
+    </message>
+    <message>
+        <source>Minimum</source>
+        <translation>Минимум</translation>
+    </message>
+    <message>
+        <source>Maximum</source>
+        <translation>Максимум</translation>
     </message>
     <message>
         <source>Fixed</source>
@@ -2197,6 +2213,38 @@ m/min</translation>
     <message>
         <source>Minimum distance</source>
         <translation>Минимално разстояние</translation>
+    </message>
+    <message>
+        <source>Axis distance</source>
+        <translation>Разстояние между осите</translation>
+    </message>
+    <message>
+        <source>Maximum distance</source>
+        <translation>Максимално разстояние</translation>
+    </message>
+    <message>
+        <source>Boundary length</source>
+        <translation>Дължина на границата</translation>
+    </message>
+    <message>
+        <source>Outer boundary</source>
+        <translation>Външна граница</translation>
+    </message>
+    <message>
+        <source>Inner boundary</source>
+        <translation>Вътрешна граница</translation>
+    </message>
+    <message>
+        <source>Flat Pattern boundary</source>
+        <translation>Граница на разгъвката</translation>
+    </message>
+    <message>
+        <source>Flat Pattern outer</source>
+        <translation>Разгъвка, външна</translation>
+    </message>
+    <message>
+        <source>Flat Pattern inner</source>
+        <translation>Разгъвка, вътрешна</translation>
     </message>
     <message>
         <source>Center</source>
@@ -3731,6 +3779,10 @@ m/min</translation>
         <translation>Кръстосано, хлътнали върхове (RGV)</translation>
     </message>
     <message>
+        <source>Transform</source>
+        <translation>Трансформиране</translation>
+    </message>
+    <message>
         <source>Vertices</source>
         <translation>Върхове</translation>
     </message>
@@ -4477,6 +4529,30 @@ m/min</translation>
     <message>
         <source>Axis Distance</source>
         <translation>Разстояние до оста</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Да</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Не</translation>
+    </message>
+    <message>
+        <source>Selected plane</source>
+        <translation>Избрана равнина</translation>
+    </message>
+    <message>
+        <source>XY plane</source>
+        <translation>равнина XY</translation>
+    </message>
+    <message>
+        <source>XZ plane</source>
+        <translation>равнина XZ</translation>
+    </message>
+    <message>
+        <source>YZ plane</source>
+        <translation>равнина YZ</translation>
     </message>
 </context>
 <context>
@@ -5380,6 +5456,327 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>DraftFonts</name>
+    <message>
+        <source>%1 (shapes of line types)</source>
+        <translation>%1 (фигури на типовете линии)</translation>
+    </message>
+    <message>
+        <source>%1 (text style %2)</source>
+        <translation>%1 (стил на текста %2)</translation>
+    </message>
+    <message>
+        <source>%1 (text styles %2)</source>
+        <translation>%1 (стилове на текста %2)</translation>
+    </message>
+    <message>
+        <source>%1: drawn with %2, as the font map says.</source>
+        <translation>%1: изобразен с %2, както е указано в картата на шрифтовете.</translation>
+    </message>
+    <message>
+        <source>%1: drawn with %2, a font of its family.</source>
+        <translation>%1: изобразен с %2, шрифт от същото семейство.</translation>
+    </message>
+    <message>
+        <source>%1: drawn with %2, the default font.</source>
+        <translation>%1: изобразен с %2, шрифтът по подразбиране.</translation>
+    </message>
+    <message>
+        <source>%1: not found; its Asian characters are not drawn.</source>
+        <translation>%1: не е намерен; азиатските му знаци не се изобразяват.</translation>
+    </message>
+    <message>
+        <source>%1: not found; the shapes of its line types are not drawn.</source>
+        <translation>%1: не е намерен; фигурите на типовете му линии не се изобразяват.</translation>
+    </message>
+    <message>
+        <source>Its file could not be read: %1.</source>
+        <translation>Файлът му не можа да бъде прочетен: %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n font(s) of the drawing substituted.</source>
+        <translation>
+            <numerusform>%n шрифт на чертежа е заменен.</numerusform>
+            <numerusform>%n шрифта на чертежа са заменени.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n font(s) of the drawing substituted or not found.</source>
+        <translation>
+            <numerusform>%n шрифт на чертежа е заменен или не е намерен.</numerusform>
+            <numerusform>%n шрифта на чертежа са заменени или не са намерени.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Няма</translation>
+    </message>
+    <message>
+        <source>Font Substitutions</source>
+        <translation>Замяна на шрифтове</translation>
+    </message>
+    <message>
+        <source>Drawn with other fonts</source>
+        <translation>Изобразени с други шрифтове</translation>
+    </message>
+    <message>
+        <source>Not drawn</source>
+        <translation>Не се изобразяват</translation>
+    </message>
+    <message>
+        <source>Font folders</source>
+        <translation>Папки с шрифтове</translation>
+    </message>
+</context>
+<context>
+    <name>DraftRecover</name>
+    <message numerus="yes">
+        <source>%n unreadable line(s) skipped</source>
+        <translation>
+            <numerusform>%n нечетим ред е пропуснат</numerusform>
+            <numerusform>%n нечетими реда са пропуснати</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) closed where they broke off</source>
+        <translation>
+            <numerusform>%n секция е затворена там, където прекъсва</numerusform>
+            <numerusform>%n секции са затворени там, където прекъсват</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n table(s) closed where they broke off</source>
+        <translation>
+            <numerusform>%n таблица е затворена там, където прекъсва</numerusform>
+            <numerusform>%n таблици са затворени там, където прекъсват</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n block definition(s) closed where they broke off</source>
+        <translation>
+            <numerusform>%n дефиниция на блок е затворена там, където прекъсва</numerusform>
+            <numerusform>%n дефиниции на блокове са затворени там, където прекъсват</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n entry(s) cut short by the end of the file left out</source>
+        <translation>
+            <numerusform>%n запис, прекъснат от края на файла, е пропуснат</numerusform>
+            <numerusform>%n записа, прекъснати от края на файла, са пропуснати</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n group(s) outside any section left out</source>
+        <translation>
+            <numerusform>%n група извън всяка секция е пропусната</numerusform>
+            <numerusform>%n групи извън всяка секция са пропуснати</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n missing section(s) made</source>
+        <translation>
+            <numerusform>%n липсваща секция е създадена</numerusform>
+            <numerusform>%n липсващи секции са създадени</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>the missing end of the file made</source>
+        <translation>липсващият край на файла е създаден</translation>
+    </message>
+    <message>
+        <source>the file is cut short: read up to its end</source>
+        <translation>файлът е прекъснат: прочетен е до края му</translation>
+    </message>
+    <message>
+        <source>the file&apos;s page maps were lost: its pages were found by a search</source>
+        <translation>картите на страниците на файла са загубени: страниците му са намерени чрез търсене</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged page(s) skipped</source>
+        <translation>
+            <numerusform>%n повредена страница е пропусната</numerusform>
+            <numerusform>%n повредени страници са пропуснати</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) read only in part</source>
+        <translation>
+            <numerusform>%n страница е прочетена само отчасти</numerusform>
+            <numerusform>%n страници са прочетени само отчасти</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) whose checksum fails read as far as they decode</source>
+        <translation>
+            <numerusform>%n страница с неверна контролна сума е прочетена дотолкова, доколкото се декодира</numerusform>
+            <numerusform>%n страници с неверна контролна сума са прочетени дотолкова, доколкото се декодират</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) cut short read up to the end of the file</source>
+        <translation>
+            <numerusform>%n прекъсната секция е прочетена до края на файла</numerusform>
+            <numerusform>%n прекъснати секции са прочетени до края на файла</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) not found</source>
+        <translation>
+            <numerusform>%n секция не е намерена</numerusform>
+            <numerusform>%n секции не са намерени</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged part(s) of the object map read up to the damage</source>
+        <translation>
+            <numerusform>%n повредена част от картата на обектите е прочетена до повредата</numerusform>
+            <numerusform>%n повредени части от картата на обектите са прочетени до повредата</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n entry(s) of the object map skipped</source>
+        <translation>
+            <numerusform>%n запис от картата на обектите е пропуснат</numerusform>
+            <numerusform>%n записа от картата на обектите са пропуснати</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged object(s) left out</source>
+        <translation>
+            <numerusform>%n повреден обект е пропуснат</numerusform>
+            <numerusform>%n повредени обекта са пропуснати</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) the object map lost found again</source>
+        <translation>
+            <numerusform>%n обект, загубен от картата на обектите, е намерен отново</numerusform>
+            <numerusform>%n обекта, загубени от картата на обектите, са намерени отново</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) that could not be read left out</source>
+        <translation>
+            <numerusform>%n обект, който не можа да се прочете, е пропуснат</numerusform>
+            <numerusform>%n обекта, които не можаха да се прочетат, са пропуснати</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Recovered %n entity(s) of %1</source>
+        <translation>
+            <numerusform>Възстановен е %n обект от %1</numerusform>
+            <numerusform>Възстановени са %n обекта от %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>nothing was found damaged</source>
+        <translation>не е намерено нищо повредено</translation>
+    </message>
+    <message>
+        <source>Audit found no defects.</source>
+        <translation>Проверката не намери дефекти.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Audit found and fixed %n defect(s).</source>
+        <translation>
+            <numerusform>Проверката намери и поправи %n дефект.</numerusform>
+            <numerusform>Проверката намери и поправи %n дефекта.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>DraftSnap</name>
+    <message>
+        <source>Endpoint</source>
+        <translation>Крайна точка</translation>
+    </message>
+    <message>
+        <source>Midpoint</source>
+        <translation>Средна точка</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Център</translation>
+    </message>
+    <message>
+        <source>Node</source>
+        <translation>Възел</translation>
+    </message>
+    <message>
+        <source>Quadrant</source>
+        <translation>Квадрант</translation>
+    </message>
+    <message>
+        <source>Intersection</source>
+        <translation>Пресичане</translation>
+    </message>
+    <message>
+        <source>Apparent intersection</source>
+        <translation>Привидно пресичане</translation>
+    </message>
+    <message>
+        <source>Extension</source>
+        <translation>Продължение</translation>
+    </message>
+    <message>
+        <source>Insertion</source>
+        <translation>Вмъкване</translation>
+    </message>
+    <message>
+        <source>Perpendicular</source>
+        <translation>Перпендикулярно</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>Допирателна</translation>
+    </message>
+    <message>
+        <source>Nearest</source>
+        <translation>Най-близка точка</translation>
+    </message>
+    <message>
+        <source>Parallel</source>
+        <translation>Успоредно</translation>
+    </message>
+    <message>
+        <source>Polar</source>
+        <translation>Полярно</translation>
+    </message>
+    <message>
+        <source>Ortho</source>
+        <translation>Ортогонално</translation>
+    </message>
+    <message>
+        <source>Tracking</source>
+        <translation>Проследяване</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Мрежа</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+</context>
+<context>
+    <name>DraftXrefs</name>
+    <message numerus="yes">
+        <source>%n external reference(s) of the drawing not found.</source>
+        <translation>
+            <numerusform>%n външна препратка на чертежа не е намерена.</numerusform>
+            <numerusform>%n външни препратки на чертежа не са намерени.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n external reference(s) of the drawing not loaded: each refers back to a drawing that holds it.</source>
+        <translation>
+            <numerusform>%n външна препратка на чертежа не е заредена: тя сочи обратно към чертеж, който я съдържа.</numerusform>
+            <numerusform>%n външни препратки на чертежа не са заредени: всяка сочи обратно към чертеж, който я съдържа.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Drawing</name>
     <message>
         <source>PDF (*.pdf)</source>
@@ -5716,6 +6113,18 @@ m/min</translation>
         <translation>Щракнете на мястото на позиционния номер</translation>
     </message>
     <message>
+        <source>Custom Table</source>
+        <translation>Своя таблица</translation>
+    </message>
+    <message>
+        <source>Places a table whose cells you fill in</source>
+        <translation>Поставя таблица, чиито клетки попълвате</translation>
+    </message>
+    <message>
+        <source>Click where the table&apos;s upper left corner goes</source>
+        <translation>Щракнете там, където отива горният ляв ъгъл на таблицата</translation>
+    </message>
+    <message>
         <source>Horizontal</source>
         <translation>Хоризонтално</translation>
     </message>
@@ -5766,6 +6175,14 @@ m/min</translation>
     <message>
         <source>Perpendicular to Edge</source>
         <translation>Перпендикулярно на ръб</translation>
+    </message>
+    <message>
+        <source>Tangent Near</source>
+        <translation>Допирателна, близо</translation>
+    </message>
+    <message>
+        <source>Tangent Far</source>
+        <translation>Допирателна, далеч</translation>
     </message>
     <message>
         <source>Diameter</source>
@@ -5982,6 +6399,18 @@ m/min</translation>
     <message>
         <source>Click where the text goes</source>
         <translation>Щракнете на мястото на текста</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Получер</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Курсив</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Подчертан</translation>
     </message>
     <message>
         <source>Note</source>
@@ -6633,6 +7062,10 @@ m/min</translation>
         <translation>Сиво</translation>
     </message>
     <message>
+        <source>Same as Color</source>
+        <translation>Като цвета</translation>
+    </message>
+    <message>
         <source>Auto</source>
         <translation>Автоматично</translation>
     </message>
@@ -6647,6 +7080,442 @@ m/min</translation>
     <message>
         <source>Only a shaded view can leave out its edges</source>
         <translation>Само засенчен изглед може да пропусне ръбовете си</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Начало</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Край</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Дължина</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Ъгъл</translation>
+    </message>
+    <message>
+        <source>Delta X</source>
+        <translation>Делта X</translation>
+    </message>
+    <message>
+        <source>Delta Y</source>
+        <translation>Делта Y</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Център</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>Радиус</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Диаметър</translation>
+    </message>
+    <message>
+        <source>Circumference</source>
+        <translation>Обиколка</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Площ</translation>
+    </message>
+    <message>
+        <source>Start Angle</source>
+        <translation>Начален ъгъл</translation>
+    </message>
+    <message>
+        <source>End Angle</source>
+        <translation>Краен ъгъл</translation>
+    </message>
+    <message>
+        <source>Total Angle</source>
+        <translation>Общ ъгъл</translation>
+    </message>
+    <message>
+        <source>Arc Length</source>
+        <translation>Дължина на дъгата</translation>
+    </message>
+    <message>
+        <source>Major Radius</source>
+        <translation>Голям радиус</translation>
+    </message>
+    <message>
+        <source>Minor Radius</source>
+        <translation>Малък радиус</translation>
+    </message>
+    <message>
+        <source>Radius Ratio</source>
+        <translation>Съотношение на радиусите</translation>
+    </message>
+    <message>
+        <source>Position</source>
+        <translation>Положение</translation>
+    </message>
+    <message>
+        <source>Vertices</source>
+        <translation>Върхове</translation>
+    </message>
+    <message>
+        <source>Global Width</source>
+        <translation>Обща ширина</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Ширина</translation>
+    </message>
+    <message>
+        <source>Base Point</source>
+        <translation>Базова точка</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Съдържание</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Височина</translation>
+    </message>
+    <message>
+        <source>Rotation</source>
+        <translation>Завъртане</translation>
+    </message>
+    <message>
+        <source>Scale X</source>
+        <translation>Мащаб X</translation>
+    </message>
+    <message>
+        <source>Scale Y</source>
+        <translation>Мащаб Y</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Име</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Стил</translation>
+    </message>
+    <message>
+        <source>Justify</source>
+        <translation>Подравняване</translation>
+    </message>
+    <message>
+        <source>Width Factor</source>
+        <translation>Коефициент на ширината</translation>
+    </message>
+    <message>
+        <source>Obliquing</source>
+        <translation>Наклон</translation>
+    </message>
+    <message>
+        <source>Annotative</source>
+        <translation>Анотативен</translation>
+    </message>
+    <message>
+        <source>Line Spacing Factor</source>
+        <translation>Коефициент на междуредието</translation>
+    </message>
+    <message>
+        <source>Line Spacing Style</source>
+        <translation>Стил на междуредието</translation>
+    </message>
+    <message>
+        <source>Background Mask</source>
+        <translation>Маска на фона</translation>
+    </message>
+    <message>
+        <source>Mask Offset</source>
+        <translation>Отстъп на маската</translation>
+    </message>
+    <message>
+        <source>Column Count</source>
+        <translation>Брой колони</translation>
+    </message>
+    <message>
+        <source>Column Width</source>
+        <translation>Ширина на колоната</translation>
+    </message>
+    <message>
+        <source>Gutter Width</source>
+        <translation>Ширина на междуколонието</translation>
+    </message>
+    <message>
+        <source>Column Height</source>
+        <translation>Височина на колоната</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>Етикет</translation>
+    </message>
+    <message>
+        <source>Prompt</source>
+        <translation>Подкана</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>По подразбиране</translation>
+    </message>
+    <message>
+        <source>Invisible</source>
+        <translation>Невидим</translation>
+    </message>
+    <message>
+        <source>Constant</source>
+        <translation>Константа</translation>
+    </message>
+    <message>
+        <source>Verify</source>
+        <translation>Проверка</translation>
+    </message>
+    <message>
+        <source>Preset</source>
+        <translation>Предварително зададен</translation>
+    </message>
+    <message>
+        <source>Degree</source>
+        <translation>Степен</translation>
+    </message>
+    <message>
+        <source>Control Points</source>
+        <translation>Контролни точки</translation>
+    </message>
+    <message>
+        <source>Fit Points</source>
+        <translation>Точки на прилягане</translation>
+    </message>
+    <message>
+        <source>Fit Tolerance</source>
+        <translation>Допуск на прилягане</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>Затворен</translation>
+    </message>
+    <message>
+        <source>Pattern Name</source>
+        <translation>Име на шарката</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>Мащаб</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Разстояние</translation>
+    </message>
+    <message>
+        <source>Double</source>
+        <translation>Двойна</translation>
+    </message>
+    <message>
+        <source>Island Detection</source>
+        <translation>Откриване на острови</translation>
+    </message>
+    <message>
+        <source>Associative</source>
+        <translation>Асоциативна</translation>
+    </message>
+    <message>
+        <source>Gradient</source>
+        <translation>Преливане</translation>
+    </message>
+    <message>
+        <source>Gradient Angle</source>
+        <translation>Ъгъл на преливането</translation>
+    </message>
+    <message>
+        <source>Color 1</source>
+        <translation>Цвят 1</translation>
+    </message>
+    <message>
+        <source>Color 2</source>
+        <translation>Цвят 2</translation>
+    </message>
+    <message>
+        <source>Dim Style</source>
+        <translation>Стил на размерите</translation>
+    </message>
+    <message>
+        <source>Text Override</source>
+        <translation>Заместване на текста</translation>
+    </message>
+    <message>
+        <source>Measurement</source>
+        <translation>Измерена стойност</translation>
+    </message>
+    <message>
+        <source>Text Height</source>
+        <translation>Височина на текста</translation>
+    </message>
+    <message>
+        <source>Arrow Size</source>
+        <translation>Размер на стрелката</translation>
+    </message>
+    <message>
+        <source>Ext Line Ext</source>
+        <translation>Издаване на помощната линия</translation>
+    </message>
+    <message>
+        <source>Ext Line Offset</source>
+        <translation>Отстъп на помощната линия</translation>
+    </message>
+    <message>
+        <source>Precision</source>
+        <translation>Точност</translation>
+    </message>
+    <message>
+        <source>Arrowhead</source>
+        <translation>Стрелка</translation>
+    </message>
+    <message>
+        <source>Leader Type</source>
+        <translation>Тип на указателната линия</translation>
+    </message>
+    <message>
+        <source>Landing</source>
+        <translation>Хоризонтален участък</translation>
+    </message>
+    <message>
+        <source>Multileader Style</source>
+        <translation>Стил на множествените указателни линии</translation>
+    </message>
+    <message>
+        <source>Arrowhead Size</source>
+        <translation>Размер на стрелката</translation>
+    </message>
+    <message>
+        <source>Dogleg</source>
+        <translation>Пречупване</translation>
+    </message>
+    <message>
+        <source>Landing Gap</source>
+        <translation>Разстояние до текста</translation>
+    </message>
+    <message>
+        <source>Overall Scale</source>
+        <translation>Общ мащаб</translation>
+    </message>
+    <message>
+        <source>Table Style</source>
+        <translation>Стил на таблицата</translation>
+    </message>
+    <message>
+        <source>Rows</source>
+        <translation>Редове</translation>
+    </message>
+    <message>
+        <source>Columns</source>
+        <translation>Колони</translation>
+    </message>
+    <message>
+        <source>Fade</source>
+        <translation>Избледняване</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Яркост</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Контраст</translation>
+    </message>
+    <message>
+        <source>Show Clipped</source>
+        <translation>Показване на изрязаното</translation>
+    </message>
+    <message>
+        <source>Custom Scale</source>
+        <translation>Мащаб по избор</translation>
+    </message>
+    <message>
+        <source>Display Locked</source>
+        <translation>Заключен изглед</translation>
+    </message>
+    <message>
+        <source>Frozen Layers</source>
+        <translation>Замразени слоеве</translation>
+    </message>
+    <message>
+        <source>Justification</source>
+        <translation>Подравняване</translation>
+    </message>
+    <message>
+        <source>Vertex 1</source>
+        <translation>Връх 1</translation>
+    </message>
+    <message>
+        <source>Vertex 2</source>
+        <translation>Връх 2</translation>
+    </message>
+    <message>
+        <source>Vertex 3</source>
+        <translation>Връх 3</translation>
+    </message>
+    <message>
+        <source>Vertex 4</source>
+        <translation>Връх 4</translation>
+    </message>
+    <message>
+        <source>Intersection on Sheet</source>
+        <translation>Пресечна точка на листа</translation>
+    </message>
+    <message>
+        <source>End of Arc on Sheet</source>
+        <translation>Край на дъга на листа</translation>
+    </message>
+    <message>
+        <source>End of Line on Sheet</source>
+        <translation>Край на линия на листа</translation>
+    </message>
+    <message>
+        <source>Midpoint of Line on Sheet</source>
+        <translation>Среда на линия на листа</translation>
+    </message>
+    <message>
+        <source>Center of Arc on Sheet</source>
+        <translation>Център на дъга на листа</translation>
+    </message>
+    <message>
+        <source>Center of Circle on Sheet</source>
+        <translation>Център на окръжност на листа</translation>
+    </message>
+    <message>
+        <source>Quadrant of Arc on Sheet</source>
+        <translation>Квадрант на дъга на листа</translation>
+    </message>
+    <message>
+        <source>Quadrant of Circle on Sheet</source>
+        <translation>Квадрант на окръжност на листа</translation>
+    </message>
+    <message>
+        <source>Point on Arc on Sheet</source>
+        <translation>Точка върху дъга на листа</translation>
+    </message>
+    <message>
+        <source>Point on Circle on Sheet</source>
+        <translation>Точка върху окръжност на листа</translation>
+    </message>
+    <message>
+        <source>Point on Line on Sheet</source>
+        <translation>Точка върху линия на листа</translation>
+    </message>
+    <message>
+        <source>Arc on Sheet</source>
+        <translation>Дъга на листа</translation>
+    </message>
+    <message>
+        <source>Circle on Sheet</source>
+        <translation>Окръжност на листа</translation>
+    </message>
+    <message>
+        <source>Line on Sheet</source>
+        <translation>Линия на листа</translation>
     </message>
 </context>
 <context>
@@ -7020,6 +7889,41 @@ m/min</translation>
     <message>
         <source>The Assembly page of Tools › Preferences asks again</source>
         <translation>Можете отново да включите запитването от „Сглобена единица“ в „Инструменти › Предпочитания“</translation>
+    </message>
+</context>
+<context>
+    <name>JointNaming</name>
+    <message>
+        <source>Name new &amp;joints after their type</source>
+        <translation>Именуване на новите &amp;стави по тип</translation>
+    </message>
+    <message>
+        <source>A new joint is named after its type, such as Revolute1</source>
+        <translation>Новата става получава име по своя тип, например Revolute1</translation>
+    </message>
+    <message>
+        <source>Rename a joint when its t&amp;ype changes</source>
+        <translation>Преименуване на ставата при промяна на &amp;типа</translation>
+    </message>
+    <message>
+        <source>Revolute1 made rigid becomes Rigid1; a name you gave stays</source>
+        <translation>Revolute1, направена твърда, става Rigid1; име, което сте задали, се запазва</translation>
+    </message>
+    <message>
+        <source>Name new &amp;motion links after their type</source>
+        <translation>Именуване на новите &amp;връзки между движения по тип</translation>
+    </message>
+    <message>
+        <source>A new motion link is named after its type, such as Gears1</source>
+        <translation>Новата връзка между движения получава име по своя тип, например Gears1</translation>
+    </message>
+    <message>
+        <source>Rename a motion lin&amp;k when its type changes</source>
+        <translation>Преименуване на връзката между движения при про&amp;мяна на типа</translation>
+    </message>
+    <message>
+        <source>Gears1 made a rack and pinion becomes RackPinion1; a name you gave stays</source>
+        <translation>Gears1, превърната в рейка и зъбно колело, става RackPinion1; име, което сте задали, се запазва</translation>
     </message>
 </context>
 <context>
@@ -10570,6 +11474,14 @@ m/min</translation>
         <translation>Щракнете върху точките в затворените области за запълване в изгледа.</translation>
     </message>
     <message>
+        <source>Click a closed sketch region: the profile&apos;s section.</source>
+        <translation>Щракнете върху затворена област от скица: сечението на профила.</translation>
+    </message>
+    <message>
+        <source>Custom sketch profile</source>
+        <translation>Потребителски профил от скица</translation>
+    </message>
+    <message>
         <source>Flush with end B</source>
         <translation>Наравно с край B</translation>
     </message>
@@ -10776,6 +11688,10 @@ m/min</translation>
     <message>
         <source>&gt; straight</source>
         <translation>&gt; право</translation>
+    </message>
+    <message>
+        <source>Click a closed sketch region</source>
+        <translation>Щракнете върху затворена област от скица</translation>
     </message>
     <message>
         <source>Adds to: %1</source>
@@ -11072,6 +11988,18 @@ m/min</translation>
     <message>
         <source>Place</source>
         <translation>Поставяне</translation>
+    </message>
+    <message>
+        <source>Custom Sketch Profile</source>
+        <translation>Потребителски профил от скица</translation>
+    </message>
+    <message>
+        <source>Uses a closed region of a sketch in this design as the section, instead of a library component</source>
+        <translation>Използва затворена област от скица в този модел като сечение вместо компонент от библиотека</translation>
+    </message>
+    <message>
+        <source>The closed sketch region, with its holes, that is the profile&apos;s section</source>
+        <translation>Затворената област от скица, заедно с отворите ѝ, която е сечението на профила</translation>
     </message>
     <message>
         <source>Method</source>
@@ -11677,6 +12605,38 @@ m/min</translation>
     <message>
         <source>Places a timber floor or ceiling frame, or a roof on two wall frames</source>
         <translation>Поставя дървена рамка за под или таван, или покрив върху две стенни рамки</translation>
+    </message>
+    <message>
+        <source>Profile Frame</source>
+        <translation>Рамка от профили</translation>
+    </message>
+    <message>
+        <source>Changes the component and size of every profile of a frame along sketch lines</source>
+        <translation>Променя компонента и размера на всеки профил на рамка по линии на скица</translation>
+    </message>
+    <message>
+        <source>The component every profile of the frame is made of; a click (or Enter) opens the component picker</source>
+        <translation>Компонентът, от който е направен всеки профил на рамката; щракване (или Enter) отваря избора на компонент</translation>
+    </message>
+    <message>
+        <source>A profile of the frame along sketch lines</source>
+        <translation>Профил на рамка по линии на скица</translation>
+    </message>
+    <message>
+        <source>The profiles&apos; size: every profile of the frame is made in it</source>
+        <translation>Размерът на профилите: всеки профил на рамката е направен в него</translation>
+    </message>
+    <message>
+        <source>Pick a profile of a frame along sketch lines.</source>
+        <translation>Изберете профил на рамка по линии на скица.</translation>
+    </message>
+    <message>
+        <source>Choose the component the frame&apos;s profiles are made of.</source>
+        <translation>Изберете компонента, от който са направени профилите на рамката.</translation>
+    </message>
+    <message>
+        <source>The frame&apos;s profiles are of this component and size: choose another.</source>
+        <translation>Профилите на рамката са от този компонент и размер: изберете друг.</translation>
     </message>
     <message>
         <source>The bore&apos;s diameter; for a thread, its tap drill&apos;s</source>
@@ -14034,6 +14994,14 @@ m/min</translation>
         <translation>По прав ръб</translation>
     </message>
     <message>
+        <source>Axis Parallel Through Point</source>
+        <translation>Успоредна ос през точка</translation>
+    </message>
+    <message>
+        <source>Through a point, parallel to an axis or straight edge</source>
+        <translation>През точка, успоредно на ос или прав ръб</translation>
+    </message>
+    <message>
         <source>Axis Perpendicular to Face at Point</source>
         <translation>Ос, перпендикулярна на стена в точка</translation>
     </message>
@@ -14122,6 +15090,10 @@ m/min</translation>
         <translation>Разстояние %1</translation>
     </message>
     <message>
+        <source>An axis, a straight edge, a sketch line or a curve feature&apos;s straight curve</source>
+        <translation>Ос, прав ръб, линия от скица или правата крива на операция за крива</translation>
+    </message>
+    <message>
         <source>A solid body, of this component or another</source>
         <translation>Плътно тяло от този или от друг компонент</translation>
     </message>
@@ -14152,6 +15124,38 @@ m/min</translation>
     <message>
         <source>A frame and plane: at 0 mm Offset, through Origin with Z Axis as its normal</source>
         <translation>Координатна система и равнина: при отместване 0 mm минава през началото и има ос Z за нормала</translation>
+    </message>
+    <message>
+        <source>A vertex, a point, a sketch point, or the center of a circular edge or a sketch circle</source>
+        <translation>Връх, точка, точка от скица или центърът на кръгов ръб или окръжност от скица</translation>
+    </message>
+    <message>
+        <source>An edge, axis, straight curve, circle, plane, cylinder or point; the component&apos;s Z when empty</source>
+        <translation>Ръб, ос, права крива, окръжност, равнина, цилиндър или точка; ако е празно, Z на компонента</translation>
+    </message>
+    <message>
+        <source>As Z Axis takes, turned square to Z; the component&apos;s X when empty</source>
+        <translation>Както при Ос Z, завъртяна перпендикулярно на Z; ако е празно, X на компонента</translation>
+    </message>
+    <message>
+        <source>Y Axis</source>
+        <translation>Ос Y</translation>
+    </message>
+    <message>
+        <source>Instead of Z or X, as they take; the axis left empty follows from the other two</source>
+        <translation>Вместо Z или X, със същите възможности; оста, оставена празна, се определя от другите две</translation>
+    </message>
+    <message>
+        <source>Flip Y</source>
+        <translation>Обръщане на Y</translation>
+    </message>
+    <message>
+        <source>Turn the Y axis round</source>
+        <translation>Обръща оста Y в обратната посока</translation>
+    </message>
+    <message>
+        <source>Pick two of Z Axis, X Axis and Y Axis.</source>
+        <translation>Изберете две от Ос Z, Ос X и Ос Y.</translation>
     </message>
     <message>
         <source>Point Offset from Plane or Face</source>
@@ -14321,16 +15325,8 @@ m/min</translation>
         <translation>Начало на координатите</translation>
     </message>
     <message>
-        <source>A vertex, a point, a circle&apos;s center or a sketch point</source>
-        <translation>Връх, точка, център на окръжност или точка от скица</translation>
-    </message>
-    <message>
         <source>Z Axis</source>
         <translation>Ос Z</translation>
-    </message>
-    <message>
-        <source>An edge, an axis, a plane (its normal) or a cylinder (its axis); the component&apos;s Z when empty</source>
-        <translation>Ръб, ос, равнина (нейната нормала) или цилиндър (неговата ос). При празен избор се използва Z на компонента</translation>
     </message>
     <message>
         <source>Flip Z</source>
@@ -14343,10 +15339,6 @@ m/min</translation>
     <message>
         <source>X Axis</source>
         <translation>Ос X</translation>
-    </message>
-    <message>
-        <source>An edge, an axis, a plane or a cylinder, turned square to Z; the component&apos;s X when empty</source>
-        <translation>Ръб, ос, равнина или цилиндър, завъртян перпендикулярно на Z. При празен избор се използва X на компонента</translation>
     </message>
     <message>
         <source>Flip X</source>
@@ -15714,10 +16706,6 @@ m/min</translation>
         <translation>„Завъртане около ос“ изисква равнинна стена, а избраната стена не е равнинна.</translation>
     </message>
     <message>
-        <source>A revolution of a face turns by angles or a full turn.</source>
-        <translation>Стената се завърта на зададени ъгли или на пълен оборот.</translation>
-    </message>
-    <message>
         <source>A revolution of a face does not project its axis.</source>
         <translation>При завъртане на стена оста ѝ не се проектира.</translation>
     </message>
@@ -17023,6 +18011,18 @@ m/min</translation>
         <translation>Колко се премества избраното по Z</translation>
     </message>
     <message>
+        <source>How far the picks turn about X through their middle, before the Y and Z turns</source>
+        <translation>Колко се завъртат избраните елементи около оста X през средата си, преди завъртанията около Y и Z</translation>
+    </message>
+    <message>
+        <source>How far the picks turn about Y through their middle, after the X turn</source>
+        <translation>Колко се завъртат избраните елементи около оста Y през средата си, след завъртането около X</translation>
+    </message>
+    <message>
+        <source>How far the picks turn about Z through their middle, after the X and Y turns</source>
+        <translation>Колко се завъртат избраните елементи около оста Z през средата си, след завъртанията около X и Y</translation>
+    </message>
+    <message>
         <source>The axis through the picks&apos; middle they turn about</source>
         <translation>Оста през средата на избраните обекти, около която се въртят</translation>
     </message>
@@ -17093,6 +18093,14 @@ m/min</translation>
     <message>
         <source>The plane the cage is mirrored about: the half on the side it faces is kept</source>
         <translation>Равнината на симетрия на контролната клетка. Запазва се половината от страната, към която сочи равнината</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>Показване</translation>
+    </message>
+    <message>
+        <source>Box shows the cage&apos;s faces without the smooth body; Smooth shows the body</source>
+        <translation>„Кутия“ показва стените на клетката без гладкото тяло; „Гладко“ показва тялото</translation>
     </message>
     <message numerus="yes">
         <source>%n edit(s) applied in this panel</source>
@@ -19190,12 +20198,24 @@ m/min</translation>
         <translation>Обща площ</translation>
     </message>
     <message>
+        <source>Maximum distance</source>
+        <translation>Максимално разстояние</translation>
+    </message>
+    <message>
         <source>What a click picks: faces, edges and vertices, whole bodies, sketch geometry or points on faces</source>
         <translation>Какво избира щракването: стени, ръбове и върхове, цели тела, геометрия на скица или точки върху стени</translation>
     </message>
     <message>
         <source>A second item: the distance and angle between the two; empty: the first alone</source>
         <translation>Втори елемент: разстоянието и ъгълът между двата; празно: само първият</translation>
+    </message>
+    <message>
+        <source>Main Distance</source>
+        <translation>Основно разстояние</translation>
+    </message>
+    <message>
+        <source>The distance shown first: between the closest points, the axes or the farthest points</source>
+        <translation>Разстоянието, което се показва първо: между най-близките точки, между осите или между най-отдалечените точки</translation>
     </message>
     <message>
         <source>A second body: the distance between the two; empty: the first alone</source>
@@ -19220,6 +20240,10 @@ m/min</translation>
     <message>
         <source>Design: positions and directions in the design&apos;s coordinates. Sketch: in the sketch&apos;s own</source>
         <translation>Модел: позиции и посоки в координатите на модела. Скица: в собствените координати на скицата</translation>
+    </message>
+    <message>
+        <source>The farthest points of the two picks across their axes, from %1 to %2</source>
+        <translation>Най-отдалечените точки на двата избрани обекта през техните оси, от %1 до %2</translation>
     </message>
     <message>
         <source>Flat Pattern outer %1</source>
@@ -19559,6 +20583,10 @@ m/min</translation>
     <message>
         <source>Faces colored by their draft from a pull direction, before molding</source>
         <translation>Оцветява стените според наклона им спрямо посоката на изваждане от матрицата</translation>
+    </message>
+    <message>
+        <source>Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design</source>
+        <translation>Десетични знаци за маси, площи, обеми и записани стойности при „Автоматично“, записват се с модела</translation>
     </message>
     <message>
         <source>Thousands separator</source>
@@ -19943,10 +20971,6 @@ m/min</translation>
     <message>
         <source>Units</source>
         <translation>Мерни единици</translation>
-    </message>
-    <message>
-        <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
-        <translation>Цифри след десетичната запетая за маси, обеми и площи. Записват се с модела и се използват в основните му надписи</translation>
     </message>
     <message>
         <source>Decimals</source>
@@ -20383,6 +21407,10 @@ m/min</translation>
     <message>
         <source>Along the joint&apos;s Y axis as Angle turns it</source>
         <translation>По оста Y на ставата, след завъртане с Ъгъл</translation>
+    </message>
+    <message>
+        <source>Z Offset</source>
+        <translation>Отместване по Z</translation>
     </message>
     <message>
         <source>Along the joint&apos;s Z axis</source>
@@ -22191,10 +23219,6 @@ m/min</translation>
         <translation>Щракнете там, където се монтира %1: в отвор или върху вал. Enter го поставя в началото</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Shown where Enter drops it in, at the origin. Click where it mounts to place it there; dropped in, it is joined later with Joint.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Показва се в началото, където го поставя Enter. Щракнете върху мястото за монтаж, за да го поставите там. Ако го поставите в началото, свържете го по-късно със „Става“.</translation>
-    </message>
-    <message>
         <source>By its frame %1, %2</source>
         <translation>Чрез координатната му система %1, %2</translation>
     </message>
@@ -22296,6 +23320,14 @@ m/min</translation>
         <translation>Поставя компонент от библиотека върху стена, равнина, отвор или мрежа на основна плоча</translation>
     </message>
     <message>
+        <source>Click a hole or a shaft for Place On, or press Enter to drop it in at the origin.</source>
+        <translation>Щракнете върху отвор или вал за „Поставяне върху“ или натиснете Enter, за да го поставите в началото на координатите.</translation>
+    </message>
+    <message>
+        <source>Click a face, a plane, a hole or a baseplate grid for Place On, or press Enter to drop it in at the origin.</source>
+        <translation>Щракнете върху стена, равнина, отвор или мрежа на основна плоча за „Поставяне върху“ или натиснете Enter, за да го поставите в началото на координатите.</translation>
+    </message>
+    <message>
         <source>A face, a plane, a hole or a baseplate grid; none drops it in</source>
         <translation>Стена, равнина, отвор или мрежа на основна плоча. Без избор компонентът се поставя в началото</translation>
     </message>
@@ -22366,10 +23398,6 @@ m/min</translation>
     <message>
         <source>Select the target frame: a coordinate system or a point.</source>
         <translation>Изберете целевата координатна система или точка.</translation>
-    </message>
-    <message>
-        <source>Select the pivot point: a vertex, a point or a circle&apos;s center.</source>
-        <translation>Изберете опорна точка за въртене: връх, точка или център на окръжност.</translation>
     </message>
     <message>
         <source>Select what moves.</source>
@@ -22480,6 +23508,10 @@ m/min</translation>
         <translation>Координатна система или точка на нейното начало: връх, точка или център на окръжност</translation>
     </message>
     <message>
+        <source>As the Z axis takes, turned square to Z; the component&apos;s X when empty</source>
+        <translation>Както при оста Z, завъртяна перпендикулярно на Z; ако е празно, X на компонента</translation>
+    </message>
+    <message>
         <source>Turn the frame&apos;s Z axis round</source>
         <translation>Обръща оста Z на координатната система</translation>
     </message>
@@ -22580,8 +23612,28 @@ m/min</translation>
         <translation>Около какво се завъртат ъглите и откъде се отмерват разстоянията</translation>
     </message>
     <message>
-        <source>A vertex, a point or a circle&apos;s center</source>
-        <translation>Връх, точка или център на окръжност</translation>
+        <source>Select the pivot point: a point, a vertex, a circle center, an edge midpoint or a planar face center.</source>
+        <translation>Изберете опорната точка: точка, връх, център на окръжност, среда на ръб или център на равнинна стена.</translation>
+    </message>
+    <message>
+        <source>A point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Точка, връх, център на окръжност, среда на ръб или център на равнинна стена</translation>
+    </message>
+    <message>
+        <source>Point: from the Origin Point; Middle: from the middle of what moves</source>
+        <translation>Точка: от началната точка; В средата: от средата на преместваното</translation>
+    </message>
+    <message>
+        <source>The point that moves: a point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Точката, която се премества: точка, връх, център на окръжност, среда на ръб или център на равнинна стена</translation>
+    </message>
+    <message>
+        <source>Where the Origin Point goes: a point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Къде отива началната точка: точка, връх, център на окръжност, среда на ръб или център на равнинна стена</translation>
+    </message>
+    <message>
+        <source>Moves to the position: a point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Премества се в позицията: точка, връх, център на окръжност, среда на ръб или център на равнинна стена</translation>
     </message>
     <message>
         <source>Create Copy</source>
@@ -23094,6 +24146,14 @@ m/min</translation>
     <message>
         <source>Increments</source>
         <translation>Прирасти</translation>
+    </message>
+    <message>
+        <source>Scale Across the Pattern Only</source>
+        <translation>Мащабиране само по протежение на масива</translation>
+    </message>
+    <message>
+        <source>Size per Step only across Directions 1 and 2: a cut keeps its depth</source>
+        <translation>Размер на стъпка само по посоки 1 и 2: изрязването запазва дълбочината си</translation>
     </message>
     <message>
         <source>Boundary and overrides</source>
@@ -24384,6 +25444,10 @@ m/min</translation>
         <translation>Конус</translation>
     </message>
     <message>
+        <source>Tube</source>
+        <translation>Кух цилиндър</translation>
+    </message>
+    <message>
         <source>Torus</source>
         <translation>Тор</translation>
     </message>
@@ -24470,6 +25534,22 @@ m/min</translation>
     <message>
         <source>0: a cone ending in an apex</source>
         <translation>0: конус, завършващ с връх</translation>
+    </message>
+    <message>
+        <source>A tube standing on a face, an axis or a point: a cylinder with a round bore</source>
+        <translation>Тръба, поставена върху стена, ос или точка: цилиндър с кръгъл отвор</translation>
+    </message>
+    <message>
+        <source>Outer Diameter</source>
+        <translation>Външен диаметър</translation>
+    </message>
+    <message>
+        <source>The outside&apos;s diameter, centered where the tube is placed</source>
+        <translation>Диаметърът на външната страна, центриран там, където е поставена тръбата</translation>
+    </message>
+    <message>
+        <source>The bore&apos;s diameter: above 0 and below Outer Diameter</source>
+        <translation>Диаметърът на отвора: над 0 и под „Външен диаметър“</translation>
     </message>
     <message>
         <source>An empty component in the active one, or components made of bodies</source>
@@ -25607,6 +26687,18 @@ m/min</translation>
         <translation>Ръбът е крив; фланец се поставя на прави ръбове.</translation>
     </message>
     <message>
+        <source>A cut does not open a lofted flange&apos;s or a contour roll&apos;s bends yet: draw it on a flat region and leave Across Bends empty.</source>
+        <translation>Разрезът все още не отваря огъванията на преходен фланец или навиване по контур: начертайте го върху равнинен участък и оставете „През огъванията“ празно.</translation>
+    </message>
+    <message>
+        <source>Corner Round and Corner Chamfer do not take a lofted flange&apos;s corners yet: edit the lofted flange, or cut the corner with Sheet Cut.</source>
+        <translation>„Закръгляне на ъгъл“ и „Фаска на ъгъл“ все още не приемат ъглите на преходен фланец: редактирайте преходния фланец или изрежете ъгъла с „Изрязване на лист“.</translation>
+    </message>
+    <message>
+        <source>Corner Round and Corner Chamfer do not take a contour roll&apos;s corners yet: edit the contour roll instead.</source>
+        <translation>„Закръгляне на ъгъл“ и „Фаска на ъгъл“ все още не приемат ъглите на навиване по контур: вместо това редактирайте навиването по контур.</translation>
+    </message>
+    <message>
         <source>The edge runs through the sheet&apos;s thickness at a corner; pick an edge along the side of a flat face, or the side face.</source>
         <translation>Ръбът минава през дебелината на листа в ъгъл; изберете ръб по страната на плоска стена или страничната стена.</translation>
     </message>
@@ -26715,8 +27807,8 @@ m/min</translation>
         <translation>Стени и огъвки по скицирано сечение, по ръба на лист или като нов лист</translation>
     </message>
     <message>
-        <source>Lines of one sketch, in the order they run; without an edge, each chain apart makes a sheet</source>
-        <translation>Последователни линии от една скица. Без ръб всяка отделна верига образува свой лист</translation>
+        <source>Lines of one sketch and arcs between them, in running order; without an edge, a sheet per chain</source>
+        <translation>Линии от една скица и дъги между тях, в реда на обхождане; без ръб, по един лист за всяка верига</translation>
     </message>
     <message>
         <source>Straight edges of a sheet; the section starts on the first, at right angles to it</source>
@@ -28539,6 +29631,38 @@ m/min</translation>
         <translation>Допълнително разстояние между знаците, в процент от височината; 0: от шрифта</translation>
     </message>
     <message>
+        <source>Line Spacing</source>
+        <translation>Междуредово разстояние</translation>
+    </message>
+    <message>
+        <source>From one line&apos;s baseline to the next; 0 or empty: the font&apos;s</source>
+        <translation>От базовата линия на един ред до следващия; 0 или празно: на шрифта</translation>
+    </message>
+    <message>
+        <source>Width Scale (%)</source>
+        <translation>Мащаб на ширината (%)</translation>
+    </message>
+    <message>
+        <source>How wide the characters are, in percent of the font&apos;s width</source>
+        <translation>Колко широки са знаците, в проценти от ширината на шрифта</translation>
+    </message>
+    <message>
+        <source>Frame Margin</source>
+        <translation>Поле на рамката</translation>
+    </message>
+    <message>
+        <source>Space kept free inside each side of the frame</source>
+        <translation>Свободно място, оставено вътре от всяка страна на рамката</translation>
+    </message>
+    <message>
+        <source>Fit to Frame</source>
+        <translation>Вписване в рамката</translation>
+    </message>
+    <message>
+        <source>Makes the text smaller where it would not fit the frame, never larger than its height</source>
+        <translation>Смалява текста там, където не би се побрал в рамката, но никога над зададената му височина</translation>
+    </message>
+    <message>
         <source>Mirrors the text left to right; on a path, along the curve</source>
         <translation>Отразява текста отляво надясно; по крива: по кривата</translation>
     </message>
@@ -28612,6 +29736,78 @@ m/min</translation>
             <numerusform>Следва оригинални части: %n</numerusform>
             <numerusform>Следва оригинални части: %n</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Points: %1 before, %2 after</source>
+        <translation>Точки: %1 преди, %2 след</translation>
+    </message>
+    <message>
+        <source>Deviation %1 of tolerance %2</source>
+        <translation>Отклонение %1 от допуск %2</translation>
+    </message>
+    <message>
+        <source>Nothing to remove: the spline has the fewest points it can have.</source>
+        <translation>Няма какво да се премахне: сплайнът има възможно най-малко точки.</translation>
+    </message>
+    <message>
+        <source>Nothing to remove: every point of the spline is kept.</source>
+        <translation>Няма какво да се премахне: всички точки на сплайна се запазват.</translation>
+    </message>
+    <message>
+        <source>Nothing to remove: no point can go within the tolerance.</source>
+        <translation>Няма какво да се премахне: никоя точка не може да отпадне в рамките на допуска.</translation>
+    </message>
+    <message>
+        <source>Removed with the points: %1</source>
+        <translation>Премахнати заедно с точките: %1</translation>
+    </message>
+    <message>
+        <source>Simplify Spline…</source>
+        <translation>Опростяване на сплайн…</translation>
+    </message>
+    <message>
+        <source>Removes the points a spline does not need to keep its shape</source>
+        <translation>Премахва точките, които не са нужни на сплайна, за да запази формата си</translation>
+    </message>
+    <message>
+        <source>Simplify Spline takes a spline of this sketch.</source>
+        <translation>„Опростяване на сплайн“ работи със сплайн от тази скица.</translation>
+    </message>
+    <message>
+        <source>The spline to simplify</source>
+        <translation>Сплайнът, който да се опрости</translation>
+    </message>
+    <message>
+        <source>How far the simplified spline may be from the original</source>
+        <translation>Колко може да се отдалечи опростеният сплайн от оригинала</translation>
+    </message>
+    <message>
+        <source>Keep Constrained Points</source>
+        <translation>Запазване на ограничените точки</translation>
+    </message>
+    <message>
+        <source>Keep points with constraints or dimensions, fixed points and own tangents</source>
+        <translation>Запазване на точките с ограничения или размери, неподвижните точки и собствените допирателни</translation>
+    </message>
+    <message>
+        <source>Keep End Directions</source>
+        <translation>Запазване на крайните посоки</translation>
+    </message>
+    <message>
+        <source>Keep the directions at the ends of an open spline</source>
+        <translation>Запазване на посоките в краищата на отворен сплайн</translation>
+    </message>
+    <message>
+        <source>Draw the Curvature Comb of the previewed spline</source>
+        <translation>Чертане на гребена на кривината на сплайна в предварителния преглед</translation>
+    </message>
+    <message>
+        <source>Pick a spline.</source>
+        <translation>Изберете сплайн.</translation>
+    </message>
+    <message>
+        <source>Simplify Spline in %1</source>
+        <translation>Опростяване на сплайн в %1</translation>
     </message>
     <message>
         <source>Lines end to end; drag from an end for an arc, tangent along the curve or normal across it</source>
@@ -31072,8 +32268,16 @@ m/min</translation>
         <translation>Масив по таблица</translation>
     </message>
     <message>
-        <source>Copies features to each row of a table, with the row&apos;s sizes</source>
-        <translation>Копира операции за всеки ред от таблицата, като използва размерите от реда</translation>
+        <source>Copies features or bodies to each row of a table, features with the row&apos;s sizes</source>
+        <translation>Копира операции или тела във всеки ред на таблица; операциите – с размерите на реда</translation>
+    </message>
+    <message>
+        <source>Features are built again with each row&apos;s values; bodies are copied as they are</source>
+        <translation>Операциите се изграждат отново със стойностите на всеки ред; телата се копират такива, каквито са</translation>
+    </message>
+    <message>
+        <source>The bodies to copy to each row&apos;s place</source>
+        <translation>Телата, които да се копират на мястото на всеки ред</translation>
     </message>
     <message numerus="yes">
         <source>%1 (%n row(s))</source>
@@ -32293,6 +33497,28 @@ m/min</translation>
         <source>Bodies:</source>
         <translation>Тела:</translation>
     </message>
+    <message numerus="yes">
+        <source>The design&apos;s display (%n body(ies))</source>
+        <translation>
+            <numerusform>Показаното в модела (%n тяло)</numerusform>
+            <numerusform>Показаното в модела (%n тела)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n body(ies))</source>
+        <translation>
+            <numerusform>%1 (%n тяло)</numerusform>
+            <numerusform>%1 (%n тела)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The bodies a Display State shows, exported without applying it</source>
+        <translation>Телата, които показва дадено състояние на показване, експортирани без то да се прилага</translation>
+    </message>
+    <message>
+        <source>Display State:</source>
+        <translation>Състояние на показване:</translation>
+    </message>
     <message>
         <source>Where the design shows them</source>
         <translation>На местата им в проекта</translation>
@@ -32442,6 +33668,10 @@ m/min</translation>
         <translation>Файлът USDZ запазва координатите на модела. Изберете ги или задайте друг вид файл.</translation>
     </message>
     <message>
+        <source>The Display State shows no bodies to export. Choose another, or All bodies.</source>
+        <translation>Състоянието на показване не показва тела за експортиране. Изберете друго или „Всички тела“.</translation>
+    </message>
+    <message>
         <source>There are no visible bodies to export. Show a body, or choose All bodies.</source>
         <translation>Няма видими тела за експортиране. Покажете тяло или изберете „Всички тела“.</translation>
     </message>
@@ -32510,6 +33740,18 @@ m/min</translation>
         <translation>Слоеве:</translation>
     </message>
     <message>
+        <source>One sketch per layer</source>
+        <translation>По една скица за всеки слой</translation>
+    </message>
+    <message>
+        <source>Each checked layer goes into a new sketch of its own, named as the layer</source>
+        <translation>Всеки отметнат слой се вмъква в собствена нова скица с името на слоя</translation>
+    </message>
+    <message>
+        <source>%1 goes into a new sketch for each checked layer.</source>
+        <translation>%1 се вмъква в нова скица за всеки отметнат слой.</translation>
+    </message>
+    <message>
         <source>Size:</source>
         <translation>Размер:</translation>
     </message>
@@ -32526,44 +33768,8 @@ m/min</translation>
         <translation>Отбележете слой за вмъкване.</translation>
     </message>
     <message>
-        <source>Insert SVG</source>
-        <translation>Вмъкване на SVG</translation>
-    </message>
-    <message>
-        <source>Millimeters in the sketch per millimeter of the drawing</source>
-        <translation>Милиметри в скицата за един милиметър в чертежа</translation>
-    </message>
-    <message>
         <source>Scale:</source>
         <translation>Мащаб:</translation>
-    </message>
-    <message>
-        <source>Where the drawing&apos;s lower left corner goes in the sketch</source>
-        <translation>Къде се поставя долният ляв ъгъл на чертежа в скицата</translation>
-    </message>
-    <message>
-        <source>Lower left at X:</source>
-        <translation>Долен ляв ъгъл при X:</translation>
-    </message>
-    <message>
-        <source>Lower left at Y:</source>
-        <translation>Долен ляв ъгъл при Y:</translation>
-    </message>
-    <message>
-        <source>Stroked paths as bands of their stroke width</source>
-        <translation>Очертаните траектории като ивици с ширината на линията</translation>
-    </message>
-    <message>
-        <source>A stroked path becomes the outline of its stroke, a region to extrude; otherwise its middle line</source>
-        <translation>Очертана траектория се вмъква като област за екструдиране по контура на щриха. Иначе се използва средната линия</translation>
-    </message>
-    <message>
-        <source>Contents:</source>
-        <translation>Съдържание:</translation>
-    </message>
-    <message>
-        <source>%1 filled shapes, %2 stroked, %3 texts</source>
-        <translation>%1 запълнени фигури, %2 очертани фигури, %3 текста</translation>
     </message>
     <message>
         <source>Insert Points</source>
@@ -34348,6 +35554,10 @@ m/min</translation>
         <translation>Чертеж DXF в %1 (*.dxf)</translation>
     </message>
     <message>
+        <source>DXF %1 (*.dxf)</source>
+        <translation>DXF %1 (*.dxf)</translation>
+    </message>
+    <message>
         <source>Drag to share the height; double-click for the automatic split</source>
         <translation>Плъзнете, за да разпределите височината. Щракнете двукратно за автоматично разпределение</translation>
     </message>
@@ -35638,10 +36848,6 @@ Kept together, the components get: %2</source>
         <translation>Прекъсване: щракнете върху крива, за да я разделите там, където съседни криви я пресичат или върху нея лежат точки.</translation>
     </message>
     <message>
-        <source>Split at Point: click a curve where it is to be split.</source>
-        <translation>Разделяне в точка: щракнете върху кривата на мястото за разделяне.</translation>
-    </message>
-    <message>
         <source>Trim: click the part of a curve to remove, or drag across the parts to remove.</source>
         <translation>Подрязване: щракнете върху частта на кривата за премахване или плъзнете през частите за премахване.</translation>
     </message>
@@ -35802,16 +37008,16 @@ Kept together, the components get: %2</source>
         <translation>%1 е добавено.</translation>
     </message>
     <message>
-        <source>a point and a line or arc, or two lines or arcs</source>
-        <translation>точка и линия или дъга, или две линии или дъги</translation>
-    </message>
-    <message>
         <source>two lines, a line and a circle, arc or spline, two circles or arcs, or a spline handle and a line or another handle</source>
         <translation>две линии, линия и окръжност, дъга или сплайн, две окръжности или дъги, или манипулатор на сплайн и линия или друг манипулатор</translation>
     </message>
     <message>
         <source>pick a curve</source>
         <translation>изберете крива</translation>
+    </message>
+    <message>
+        <source>Split at Point: click a curve where it is to be split, or where curves meet to separate them.</source>
+        <translation>Разделяне в точка: щракнете върху крива там, където да бъде разделена, или там, където кривите се срещат, за да ги отделите.</translation>
     </message>
     <message>
         <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, a Fit Point Spline&apos;s handle or a control polygon segment, then right-click for Driven.</source>
@@ -35854,6 +37060,14 @@ Kept together, the components get: %2</source>
         <translation>изберете точка, линия или дъга</translation>
     </message>
     <message>
+        <source>pick a third point to hold at the middle of the two</source>
+        <translation>изберете трета точка, която да стои по средата между двете</translation>
+    </message>
+    <message>
+        <source>pick a line, an arc or a second point</source>
+        <translation>изберете линия, дъга или втора точка</translation>
+    </message>
+    <message>
         <source>pick a line or an arc</source>
         <translation>изберете линия или дъга</translation>
     </message>
@@ -35868,6 +37082,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>it does not fit</source>
         <translation>несъвместимо е</translation>
+    </message>
+    <message>
+        <source>Midpoint added: the middle point is held halfway between the other two, kept as a Symmetry about it.</source>
+        <translation>Добавена е средна точка: средната точка се държи по средата между другите две и се запазва като симетрия спрямо нея.</translation>
     </message>
     <message>
         <source>%1: %2 of %3 added; the others were refused: %4</source>
@@ -35908,6 +37126,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>a line or a spline handle, or two points or midpoints</source>
         <translation>линия или манипулатор на сплайн, или две точки или средни точки</translation>
+    </message>
+    <message>
+        <source>the point to hold at the middle of the two</source>
+        <translation>точката, която да стои по средата между двете</translation>
+    </message>
+    <message>
+        <source>a point and a line or arc, two lines or arcs, or three points</source>
+        <translation>точка и линия или дъга, две линии или дъги, или три точки</translation>
     </message>
     <message>
         <source>a line to mirror about or a point as the center</source>
@@ -36060,6 +37286,13 @@ Kept together, the components get: %2</source>
     <message>
         <source>Could not paste: %1</source>
         <translation>Не може да се постави: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n drafting entities a sketch has no place for left out</source>
+        <translation>
+            <numerusform>%n чертожен обект, за който скицата няма място, е пропуснат</numerusform>
+            <numerusform>%n чертожни обекта, за които скицата няма място, са пропуснати</numerusform>
+        </translation>
     </message>
     <message>
         <source>Pasted: %1.</source>
@@ -37928,6 +39161,26 @@ Kept together, the components get: %2</source>
         <source>Roll: check the value.</source>
         <translation>Крен: проверете стойността.</translation>
     </message>
+    <message>
+        <source>This feature makes no curve: pick a curve feature&apos;s curve, or geometry in the view.</source>
+        <translation>Тази операция не създава крива: изберете крива на операция за крива или геометрия в изгледа.</translation>
+    </message>
+    <message>
+        <source>Shows or hides %1</source>
+        <translation>Показва или скрива %1</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s 2D content could not be read: %1</source>
+        <translation>Двумерното съдържание на чертежа не можа да бъде прочетено: %1</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s 3D content could not be read: %1</source>
+        <translation>Тримерното съдържание на чертежа не можа да бъде прочетено: %1</translation>
+    </message>
+    <message>
+        <source>Made smaller to fit the frame: %1 %2 high</source>
+        <translation>Смалено, за да се побере в рамката: височина %1 %2</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -38008,6 +39261,70 @@ Kept together, the components get: %2</source>
 </context>
 <context>
     <name>RenderDevice</name>
+    <message>
+        <source>CPU: %1</source>
+        <translation>CPU: %1</translation>
+    </message>
+    <message>
+        <source>Automatic (%1)</source>
+        <translation>Автоматично (%1)</translation>
+    </message>
+    <message>
+        <source>NVIDIA CUDA GPUs</source>
+        <translation>NVIDIA CUDA GPU</translation>
+    </message>
+    <message>
+        <source>NVIDIA OptiX GPUs</source>
+        <translation>NVIDIA OptiX GPU</translation>
+    </message>
+    <message>
+        <source>AMD HIP GPUs</source>
+        <translation>AMD HIP GPU</translation>
+    </message>
+    <message>
+        <source>Apple Metal GPUs</source>
+        <translation>Apple Metal GPU</translation>
+    </message>
+    <message>
+        <source>Intel oneAPI GPUs</source>
+        <translation>Intel oneAPI GPU</translation>
+    </message>
+    <message>
+        <source>%1 GPUs</source>
+        <translation>%1 GPU</translation>
+    </message>
+    <message>
+        <source>%1, but their driver was not found</source>
+        <translation>%1, но драйверът им не е намерен</translation>
+    </message>
+    <message>
+        <source>%1, but this installation lacks the programs that render on them</source>
+        <translation>%1, но тази инсталация няма програмите, които рендират върху тях</translation>
+    </message>
+    <message>
+        <source>%1, and none was found</source>
+        <translation>%1, а такива не са намерени</translation>
+    </message>
+    <message>
+        <source>Render devices not listed: %1</source>
+        <translation>Устройства за рендиране, които не са в списъка: %1</translation>
+    </message>
+    <message>
+        <source>No GPU for rendering was found</source>
+        <translation>Не е намерен GPU за рендиране</translation>
+    </message>
+    <message>
+        <source>No GPU for rendering: this MitCad renders on the CPU only</source>
+        <translation>Няма GPU за рендиране: този MitCad рендира само на CPU</translation>
+    </message>
+    <message>
+        <source>No GPU for rendering: this MitCad renders on %1</source>
+        <translation>Няма GPU за рендиране: този MitCad рендира на %1</translation>
+    </message>
+    <message>
+        <source>%1. Rendering uses the CPU.</source>
+        <translation>%1. Рендирането използва CPU.</translation>
+    </message>
     <message>
         <source>there is no render worker</source>
         <translation>няма модул за рендериране</translation>
@@ -38224,12 +39541,20 @@ Kept together, the components get: %2</source>
         <translation>Визия</translation>
     </message>
     <message>
+        <source>Filters</source>
+        <translation>Филтри</translation>
+    </message>
+    <message>
         <source>New Setup</source>
         <translation>Настройка</translation>
     </message>
     <message>
         <source>Auto Constrain</source>
         <translation>Автоогранич.</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <translation>Профили</translation>
     </message>
     <message>
         <source>Fasteners</source>
@@ -38266,6 +39591,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Insert</source>
         <translation>Вмъкване</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Създаване</translation>
     </message>
     <message>
         <source>Mesh</source>
@@ -38310,10 +39639,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>BOM</source>
         <translation>Специф.</translation>
-    </message>
-    <message>
-        <source>Notes</source>
-        <translation>Анотации</translation>
     </message>
     <message>
         <source>Analysis</source>
@@ -38376,8 +39701,56 @@ Kept together, the components get: %2</source>
         <translation>Размер</translation>
     </message>
     <message>
+        <source>Multiline</source>
+        <translation>Многоредов</translation>
+    </message>
+    <message>
+        <source>Multileader</source>
+        <translation>Мултиуказ.</translation>
+    </message>
+    <message>
+        <source>Leader</source>
+        <translation>Указател</translation>
+    </message>
+    <message>
         <source>Fillet</source>
         <translation>Закръгляне</translation>
+    </message>
+    <message>
+        <source>Layer Off</source>
+        <translation>Изключване</translation>
+    </message>
+    <message>
+        <source>Freeze</source>
+        <translation>Замразяване</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>Заключване</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>Отключване</translation>
+    </message>
+    <message>
+        <source>Merge</source>
+        <translation>Сливане</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Изтриване</translation>
+    </message>
+    <message>
+        <source>Thaw All</source>
+        <translation>Размр. всички</translation>
+    </message>
+    <message>
+        <source>To Sheet</source>
+        <translation>Върху лист</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Текущ</translation>
     </message>
     <message>
         <source>Horiz/Vert</source>
@@ -38622,6 +39995,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Centerline</source>
         <translation>Центр. линия</translation>
+    </message>
+    <message>
+        <source>Custom Table</source>
+        <translation>Своя таблица</translation>
     </message>
     <message>
         <source>Circular Pattern</source>
@@ -39536,14 +40913,6 @@ Kept together, the components get: %2</source>
         <translation>Предпоч.: Git</translation>
     </message>
     <message>
-        <source>Selection Filters</source>
-        <translation>Филтри</translation>
-    </message>
-    <message>
-        <source>Selection Filter</source>
-        <translation>Филтър</translation>
-    </message>
-    <message>
         <source>Projected Curve</source>
         <translation>Проект. крива</translation>
     </message>
@@ -39574,6 +40943,26 @@ Kept together, the components get: %2</source>
     <message>
         <source>Joints</source>
         <translation>Съединения</translation>
+    </message>
+    <message>
+        <source>Simplify Spline</source>
+        <translation>Опростяване</translation>
+    </message>
+    <message>
+        <source>2D Sketches</source>
+        <translation>2D скици</translation>
+    </message>
+    <message>
+        <source>Surfaces</source>
+        <translation>Повърхнини</translation>
+    </message>
+    <message>
+        <source>Meshes</source>
+        <translation>Мрежи</translation>
+    </message>
+    <message>
+        <source>Annot.</source>
+        <translation>Анот.</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -39688,6 +41077,10 @@ Kept together, the components get: %2</source>
         <translation>Равн. траект.</translation>
     </message>
     <message>
+        <source>Annotations</source>
+        <translation>Анотации</translation>
+    </message>
+    <message>
         <source>Open Log Folder</source>
         <translation>Журнали</translation>
     </message>
@@ -39710,6 +41103,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Center Point Slot</source>
         <translation>Прорез център</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Филтър</translation>
     </message>
 </context>
 <context>
@@ -40011,6 +41408,18 @@ Kept together, the components get: %2</source>
         <translation>Споделяне</translation>
     </message>
     <message>
+        <source>Drafting</source>
+        <translation>Чертане</translation>
+    </message>
+    <message>
+        <source>Draw</source>
+        <translation>Рисуване</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Слоеве</translation>
+    </message>
+    <message>
         <source>Project / Intersect</source>
         <translation>Проектиране / Сечение</translation>
     </message>
@@ -40111,6 +41520,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>a plane that is gone</source>
         <translation>равнина, която вече не съществува</translation>
+    </message>
+    <message>
+        <source>%1 plane of %2</source>
+        <translation>равнина %1 от %2</translation>
     </message>
     <message>
         <source>offset %1</source>
@@ -42800,6 +44213,10 @@ Kept together, the components get: %2</source>
         <translation>Ъгъл при върха</translation>
     </message>
     <message>
+        <source>Inner Diameter</source>
+        <translation>Вътрешен диаметър</translation>
+    </message>
+    <message>
         <source>Inset</source>
         <translation>Вътрешен отстъп</translation>
     </message>
@@ -43266,6 +44683,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Text</source>
         <translation>Текст</translation>
+    </message>
+    <message>
+        <source>Z Offset</source>
+        <translation>Отместване по Z</translation>
     </message>
     <message>
         <source>%1 of Side 2</source>
@@ -43966,8 +45387,8 @@ Kept together, the components get: %2</source>
         <translation>Добавяне на свойство</translation>
     </message>
     <message>
-        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
-        <translation>Автоматично: масите, площите и обемите използват десетичните знаци на модела, а останалите стойности – колкото имат</translation>
+        <source>Automatic: the design&apos;s Decimals when it has them, else as many as the value has</source>
+        <translation>Автоматично: десетичните знаци на модела, ако има такива, иначе колкото има стойността</translation>
     </message>
     <message>
         <source>Level</source>
@@ -44190,6 +45611,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Auto</source>
         <translation>Автоматично</translation>
+    </message>
+    <message>
+        <source>Automatic: dark on a light background, light on a dark one</source>
+        <translation>Автоматично: тъмно върху светъл фон, светло върху тъмен</translation>
     </message>
     <message numerus="yes">
         <source>%n annotation(s)</source>
@@ -45011,6 +46436,10 @@ Kept together, the components get: %2</source>
         <translation>положение %1</translation>
     </message>
     <message>
+        <source>display state %1</source>
+        <translation>състояние на показване %1</translation>
+    </message>
+    <message>
         <source>purchased item %1</source>
         <translation>закупена позиция %1</translation>
     </message>
@@ -45463,6 +46892,11 @@ Kept together, the components get: %2</source>
         <translation>Анимиране на %1</translation>
     </message>
     <message>
+        <source>Sketches</source>
+        <comment>a component&apos;s context menu: its sketches shown or hidden</comment>
+        <translation>Скици</translation>
+    </message>
+    <message>
         <source>Show in Timeline Only</source>
         <translation>Показване само в хронологията</translation>
     </message>
@@ -45515,6 +46949,11 @@ Kept together, the components get: %2</source>
         <translation>Опции за плоскост…</translation>
     </message>
     <message>
+        <source>Link</source>
+        <comment>a linked design&apos;s context menu: its file, its parts and its envelope</comment>
+        <translation>Връзка</translation>
+    </message>
+    <message>
         <source>Locate Missing File…</source>
         <translation>Намиране на липсващия файл…</translation>
     </message>
@@ -45550,6 +46989,23 @@ Kept together, the components get: %2</source>
     <message>
         <source>Reset Pose</source>
         <translation>Възстановяване на положението</translation>
+    </message>
+    <message>
+        <source>Pose</source>
+        <comment>a component&apos;s context menu: its assembly pose</comment>
+        <translation>Позиция</translation>
+    </message>
+    <message>
+        <source>Show in Whole Design</source>
+        <translation>Показване в целия модел</translation>
+    </message>
+    <message>
+        <source>Show in Subassembly</source>
+        <translation>Показване в подвъзела</translation>
+    </message>
+    <message>
+        <source>Save Display State</source>
+        <translation>Запазване на състояние на показване</translation>
     </message>
     <message>
         <source>Edit %1</source>
@@ -45662,6 +47118,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Edit Named View…</source>
         <translation>Редактиране на наименуван изглед…</translation>
+    </message>
+    <message>
+        <source>Display State</source>
+        <translation>Състояние на показване</translation>
     </message>
     <message>
         <source>New Section Analysis</source>
@@ -45842,6 +47302,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Capture Again</source>
         <translation>Повторен запис</translation>
+    </message>
+    <message>
+        <source>Apply Display State</source>
+        <translation>Прилагане на състояние на показване</translation>
+    </message>
+    <message>
+        <source>Update with Current Display</source>
+        <translation>Обновяване с текущото показване</translation>
     </message>
     <message>
         <source>Add Purchased Item…</source>
@@ -46251,6 +47719,10 @@ Kept together, the components get: %2</source>
         <translation>Име на групата:</translation>
     </message>
     <message>
+        <source>Edit Frame</source>
+        <translation>Редактиране на рамка</translation>
+    </message>
+    <message>
         <source>The fit changes the parameter %1, which other places use too.</source>
         <translation>Напасването променя параметъра %1, който се използва и на други места.</translation>
     </message>
@@ -46527,6 +47999,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>Този модел</translation>
     </message>
     <message>
+        <source>Clear Face Appearances</source>
+        <translation>Изчистване на външния вид на стените</translation>
+    </message>
+    <message>
         <source>Default Material…</source>
         <translation>Материал по подразбиране…</translation>
     </message>
@@ -46565,6 +48041,58 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>Some rows were left as they are: dimmed by Isolate, hidden with a component above them, or following a Show When condition.</source>
         <translation>Някои редове са оставени както са: затъмнени от Изолиране, скрити от компонент над тях или подчинени на условие Покажи, когато.</translation>
+    </message>
+    <message>
+        <source>Origins</source>
+        <translation>Координатни начала</translation>
+    </message>
+    <message>
+        <source>Planes</source>
+        <translation>Равнини</translation>
+    </message>
+    <message>
+        <source>Axes</source>
+        <translation>Оси</translation>
+    </message>
+    <message>
+        <source>Points</source>
+        <translation>Точки</translation>
+    </message>
+    <message>
+        <source>Curves</source>
+        <translation>Криви</translation>
+    </message>
+    <message>
+        <source>Planar Sketches</source>
+        <translation>Равнинни скици</translation>
+    </message>
+    <message>
+        <source>3D Sketches</source>
+        <translation>3D скици</translation>
+    </message>
+    <message>
+        <source>Surface Bodies</source>
+        <translation>Повърхнинни тела</translation>
+    </message>
+    <message>
+        <source>Mesh Bodies</source>
+        <translation>Мрежови тела</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>Съединения</translation>
+    </message>
+    <message>
+        <source>Model Annotations</source>
+        <translation>Анотации от модела</translation>
+    </message>
+    <message>
+        <source>Hidden in the whole design or in a subassembly above; show it there</source>
+        <translation>Скрито в целия модел или в подвъзел по-горе; покажете го там</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Няма</translation>
     </message>
 </context>
 <context>
@@ -46986,8 +48514,20 @@ Undo takes back the edit and the separation together.</source>
         <translation>Отдясно</translation>
     </message>
     <message>
-        <source>Double-click to look from here</source>
-        <translation>Щракнете двукратно, за да видите модела оттук</translation>
+        <source>Click to look from here</source>
+        <translation>Щракнете, за да видите модела оттук</translation>
+    </message>
+    <message>
+        <source>Click to look from here with the display state %1</source>
+        <translation>Щракнете, за да видите модела оттук със състоянието на показване %1</translation>
+    </message>
+    <message>
+        <source>Display States</source>
+        <translation>Състояния на показване</translation>
+    </message>
+    <message>
+        <source>Double-click to apply this display state</source>
+        <translation>Щракнете двукратно, за да приложите това състояние на показване</translation>
     </message>
     <message>
         <source>Selection Sets</source>
@@ -53836,6 +55376,184 @@ Click: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::DraftLayerList</name>
+    <message>
+        <source>On: click to turn the layer off</source>
+        <translation>Включен: щракнете, за да изключите слоя</translation>
+    </message>
+    <message>
+        <source>Off: click to turn the layer on</source>
+        <translation>Изключен: щракнете, за да включите слоя</translation>
+    </message>
+    <message>
+        <source>Frozen: click to thaw the layer</source>
+        <translation>Замразен: щракнете, за да размразите слоя</translation>
+    </message>
+    <message>
+        <source>Thawed: click to freeze the layer</source>
+        <translation>Размразен: щракнете, за да замразите слоя</translation>
+    </message>
+    <message>
+        <source>Locked: click to unlock the layer</source>
+        <translation>Заключен: щракнете, за да отключите слоя</translation>
+    </message>
+    <message>
+        <source>Unlocked: click to lock the layer</source>
+        <translation>Отключен: щракнете, за да заключите слоя</translation>
+    </message>
+    <message>
+        <source>Frozen in this viewport: click to thaw it here</source>
+        <translation>Замразен в този изглед: щракнете, за да го размразите тук</translation>
+    </message>
+    <message>
+        <source>Thawed in this viewport: click to freeze it here</source>
+        <translation>Размразен в този изглед: щракнете, за да го замразите тук</translation>
+    </message>
+    <message>
+        <source>The current layer: new entities are drawn on it</source>
+        <translation>Текущият слой: новите обекти се чертаят върху него</translation>
+    </message>
+    <message>
+        <source>Click to make the layer current</source>
+        <translation>Щракнете, за да направите слоя текущ</translation>
+    </message>
+    <message>
+        <source>ByLayer</source>
+        <translation>По слой</translation>
+    </message>
+    <message>
+        <source>ByBlock</source>
+        <translation>По блок</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Червено</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Жълто</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Зелено</translation>
+    </message>
+    <message>
+        <source>Cyan</source>
+        <translation>Циан</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Синьо</translation>
+    </message>
+    <message>
+        <source>Magenta</source>
+        <translation>Магента</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>Бяло</translation>
+    </message>
+    <message>
+        <source>Gray</source>
+        <translation>Сиво</translation>
+    </message>
+    <message>
+        <source>Color %1</source>
+        <translation>Цвят %1</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>По подразбиране</translation>
+    </message>
+    <message>
+        <source>%1 mm</source>
+        <translation>%1 mm</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Име</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Текущ</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Вкл.</translation>
+    </message>
+    <message>
+        <source>Freeze</source>
+        <translation>Замразяване</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>Заключване</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Цвят</translation>
+    </message>
+    <message>
+        <source>Line Type</source>
+        <translation>Тип линия</translation>
+    </message>
+    <message>
+        <source>Line Weight</source>
+        <translation>Дебелина на линията</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Прозрачност</translation>
+    </message>
+    <message>
+        <source>Plot</source>
+        <translation>Печат</translation>
+    </message>
+    <message>
+        <source>Plot Style</source>
+        <translation>Стил на печат</translation>
+    </message>
+    <message>
+        <source>VP Freeze</source>
+        <translation>Замразяване в изглед</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::DraftSnapToggles</name>
+    <message>
+        <source>Snaps</source>
+        <translation>Прихващания</translation>
+    </message>
+    <message>
+        <source>Ortho</source>
+        <translation>Ортогонално</translation>
+    </message>
+    <message>
+        <source>Polar</source>
+        <translation>Полярно</translation>
+    </message>
+    <message>
+        <source>Tracking</source>
+        <translation>Проследяване</translation>
+    </message>
+    <message>
+        <source>Turns the running object snaps on or off (%1)</source>
+        <translation>Включва или изключва постоянните прихващания към обекти (%1)</translation>
+    </message>
+    <message>
+        <source>Turns ortho on or off (%1)</source>
+        <translation>Включва или изключва ортогоналния режим (%1)</translation>
+    </message>
+    <message>
+        <source>Turns polar tracking on or off (%1)</source>
+        <translation>Включва или изключва полярното проследяване (%1)</translation>
+    </message>
+    <message>
+        <source>Turns object snap tracking on or off (%1)</source>
+        <translation>Включва или изключва проследяването на прихващанията към обекти (%1)</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::DrawingPackDialog</name>
     <message>
         <source>STEP</source>
@@ -58347,6 +60065,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Поглед към</translation>
     </message>
     <message>
+        <source>Inspect</source>
+        <translation>Проверка</translation>
+    </message>
+    <message>
         <source>Appearance</source>
         <translation>Външен вид</translation>
     </message>
@@ -59333,6 +61055,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Анализ на модела</translation>
     </message>
     <message>
+        <source>Drawing a picture of the design</source>
+        <translation>Чертане на изображение на модела</translation>
+    </message>
+    <message>
         <source>New Design</source>
         <translation>Нов модел</translation>
     </message>
@@ -60074,16 +61800,92 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Помощна геометрия</translation>
     </message>
     <message>
-        <source>Shows or hides the construction planes, axes and points of every component</source>
-        <translation>Показва или скрива помощните равнини, оси и точки на всеки компонент</translation>
-    </message>
-    <message>
         <source>Sketches</source>
         <translation>Скици</translation>
     </message>
     <message>
-        <source>Shows or hides the sketches of every component</source>
-        <translation>Показва или скрива скиците на всеки компонент</translation>
+        <source>Shows or hides the construction planes, axes, points and curves everywhere</source>
+        <translation>Показва или скрива помощните равнини, оси, точки и криви навсякъде</translation>
+    </message>
+    <message>
+        <source>Shows or hides the planar and 3D sketches of every component</source>
+        <translation>Показва или скрива равнинните и 3D скиците на всеки компонент</translation>
+    </message>
+    <message>
+        <source>Planes</source>
+        <translation>Равнини</translation>
+    </message>
+    <message>
+        <source>Shows or hides the construction planes of every component</source>
+        <translation>Показва или скрива помощните равнини на всеки компонент</translation>
+    </message>
+    <message>
+        <source>Axes</source>
+        <translation>Оси</translation>
+    </message>
+    <message>
+        <source>Shows or hides the construction axes and coordinate systems of every component</source>
+        <translation>Показва или скрива помощните оси и координатните системи на всеки компонент</translation>
+    </message>
+    <message>
+        <source>Shows or hides the construction points of every component</source>
+        <translation>Показва или скрива помощните точки на всеки компонент</translation>
+    </message>
+    <message>
+        <source>Curves</source>
+        <translation>Криви</translation>
+    </message>
+    <message>
+        <source>Shows or hides the intersection curves and other curve features everywhere</source>
+        <translation>Показва или скрива пресечните криви и другите операции с криви навсякъде</translation>
+    </message>
+    <message>
+        <source>Planar Sketches</source>
+        <translation>Равнинни скици</translation>
+    </message>
+    <message>
+        <source>Shows or hides the planar sketches of every component</source>
+        <translation>Показва или скрива равнинните скици на всеки компонент</translation>
+    </message>
+    <message>
+        <source>3D Sketches</source>
+        <translation>3D скици</translation>
+    </message>
+    <message>
+        <source>Shows or hides the 3D sketches of every component</source>
+        <translation>Показва или скрива 3D скиците на всеки компонент</translation>
+    </message>
+    <message>
+        <source>Surface Bodies</source>
+        <translation>Повърхнинни тела</translation>
+    </message>
+    <message>
+        <source>Shows or hides the surface bodies of every component; the solids stay</source>
+        <translation>Показва или скрива повърхнинните тела на всеки компонент; плътните тела остават</translation>
+    </message>
+    <message>
+        <source>Mesh Bodies</source>
+        <translation>Мрежови тела</translation>
+    </message>
+    <message>
+        <source>Shows or hides the mesh bodies of every component</source>
+        <translation>Показва или скрива мрежовите тела на всеки компонент</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>Съединения</translation>
+    </message>
+    <message>
+        <source>Shows or hides the frames of the joints of every component</source>
+        <translation>Показва или скрива рамките на съединенията на всеки компонент</translation>
+    </message>
+    <message>
+        <source>Model Annotations</source>
+        <translation>Анотации от модела</translation>
+    </message>
+    <message>
+        <source>Shows or hides the design&apos;s annotations</source>
+        <translation>Показва или скрива анотациите на модела</translation>
     </message>
     <message>
         <source>Show All Sketches</source>
@@ -61987,6 +63789,10 @@ Name:</source>
         <translation>Задаване на машинните координати на работната нула</translation>
     </message>
     <message>
+        <source>Tab Spacing</source>
+        <translation>Разстояние между мостчетата</translation>
+    </message>
+    <message>
         <source>A pause of {seconds} or {milliseconds} for the spindle&apos;s spin-up; empty: no dwell</source>
         <translation>Пауза от {seconds} или {milliseconds} за развъртане на шпиндела; празно: без престой</translation>
     </message>
@@ -62707,6 +64513,18 @@ Name:</source>
         <translation>Оставя мостчета, които задържат детайла в заготовката</translation>
     </message>
     <message>
+        <source>Tab Layout</source>
+        <translation>Разположение на мостчетата</translation>
+    </message>
+    <message>
+        <source>Gives each outline the same number of tabs, or tabs a set distance apart</source>
+        <translation>Задава на всеки контур еднакъв брой мостчета или мостчета на зададено разстояние едно от друго</translation>
+    </message>
+    <message>
+        <source>About how far apart the tabs are along each outline; every outline gets at least one</source>
+        <translation>Приблизително разстояние между мостчетата по всеки контур; всеки контур получава поне едно</translation>
+    </message>
+    <message>
         <source>Multiple Finishing Passes</source>
         <translation>Няколко довършителни прохода</translation>
     </message>
@@ -62857,6 +64675,10 @@ Name:</source>
     <message>
         <source> (from the tool)</source>
         <translation> (от инструмента)</translation>
+    </message>
+    <message>
+        <source>Tabs every %1 %2 %3 × %4</source>
+        <translation>Мостчета през %1 %2 %3 × %4</translation>
     </message>
     <message>
         <source>%1 tabs %2 %3 × %4</source>
@@ -64384,6 +66206,22 @@ Name:</source>
         <translation>Записва чертежа като файл %1</translation>
     </message>
     <message>
+        <source>DXF with Model and Layouts…</source>
+        <translation>DXF с модел и подредби…</translation>
+    </message>
+    <message>
+        <source>Writes the model space, and each sheet as a layout with its viewports, to edit on</source>
+        <translation>Записва пространството на модела и всеки лист като подредба с изгледите му, за по-нататъшно редактиране</translation>
+    </message>
+    <message>
+        <source>Write Block…</source>
+        <translation>Запис на блок…</translation>
+    </message>
+    <message>
+        <source>Writes a block, selected objects or the model space as a drawing file of its own</source>
+        <translation>Записва блок, избрани обекти или пространството на модела като самостоятелен чертожен файл</translation>
+    </message>
+    <message>
         <source>Include View Warnings</source>
         <translation>Включване на предупрежденията за изгледите</translation>
     </message>
@@ -65265,8 +67103,16 @@ Choose its file to repair the projections?</source>
         <translation>MitCad не може да отваря файлове %1.</translation>
     </message>
     <message>
+        <source>%1 cannot be opened in a tab of its own here.</source>
+        <translation>%1 не може да се отвори тук в отделен раздел.</translation>
+    </message>
+    <message>
         <source>Importing %1</source>
         <translation>Импортиране на %1</translation>
+    </message>
+    <message>
+        <source>Recovering %1</source>
+        <translation>Възстановяване на %1</translation>
     </message>
     <message>
         <source>The imported geometry could not be computed.</source>
@@ -65329,6 +67175,14 @@ Choose its file to repair the projections?</source>
     <message>
         <source>YZ plane</source>
         <translation>равнина YZ</translation>
+    </message>
+    <message>
+        <source>Inserted %1 into a sketch of its layer. Extrude (E) a profile of it.</source>
+        <translation>%1 е вмъкнато в скица на своя слой. Екструдирайте негов профил с E.</translation>
+    </message>
+    <message>
+        <source>Inserted %1 into %2 sketches, one per layer. Extrude (E) a profile of them.</source>
+        <translation>%1 е вмъкнато в %2 скици, по една за всеки слой. Екструдирайте техен профил с E.</translation>
     </message>
     <message>
         <source>Inserted %1: its filled regions are selected. Extrude (E) them.</source>
@@ -65429,6 +67283,10 @@ Choose its file to repair the projections?</source>
     <message>
         <source>stopped early, the rest came in as the file&apos;s bodies</source>
         <translation>спряно преди края, останалото е импортирано като телата от файла</translation>
+    </message>
+    <message>
+        <source>Opened %1 as a drawing.</source>
+        <translation>%1 е отворен като чертеж.</translation>
     </message>
     <message>
         <source>No temporary directory for the import.</source>
@@ -66529,6 +68387,10 @@ Inserts the saved design.</source>
         <translation>Чертеж като DWG (*.dwg)</translation>
     </message>
     <message>
+        <source>Drawing&apos;s model and layouts as DXF (*.dxf)</source>
+        <translation>Моделът и подредбите на чертежа като DXF (*.dxf)</translation>
+    </message>
+    <message>
         <source>Snapshot of the view (*.png)</source>
         <translation>Моментна снимка на изгледа (*.png)</translation>
     </message>
@@ -67238,8 +69100,19 @@ Inserts the saved design.</source>
         <translation>Няма какво да се отпечата. Отворете чертеж, скица с геометрия или списъка за разкрой.</translation>
     </message>
     <message>
+        <source>Could not plot %1: %2</source>
+        <translation>%1 не можа да бъде отпечатан: %2</translation>
+    </message>
+    <message>
         <source>Could not print %1: %2</source>
         <translation>%1 не можа да бъде отпечатан: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Plotted %1 on %n page(s).</source>
+        <translation>
+            <numerusform>%1 е отпечатан на %n страница.</numerusform>
+            <numerusform>%1 е отпечатан на %n страници.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>Printed %1 on %n page(s).</source>
@@ -67325,8 +69198,372 @@ Inserts the saved design.</source>
         <translation>Преименуване</translation>
     </message>
     <message>
+        <source>Line</source>
+        <translation>Линия</translation>
+    </message>
+    <message>
+        <source>Draws straight segments from point to point (alias L)</source>
+        <translation>Чертае прави отсечки от точка до точка (псевдоним L)</translation>
+    </message>
+    <message>
+        <source>Polyline</source>
+        <translation>Полилиния</translation>
+    </message>
+    <message>
+        <source>Draws one entity of straight and arc segments (alias PL)</source>
+        <translation>Чертае един обект от прави и дъгови отсечки (псевдоним PL)</translation>
+    </message>
+    <message>
+        <source>Rectangle</source>
+        <translation>Правоъгълник</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle by two corners (alias REC)</source>
+        <translation>Чертае правоъгълник по два ъгъла (псевдоним REC)</translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <translation>Окръжност</translation>
+    </message>
+    <message>
+        <source>Draws a circle by its center and radius, or by points (alias C)</source>
+        <translation>Чертае окръжност по център и радиус или по точки (псевдоним C)</translation>
+    </message>
+    <message>
+        <source>Arc</source>
+        <translation>Дъга</translation>
+    </message>
+    <message>
+        <source>Draws an arc through three points, or from its center (alias A)</source>
+        <translation>Чертае дъга през три точки или от центъра ѝ (псевдоним A)</translation>
+    </message>
+    <message>
+        <source>Spline</source>
+        <translation>Сплайн</translation>
+    </message>
+    <message>
+        <source>Draws a smooth curve through points (alias SPL)</source>
+        <translation>Чертае гладка крива през точки (псевдоним SPL)</translation>
+    </message>
+    <message>
+        <source>Hatch</source>
+        <translation>Щриховка</translation>
+    </message>
+    <message>
+        <source>Fills closed areas with a pattern (alias H)</source>
+        <translation>Запълва затворени области с шарка (псевдоним H)</translation>
+    </message>
+    <message>
+        <source>Writes texts of one line each (alias DT)</source>
+        <translation>Пише текстове по един ред (псевдоним DT)</translation>
+    </message>
+    <message>
+        <source>Multiline Text</source>
+        <translation>Многоредов текст</translation>
+    </message>
+    <message>
+        <source>Writes a text of several lines in a frame (alias T)</source>
+        <translation>Пише текст от няколко реда в рамка (псевдоним T)</translation>
+    </message>
+    <message>
         <source>Move</source>
         <translation>Преместване</translation>
+    </message>
+    <message>
+        <source>Moves entities from a base point to a second point (alias M)</source>
+        <translation>Премества обекти от базова точка до втора точка (псевдоним M)</translation>
+    </message>
+    <message>
+        <source>Copies entities from a base point to other points (alias CO)</source>
+        <translation>Копира обекти от базова точка в други точки (псевдоним CO)</translation>
+    </message>
+    <message>
+        <source>Rotate</source>
+        <translation>Завъртане</translation>
+    </message>
+    <message>
+        <source>Turns entities about a base point (alias RO)</source>
+        <translation>Завърта обекти около базова точка (псевдоним RO)</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>Мащабиране</translation>
+    </message>
+    <message>
+        <source>Scales entities about a base point (alias SC)</source>
+        <translation>Мащабира обекти спрямо базова точка (псевдоним SC)</translation>
+    </message>
+    <message>
+        <source>Mirror</source>
+        <translation>Огледално копие</translation>
+    </message>
+    <message>
+        <source>Mirrors entities across a line (alias MI)</source>
+        <translation>Отразява обекти огледално спрямо линия (псевдоним MI)</translation>
+    </message>
+    <message>
+        <source>Trim</source>
+        <translation>Подрязване</translation>
+    </message>
+    <message>
+        <source>Cuts an entity off where other entities cross it (alias TR)</source>
+        <translation>Отрязва обект там, където го пресичат други обекти (псевдоним TR)</translation>
+    </message>
+    <message>
+        <source>Extend</source>
+        <translation>Удължаване</translation>
+    </message>
+    <message>
+        <source>Lengthens an entity to meet another (alias EX)</source>
+        <translation>Удължава обект до среща с друг (псевдоним EX)</translation>
+    </message>
+    <message>
+        <source>Offset</source>
+        <translation>Отместване</translation>
+    </message>
+    <message>
+        <source>Draws an entity again at a distance beside it (alias O)</source>
+        <translation>Чертае обект отново на разстояние до него (псевдоним O)</translation>
+    </message>
+    <message>
+        <source>Fillet</source>
+        <translation>Закръгляне</translation>
+    </message>
+    <message>
+        <source>Rounds the corner between two entities (alias F)</source>
+        <translation>Закръглява ъгъла между два обекта (псевдоним F)</translation>
+    </message>
+    <message>
+        <source>Erase</source>
+        <translation>Заличаване</translation>
+    </message>
+    <message>
+        <source>Erases entities (alias E)</source>
+        <translation>Заличава обекти (псевдоним E)</translation>
+    </message>
+    <message>
+        <source>Linear Dimension</source>
+        <translation>Линеен размер</translation>
+    </message>
+    <message>
+        <source>Dimensions a horizontal or vertical distance (alias DLI)</source>
+        <translation>Оразмерява хоризонтално или вертикално разстояние (псевдоним DLI)</translation>
+    </message>
+    <message>
+        <source>Aligned Dimension</source>
+        <translation>Успореден размер</translation>
+    </message>
+    <message>
+        <source>Dimensions a distance along the line it measures (alias DAL)</source>
+        <translation>Оразмерява разстояние по линията, която измерва (псевдоним DAL)</translation>
+    </message>
+    <message>
+        <source>Angular Dimension</source>
+        <translation>Ъглов размер</translation>
+    </message>
+    <message>
+        <source>Dimensions the angle between two lines or of an arc (alias DAN)</source>
+        <translation>Оразмерява ъгъла между две линии или на дъга (псевдоним DAN)</translation>
+    </message>
+    <message>
+        <source>Radius Dimension</source>
+        <translation>Радиален размер</translation>
+    </message>
+    <message>
+        <source>Dimensions the radius of a circle or an arc (alias DRA)</source>
+        <translation>Оразмерява радиуса на окръжност или дъга (псевдоним DRA)</translation>
+    </message>
+    <message>
+        <source>Diameter Dimension</source>
+        <translation>Диаметърен размер</translation>
+    </message>
+    <message>
+        <source>Dimensions the diameter of a circle or an arc (alias DDI)</source>
+        <translation>Оразмерява диаметъра на окръжност или дъга (псевдоним DDI)</translation>
+    </message>
+    <message>
+        <source>Arc Length Dimension</source>
+        <translation>Размер на дължина на дъга</translation>
+    </message>
+    <message>
+        <source>Dimensions the length along an arc (alias DAR)</source>
+        <translation>Оразмерява дължината по дъга (псевдоним DAR)</translation>
+    </message>
+    <message>
+        <source>Ordinate Dimension</source>
+        <translation>Ординатен размер</translation>
+    </message>
+    <message>
+        <source>Dimensions a point&apos;s distance from the origin along an axis (alias DOR)</source>
+        <translation>Оразмерява разстоянието на точка от началото по ос (псевдоним DOR)</translation>
+    </message>
+    <message>
+        <source>Baseline Dimension</source>
+        <translation>Размер от база</translation>
+    </message>
+    <message>
+        <source>Dimensions further points from the last dimension&apos;s start (alias DBA)</source>
+        <translation>Оразмерява още точки от началото на последния размер (псевдоним DBA)</translation>
+    </message>
+    <message>
+        <source>Continue Dimension</source>
+        <translation>Верижен размер</translation>
+    </message>
+    <message>
+        <source>Dimensions on from the last dimension&apos;s end (alias DCO)</source>
+        <translation>Оразмерява нататък от края на последния размер (псевдоним DCO)</translation>
+    </message>
+    <message>
+        <source>Leader</source>
+        <translation>Указателна линия</translation>
+    </message>
+    <message>
+        <source>Draws an arrow on a line to a text (alias LE)</source>
+        <translation>Чертае стрелка на линия към текст (псевдоним LE)</translation>
+    </message>
+    <message>
+        <source>Multileader</source>
+        <translation>Множествена указателна линия</translation>
+    </message>
+    <message>
+        <source>Draws a leader of the multileader style, its text in place (alias MLD)</source>
+        <translation>Чертае указателна линия по стила на множествените указателни линии, с текста на място (псевдоним MLD)</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Таблица</translation>
+    </message>
+    <message>
+        <source>Draws a table of rows and columns and fills its cells (alias TB)</source>
+        <translation>Чертае таблица от редове и колони и попълва клетките ѝ (псевдоним TB)</translation>
+    </message>
+    <message>
+        <source>Layer</source>
+        <translation>Слой</translation>
+    </message>
+    <message>
+        <source>Makes, sets and lists the drawing&apos;s layers by its options (alias LA)</source>
+        <translation>Създава, задава и изброява слоевете на чертежа по опции (псевдоним LA)</translation>
+    </message>
+    <message>
+        <source>Turn Layer Off</source>
+        <translation>Изключване на слой</translation>
+    </message>
+    <message>
+        <source>Turns off the layers of the entities picked</source>
+        <translation>Изключва слоевете на избраните обекти</translation>
+    </message>
+    <message>
+        <source>Freeze Layer</source>
+        <translation>Замразяване на слой</translation>
+    </message>
+    <message>
+        <source>Freezes the layers of the entities picked</source>
+        <translation>Замразява слоевете на избраните обекти</translation>
+    </message>
+    <message>
+        <source>Lock Layer</source>
+        <translation>Заключване на слой</translation>
+    </message>
+    <message>
+        <source>Locks the layers of the entities picked</source>
+        <translation>Заключва слоевете на избраните обекти</translation>
+    </message>
+    <message>
+        <source>Unlock Layer</source>
+        <translation>Отключване на слой</translation>
+    </message>
+    <message>
+        <source>Unlocks the layer of the entity picked</source>
+        <translation>Отключва слоя на избрания обект</translation>
+    </message>
+    <message>
+        <source>Change to Current Layer</source>
+        <translation>Смяна към текущия слой</translation>
+    </message>
+    <message>
+        <source>Moves the entities picked to the current layer</source>
+        <translation>Премества избраните обекти в текущия слой</translation>
+    </message>
+    <message>
+        <source>Merge Layers</source>
+        <translation>Сливане на слоеве</translation>
+    </message>
+    <message>
+        <source>Moves the entities of picked layers to another layer</source>
+        <translation>Премества обектите на избрани слоеве в друг слой</translation>
+    </message>
+    <message>
+        <source>Delete Layer</source>
+        <translation>Изтриване на слой</translation>
+    </message>
+    <message>
+        <source>Deletes the layer of the entity picked with its entities</source>
+        <translation>Изтрива слоя на избрания обект заедно с обектите му</translation>
+    </message>
+    <message>
+        <source>Thaw All Layers</source>
+        <translation>Размразяване на всички слоеве</translation>
+    </message>
+    <message>
+        <source>Thaws every frozen layer</source>
+        <translation>Размразява всеки замразен слой</translation>
+    </message>
+    <message>
+        <source>Turn All Layers On</source>
+        <translation>Включване на всички слоеве</translation>
+    </message>
+    <message>
+        <source>Turns on every layer that is off</source>
+        <translation>Включва всеки изключен слой</translation>
+    </message>
+    <message>
+        <source>Insert Block</source>
+        <translation>Вмъкване на блок</translation>
+    </message>
+    <message>
+        <source>Places a block of the drawing or a drawing file (alias I)</source>
+        <translation>Поставя блок от чертежа или чертежен файл (псевдоним I)</translation>
+    </message>
+    <message>
+        <source>Create Block</source>
+        <translation>Създаване на блок</translation>
+    </message>
+    <message>
+        <source>Makes a block of entities by a name and a base point (alias B)</source>
+        <translation>Създава блок от обекти по име и базова точка (псевдоним B)</translation>
+    </message>
+    <message>
+        <source>Plot to Sheet</source>
+        <translation>Поставяне върху лист</translation>
+    </message>
+    <message>
+        <source>Puts an area of the model space on a sheet as a model space view (alias PTS)</source>
+        <translation>Поставя област от пространството на модела върху лист като изглед на пространството на модела (псевдоним PTS)</translation>
+    </message>
+    <message>
+        <source>it works on the Model tab</source>
+        <translation>работи в раздела Модел</translation>
+    </message>
+    <message>
+        <source>Model Space View</source>
+        <translation>Изглед на пространството на модела</translation>
+    </message>
+    <message>
+        <source>Shows the drawing&apos;s model space in a frame drawn on the sheet (alias MSV)</source>
+        <translation>Показва пространството на модела на чертежа в рамка, начертана върху листа (псевдоним MSV)</translation>
+    </message>
+    <message>
+        <source>it works on a sheet, not on the Model tab</source>
+        <translation>работи върху лист, не в раздела Модел</translation>
+    </message>
+    <message>
+        <source>Current Layer</source>
+        <translation>Текущ слой</translation>
+    </message>
+    <message>
+        <source>Current Layer: the layer new entities are drawn on</source>
+        <translation>Текущ слой: слоят, върху който се чертаят новите обекти</translation>
     </message>
     <message>
         <source>Renamed %1 to %2.</source>
@@ -68075,6 +70312,114 @@ Delete all the same? Those changes are lost.</source>
         <source>%1 is shown moved (Play): nothing is kept, and Measure and other picks use where the components are built. Reset Pose or leaving Play shows them there again.</source>
         <translation>%1 е показан преместен (Пробване): нищо не се запазва, а „Измерване“ и другите избори използват мястото, където са построени компонентите. „Възстановяване на положението“ или излизането от Пробване ги показва пак там.</translation>
     </message>
+    <message>
+        <source>Recover</source>
+        <translation>Възстановяване</translation>
+    </message>
+    <message>
+        <source>Could not open %1.</source>
+        <translation>%1 не можа да се отвори.</translation>
+    </message>
+    <message>
+        <source>The file is damaged.</source>
+        <translation>Файлът е повреден.</translation>
+    </message>
+    <message>
+        <source>The file is damaged: %1.</source>
+        <translation>Файлът е повреден: %1.</translation>
+    </message>
+    <message>
+        <source>%1
+
+Recover reads what can be read of the file into a new design and fixes the defects Audit finds. The file itself is not changed.</source>
+        <translation>%1
+
+Възстановяването чете от файла всичко, което може да се прочете, в нов модел и поправя дефектите, които намира проверката. Самият файл не се променя.</translation>
+    </message>
+    <message>
+        <source>Places the chosen SVG drawing by its corners, then inserts it</source>
+        <translation>Позиционира избрания чертеж SVG по ъглите му, след което го вмъква</translation>
+    </message>
+    <message>
+        <source>%1 goes into a new sketch.</source>
+        <translation>%1 се вмъква в нова скица.</translation>
+    </message>
+    <message>
+        <source>%1 goes into the edited sketch.</source>
+        <translation>%1 се вмъква в редактираната скица.</translation>
+    </message>
+    <message>
+        <source>The plane of the new sketch the drawing goes into</source>
+        <translation>Равнината на новата скица, в която се вмъква чертежът</translation>
+    </message>
+    <message>
+        <source>Millimeters in the sketch per millimeter of the drawing; a corner&apos;s handle drags it</source>
+        <translation>Милиметри в скицата на милиметър от чертежа; променя се с плъзгане на манипулатора в ъгъла</translation>
+    </message>
+    <message>
+        <source>Lower left at X</source>
+        <translation>Долен ляв ъгъл по X</translation>
+    </message>
+    <message>
+        <source>Where the drawing&apos;s lower left corner goes in the sketch, along its x axis</source>
+        <translation>Къде отива долният ляв ъгъл на чертежа в скицата по оста ѝ x</translation>
+    </message>
+    <message>
+        <source>Lower left at Y</source>
+        <translation>Долен ляв ъгъл по Y</translation>
+    </message>
+    <message>
+        <source>Where the drawing&apos;s lower left corner goes in the sketch, along its y axis</source>
+        <translation>Къде отива долният ляв ъгъл на чертежа в скицата по оста ѝ y</translation>
+    </message>
+    <message>
+        <source>Stroked paths as bands of their stroke width</source>
+        <translation>Контурни пътища като ленти с ширината на щриха</translation>
+    </message>
+    <message>
+        <source>A stroked path becomes the outline of its stroke, a region to extrude; otherwise its middle line</source>
+        <translation>Контурният път става очертанието на щриха си – област за екструдиране; иначе средната му линия</translation>
+    </message>
+    <message>
+        <source>%1 × %2 mm</source>
+        <translation>%1 × %2 mm</translation>
+    </message>
+    <message>
+        <source>%1 filled shapes, %2 stroked, %3 texts</source>
+        <translation>Запълнени форми: %1, контурни: %2, текстове: %3</translation>
+    </message>
+    <message>
+        <source>(too large to draw whole while it is placed)</source>
+        <translation>(твърде голям, за да се изчертае изцяло, докато се позиционира)</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Съдържание</translation>
+    </message>
+    <message>
+        <source>Choose the drawing again: it is not open any more.</source>
+        <translation>Изберете чертежа отново: той вече не е отворен.</translation>
+    </message>
+    <message>
+        <source>Scale: a number greater than zero.</source>
+        <translation>Мащаб: число, по-голямо от нула.</translation>
+    </message>
+    <message>
+        <source>Lower left: check the values.</source>
+        <translation>Долен ляв ъгъл: проверете стойностите.</translation>
+    </message>
+    <message>
+        <source>The chosen plane is not there: choose another one.</source>
+        <translation>Избраната равнина вече не съществува: изберете друга.</translation>
+    </message>
+    <message>
+        <source>Finish the open command first, then insert the drawing.</source>
+        <translation>Първо завършете отворената команда, след това вмъкнете чертежа.</translation>
+    </message>
+    <message>
+        <source>The drawing cannot be placed here.</source>
+        <translation>Чертежът не може да се позиционира тук.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -68608,6 +70953,10 @@ Delete all the same? Those changes are lost.</source>
         <translation>Якост на опън</translation>
     </message>
     <message>
+        <source>Elongation at break</source>
+        <translation>Относително удължение при скъсване</translation>
+    </message>
+    <message>
         <source>Stress–strain curve</source>
         <translation>Диаграма напрежение–деформация</translation>
     </message>
@@ -68622,6 +70971,10 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Thermal conductivity</source>
         <translation>Топлопроводност</translation>
+    </message>
+    <message>
+        <source>Specific heat capacity</source>
+        <translation>Специфичен топлинен капацитет</translation>
     </message>
     <message>
         <source>Extruder temperature</source>
@@ -70731,16 +73084,8 @@ Click for this session&apos;s messages.</source>
         <translation>Плъзгач</translation>
     </message>
     <message>
-        <source>Delete a user parameter (when nothing uses it)</source>
-        <translation>Изтрива потребителски параметър, ако не се използва никъде</translation>
-    </message>
-    <message>
         <source>Number for a number without a unit; Text for a text</source>
         <translation>„Число“ за число без мерна единица и „Текст“ за текст</translation>
-    </message>
-    <message>
-        <source>Published: on the design&apos;s form and listed first</source>
-        <translation>Публикуван: показва се във формуляра на модела и е първи в списъка</translation>
     </message>
     <message>
         <source>Published</source>
@@ -70757,10 +73102,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Values are rounded to steps counted from the minimum</source>
         <translation>Стойностите се закръглят до стъпки, отброявани от минимума</translation>
-    </message>
-    <message>
-        <source>Refuse a value outside the limits instead of limiting it</source>
-        <translation>Отхвърля стойностите извън границите, без да ги ограничава до най-близката граница</translation>
     </message>
     <message>
         <source>Between the minimum and the maximum</source>
@@ -70803,6 +73144,10 @@ Click for this session&apos;s messages.</source>
         <translation>Стандартният изглед показва запазените групи и собствениците; другите два показват къде се използват параметрите</translation>
     </message>
     <message>
+        <source>Delete a user parameter; dimmed while something uses it (its tooltip says what)</source>
+        <translation>Изтрива потребителски параметър; недостъпно, докато нещо го използва (подсказката казва какво)</translation>
+    </message>
+    <message>
         <source>&amp;Edit Formula…</source>
         <translation>&amp;Редактиране на формулата…</translation>
     </message>
@@ -70819,8 +73164,12 @@ Click for this session&apos;s messages.</source>
         <translation>Измерва се от справочен размер. Направете размера управляващ, за да зададете стойността.</translation>
     </message>
     <message>
-        <source>Published: on the design&apos;s form</source>
-        <translation>Публикуван: показва се във формуляра на модела</translation>
+        <source>from %1</source>
+        <translation>от %1</translation>
+    </message>
+    <message>
+        <source>%1 measures %2 of the linked component %3</source>
+        <translation>%1 измерва %2 на свързания компонент %3</translation>
     </message>
     <message>
         <source>Only user parameters are published: move it to User Parameters first (its context menu)</source>
@@ -70837,10 +73186,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Fixed by %1 (%2): %3</source>
         <translation>Ограничено от %1 (%2): %3</translation>
-    </message>
-    <message>
-        <source>Strict: refuse a value outside the limits instead of limiting it</source>
-        <translation>Строго: стойност извън границите се отхвърля без корекция</translation>
     </message>
     <message>
         <source>A text: %1</source>
@@ -71027,6 +73372,22 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Delete</source>
         <translation>Изтриване</translation>
+    </message>
+    <message>
+        <source>Published: on the design&apos;s form and listed first. Other designs do not see it.</source>
+        <translation>Публикуван: във формата на модела и изброен първи. Другите модели не го виждат.</translation>
+    </message>
+    <message>
+        <source>Refuse a value below Min or above Max. Off: such a value is set to Min or Max.</source>
+        <translation>Отхвърля стойност под „Минимум“ или над „Максимум“. Изключено: такава стойност се задава на „Минимум“ или „Максимум“.</translation>
+    </message>
+    <message>
+        <source>Published: on the design&apos;s form (Form tab, Published Parameters card). Other designs do not see it.</source>
+        <translation>Публикуван: във формата на модела (раздел „Форма“, карта „Публикувани параметри“). Другите модели не го виждат.</translation>
+    </message>
+    <message>
+        <source>Strict: refuse a value below Min or above Max. Off: such a value is set to Min or Max.</source>
+        <translation>Строго: отхвърля стойност под „Минимум“ или над „Максимум“. Изключено: такава стойност се задава на „Минимум“ или „Максимум“.</translation>
     </message>
     <message>
         <source>Form Properties…</source>
@@ -72294,8 +74655,8 @@ Click for this session&apos;s messages.</source>
         <translation>Десетични знаци за %1</translation>
     </message>
     <message>
-        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
-        <translation>Автоматично: масите, площите и обемите използват десетичните знаци на модела, а останалите стойности – колкото имат</translation>
+        <source>Automatic: the design&apos;s Decimals when it has them, else as many as the value has</source>
+        <translation>Автоматично: десетичните знаци на модела, ако има такива, иначе колкото има стойността</translation>
     </message>
     <message>
         <source>Decimals</source>
@@ -72309,12 +74670,40 @@ Click for this session&apos;s messages.</source>
         <translation>Текст</translation>
     </message>
     <message>
+        <source>Integer</source>
+        <translation>Цяло число</translation>
+    </message>
+    <message>
         <source>Number</source>
         <translation>Число</translation>
     </message>
     <message>
+        <source>Length</source>
+        <translation>Дължина</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Площ</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Обем</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Маса</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Ъгъл</translation>
+    </message>
+    <message>
         <source>Yes/No</source>
         <translation>Да/Не</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Дата</translation>
     </message>
     <message>
         <source>Choice</source>
@@ -72373,8 +74762,8 @@ Click for this session&apos;s messages.</source>
         <translation>Задължително</translation>
     </message>
     <message>
-        <source>Choices are separated by commas. A yes/no default is yes or no.</source>
-        <translation>Разделяйте възможните стойности със запетаи. За поле „Да/Не“ стойността по подразбиране е yes или no.</translation>
+        <source>Choices are separated by commas. A yes/no default is yes or no; a length or another quantity may have its unit, a date is YYYY-MM-DD.</source>
+        <translation>Изборите се разделят със запетаи. Стойността по подразбиране за да/не е „да“ или „не“; дължина или друга величина може да има мерна единица, датата е във вида YYYY-MM-DD.</translation>
     </message>
     <message>
         <source>Add Field</source>
@@ -72504,6 +74893,18 @@ Click for this session&apos;s messages.</source>
         <translation>Число</translation>
     </message>
     <message>
+        <source>A whole number</source>
+        <translation>Цяло число</translation>
+    </message>
+    <message>
+        <source>A number, a value with its unit or {param:Name}</source>
+        <translation>Число, стойност с мерна единица или {param:Name}</translation>
+    </message>
+    <message>
+        <source>YYYY-MM-DD</source>
+        <translation>YYYY-MM-DD</translation>
+    </message>
+    <message>
         <source>%1 (required)</source>
         <translation>%1 (задължително)</translation>
     </message>
@@ -72557,10 +74958,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Decimals</source>
         <translation>Десетични знаци</translation>
-    </message>
-    <message>
-        <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
-        <translation>Десетични знаци за маси, обеми и площи, запазват се в модела и за основните надписи</translation>
     </message>
     <message>
         <source>Thousands separator</source>
@@ -72623,12 +75020,96 @@ Click for this session&apos;s messages.</source>
         <translation>По подразбиране за програмата за нарязване</translation>
     </message>
     <message>
+        <source>Text</source>
+        <translation>Текст</translation>
+    </message>
+    <message>
+        <source>Integer</source>
+        <translation>Цяло число</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>Число</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Дължина</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Площ</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Обем</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Маса</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Ъгъл</translation>
+    </message>
+    <message>
+        <source>Yes/No</source>
+        <translation>Да/Не</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Дата</translation>
+    </message>
+    <message>
+        <source>Entered</source>
+        <translation>Въведено</translation>
+    </message>
+    <message>
+        <source>Computed</source>
+        <translation>Изчислено</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Библиотека</translation>
+    </message>
+    <message>
+        <source>Imported (.rvt)</source>
+        <translation>Импортиран (.rvt)</translation>
+    </message>
+    <message>
+        <source>Imported (.ifc)</source>
+        <translation>Импортиран (.ifc)</translation>
+    </message>
+    <message>
+        <source>Imported (.ipt)</source>
+        <translation>Импортиран (.ipt)</translation>
+    </message>
+    <message>
+        <source>Imported (.f3d)</source>
+        <translation>Импортиран (.f3d)</translation>
+    </message>
+    <message>
+        <source>Imported (.3mf)</source>
+        <translation>Импортиран (.3mf)</translation>
+    </message>
+    <message>
+        <source>Circuit board</source>
+        <translation>Печатна платка</translation>
+    </message>
+    <message>
+        <source>Linked design</source>
+        <translation>Свързан модел</translation>
+    </message>
+    <message>
         <source>Occurrence %1</source>
         <translation>Екземпляр %1</translation>
     </message>
     <message>
         <source>Component %1</source>
         <translation>Компонент %1</translation>
+    </message>
+    <message>
+        <source>Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design</source>
+        <translation>Десетични знаци за маси, площи, обеми и записани стойности при „Автоматично“, записват се с модела</translation>
     </message>
     <message>
         <source>No properties</source>
@@ -72727,8 +75208,8 @@ Click for this session&apos;s messages.</source>
         <translation>Десетични знаци…</translation>
     </message>
     <message>
-        <source>Only a number or quantity stored on this level has decimals of its own</source>
-        <translation>Само число или величина, запазени на това ниво, имат собствени десетични знаци</translation>
+        <source>Only a number, quantity or text stored on this level has decimals of its own</source>
+        <translation>Само число, величина или текст, записани на това ниво, имат собствени десетични знаци</translation>
     </message>
 </context>
 <context>
@@ -74358,6 +76839,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Една текстура не се показва (%1).</translation>
     </message>
     <message>
+        <source>The shot&apos;s Display State was deleted: the image shows what the design shows.</source>
+        <translation>Състоянието на показване на кадъра е изтрито: изображението показва това, което показва моделът.</translation>
+    </message>
+    <message>
         <source>%1: not rendered</source>
         <translation>%1: без рендер</translation>
     </message>
@@ -74744,6 +77229,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Рендерира отметнатите кадри и изгледи един след друг и записва изображенията в папката</translation>
     </message>
     <message>
+        <source>The bodies a render through the shot shows, without applying the state</source>
+        <translation>Телата, които показва рендерът през кадъра, без да се прилага състоянието</translation>
+    </message>
+    <message>
+        <source>Display State</source>
+        <translation>Състояние на показване</translation>
+    </message>
+    <message>
+        <source>GPU where available (%1)</source>
+        <translation>GPU, където е налично (%1)</translation>
+    </message>
+    <message>
+        <source>Its Display State was deleted: Render shows what the design shows</source>
+        <translation>Състоянието му на показване е изтрито: „Рендер“ показва това, което показва моделът</translation>
+    </message>
+    <message>
         <source>Render renders this shot; Render All Shots renders it when checked</source>
         <translation>„Рендер“ рендерира този кадър; с отметка го рендерира и „Рендериране на всички кадри“</translation>
     </message>
@@ -74754,6 +77255,18 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Render All Shots renders this view, fitted to the shown bodies, when checked</source>
         <translation>С отметка „Рендериране на всички кадри“ рендерира този изглед, напаснат към показаните тела</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Няма</translation>
+    </message>
+    <message>
+        <source>%1 (deleted)</source>
+        <translation>%1 (изтрито)</translation>
+    </message>
+    <message>
+        <source>Its Display State was deleted: Render shows what the design shows; choose another or None</source>
+        <translation>Състоянието му на показване е изтрито: „Рендер“ показва това, което показва моделът; изберете друго или „Няма“</translation>
     </message>
     <message>
         <source>Check</source>
@@ -75871,6 +78384,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Cut Sheet: the tools of the cut sheet open</source>
         <translation>Разкрой на листове: инструментите за отворения лист за разкрой</translation>
+    </message>
+    <message>
+        <source>Drafting: the 2D drafting commands of the drawing&apos;s model space</source>
+        <translation>Чертане: двумерните команди за чертане в пространството на модела на чертежа</translation>
     </message>
     <message>
         <source>Drawing: the tools of the drawing open</source>
@@ -77233,40 +79750,20 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Ресурси</translation>
     </message>
     <message>
-        <source>Component Libraries</source>
-        <translation>Библиотеки с компоненти</translation>
-    </message>
-    <message>
         <source>Standard components to place</source>
         <translation>Стандартни компоненти за вмъкване</translation>
-    </message>
-    <message>
-        <source>User Guide</source>
-        <translation>Ръководство за потребителя</translation>
     </message>
     <message>
         <source>Tools and workflows</source>
         <translation>Инструменти и работни процеси</translation>
     </message>
     <message>
-        <source>Tutorials</source>
-        <translation>Уроци</translation>
-    </message>
-    <message>
         <source>Learn step by step in a design</source>
         <translation>Учете стъпка по стъпка в модел</translation>
     </message>
     <message>
-        <source>Keyboard Shortcuts</source>
-        <translation>Клавишни комбинации</translation>
-    </message>
-    <message>
         <source>Every key and the mouse</source>
         <translation>Клавиши и действия с мишката</translation>
-    </message>
-    <message>
-        <source>Connect AI Assistant</source>
-        <translation>Свързване на ИИ асистент</translation>
     </message>
     <message>
         <source>Set up your preferred agent</source>
@@ -77329,8 +79826,28 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Премахване от списъка</translation>
     </message>
     <message>
+        <source>Rename…</source>
+        <translation>Преименуване…</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Изтриване</translation>
+    </message>
+    <message>
         <source>Tags…</source>
         <translation>Етикети…</translation>
+    </message>
+    <message>
+        <source>Rename Design</source>
+        <translation>Преименуване на модел</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Име:</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be a name: it may not be empty, start or end with a dot, or hold / \ &lt; &gt; : &quot; | ? *.</source>
+        <translation>„%1“ не може да бъде име: не може да е празно, да започва или завършва с точка, нито да съдържа / \ &lt; &gt; : &quot; | ? *.</translation>
     </message>
     <message>
         <source>MitCad Cloud</source>
@@ -79846,6 +82363,38 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Показва всеки компонент с различен цвят</translation>
     </message>
     <message>
+        <source>For Each Component</source>
+        <translation>За всеки компонент</translation>
+    </message>
+    <message>
+        <source>Component Colors gives every occurrence of a component the component&apos;s color</source>
+        <translation>„Цветове на компонентите“ дава на всеки екземпляр на компонент цвета на компонента</translation>
+    </message>
+    <message>
+        <source>For Each Occurrence</source>
+        <translation>За всеки екземпляр</translation>
+    </message>
+    <message>
+        <source>Component Colors gives every occurrence a color of its own</source>
+        <translation>„Цветове на компонентите“ дава на всеки екземпляр собствен цвят</translation>
+    </message>
+    <message>
+        <source>For Each Top-Level Component</source>
+        <translation>За всеки компонент от най-високо ниво</translation>
+    </message>
+    <message>
+        <source>Component Colors colors each body by its top-level component</source>
+        <translation>„Цветове на компонентите“ оцветява всяко тяло според неговия компонент от най-високо ниво</translation>
+    </message>
+    <message>
+        <source>For Each Top-Level Occurrence</source>
+        <translation>За всеки екземпляр от най-високо ниво</translation>
+    </message>
+    <message>
+        <source>Component Colors colors each body by its top-level occurrence</source>
+        <translation>„Цветове на компонентите“ оцветява всяко тяло според неговия екземпляр от най-високо ниво</translation>
+    </message>
+    <message>
         <source>Anaglyph 3D</source>
         <translation>Анаглифно 3D</translation>
     </message>
@@ -80622,10 +83171,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>&amp;Мащаб на побиране:</translation>
     </message>
     <message>
-        <source>Auto: diameter for circles, radius for arcs</source>
-        <translation>Автоматично: диаметър за окръжности, радиус за дъги</translation>
-    </message>
-    <message>
         <source>Radius</source>
         <translation>Радиус</translation>
     </message>
@@ -80660,6 +83205,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Pause align&amp;ment hints with:</source>
         <translation>Спиране на подсказките за &amp;подравняване с:</translation>
+    </message>
+    <message>
+        <source>Snap to alignment guides</source>
+        <translation>Прихващане към линиите за подравняване</translation>
+    </message>
+    <message>
+        <source>Point alignment&apos;s guides move the cursor and add constraints; off, they are only shown</source>
+        <translation>Линиите на „Подравняване на точки“ местят курсора и добавят ограничения. Когато е изключено, те само се показват</translation>
     </message>
     <message>
         <source>Custom style for fully &amp;constrained curves</source>
@@ -81207,10 +83760,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Автоматично (най-подходящият GPU или CPU)</translation>
     </message>
     <message>
-        <source>CPU: %1</source>
-        <translation>CPU: %1</translation>
-    </message>
-    <message>
         <source>Supports rendering and denoising on this device</source>
         <translation>Поддържа рендериране и премахване на шума на това устройство</translation>
     </message>
@@ -81714,6 +84263,82 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>Auto</source>
         <extracomment>The 3D view&apos;s anti-aliasing: the usual choice for this computer&apos;s graphics.</extracomment>
         <translation>Автоматично</translation>
+    </message>
+    <message>
+        <source>Auto: diameter for circles and slot ends, radius for arcs</source>
+        <translation>Авто: диаметър за окръжности и краища на прорези, радиус за дъги</translation>
+    </message>
+    <message>
+        <source>Classic drafting selection</source>
+        <translation>Класическо избиране при чертане</translation>
+    </message>
+    <message>
+        <source>In 2D drafting a click adds to the selection, Shift+click removes, Esc clears</source>
+        <translation>При 2D чертане щракване добавя към избора, Shift+щракване премахва, Esc изчиства</translation>
+    </message>
+    <message>
+        <source>Model space background:</source>
+        <translation>Фон на пространството на модела:</translation>
+    </message>
+    <message>
+        <source>Follow the theme</source>
+        <translation>Според темата</translation>
+    </message>
+    <message>
+        <source>What the Model tab&apos;s drawing area is drawn on: the theme&apos;s background or a color of your own</source>
+        <translation>Върху какво се чертае областта на раздела Модел: фона на темата или цвят по ваш избор</translation>
+    </message>
+    <message>
+        <source>The color of the Model tab&apos;s drawing area</source>
+        <translation>Цветът на чертожната област на раздела Модел</translation>
+    </message>
+    <message>
+        <source>Sheet paper:</source>
+        <translation>Хартия на листа:</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>Бяло</translation>
+    </message>
+    <message>
+        <source>The color of a sheet&apos;s paper on the screen; plots are always on white paper</source>
+        <translation>Цветът на хартията на листа на екрана; печатът винаги е върху бяла хартия</translation>
+    </message>
+    <message>
+        <source>The color of a sheet&apos;s paper on the screen</source>
+        <translation>Цветът на хартията на листа на екрана</translation>
+    </message>
+    <message>
+        <source>Around the sheet:</source>
+        <translation>Около листа:</translation>
+    </message>
+    <message>
+        <source>What a sheet lies on in the Drawing workspace: the theme&apos;s background or a color of your own</source>
+        <translation>Върху какво лежи листът в работното пространство Чертеж: фона на темата или цвят по ваш избор</translation>
+    </message>
+    <message>
+        <source>The color around a sheet in the Drawing workspace</source>
+        <translation>Цветът около листа в работното пространство Чертеж</translation>
+    </message>
+    <message>
+        <source>Model Space Background</source>
+        <translation>Фон на пространството на модела</translation>
+    </message>
+    <message>
+        <source>Sheet Paper</source>
+        <translation>Хартия на листа</translation>
+    </message>
+    <message>
+        <source>Around the Sheet</source>
+        <translation>Около листа</translation>
+    </message>
+    <message>
+        <source>Use drop-down lists for Extrude options</source>
+        <translation>Използване на падащи списъци за опциите на Екструдиране</translation>
+    </message>
+    <message>
+        <source>Extrude&apos;s Start, Direction and Extent show their options&apos; names in lists instead of icon buttons</source>
+        <translation>Начало, Посока и Обхват на екструдирането показват имената на опциите си в списъци вместо в бутони с икони</translation>
     </message>
     <message>
         <source>As close to the pointer as it fits</source>
@@ -85022,6 +87647,28 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::drawings::DraftTextEditor</name>
+    <message>
+        <source>Drafting text</source>
+        <translation>Чертожен текст</translation>
+    </message>
+    <message>
+        <source>Enter starts a new line; %1 gives the text; Esc closes</source>
+        <translation>Enter започва нов ред; %1 задава текста; Esc затваря</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::drawings::DraftingCanvas</name>
+    <message>
+        <source>Model space</source>
+        <translation>Пространство на модела</translation>
+    </message>
+    <message>
+        <source>Constraint expression</source>
+        <translation>Израз на ограничението</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::drawings::DrawingBookDialog</name>
     <message>
         <source>Drawing Book</source>
@@ -85122,6 +87769,10 @@ Signing out also signs out the other Codex programs on this computer that use th
 </context>
 <context>
     <name>mitcad::drawings::DrawingSheetView</name>
+    <message>
+        <source>The cell&apos;s text: Enter keeps it, Esc leaves the cell as it was</source>
+        <translation>Текстът на клетката: Enter го запазва, Esc оставя клетката както е била</translation>
+    </message>
     <message>
         <source>View %1: %2</source>
         <translation>Изглед %1: %2</translation>
@@ -85697,8 +88348,52 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Стъпката на мрежата на чертежа е от %1 до %2.</translation>
     </message>
     <message>
+        <source>Click on a view, or on a line or a circle drawn on the sheet.</source>
+        <translation>Щракнете върху изглед или върху линия или окръжност, начертана на листа.</translation>
+    </message>
+    <message>
+        <source>Hole Table</source>
+        <translation>Таблица на отворите</translation>
+    </message>
+    <message>
+        <source>Bend Table</source>
+        <translation>Таблица на огъванията</translation>
+    </message>
+    <message>
+        <source>Bill of Materials</source>
+        <translation>Спецификация</translation>
+    </message>
+    <message>
+        <source>This sheet&apos;s template keeps no format for a %1: use Save Format to Template on one first.</source>
+        <translation>Шаблонът на листа няма формат за %1: първо използвайте „Запис на формата в шаблона“ върху форматирана таблица.</translation>
+    </message>
+    <message>
+        <source>The format of this %1 is kept in the sheet&apos;s template: new ones on the sheet start with it. Save as Template… keeps it for other drawings.</source>
+        <translation>Форматът на тази таблица (%1) е записан в шаблона на листа: новите таблици на листа започват с него. „Запис като шаблон…“ го запазва за други чертежи.</translation>
+    </message>
+    <message>
+        <source>The %1 has the template&apos;s format.</source>
+        <translation>Таблицата (%1) има формата на шаблона.</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click the edge that sets the direction (Enter: keep the marked one, Esc: cancel)</source>
+        <translation>Повторно прикачване на %1 %2: щракнете върху ръба, който задава посоката (Enter: запазва маркирания, Esc: отказ)</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click the edge that sets the direction (Esc: cancel)</source>
+        <translation>Повторно прикачване на %1 %2: щракнете върху ръба, който задава посоката (Esc: отказ)</translation>
+    </message>
+    <message>
         <source>Click on the view its other picks are on.</source>
         <translation>Щракнете върху изгледа, в който са другите му избори.</translation>
+    </message>
+    <message>
+        <source>Which ends have an arrow and an extension line</source>
+        <translation>Кои краища имат стрелка и помощна размерна линия</translation>
+    </message>
+    <message>
+        <source>Ends</source>
+        <translation>Краища</translation>
     </message>
     <message>
         <source>A text height is a size in millimeters, not %1.</source>
@@ -85711,6 +88406,58 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>ISO</source>
         <translation>ISO</translation>
+    </message>
+    <message>
+        <source>Frame, upper left corner</source>
+        <translation>Рамка, горен ляв ъгъл</translation>
+    </message>
+    <message>
+        <source>Frame, upper right corner</source>
+        <translation>Рамка, горен десен ъгъл</translation>
+    </message>
+    <message>
+        <source>Frame, lower left corner</source>
+        <translation>Рамка, долен ляв ъгъл</translation>
+    </message>
+    <message>
+        <source>Frame, lower right corner</source>
+        <translation>Рамка, долен десен ъгъл</translation>
+    </message>
+    <message>
+        <source>Frame, top edge</source>
+        <translation>Рамка, горен ръб</translation>
+    </message>
+    <message>
+        <source>Frame, bottom edge</source>
+        <translation>Рамка, долен ръб</translation>
+    </message>
+    <message>
+        <source>Frame, left edge</source>
+        <translation>Рамка, ляв ръб</translation>
+    </message>
+    <message>
+        <source>Frame, right edge</source>
+        <translation>Рамка, десен ръб</translation>
+    </message>
+    <message>
+        <source>Title block, upper left corner</source>
+        <translation>Основен надпис, горен ляв ъгъл</translation>
+    </message>
+    <message>
+        <source>Title block, upper right corner</source>
+        <translation>Основен надпис, горен десен ъгъл</translation>
+    </message>
+    <message>
+        <source>Title block, lower left corner</source>
+        <translation>Основен надпис, долен ляв ъгъл</translation>
+    </message>
+    <message>
+        <source>Title block, top edge</source>
+        <translation>Основен надпис, горен ръб</translation>
+    </message>
+    <message>
+        <source>Title block, left edge</source>
+        <translation>Основен надпис, ляв ръб</translation>
     </message>
     <message>
         <source>Intersection of two edges of %1</source>
@@ -85745,12 +88492,36 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Край на линия в изгледа</translation>
     </message>
     <message>
+        <source>End Line of Thread %1 of %2</source>
+        <translation>Крайна линия на резба %1 на тяло %2</translation>
+    </message>
+    <message>
         <source>Edge-on circle of %1</source>
         <translation>Окръжност на %1, видяна отстрани</translation>
     </message>
     <message>
+        <source>DXF with Model and Layouts…</source>
+        <translation>DXF с модел и подредби…</translation>
+    </message>
+    <message>
+        <source>Writes the model space, and each sheet as a layout with its viewports, to edit on</source>
+        <translation>Записва пространството на модела и всеки лист като подредба с изгледите му, за по-нататъшно редактиране</translation>
+    </message>
+    <message>
+        <source>Write Block…</source>
+        <translation>Запис на блок…</translation>
+    </message>
+    <message>
+        <source>Writes a block, selected objects or the model space as a drawing file of its own</source>
+        <translation>Записва блок, избрани обекти или пространството на модела като самостоятелен чертожен файл</translation>
+    </message>
+    <message>
         <source>Click a straight edge</source>
         <translation>Щракнете върху прав ръб</translation>
+    </message>
+    <message>
+        <source>%1 works on a sheet: choose a sheet&apos;s tab first.</source>
+        <translation>%1 работи върху лист: първо изберете раздела на лист.</translation>
     </message>
     <message>
         <source>Finding what can be picked on the views…</source>
@@ -85763,6 +88534,18 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Click the two edges, circles or corners to dimension, then the edge that sets the direction</source>
         <translation>Щракнете върху двата ръба, окръжности или ъгъла за оразмеряване, после върху ръба, който задава посоката</translation>
+    </message>
+    <message>
+        <source>Click a straight edge or a corner and a circle, an arc or a rounded face: to its near side</source>
+        <translation>Щракнете върху прав ръб или ъгъл и върху окръжност, дъга или закръглена стена: до близката ѝ страна</translation>
+    </message>
+    <message>
+        <source>Click a straight edge or a corner and a circle, an arc or a rounded face: to its far side</source>
+        <translation>Щракнете върху прав ръб или ъгъл и върху окръжност, дъга или закръглена стена: до далечната ѝ страна</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Модел</translation>
     </message>
     <message>
         <source>ASME</source>
@@ -86015,6 +88798,26 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Orient In</source>
         <translation>Спрямо координатите на</translation>
+    </message>
+    <message>
+        <source>%1 (deleted)</source>
+        <translation>%1 (изтрито)</translation>
+    </message>
+    <message>
+        <source>Its Display State was deleted: choose another or None</source>
+        <translation>Състоянието му на показване е изтрито: изберете друго или „Няма“</translation>
+    </message>
+    <message>
+        <source>Draws the bodies a Display State shows, without applying it</source>
+        <translation>Чертае телата, които показва дадено състояние на показване, без то да се прилага</translation>
+    </message>
+    <message>
+        <source>Display State</source>
+        <translation>Състояние на показване</translation>
+    </message>
+    <message>
+        <source>It draws the bodies the Display State %1 shows. A change in Shows leaves the state.</source>
+        <translation>Изгледът чертае телата, които показва състоянието на показване %1. Промяна в „Показва“ го отделя от състоянието.</translation>
     </message>
     <message>
         <source>Update from Model</source>
@@ -86869,6 +89672,94 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Подчертан</translation>
     </message>
     <message>
+        <source>Cell</source>
+        <translation>Клетка</translation>
+    </message>
+    <message>
+        <source>Row %1, Column %2</source>
+        <translation>Ред %1, колона %2</translation>
+    </message>
+    <message>
+        <source>A double-click on the cell types it there too</source>
+        <translation>Двойно щракване върху клетката също въвежда текста там</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Вид</translation>
+    </message>
+    <message>
+        <source>Column&apos;s</source>
+        <translation>На колоната</translation>
+    </message>
+    <message>
+        <source>Column Alignment</source>
+        <translation>Подравняване на колоната</translation>
+    </message>
+    <message>
+        <source>A column&apos;s width is a size in millimeters, not %1.</source>
+        <translation>Ширината на колоната е размер в милиметри, не %1.</translation>
+    </message>
+    <message>
+        <source>A row&apos;s height is a size in millimeters, not %1.</source>
+        <translation>Височината на реда е размер в милиметри, не %1.</translation>
+    </message>
+    <message>
+        <source>Insert Row Above</source>
+        <translation>Вмъкване на ред отгоре</translation>
+    </message>
+    <message>
+        <source>Adds an empty row above the cell&apos;s</source>
+        <translation>Добавя празен ред над клетката</translation>
+    </message>
+    <message>
+        <source>Insert Row Below</source>
+        <translation>Вмъкване на ред отдолу</translation>
+    </message>
+    <message>
+        <source>Adds an empty row below the cell&apos;s</source>
+        <translation>Добавя празен ред под клетката</translation>
+    </message>
+    <message>
+        <source>Insert Column Left</source>
+        <translation>Вмъкване на колона отляво</translation>
+    </message>
+    <message>
+        <source>Adds an empty column left of the cell&apos;s</source>
+        <translation>Добавя празна колона вляво от клетката</translation>
+    </message>
+    <message>
+        <source>Insert Column Right</source>
+        <translation>Вмъкване на колона отдясно</translation>
+    </message>
+    <message>
+        <source>Adds an empty column right of the cell&apos;s</source>
+        <translation>Добавя празна колона вдясно от клетката</translation>
+    </message>
+    <message>
+        <source>Delete Row</source>
+        <translation>Изтриване на реда</translation>
+    </message>
+    <message>
+        <source>Deletes the cell&apos;s row</source>
+        <translation>Изтрива реда на клетката</translation>
+    </message>
+    <message>
+        <source>Delete Column</source>
+        <translation>Изтриване на колона</translation>
+    </message>
+    <message>
+        <source>Deletes the cell&apos;s column</source>
+        <translation>Изтрива колоната на клетката</translation>
+    </message>
+    <message>
+        <source>A table keeps one row at least</source>
+        <translation>Таблицата има поне един ред</translation>
+    </message>
+    <message>
+        <source>A table keeps one column at least</source>
+        <translation>Таблицата има поне една колона</translation>
+    </message>
+    <message>
         <source>Header Style</source>
         <translation>Стил на заглавието</translation>
     </message>
@@ -86939,6 +89830,39 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Set the color of the selected annotations of %1</source>
         <translation>Задава цвета на избраните анотации на %1</translation>
+    </message>
+    <message>
+        <source>Varies</source>
+        <translation>Варира</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n selected item(s) not changed: %1</source>
+        <translation>
+            <numerusform>%n избран елемент не е променен: %1</numerusform>
+            <numerusform>%n избрани елемента не са променени: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Edit %n item(s) of %1</source>
+        <translation>
+            <numerusform>Редактиране на %n елемент от %1</numerusform>
+            <numerusform>Редактиране на %n елемента от %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>How far the views are turned on the sheet, degrees counter-clockwise</source>
+        <translation>Колко са завъртени изгледите на листа, в градуси обратно на часовниковата стрелка</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n selected item(s)</source>
+        <translation>
+            <numerusform>%n избран елемент</numerusform>
+            <numerusform>%n избрани елемента</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>it has no weld on that side.</source>
+        <translation>няма заварка от тази страна.</translation>
     </message>
     <message>
         <source>Delete %1 items of %2</source>
@@ -87203,6 +90127,78 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>View Label Height (%1)</source>
         <translation>Височина на надписа на изглед (%1)</translation>
+    </message>
+    <message>
+        <source>Text Color</source>
+        <translation>Цвят на текста</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Няма</translation>
+    </message>
+    <message>
+        <source>Blank: one block; else a new block beside the last after that many rows</source>
+        <translation>Празно: един блок; иначе нов блок до последния след толкова реда</translation>
+    </message>
+    <message>
+        <source>Split After Rows is a whole number of rows, 1 or more, not %1.</source>
+        <translation>„Разделяне след редове“ е цяло число редове, 1 или повече, а не %1.</translation>
+    </message>
+    <message>
+        <source>Split After Rows</source>
+        <translation>Разделяне след редове</translation>
+    </message>
+    <message>
+        <source>Off: only the first block has the header row</source>
+        <translation>Изключено: само първият блок има заглавен ред</translation>
+    </message>
+    <message>
+        <source>Repeat Header</source>
+        <translation>Повтаряне на заглавния ред</translation>
+    </message>
+    <message>
+        <source>The side each next block goes, from the block before it</source>
+        <translation>Страната, към която отива всеки следващ блок спрямо предишния</translation>
+    </message>
+    <message>
+        <source>Split Direction</source>
+        <translation>Посока на разделянето</translation>
+    </message>
+    <message>
+        <source>Blank or 0: the blocks share their border line</source>
+        <translation>Празно или 0: блоковете споделят общата си гранична линия</translation>
+    </message>
+    <message>
+        <source>A gap between blocks is a size in millimeters, not %1.</source>
+        <translation>Междината между блоковете е размер в милиметри, а не %1.</translation>
+    </message>
+    <message>
+        <source>Split Gap (mm)</source>
+        <translation>Междина при разделяне (mm)</translation>
+    </message>
+    <message>
+        <source>Set the text color of the selected annotations of %1</source>
+        <translation>Задаване на цвета на текста на избраните анотации на %1</translation>
+    </message>
+    <message>
+        <source>Second</source>
+        <translation>Втори</translation>
+    </message>
+    <message>
+        <source>First</source>
+        <translation>Първи</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>И двата</translation>
+    </message>
+    <message>
+        <source>Save Format to Template</source>
+        <translation>Запис на формата в шаблона</translation>
+    </message>
+    <message>
+        <source>Apply Template Format</source>
+        <translation>Прилагане на формата на шаблона</translation>
     </message>
     <message>
         <source>The design&apos;s name</source>
@@ -87584,6 +90580,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Подравняване</translation>
     </message>
     <message>
+        <source>Label Style</source>
+        <translation>Стил на етикета</translation>
+    </message>
+    <message>
+        <source>Text Style</source>
+        <translation>Стил на текста</translation>
+    </message>
+    <message>
         <source>Deletes the selected line, field or image</source>
         <translation>Изтрива избраната линия, поле или изображение</translation>
     </message>
@@ -87660,6 +90664,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Отказ</translation>
     </message>
     <message>
+        <source>Tangent Near and Tangent Far measure to a circle, an arc or a rounded face: click one.</source>
+        <translation>„Допирателна, близо“ и „Допирателна, далеч“ измерват до окръжност, дъга или закръглена стена: щракнете върху такава.</translation>
+    </message>
+    <message>
         <source>Leaves the title block as it was</source>
         <translation>Оставя основния надпис непроменен</translation>
     </message>
@@ -87690,6 +90698,31 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>DWG (*.dwg)</source>
         <translation>DWG (*.dwg)</translation>
+    </message>
+    <message>
+        <source>Export DXF with Model and Layouts</source>
+        <translation>Експортиране на DXF с модел и подредби</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %1 (%n layout(s)).</source>
+        <translation>
+            <numerusform>Експортиран е %1 (%n подредба).</numerusform>
+            <numerusform>Експортиран е %1 (%n подредби).</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n constraint(s) not written: an object they hold is gone.</source>
+        <translation>
+            <numerusform>%n ограничение не е записано: обект, който съдържа, вече го няма.</numerusform>
+            <numerusform>%n ограничения не са записани: обект, който съдържат, вече го няма.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) left out: DXF %1 has none of their kind.</source>
+        <translation>
+            <numerusform>%n обект е пропуснат: DXF %1 няма такъв вид обекти.</numerusform>
+            <numerusform>%n обекта са пропуснати: DXF %1 няма такъв вид обекти.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>Exported %1 (%n component(s)%2).</source>
@@ -87796,6 +90829,774 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Draws it on the sheet again, as it was</source>
         <translation>Изчертава го отново върху листа както преди</translation>
+    </message>
+    <message>
+        <source>A group of constraints does not hold: its constraints are marked as conflicting.</source>
+        <translation>Група ограничения не е изпълнена: ограниченията ѝ са отбелязани като противоречащи.</translation>
+    </message>
+    <message>
+        <source>%1 groups of constraints do not hold: their constraints are marked as conflicting.</source>
+        <translation>%1 групи ограничения не са изпълнени: ограниченията им са отбелязани като противоречащи.</translation>
+    </message>
+    <message>
+        <source>ByLayer</source>
+        <translation>По слой</translation>
+    </message>
+    <message>
+        <source>ByBlock</source>
+        <translation>По блок</translation>
+    </message>
+    <message>
+        <source>Layer Properties</source>
+        <translation>Свойства на слоя</translation>
+    </message>
+    <message>
+        <source>Quick Select</source>
+        <translation>Бърз избор</translation>
+    </message>
+    <message>
+        <source>Selects the entities of a type whose property matches a value, on the command line</source>
+        <translation>Избира обектите от даден вид, чието свойство съвпада със стойност, в командния ред</translation>
+    </message>
+    <message>
+        <source>Select Objects</source>
+        <translation>Избор на обекти</translation>
+    </message>
+    <message>
+        <source>Makes the entities picked in the view the selection; Enter ends</source>
+        <translation>Прави избор от обектите, посочени в изгледа; Enter завършва</translation>
+    </message>
+    <message>
+        <source>Narrows the selection to the entities of one type</source>
+        <translation>Стеснява избора до обектите от един вид</translation>
+    </message>
+    <message>
+        <source>All (%1)</source>
+        <translation>Всички (%1)</translation>
+    </message>
+    <message>
+        <source>New Entities</source>
+        <translation>Нови обекти</translation>
+    </message>
+    <message>
+        <source>Shows or hides what new entities are drawn with</source>
+        <translation>Показва или скрива с какво се чертаят новите обекти</translation>
+    </message>
+    <message>
+        <source>Layer</source>
+        <translation>Слой</translation>
+    </message>
+    <message>
+        <source>Line Type</source>
+        <translation>Тип линия</translation>
+    </message>
+    <message>
+        <source>Scales the dashes of new entities&apos; line types</source>
+        <translation>Мащабира щрихите в типовете линии на новите обекти</translation>
+    </message>
+    <message>
+        <source>Line Type Scale</source>
+        <translation>Мащаб на типа линия</translation>
+    </message>
+    <message>
+        <source>Line Weight</source>
+        <translation>Дебелина на линията</translation>
+    </message>
+    <message>
+        <source>ByLayer, ByBlock or a percent from 0 (opaque) to 90</source>
+        <translation>По слой, По блок или процент от 0 (непрозрачно) до 90</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Прозрачност</translation>
+    </message>
+    <message>
+        <source>The height of new texts whose style has none of its own</source>
+        <translation>Височината на новите текстове, чийто стил няма собствена</translation>
+    </message>
+    <message>
+        <source>Text Height</source>
+        <translation>Височина на текста</translation>
+    </message>
+    <message>
+        <source>Dimension Style</source>
+        <translation>Стил на размерите</translation>
+    </message>
+    <message>
+        <source>Plot Style</source>
+        <translation>Стил на печат</translation>
+    </message>
+    <message>
+        <source>Open a drawing to type drafting commands.</source>
+        <translation>Отворете чертеж, за да въвеждате команди за чертане.</translation>
+    </message>
+    <message>
+        <source>Shows the drawing&apos;s model space</source>
+        <translation>Показва пространството на модела на чертежа</translation>
+    </message>
+    <message>
+        <source>The sheet of that view is not in the drawing.</source>
+        <translation>Листът на този изглед не е в чертежа.</translation>
+    </message>
+    <message>
+        <source>Index Color…</source>
+        <translation>Индексиран цвят…</translation>
+    </message>
+    <message>
+        <source>True Color…</source>
+        <translation>Истински цвят…</translation>
+    </message>
+    <message>
+        <source>Index Color</source>
+        <translation>Индексиран цвят</translation>
+    </message>
+    <message>
+        <source>Color index (1 to 255):</source>
+        <translation>Индекс на цвета (от 1 до 255):</translation>
+    </message>
+    <message>
+        <source>True Color</source>
+        <translation>Истински цвят</translation>
+    </message>
+    <message>
+        <source>Delete Layer</source>
+        <translation>Изтриване на слой</translation>
+    </message>
+    <message>
+        <source>Layer “%1” has 1 entity.</source>
+        <translation>Слой „%1“ има 1 обект.</translation>
+    </message>
+    <message>
+        <source>Layer “%1” has %2 entities.</source>
+        <translation>Слой „%1“ има %2 обекта.</translation>
+    </message>
+    <message>
+        <source>Move it to another layer, or erase it with the layer. Undo takes it back.</source>
+        <translation>Преместете го в друг слой или го заличете заедно със слоя. Отмяната го връща.</translation>
+    </message>
+    <message>
+        <source>Move them to another layer, or erase them with the layer. Undo takes it back.</source>
+        <translation>Преместете ги в друг слой или ги заличете заедно със слоя. Отмяната ги връща.</translation>
+    </message>
+    <message>
+        <source>Move To</source>
+        <translation>Преместване в</translation>
+    </message>
+    <message>
+        <source>Move and Delete</source>
+        <translation>Преместване и изтриване</translation>
+    </message>
+    <message>
+        <source>Erase and Delete</source>
+        <translation>Заличаване и изтриване</translation>
+    </message>
+    <message>
+        <source>Merge Layers</source>
+        <translation>Сливане на слоеве</translation>
+    </message>
+    <message>
+        <source>Layers to merge</source>
+        <translation>Слоеве за сливане</translation>
+    </message>
+    <message>
+        <source>Into</source>
+        <translation>В</translation>
+    </message>
+    <message>
+        <source>Merge</source>
+        <translation>Слей</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Слоеве</translation>
+    </message>
+    <message>
+        <source>Shows or hides the drawing&apos;s layers</source>
+        <translation>Показва или скрива слоевете на чертежа</translation>
+    </message>
+    <message>
+        <source>Current Layer: the layer new entities are drawn on</source>
+        <translation>Текущ слой: слоят, върху който се чертаят новите обекти</translation>
+    </message>
+    <message>
+        <source>Current Layer</source>
+        <translation>Текущ слой</translation>
+    </message>
+    <message>
+        <source>New Layer</source>
+        <translation>Нов слой</translation>
+    </message>
+    <message>
+        <source>Adds a layer with the next free name</source>
+        <translation>Добавя слой със следващото свободно име</translation>
+    </message>
+    <message>
+        <source>Layer Properties…</source>
+        <translation>Свойства на слоя…</translation>
+    </message>
+    <message>
+        <source>Shows every layer with all its columns, to change any of them</source>
+        <translation>Показва всеки слой с всичките му колони, за да промените която и да е от тях</translation>
+    </message>
+    <message>
+        <source>Make Current</source>
+        <translation>Направи текущ</translation>
+    </message>
+    <message>
+        <source>Makes the selected layer the one new entities are drawn on</source>
+        <translation>Прави избрания слой този, върху който се чертаят новите обекти</translation>
+    </message>
+    <message>
+        <source>Deletes the selected layer, asking first what becomes of its entities</source>
+        <translation>Изтрива избрания слой, като първо пита какво да стане с обектите му</translation>
+    </message>
+    <message>
+        <source>Merge Layers…</source>
+        <translation>Сливане на слоеве…</translation>
+    </message>
+    <message>
+        <source>Moves the entities of chosen layers to another layer and deletes them</source>
+        <translation>Премества обектите на избраните слоеве в друг слой и изтрива избраните слоеве</translation>
+    </message>
+    <message>
+        <source>Isolate Layer</source>
+        <translation>Изолиране на слой</translation>
+    </message>
+    <message>
+        <source>Turns every other layer off and locks it, keeping their states</source>
+        <translation>Изключва и заключва всеки друг слой, като запазва състоянията им</translation>
+    </message>
+    <message>
+        <source>Unisolate</source>
+        <translation>Отмяна на изолирането</translation>
+    </message>
+    <message>
+        <source>Gives the layers back the states they had before Isolate Layer</source>
+        <translation>Връща на слоевете състоянията, които са имали преди Изолиране на слой</translation>
+    </message>
+    <message>
+        <source>Thaw All</source>
+        <translation>Размразяване на всички</translation>
+    </message>
+    <message>
+        <source>Thaws every frozen layer</source>
+        <translation>Размразява всеки замразен слой</translation>
+    </message>
+    <message>
+        <source>Turn All On</source>
+        <translation>Включване на всички</translation>
+    </message>
+    <message>
+        <source>Turns every layer that is off on</source>
+        <translation>Включва всеки изключен слой</translation>
+    </message>
+    <message>
+        <source>Unlock All</source>
+        <translation>Отключване на всички</translation>
+    </message>
+    <message>
+        <source>Unlocks every locked layer</source>
+        <translation>Отключва всеки заключен слой</translation>
+    </message>
+    <message>
+        <source>Layer Previous</source>
+        <translation>Предишно състояние на слоевете</translation>
+    </message>
+    <message>
+        <source>Gives the layers back their states before the last change</source>
+        <translation>Връща на слоевете състоянията им преди последната промяна</translation>
+    </message>
+    <message>
+        <source>A percent from 0 (opaque) to 90</source>
+        <translation>Процент от 0 (непрозрачно) до 90</translation>
+    </message>
+    <message>
+        <source>Plot</source>
+        <translation>Печат</translation>
+    </message>
+    <message>
+        <source>Prints the layer&apos;s entities; off, they are drawn but not printed</source>
+        <translation>Отпечатва обектите на слоя; изключено, те се чертаят, но не се отпечатват</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Описание</translation>
+    </message>
+    <message>
+        <source>Type the transparency as a percent from 0 to 90.</source>
+        <translation>Въведете прозрачността като процент от 0 до 90.</translation>
+    </message>
+    <message>
+        <source>Loads a line type of the library into the drawing</source>
+        <translation>Зарежда в чертежа тип линия от библиотеката</translation>
+    </message>
+    <message>
+        <source>Choose a line type</source>
+        <translation>Изберете тип линия</translation>
+    </message>
+    <message>
+        <source>Load Line Type</source>
+        <translation>Зареждане на тип линия</translation>
+    </message>
+    <message>
+        <source>Scales the dashes of every line type of the drawing</source>
+        <translation>Мащабира щрихите на всеки тип линия в чертежа</translation>
+    </message>
+    <message>
+        <source>Type the line type scale as a number more than 0.</source>
+        <translation>Въведете мащаба на типа линия като число, по-голямо от 0.</translation>
+    </message>
+    <message>
+        <source>Show Line Weights</source>
+        <translation>Показване на дебелините на линиите</translation>
+    </message>
+    <message>
+        <source>Draws the lines in their weights on the screen; they are printed in them either way</source>
+        <translation>Чертае линиите с дебелините им на екрана; така или иначе се отпечатват с тях</translation>
+    </message>
+    <message>
+        <source>1 Entity Selected</source>
+        <translation>Избран е 1 обект</translation>
+    </message>
+    <message>
+        <source>%1 Entities Selected</source>
+        <translation>Избрани са %1 обекта</translation>
+    </message>
+    <message>
+        <source>Shows or hides the selected entities&apos; properties</source>
+        <translation>Показва или скрива свойствата на избраните обекти</translation>
+    </message>
+    <message>
+        <source>On a locked layer: unlock the layer to change it.</source>
+        <translation>В заключен слой: отключете слоя, за да го промените.</translation>
+    </message>
+    <message>
+        <source>Make Its Layer Current</source>
+        <translation>Направи текущ слоя му</translation>
+    </message>
+    <message>
+        <source>Makes the layer of the selection the one new entities are drawn on</source>
+        <translation>Прави слоя на избора този, върху който се чертаят новите обекти</translation>
+    </message>
+    <message>
+        <source>Isolate Its Layers</source>
+        <translation>Изолирай слоевете му</translation>
+    </message>
+    <message>
+        <source>Turns every layer but those of the selection off and locks it</source>
+        <translation>Изключва и заключва всеки слой освен тези на избора</translation>
+    </message>
+    <message>
+        <source>Selected Entity %1</source>
+        <translation>Избран обект %1</translation>
+    </message>
+    <message>
+        <source>Item %1</source>
+        <translation>Елемент %1</translation>
+    </message>
+    <message>
+        <source>Choose the entity</source>
+        <translation>Изберете обекта</translation>
+    </message>
+    <message>
+        <source>Gives the other selected entities this one&apos;s layer, color, line type and other properties</source>
+        <translation>Дава на другите избрани обекти слоя, цвета, типа линия и другите свойства на този</translation>
+    </message>
+    <message>
+        <source>Match Properties From</source>
+        <translation>Копиране на свойства от</translation>
+    </message>
+    <message>
+        <source>Moves the other selected entities to this one&apos;s layer</source>
+        <translation>Премества другите избрани обекти в слоя на този</translation>
+    </message>
+    <message>
+        <source>Match Layer From</source>
+        <translation>Копиране на слоя от</translation>
+    </message>
+    <message>
+        <source>The drawing has no sheet to plot: add a sheet first.</source>
+        <translation>Чертежът няма лист за печат: първо добавете лист.</translation>
+    </message>
+    <message>
+        <source>Takes the plot settings of a page setup of the drawing&apos;s file</source>
+        <translation>Взема настройките за печат от настройка на страница във файла на чертежа</translation>
+    </message>
+    <message>
+        <source>Page Setup</source>
+        <translation>Настройка на страницата</translation>
+    </message>
+    <message>
+        <source>The plot style table the sheet plots with</source>
+        <translation>Таблицата със стилове на печат, с която се печата листът</translation>
+    </message>
+    <message>
+        <source>Load…</source>
+        <translation>Зареждане…</translation>
+    </message>
+    <message>
+        <source>Load Plot Style Table</source>
+        <translation>Зареждане на таблица със стилове на печат</translation>
+    </message>
+    <message>
+        <source>Plot style tables (*.ctb *.stb);;All files (*)</source>
+        <translation>Таблици със стилове на печат (*.ctb *.stb);;Всички файлове (*)</translation>
+    </message>
+    <message>
+        <source>Plot Style Table</source>
+        <translation>Таблица със стилове на печат</translation>
+    </message>
+    <message>
+        <source>Plot with Plot Styles</source>
+        <translation>Печат със стилове на печат</translation>
+    </message>
+    <message>
+        <source>Plots with the plot style table&apos;s colors and line weights</source>
+        <translation>Печата с цветовете и дебелините на линиите от таблицата със стилове на печат</translation>
+    </message>
+    <message>
+        <source>Plot Line Weights</source>
+        <translation>Печат на дебелините на линиите</translation>
+    </message>
+    <message>
+        <source>Plots the objects&apos; line weights; off, every line the thinnest</source>
+        <translation>Печата дебелините на линиите на обектите; изключено, всяка линия е най-тънката</translation>
+    </message>
+    <message>
+        <source>Scale Line Weights</source>
+        <translation>Мащабиране на дебелините на линиите</translation>
+    </message>
+    <message>
+        <source>Scales the line weights with a sheet fitted to its paper</source>
+        <translation>Мащабира дебелините на линиите при лист, побран в хартията си</translation>
+    </message>
+    <message>
+        <source>Display Plot Styles</source>
+        <translation>Показване на стиловете на печат</translation>
+    </message>
+    <message>
+        <source>Shows the sheet as it plots, with its plot style table</source>
+        <translation>Показва листа така, както се печата, с неговата таблица със стилове на печат</translation>
+    </message>
+    <message>
+        <source>The plot style new entities take</source>
+        <translation>Стилът на печат, който вземат новите обекти</translation>
+    </message>
+    <message>
+        <source>Current Plot Style</source>
+        <translation>Текущ стил на печат</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s model space has nothing to put on a sheet.</source>
+        <translation>Пространството на модела на чертежа няма какво да се постави върху лист.</translation>
+    </message>
+    <message>
+        <source>First corner of the area</source>
+        <translation>Първи ъгъл на областта</translation>
+    </message>
+    <message>
+        <source>Extents</source>
+        <translation>Обхват</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Изглед</translation>
+    </message>
+    <message>
+        <source>Opposite corner of the area</source>
+        <translation>Срещуположен ъгъл на областта</translation>
+    </message>
+    <message>
+        <source>Name of the view</source>
+        <translation>Име на изгледа</translation>
+    </message>
+    <message>
+        <source>Sheet to put it on</source>
+        <translation>Лист, върху който да се постави</translation>
+    </message>
+    <message>
+        <source>New Sheet</source>
+        <translation>Нов лист</translation>
+    </message>
+    <message>
+        <source>Size of the new sheet</source>
+        <translation>Размер на новия лист</translation>
+    </message>
+    <message>
+        <source>Scale, such as 1:10 or 2:1</source>
+        <translation>Мащаб, например 1:10 или 2:1</translation>
+    </message>
+    <message>
+        <source>Fit</source>
+        <translation>Побиране</translation>
+    </message>
+    <message>
+        <source>Center of the view at %1</source>
+        <translation>Център на изгледа при %1</translation>
+    </message>
+    <message>
+        <source>Center of the view, fitted at %1</source>
+        <translation>Център на изгледа, побран при %1</translation>
+    </message>
+    <message>
+        <source>Center of the view</source>
+        <translation>Център на изгледа</translation>
+    </message>
+    <message>
+        <source>First corner of the view&apos;s frame</source>
+        <translation>Първи ъгъл на рамката на изгледа</translation>
+    </message>
+    <message>
+        <source>First corner of the view&apos;s frame at %1</source>
+        <translation>Първи ъгъл на рамката на изгледа при %1</translation>
+    </message>
+    <message>
+        <source>Opposite corner of the frame</source>
+        <translation>Срещуположен ъгъл на рамката</translation>
+    </message>
+    <message>
+        <source>Pick the area&apos;s corners on the Model tab.</source>
+        <translation>Посочете ъглите на областта в раздела Модел.</translation>
+    </message>
+    <message>
+        <source>The area has no width or no height: pick another corner.</source>
+        <translation>Областта няма ширина или височина: посочете друг ъгъл.</translation>
+    </message>
+    <message>
+        <source>Click on the sheet where the view goes.</source>
+        <translation>Щракнете върху листа там, където отива изгледът.</translation>
+    </message>
+    <message>
+        <source>Pick the frame&apos;s corners on the sheet.</source>
+        <translation>Посочете ъглите на рамката върху листа.</translation>
+    </message>
+    <message>
+        <source>The frame has no width or no height: pick another corner.</source>
+        <translation>Рамката няма ширина или височина: посочете друг ъгъл.</translation>
+    </message>
+    <message>
+        <source>Choose one of the options first.</source>
+        <translation>Първо изберете една от опциите.</translation>
+    </message>
+    <message>
+        <source>“%1” is not an answer to this step.</source>
+        <translation>„%1“ не е отговор на тази стъпка.</translation>
+    </message>
+    <message>
+        <source>Click where the view&apos;s center goes, or type a scale such as 1:10.</source>
+        <translation>Щракнете там, където отива центърът на изгледа, или въведете мащаб, например 1:10.</translation>
+    </message>
+    <message>
+        <source>That view shows no area.</source>
+        <translation>Този изглед не показва област.</translation>
+    </message>
+    <message>
+        <source>The drawing has no view of its model space by that name.</source>
+        <translation>Чертежът няма изглед на пространството на модела с това име.</translation>
+    </message>
+    <message>
+        <source>Choose one of the sizes.</source>
+        <translation>Изберете един от размерите.</translation>
+    </message>
+    <message>
+        <source>The drawing has no named views of its model space.</source>
+        <translation>Чертежът няма именувани изгледи на пространството на модела.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such sheet.</source>
+        <translation>Чертежът няма такъв лист.</translation>
+    </message>
+    <message>
+        <source>Choose one of the options.</source>
+        <translation>Изберете една от опциите.</translation>
+    </message>
+    <message>
+        <source>No area was picked: the whole drawing is taken. Click on the sheet to place it.</source>
+        <translation>Не е посочена област: взема се целият чертеж. Щракнете върху листа, за да го поставите.</translation>
+    </message>
+    <message>
+        <source>The area does not fit the sheet: type a scale such as 1:10.</source>
+        <translation>Областта не се побира в листа: въведете мащаб, например 1:10.</translation>
+    </message>
+    <message>
+        <source>Plot to Sheet</source>
+        <translation>Поставяне върху лист</translation>
+    </message>
+    <message>
+        <source>Click the first corner of the view&apos;s frame on the sheet.</source>
+        <translation>Щракнете първия ъгъл на рамката на изгледа върху листа.</translation>
+    </message>
+    <message>
+        <source>Click the first corner of the view&apos;s frame on the sheet. At %1 the frame takes the whole drawing&apos;s size.</source>
+        <translation>Щракнете първия ъгъл на рамката на изгледа върху листа. При %1 рамката е с размера на целия чертеж.</translation>
+    </message>
+    <message>
+        <source>Click the opposite corner: the whole drawing is fitted into the frame.</source>
+        <translation>Щракнете срещуположния ъгъл: целият чертеж се побира в рамката.</translation>
+    </message>
+    <message>
+        <source>Click the opposite corner: the whole drawing at %1 goes between the two corners.</source>
+        <translation>Щракнете срещуположния ъгъл: целият чертеж при %1 отива между двата ъгъла.</translation>
+    </message>
+    <message>
+        <source>Choose the scale, or Fit to the Frame.</source>
+        <translation>Изберете мащаба или Побиране в рамката.</translation>
+    </message>
+    <message>
+        <source>Step 1 of 4, Area: press Enter or go to a sheet for the whole drawing, or click the area&apos;s first corner on the Model tab.</source>
+        <translation>Стъпка 1 от 4, Област: натиснете Enter или преминете към лист за целия чертеж, или щракнете първия ъгъл на областта в раздела Модел.</translation>
+    </message>
+    <message>
+        <source>Step 1 of 4, Area: click the area&apos;s opposite corner on the Model tab.</source>
+        <translation>Стъпка 1 от 4, Област: щракнете срещуположния ъгъл на областта в раздела Модел.</translation>
+    </message>
+    <message>
+        <source>Step 1 of 4, Area: type the name of a view of the model space.</source>
+        <translation>Стъпка 1 от 4, Област: въведете името на изглед на пространството на модела.</translation>
+    </message>
+    <message>
+        <source>Step 2 of 4, Sheet: choose the sheet the view goes on, or press Enter for the sheet shown.</source>
+        <translation>Стъпка 2 от 4, Лист: изберете листа, върху който отива изгледът, или натиснете Enter за показания лист.</translation>
+    </message>
+    <message>
+        <source>Step 2 of 4, Sheet: choose the new sheet&apos;s size.</source>
+        <translation>Стъпка 2 от 4, Лист: изберете размера на новия лист.</translation>
+    </message>
+    <message>
+        <source>Step 3 of 4, Scale: choose a scale, or Fit to the Sheet.</source>
+        <translation>Стъпка 3 от 4, Мащаб: изберете мащаб или Побиране в листа.</translation>
+    </message>
+    <message>
+        <source>Step 4 of 4: click on the sheet to place it (Enter places it fitted to the sheet).</source>
+        <translation>Стъпка 4 от 4: щракнете върху листа, за да го поставите (Enter го поставя побран в листа).</translation>
+    </message>
+    <message>
+        <source>Step 4 of 4: click on the sheet to place it at %1.</source>
+        <translation>Стъпка 4 от 4: щракнете върху листа, за да го поставите при %1.</translation>
+    </message>
+    <message>
+        <source>Model Space View</source>
+        <translation>Изглед на пространството на модела</translation>
+    </message>
+    <message>
+        <source>Whole Drawing (Extents)</source>
+        <translation>Целият чертеж (обхват)</translation>
+    </message>
+    <message>
+        <source>Pick on the Model Tab</source>
+        <translation>Посочване в раздела Модел</translation>
+    </message>
+    <message>
+        <source>What of the model space the view shows</source>
+        <translation>Какво от пространството на модела показва изгледът</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Област</translation>
+    </message>
+    <message>
+        <source>%1 × %2</source>
+        <translation>%1 × %2</translation>
+    </message>
+    <message>
+        <source>Area size</source>
+        <translation>Размер на областта</translation>
+    </message>
+    <message>
+        <source>The sheet the view goes on; its tab opens when placing starts</source>
+        <translation>Листът, върху който отива изгледът; разделът му се отваря, когато започне поставянето</translation>
+    </message>
+    <message>
+        <source>The new sheet&apos;s size</source>
+        <translation>Размерът на новия лист</translation>
+    </message>
+    <message>
+        <source>Fit to the Frame</source>
+        <translation>Побиране в рамката</translation>
+    </message>
+    <message>
+        <source>Fit to the Sheet</source>
+        <translation>Побиране в листа</translation>
+    </message>
+    <message>
+        <source>The whole drawing fitted into the frame, or the scale it is shown at whole</source>
+        <translation>Целият чертеж, побран в рамката, или мащабът, при който се показва цял</translation>
+    </message>
+    <message>
+        <source>Fitted into the sheet&apos;s free area, or the scale it is placed at</source>
+        <translation>Побран в свободната област на листа или мащабът, при който се поставя</translation>
+    </message>
+    <message>
+        <source>Fitted</source>
+        <translation>Побран</translation>
+    </message>
+    <message>
+        <source>1. Scale: Fit to the Frame shows the whole drawing in the frame; a scale shows it whole at that scale.
+2. Click two corners of the view&apos;s frame on the sheet.
+Esc cancels.</source>
+        <translation>1. Мащаб: Побиране в рамката показва целия чертеж в рамката; мащабът го показва цял при този мащаб.
+2. Щракнете два ъгъла на рамката на изгледа върху листа.
+Esc отказва.</translation>
+    </message>
+    <message>
+        <source>1. Area: the whole drawing, or two corners picked on the Model tab.
+2. Sheet: the sheet the view goes on.
+3. Scale: fitted to the sheet, or a scale from the list.
+4. Click on the sheet to place it.
+Esc cancels.</source>
+        <translation>1. Област: целият чертеж или два ъгъла, посочени в раздела Модел.
+2. Лист: листът, върху който отива изгледът.
+3. Мащаб: побран в листа или мащаб от списъка.
+4. Щракнете върху листа, за да го поставите.
+Esc отказва.</translation>
+    </message>
+    <message>
+        <source>Model Space View %1</source>
+        <translation>Изглед на пространството на модела %1</translation>
+    </message>
+    <message>
+        <source>The scale the model is shown at in the frame; the frame grows or shrinks with it</source>
+        <translation>Мащабът, при който моделът се показва в рамката; рамката расте или се свива заедно с него</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s model space has nothing to fit into the frame.</source>
+        <translation>Пространството на модела на чертежа няма какво да се побере в рамката.</translation>
+    </message>
+    <message>
+        <source>Display Locked: its scale and the model in it stay as they are.</source>
+        <translation>Заключен изглед: мащабът му и моделът в него остават непроменени.</translation>
+    </message>
+    <message>
+        <source>Drag its handles to resize the frame; double-click inside it to pan and zoom the model.</source>
+        <translation>Влачете манипулаторите му, за да промените размера на рамката; щракнете двукратно вътре в него, за да панорамирате и мащабирате модела.</translation>
+    </message>
+    <message>
+        <source>Inside the view: the wheel zooms, a drag pans the model (Esc or a click outside ends)</source>
+        <translation>Вътре в изгледа: колелото мащабира, влаченето панорамира модела (Esc или щракване отвън завършва)</translation>
+    </message>
+    <message>
+        <source>Named views</source>
+        <translation>Именувани изгледи</translation>
+    </message>
+    <message>
+        <source>Shows or hides the drawing&apos;s named views</source>
+        <translation>Показва или скрива именуваните изгледи на чертежа</translation>
+    </message>
+    <message>
+        <source>Shows a view on its Model tab or sheet</source>
+        <translation>Показва изглед в раздела му Модел или върху листа</translation>
+    </message>
+    <message>
+        <source>Write Block</source>
+        <translation>Запис на блок</translation>
+    </message>
+    <message>
+        <source>Nothing drawn there: click a line, a circle or a corner drawn on the sheet.</source>
+        <translation>Там няма нищо начертано: щракнете върху линия, окръжност или ъгъл, начертани на листа.</translation>
+    </message>
+    <message>
+        <source>One annotation&apos;s picks are all on one view or all drawn on the sheet: click the view again, or press Esc and start on the sheet.</source>
+        <translation>Изборите на една анотация са или всички в един изглед, или всички начертани на листа: щракнете отново върху изгледа или натиснете Esc и започнете на листа.</translation>
     </message>
 </context>
 <context>
@@ -87905,6 +91706,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>%1: out of date, as the view it is made from</source>
         <translation>%1: неактуален, както и изходният изглед</translation>
+    </message>
+    <message>
+        <source>%1: its Display State was deleted, it shows what the 3D view shows</source>
+        <translation>%1: състоянието му на показване е изтрито, показва това, което показва 3D изгледът</translation>
     </message>
     <message>
         <source>Hide it on the sheet</source>
@@ -90862,6 +94667,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Премахва %1</translation>
     </message>
     <message>
+        <source>A source was not found: the sketch keeps its definition and nothing was detached. Replace or Detach the failed reference to recover, or put its source back.</source>
+        <translation>Източникът не е намерен: скицата запазва определението си и нищо не е отделено. За възстановяване използвайте Замяна или Отделяне върху неуспешната референция или върнете нейния източник.</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;Linked references&lt;/b&gt;&lt;br&gt;A source was not found: the sketch keeps its definition and nothing was detached. Replace or Detach the failed reference to recover, or put its source back.</source>
         <translation>&lt;b&gt;Свързани референции&lt;/b&gt;&lt;br&gt;Източник не бе намерен. Скицата запазва дефиницията си и няма отделени елементи. За да я възстановите, заменете или отделете невалидната референция или върнете източника ѝ.</translation>
     </message>
@@ -90945,6 +94754,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Изрязването не успя: %1</translation>
     </message>
     <message>
+        <source>Could not paste: %1</source>
+        <translation>Не можа да се постави: %1</translation>
+    </message>
+    <message>
+        <source>The drafting entities on the clipboard have nothing a sketch can hold.</source>
+        <translation>Чертожните обекти в буфера нямат нищо, което скицата може да побере.</translation>
+    </message>
+    <message>
         <source>The clipboard holds no sketch geometry: copy some first (%1).</source>
         <translation>В клипборда няма геометрия на скица. Първо копирайте геометрия (%1).</translation>
     </message>
@@ -90979,6 +94796,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Could not delete: %1</source>
         <translation>Изтриването не успя: %1</translation>
+    </message>
+    <message>
+        <source>Delete: %1</source>
+        <translation>Delete: %1</translation>
     </message>
     <message>
         <source>New geometry is construction geometry (X).</source>
@@ -91059,6 +94880,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Explode Text: %1</source>
         <translation>Разбиване на текст: %1</translation>
+    </message>
+    <message>
+        <source>Coincident: the curves share this point; Delete separates them</source>
+        <translation>Съвпадение: кривите споделят тази точка; Delete ги разделя</translation>
     </message>
     <message>
         <source>%1: %2 and %3 do not take it</source>
@@ -91545,6 +95370,14 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>Преобразуване в крива</translation>
     </message>
     <message>
+        <source>Separate Joint</source>
+        <translation>Разделяне на съединение</translation>
+    </message>
+    <message>
+        <source>Simplify Spline</source>
+        <translation>Опростяване на сплайн</translation>
+    </message>
+    <message>
         <source>Sketch Step</source>
         <translation>Стъпка на скицата</translation>
     </message>
@@ -91738,16 +95571,16 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>Продължения на линии</translation>
     </message>
     <message>
-        <source>Rest the pointer on a line to snap onto its extension and to where two such extensions meet</source>
-        <translation>Задръжте показалеца върху линия, за да прихванете към продължението ѝ или към пресечната точка на две такива продължения</translation>
-    </message>
-    <message>
         <source>Point alignment</source>
         <translation>Подравняване на точки</translation>
     </message>
     <message>
-        <source>Hover over a point, then place a point on its guide to add a Horizontal or Vertical constraint</source>
-        <translation>Задръжте курсора на мишката върху точка, за да я прикрепите хоризонтално или вертикално към нея.Поставянето на точка по този начин добавя хоризонтална или вертикална граница между точките</translation>
+        <source>Rest the pointer on a line to continue it along its slope beyond its ends</source>
+        <translation>Задръжте показалеца върху линия, за да я продължите по наклона ѝ отвъд краищата</translation>
+    </message>
+    <message>
+        <source>Rest the pointer on a point or a line&apos;s or arc&apos;s midpoint to follow it horizontally or vertically</source>
+        <translation>Задръжте показалеца върху точка или среда на линия или дъга, за да я следвате хоризонтално или вертикално</translation>
     </message>
     <message>
         <source>Snap to grid</source>
@@ -91908,6 +95741,18 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>%1; its corner opens %2</source>
         <translation>%1. Ъгълът му отваря %2</translation>
+    </message>
+    <message>
+        <source>More Modify commands</source>
+        <translation>Още команди за промяна</translation>
+    </message>
+    <message>
+        <source>More constraints</source>
+        <translation>Още ограничения</translation>
+    </message>
+    <message>
+        <source>More Create commands</source>
+        <translation>Още команди за създаване</translation>
     </message>
     <message>
         <source>&lt;b&gt;Sketch Palette&lt;/b&gt; &lt;span style=&apos;color:%2&apos;&gt;%1&lt;/span&gt;</source>
@@ -92207,6 +96052,10 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Only on this computer</source>
         <translation>Само на този компютър</translation>
+    </message>
+    <message>
+        <source>Remote: %1</source>
+        <translation>Отдалечено хранилище: %1</translation>
     </message>
 </context>
 </TS>

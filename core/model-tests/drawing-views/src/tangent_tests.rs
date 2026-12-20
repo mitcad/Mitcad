@@ -445,3 +445,67 @@ fn a_horizontal_edge_gives_the_top_of_a_circle_as_its_far_tangent_point() {
         );
     }
 }
+
+/// The Dimension tool's Type Tangent Near and Tangent Far (mitcad#5674,
+/// GitHub #1771) with the circle picked first and the slanted edge second:
+/// the circle's stored pick asked with `tangent` against the edge gives the
+/// same tangent points, and the dimension the same values, as the other
+/// order; a pick that is no whole round gives none.
+#[test]
+fn a_circle_picked_first_takes_its_tangent_point_against_the_edge_picked_second() {
+    let (mut doc, _) = drawing();
+    let edge = query(
+        &doc,
+        json!({"query": "drawing_pick", "drawing": "D1", "view": 1,
+               "at": on_front(&doc, SLANTED_MIDDLE)}),
+    );
+    assert_eq!(edge["seen"], "line", "{edge}");
+    // The circle clicked first on its rim: the circle, whole.
+    let on_rim = [CIRCLE[0], CIRCLE[1] + RADIUS];
+    let circle = query(
+        &doc,
+        json!({"query": "drawing_pick", "drawing": "D1", "view": 1,
+               "at": on_front(&doc, on_rim)}),
+    );
+    assert_eq!(circle["seen"], "circle", "{circle}");
+    let centre = from_slanted(CIRCLE);
+    let far_at = [CIRCLE[0] + RADIUS * AWAY[0], CIRCLE[1] + RADIUS * AWAY[1]];
+    let near_at = [CIRCLE[0] - RADIUS * AWAY[0], CIRCLE[1] - RADIUS * AWAY[1]];
+    let from_edge = json!([on_front(&doc, SLANTED[0]), on_front(&doc, SLANTED[1])]);
+    for (side, at, value) in [
+        ("far", far_at, centre + RADIUS),
+        ("near", near_at, centre - RADIUS),
+    ] {
+        let found = query(
+            &doc,
+            json!({"query": "drawing_pick", "drawing": "D1", "view": 1,
+                   "pick": circle["pick"], "tangent": side,
+                   "from": edge["at"], "from_edge": from_edge}),
+        );
+        assert_eq!(found["seen"], "point", "{found}");
+        assert_eq!(found["tangent"], side, "{found}");
+        assert!(found["pick"]["extreme"].is_array(), "{found}");
+        let got = point(&found["at"]);
+        let want = on_front(&doc, at);
+        assert!(near(got[0], want[0]) && near(got[1], want[1]), "{found}");
+        // The round first, the edge second: square to the edge, as the
+        // other order measures it.
+        let id = add(&mut doc, "dimension", None, [&found, &edge]);
+        let entry = annotation(&doc, &id);
+        assert_eq!(entry["broken"], false, "{entry}");
+        assert_eq!(entry["along"], "aligned", "{entry}");
+        assert!(near(entry["value"].as_f64().unwrap(), value), "{entry}");
+    }
+    // The edge's own pick is no round: nothing.
+    let none = query(
+        &doc,
+        json!({"query": "drawing_pick", "drawing": "D1", "view": 1,
+               "pick": edge["pick"], "tangent": "far", "from": on_front(&doc, CIRCLE)}),
+    );
+    assert!(none["pick"].is_null(), "{none}");
+    // A list of a stored pick is still refused.
+    let asked = json!({"query": "drawing_pick", "drawing": "D1", "view": 1,
+                       "pick": circle["pick"], "choices": true});
+    let refused = doc.query(&asked.to_string()).unwrap_err().to_string();
+    assert!(refused.contains("no list"), "{refused}");
+}

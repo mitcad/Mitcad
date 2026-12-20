@@ -16,9 +16,9 @@ use serde::{Deserialize, Serialize};
 use super::geom_ref::GeomRef;
 use super::mapping::map_params;
 use super::pattern::{
-    Combine, ComputeOption, PatternObjects, ScaleRule, ScaleSpec, active, add_scale_references,
-    check_combine_any, check_options, check_scale_values, check_suppressed, is_adjust, map_scales,
-    none, quantity, repeat, scale_elements,
+    Combine, ComputeOption, PatternObjects, ScaleAbout, ScaleRule, ScaleSpec, active,
+    add_scale_references, check_combine_any, check_options, check_scale_values, check_suppressed,
+    is_adjust, is_center_of_mass, map_scales, none, quantity, repeat, scale_elements,
 };
 use super::{
     CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
@@ -57,6 +57,10 @@ pub struct ScalePatternDef<P = ParamId> {
     /// centre of mass (mitcad#542).
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub scale_center: Option<GeomRef>,
+    /// As a pattern's `scale_about` (mitcad#5630): about where the first
+    /// feature's tool meets its face instead of its centre of mass.
+    #[serde(default, skip_serializing_if = "is_center_of_mass")]
+    pub scale_about: ScaleAbout,
     /// As a pattern's `skipped_copies` (mitcad#542).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped_copies: Vec<u32>,
@@ -78,6 +82,7 @@ impl<P> ScalePatternDef<P> {
             suppressed_elements: clone,
             scales: with(map_scales),
             scale_center: clone,
+            scale_about: copy,
             skipped_copies: clone,
         }
     }
@@ -92,6 +97,7 @@ impl ScalePatternDef {
             copies: None,
             more: &self.scales,
             center: self.scale_center.as_ref(),
+            about: self.scale_about,
         }
     }
 }

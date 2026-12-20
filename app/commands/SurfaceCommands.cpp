@@ -33,6 +33,7 @@
 #include "Commands.hpp"
 #include "LoftEdit.hpp"
 #include "LoftEnds.hpp"
+#include "PathLinks.hpp"
 #include "PlaceInputs.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
@@ -766,6 +767,13 @@ QJsonValue sheetPathOf(const Selection& items, bool chain, Built& result, const 
 std::optional<Selection> sheetPathItems(const QJsonValue& path, const CommandContext& context,
                                         bool* chain = nullptr);
 
+// An edited Surface Sweep's or Surface Loft's `datum_links` as saved
+// (mitcad#5487): the links of an auxiliary curve the panels keep without
+// showing it.
+const QString kSurfaceKeptPathLinks = QStringLiteral("kept_path_links");
+// An edited Surface Sweep's frame (`frame`, made through the API), kept.
+const QString kSurfaceSweepKeptFrame = QStringLiteral("kept_frame");
+
 CommandDef surfaceSweepCommand(const CommandContext& context) {
   CommandDef def = surfaceCommand("surface.sweep", QObject::tr("Surface Sweep"), "surface-sweep",
                                   QObject::tr("Sweeps profiles' boundaries and sketch curves along a path into "
@@ -807,8 +815,24 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
       return Built::failure(QObject::tr("Select the path."), QStringLiteral("path"));
     }
     definition.insert(QStringLiteral("path"), path);
-    if (state.choice(QStringLiteral("orientation")) == QStringLiteral("parallel")) {
+    // Curves of other components the path runs along (mitcad#5487), linked
+    // from where they were picked as the solid Sweep's panel links them.
+    QJsonObject datumLinks;
+    addPathLinks(state.items(QStringLiteral("path")), model, datumLinks);
+    const bool parallel = state.choice(QStringLiteral("orientation")) == QStringLiteral("parallel");
+    if (parallel) {
       definition.insert(QStringLiteral("orientation"), QStringLiteral("parallel"));
+    }
+    // An edited surface sweep's frame (made through the API), which the
+    // panel does not show, kept while it stays perpendicular, with its
+    // auxiliary curve's link (mitcad#5487), as the solid Sweep keeps it.
+    const QJsonObject frame = keptFrame(state.object(kSurfaceSweepKeptFrame), !parallel,
+                                        state.object(kSurfaceKeptPathLinks), datumLinks);
+    if (!frame.isEmpty()) {
+      definition.insert(QStringLiteral("frame"), frame);
+    }
+    if (!datumLinks.isEmpty()) {
+      definition.insert(QStringLiteral("datum_links"), datumLinks);
     }
     return Built::of(definition);
   };
@@ -817,6 +841,12 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
     if (const auto path = sheetPathItems(feature.value(QStringLiteral("path")), context)) {
       state.setItems(QStringLiteral("path"), *path);
     }
+    // Curves of other components back where they were picked, the links
+    // kept for the frame's auxiliary curve (mitcad#5487).
+    const QJsonObject datumLinks = feature.value(QStringLiteral("datum_links")).toObject();
+    unlinkPath(state, QStringLiteral("path"), datumLinks);
+    state.setObject(kSurfaceKeptPathLinks, datumLinks);
+    state.setObject(kSurfaceSweepKeptFrame, feature.value(QStringLiteral("frame")).toObject());
     keepPathDirection(feature.value(QStringLiteral("path")), state, QStringLiteral("path"));
     state.setChoice(QStringLiteral("orientation"), feature.value(QStringLiteral("orientation")).toString() ==
                                                            QStringLiteral("parallel")
@@ -1336,6 +1366,10 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
                                         "both kinds. A point can be first or last with either."),
                             QStringLiteral("sections"));
     }
+    // Curves of other components the rails and the centre line run along
+    // (mitcad#5487), linked from where they were picked as the solid Loft's
+    // panel links them.
+    QJsonObject datumLinks;
     QJsonArray rails;
     for (int i = 0; i < state.rows(kLoftRails); ++i) {
       const QString key = CommandState::rowKey(kLoftRails, i, QStringLiteral("path"));
@@ -1353,6 +1387,7 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
       }
       addKeptReversed(rail, keptPaths, picked);
       rails.append(rail);
+      addPathLinks(picked, model, datumLinks);
     }
     // An edited loft's centre line (mitcad#4625): with profiles and faces,
     // without rails, as the model takes it.
@@ -1375,6 +1410,7 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
         return result;
       }
       addKeptReversed(centerline, keptPaths, line);
+      addPathLinks(line, model, datumLinks);
     }
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("loft")},
                            {QStringLiteral("sections"), sections},
@@ -1401,6 +1437,12 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
           definition.insert(key, kept.value(key));
         }
       }
+      // An auxiliary curve of another component keeps its link
+      // (mitcad#5487).
+      addFrameLink(kept.value(QStringLiteral("frame")).toObject(), state.object(kSurfaceKeptPathLinks), datumLinks);
+    }
+    if (!datumLinks.isEmpty()) {
+      definition.insert(QStringLiteral("datum_links"), datumLinks);
     }
     if (state.checked(QStringLiteral("closed"))) {
       definition.insert(QStringLiteral("closed"), true);
@@ -1447,13 +1489,19 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     // Each rail's, section's and the centre line's own chain flag and
     // direction (mitcad#4625), for `build`.
     QJsonObject keptPaths;
+    // Curves of other components back in the occurrences they were picked
+    // at (mitcad#5487), before their picks are kept with their flags; the
+    // links kept for the frame's auxiliary curve.
+    const QJsonObject datumLinks = feature.value(QStringLiteral("datum_links")).toObject();
+    state.setObject(kSurfaceKeptPathLinks, datumLinks);
     const QJsonArray rails = feature.value(kLoftRails).toArray();
     state.setRows(kLoftRails, static_cast<int>(rails.size()));
     bool chain = rails.isEmpty();
     for (int i = 0; i < rails.size(); ++i) {
       bool chained = false;
       const QString key = CommandState::rowKey(kLoftRails, i, QStringLiteral("path"));
-      if (const auto path = sheetPathItems(rails[i], context, &chained)) {
+      if (auto path = sheetPathItems(rails[i], context, &chained)) {
+        relinkPicks(*path, datumLinks);
         state.setItems(key, *path);
         keepPathFlags(keptPaths, *path, rails[i]);
       }
@@ -1485,7 +1533,8 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     // with its frame and orientation kept.
     if (feature.contains(kLoftCenterline)) {
       const QJsonValue line = feature.value(kLoftCenterline);
-      if (const auto path = pathItems(line, context)) {
+      if (auto path = pathItems(line, context)) {
+        relinkPicks(*path, datumLinks);
         state.setItems(kLoftCenterline, *path);
         keepPathFlags(keptPaths, *path, line);
       }

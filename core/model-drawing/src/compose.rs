@@ -155,6 +155,55 @@ pub const EXTENSION_GAP: f64 = mitcad_model::drawing::def::EXTENSION_GAP;
 pub(crate) const EXTENSION_BEYOND: f64 = 2.0;
 // How far a dimension's text keeps clear of its line or arc.
 pub(crate) const TEXT_GAP: f64 = 1.0;
+
+/// The sizes a dimension of the 2D drafting is laid out with
+/// (mitcad#4745): its style's DIMASZ, DIMGAP and DIMEXE in paper
+/// millimetres, in force while [`with_dimension_sizes`] lays it out; the
+/// sheets' own sizes ([`ARROW_LENGTH`], [`TEXT_GAP`],
+/// [`EXTENSION_BEYOND`]) at every other time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DimensionSizes {
+    pub arrow: f64,
+    pub text_gap: f64,
+    pub extension_beyond: f64,
+}
+
+thread_local! {
+    static DIMENSION_SIZES: std::cell::Cell<Option<DimensionSizes>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Runs `f` with a drafting dimension's sizes in force on this thread.
+pub(crate) fn with_dimension_sizes<T>(sizes: DimensionSizes, f: impl FnOnce() -> T) -> T {
+    let before = DIMENSION_SIZES.with(|s| s.replace(Some(sizes)));
+    let out = f();
+    DIMENSION_SIZES.with(|s| s.set(before));
+    out
+}
+
+fn dimension_sizes() -> Option<DimensionSizes> {
+    DIMENSION_SIZES.with(std::cell::Cell::get)
+}
+
+/// An arrowhead's length, mm.
+pub(crate) fn arrow_length() -> f64 {
+    dimension_sizes().map_or(ARROW_LENGTH, |s| s.arrow)
+}
+
+/// An arrowhead's half width: 30 degrees whatever its length.
+fn arrow_half_width() -> f64 {
+    ARROW_HALF_WIDTH * arrow_length() / ARROW_LENGTH
+}
+
+/// How far an extension line runs past its dimension line, mm.
+pub(crate) fn extension_beyond() -> f64 {
+    dimension_sizes().map_or(EXTENSION_BEYOND, |s| s.extension_beyond)
+}
+
+/// How far a dimension's text keeps clear of its line or arc, mm.
+pub(crate) fn text_gap() -> f64 {
+    dimension_sizes().map_or(TEXT_GAP, |s| s.text_gap)
+}
 const DIMENSION_OFFSET: f64 = 10.0;
 // The room around a view for its dimensions (left, below) and leaders.
 const ROOM_LEFT: f64 = 16.0;
@@ -853,8 +902,8 @@ fn unit2(a: P2) -> P2 {
 /// A filled arrowhead whose tip is at `tip`, pointing along `direction`.
 pub(crate) fn arrow(group: &mut Group, tip: P2, direction: P2) {
     let d = unit2(direction);
-    let base = sub2(tip, mul2(d, ARROW_LENGTH));
-    let side = mul2(perp(d), ARROW_HALF_WIDTH);
+    let base = sub2(tip, mul2(d, arrow_length()));
+    let side = mul2(perp(d), arrow_half_width());
     group.items.push(Item::Fill {
         points: vec![tip, add2(base, side), sub2(base, side)],
     });
@@ -905,7 +954,7 @@ pub(crate) fn box_crossing(a: P2, b: P2, c: P2, half: P2) -> Option<(f64, f64)> 
 /// (its box `c ± half`, the text gap around it): ASME's dimension line with
 /// its value in a break (mitcad#2047).
 pub(crate) fn broken_line(g: &mut Group, a: P2, b: P2, c: P2, half: P2) {
-    let clear = [half[0] + TEXT_GAP, half[1] + TEXT_GAP];
+    let clear = [half[0] + text_gap(), half[1] + text_gap()];
     match box_crossing(a, b, c, clear) {
         None => g.line(Pen::Thin, a, b),
         Some((t0, t1)) => {
@@ -930,8 +979,8 @@ pub(crate) fn unidirectional_middle(fa: P2, fb: P2, towards: P2, half: P2) -> P2
     if fits_in_line(fa, fb, towards, half) {
         mul2(add2(fa, fb), 0.5)
     } else {
-        let reach = reach_along(towards, half) + TEXT_GAP;
-        add2(fb, mul2(towards, ARROW_LENGTH + 2.0 + reach))
+        let reach = reach_along(towards, half) + text_gap();
+        add2(fb, mul2(towards, arrow_length() + 2.0 + reach))
     }
 }
 
@@ -940,7 +989,7 @@ pub(crate) fn unidirectional_middle(fa: P2, fb: P2, towards: P2, half: P2) -> P2
 /// text gap on each side (ASME, mitcad#2621): with the arrows outside when
 /// they have no room beside it.
 pub(crate) fn fits_in_line(fa: P2, fb: P2, towards: P2, half: P2) -> bool {
-    2.0 * (reach_along(towards, half) + TEXT_GAP) <= len2(sub2(fb, fa)) + 1e-9
+    2.0 * (reach_along(towards, half) + text_gap()) <= len2(sub2(fb, fa)) + 1e-9
 }
 
 /// Whether a dimension line from `fa` to `fb` has its arrows outside,
@@ -956,10 +1005,10 @@ pub(crate) fn arrows_outside(fa: P2, fb: P2, text: Option<(P2, P2)>) -> bool {
     let Some((c, half)) = text else {
         return false;
     };
-    let clear = [half[0] + TEXT_GAP, half[1] + TEXT_GAP];
+    let clear = [half[0] + text_gap(), half[1] + text_gap()];
     match box_crossing(fa, fb, c, clear) {
         Some((t0, t1)) => {
-            t0 * length < ARROW_LENGTH - 1e-9 || (1.0 - t1) * length < ARROW_LENGTH - 1e-9
+            t0 * length < arrow_length() - 1e-9 || (1.0 - t1) * length < arrow_length() - 1e-9
         }
         None => false,
     }
@@ -970,7 +1019,7 @@ pub(crate) fn arrows_outside(fa: P2, fb: P2, text: Option<(P2, P2)>) -> bool {
 /// between): they go outside, pointing in ([`arrows_outside`]; a circle's
 /// diameter seen end on too, mitcad#4120).
 pub(crate) fn too_short_for_arrows(length: f64) -> bool {
-    length < 2.0 * ARROW_LENGTH + 1.0
+    length < 2.0 * arrow_length() + 1.0
 }
 
 /// A dimension line's arrows at its feet `fa` and `fb` (the line along
@@ -978,13 +1027,26 @@ pub(crate) fn too_short_for_arrows(length: f64) -> bool {
 /// pointing in, each with a short line on beyond its foot.
 pub(crate) fn dimension_arrows(g: &mut Group, fa: P2, fb: P2, towards: P2, outside: bool) {
     if outside {
-        g.line(Pen::Thin, fa, sub2(fa, mul2(towards, ARROW_LENGTH + 2.0)));
-        g.line(Pen::Thin, fb, add2(fb, mul2(towards, ARROW_LENGTH + 2.0)));
+        g.line(Pen::Thin, fa, sub2(fa, mul2(towards, arrow_length() + 2.0)));
+        g.line(Pen::Thin, fb, add2(fb, mul2(towards, arrow_length() + 2.0)));
         arrow(g, fa, towards);
         arrow(g, fb, mul2(towards, -1.0));
     } else {
         arrow(g, fa, mul2(towards, -1.0));
         arrow(g, fb, towards);
+    }
+}
+
+/// One arrow of a dimension line at its foot (mitcad#5481: the other end
+/// hidden), `out` (unit) the way out of the line there: inside pointing
+/// out, or `outside` pointing in with a short line on beyond the foot, as
+/// [`dimension_arrows`] draws each.
+pub(crate) fn dimension_arrow(g: &mut Group, foot: P2, out: P2, outside: bool) {
+    if outside {
+        g.line(Pen::Thin, foot, add2(foot, mul2(out, arrow_length() + 2.0)));
+        arrow(g, foot, mul2(out, -1.0));
+    } else {
+        arrow(g, foot, out);
     }
 }
 
@@ -1030,7 +1092,7 @@ pub(crate) fn elbow_line(
     let middle = mul2(add2(fa, fb), 0.5);
     g.line(Pen::Thin, fa, fb);
     // The bend at least past the arrow's short line beyond its foot.
-    let reach = length / 2.0 + ARROW_LENGTH + 2.0;
+    let reach = length / 2.0 + arrow_length() + 2.0;
     let u = along_offset.unwrap_or(reach);
     let u = if u < -reach { u } else { u.max(reach) };
     let out = if u >= 0.0 { along } else { mul2(along, -1.0) };
@@ -1042,7 +1104,7 @@ pub(crate) fn elbow_line(
     let shoulder = beside.max(ASME_SHOULDER);
     let end = add2(knee, [side * shoulder, 0.0]);
     g.line(Pen::Thin, knee, end);
-    add2(end, [side * (TEXT_GAP + half[0]), 0.0])
+    add2(end, [side * (text_gap() + half[0]), 0.0])
 }
 
 /// A linear dimension between `a` and `b` (sheet points) measured along
@@ -1074,7 +1136,7 @@ fn linear_dimension(
             g.line(
                 Pen::Thin,
                 add2(from, mul2(n, side * gap)),
-                add2(foot, mul2(n, side * EXTENSION_BEYOND)),
+                add2(foot, mul2(n, side * extension_beyond())),
             );
         }
     }
@@ -1127,7 +1189,7 @@ fn linear_dimension(
     let up = [-angle.sin(), angle.cos()];
     let middle = mul2(add2(fa, fb), 0.5);
     g.text(
-        add2(middle, mul2(up, TEXT_GAP)),
+        add2(middle, mul2(up, text_gap())),
         DIMENSION_TEXT,
         angle,
         Anchor::Middle,
@@ -2713,7 +2775,18 @@ pub fn sketch_dimension(
 
 /// A text fitted into a cell's width: smaller down to 2 mm, then cut.
 pub(crate) fn fitted(text: &str, height: f64, width: f64) -> (String, f64) {
-    let w = text_width(text, height);
+    fitted_in(text, height, width, super::sheet::TextFace::default())
+}
+
+/// [`fitted`] measured in a face (mitcad#5430: a bold value is wider).
+pub(crate) fn fitted_in(
+    text: &str,
+    height: f64,
+    width: f64,
+    face: super::sheet::TextFace,
+) -> (String, f64) {
+    let measure = |t: &str, h: f64| super::sheet::text_width_in(t, h, face);
+    let w = measure(text, height);
     if w <= width {
         return (text.to_owned(), height);
     }
@@ -2722,7 +2795,7 @@ pub(crate) fn fitted(text: &str, height: f64, width: f64) -> (String, f64) {
         return (text.to_owned(), smaller);
     }
     let mut cut: String = text.to_owned();
-    while !cut.is_empty() && text_width(&format!("{cut}..."), 2.0) > width {
+    while !cut.is_empty() && measure(&format!("{cut}..."), 2.0) > width {
         cut.pop();
     }
     (format!("{cut}..."), 2.0)

@@ -22,6 +22,8 @@ geometry::PrimitiveKind geometry_kind(PrimitiveKind kind) {
     return geometry::PrimitiveKind::Torus;
   case PrimitiveKind::Cone:
     return geometry::PrimitiveKind::Cone;
+  case PrimitiveKind::Tube:
+    return geometry::PrimitiveKind::Tube;
   default:
     return geometry::PrimitiveKind::Box;
   }

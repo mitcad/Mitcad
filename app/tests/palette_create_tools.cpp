@@ -3,7 +3,8 @@
 // defaults (those of them that exist), with counts the most started tools,
 // the commands pinned on the Sketch tab first, always in the ribbon's order
 // and at most 14; each start of a tool is counted in the settings
-// (sketchToolCounts/<id>).
+// (sketchToolCounts/<id>). The "…" menus (mitcad#5482): the group's
+// commands without a button of the section, A to Z in the UI language.
 #include "UnitTests.hpp"
 #include "sketch/PaletteCreateTools.hpp"
 
@@ -12,6 +13,7 @@
 #include <QCoreApplication>
 #include <QHash>
 #include <QList>
+#include <QLocale>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -305,6 +307,159 @@ void planTests() {
   CHECK(small.quick.ids.isEmpty());
 }
 
+// The commands' names as the UI shows them, for the "…" menus' order.
+QString label(const QString& id) {
+  static const QHash<QString, QString> names = {
+      {QStringLiteral("sketch.line"), QStringLiteral("Line")},
+      {QStringLiteral("sketch.line_midpoint"), QStringLiteral("Midpoint Line")},
+      {QStringLiteral("sketch.point"), QStringLiteral("Point")},
+      {QStringLiteral("sketch.rectangle"), QStringLiteral("2-Point Rectangle")},
+      {QStringLiteral("sketch.rectangle_3pt"), QStringLiteral("3-Point Rectangle")},
+      {QStringLiteral("sketch.rectangle_center"), QStringLiteral("Center Rectangle")},
+      {QStringLiteral("sketch.circle"), QStringLiteral("Center Diameter Circle")},
+      {QStringLiteral("sketch.circle_2pt"), QStringLiteral("2-Point Circle")},
+      {QStringLiteral("sketch.circle_3pt"), QStringLiteral("3-Point Circle")},
+      {QStringLiteral("sketch.arc"), QStringLiteral("3-Point Arc")},
+      {QStringLiteral("sketch.arc_center"), QStringLiteral("Center Point Arc")},
+      {QStringLiteral("sketch.arc_tangent"), QStringLiteral("Tangent Arc")},
+      {QStringLiteral("sketch.ellipse"), QStringLiteral("Ellipse")},
+      {QStringLiteral("sketch.polygon"), QStringLiteral("Circumscribed Polygon")},
+      {QStringLiteral("sketch.slot"), QStringLiteral("Center to Center Slot")},
+      {QStringLiteral("sketch.spline"), QStringLiteral("Fit Point Spline")},
+      {QStringLiteral("sketch.text"), QStringLiteral("&Text")},
+      {QStringLiteral("sketch.rectangular_pattern"), QStringLiteral("Rectangular Pattern")},
+      {QStringLiteral("sketch.mirror"), QStringLiteral("Mirror")},
+      {QStringLiteral("sketch.dimension"), QStringLiteral("Sketch Dimension")},
+      {QStringLiteral("sketch.fillet"), QStringLiteral("Sketch Fillet")},
+      {QStringLiteral("sketch.chamfer"), QStringLiteral("Sketch Chamfer")},
+      {QStringLiteral("sketch.trim"), QStringLiteral("Trim")},
+      {QStringLiteral("sketch.extend"), QStringLiteral("Extend")},
+      {QStringLiteral("sketch.offset"), QStringLiteral("Offset")},
+      {QStringLiteral("sketch.move"), QStringLiteral("Move/Copy")},
+      {QStringLiteral("sketch.construction"), QStringLiteral("Construction\tX")}};
+  return names.value(id, id);
+}
+
+// A toolbar group's commands, its submenus' in one flat list, with their
+// names.
+QList<mitcad::sketch::PaletteMoreEntry> flat(const mitcad::sketch::PaletteGroup& group) {
+  QList<mitcad::sketch::PaletteMoreEntry> entries;
+  for (const mitcad::sketch::PaletteGroupEntry& entry : group.entries) {
+    for (const QString& id : entry.ids) {
+      entries.append({id, label(id)});
+    }
+  }
+  return entries;
+}
+
+void moreTests() {
+  using mitcad::sketch::PaletteButtonPlan;
+  using mitcad::sketch::paletteMoreCell;
+  using mitcad::sketch::paletteMoreCommands;
+  using mitcad::sketch::PaletteMoreEntry;
+  using mitcad::sketch::PaletteSectionPlan;
+  using mitcad::sketch::planPaletteTools;
+  const QLocale english(QLocale::English);
+
+  // The button's place: the last column of the last row, of a new row when
+  // the last row is full.
+  CHECK(paletteMoreCell(10).row == 1);
+  CHECK(paletteMoreCell(10).column == 6);
+  CHECK(paletteMoreCell(4).row == 0);
+  CHECK(paletteMoreCell(4).column == 6);
+  CHECK(paletteMoreCell(6).row == 0);
+  CHECK(paletteMoreCell(7).row == 1); // a full row: a new one
+  CHECK(paletteMoreCell(13).row == 1);
+  CHECK(paletteMoreCell(14).row == 2);
+  CHECK(paletteMoreCell(0).row == 0);
+  CHECK(paletteMoreCell(0).column == 6);
+
+  // Create without counts: the buttons' commands and the variants of the
+  // Lines, Rectangles, Circles and Arcs families are left out; the menus'
+  // commands without a button are in, A to Z by their shown names (Text's
+  // "&" does not count).
+  QList<mitcad::sketch::PaletteGroup> groups = toolbarGroups();
+  // An action of the Modify group, as Construction, is in the menu too.
+  groups[1].entries.append(
+      mitcad::sketch::PaletteGroupEntry{QString(), {QStringLiteral("sketch.construction")}, QString()});
+  const mitcad::sketch::PaletteToolPlan plan = planPaletteTools(groups, {}, {});
+  const QStringList create = paletteMoreCommands(flat(groups[0]), plan.sections[0], english);
+  CHECK(create == ids({QStringLiteral("ellipse"), QStringLiteral("rectangular_pattern"), QStringLiteral("text")}));
+  for (const PaletteButtonPlan& button : plan.sections[0].buttons) {
+    CHECK(!create.contains(button.id));
+    for (const QString& variant : button.variants) {
+      CHECK(!create.contains(variant));
+    }
+  }
+  // Modify: Sketch Fillet, Trim, Extend and Offset are buttons; the rest
+  // sorted ("Construction\tX" by "Construction").
+  const QStringList modify = paletteMoreCommands(flat(groups[1]), plan.sections[1], english);
+  CHECK(modify == ids({QStringLiteral("construction"), QStringLiteral("move"), QStringLiteral("chamfer")}));
+
+  // A variant of a family whose button is not shown is in; a pinned
+  // variant's own button leaves it out.
+  PaletteSectionPlan noFamily;
+  noFamily.buttons = {PaletteButtonPlan{QString(), QStringLiteral("sketch.line"), {}}};
+  const QList<PaletteMoreEntry> lines = {{QStringLiteral("sketch.line"), QStringLiteral("Line")},
+                                         {QStringLiteral("sketch.line_midpoint"), QStringLiteral("Midpoint Line")}};
+  CHECK(paletteMoreCommands(lines, noFamily, english) == QStringList({QStringLiteral("sketch.line_midpoint")}));
+  const mitcad::sketch::PaletteToolPlan pinned =
+      planPaletteTools(groups, {QStringLiteral("sketch.ellipse")}, {});
+  CHECK(!paletteMoreCommands(flat(groups[0]), pinned.sections[0], english).contains(QStringLiteral("sketch.ellipse")));
+
+  // Constraints: the section's 13 buttons left out, the group's other
+  // commands A to Z.
+  const QStringList constraintIds = {
+      QStringLiteral("sketch.constraint.horizontal_vertical"), QStringLiteral("sketch.constraint.coincident"),
+      QStringLiteral("sketch.constraint.tangent"),             QStringLiteral("sketch.constraint.equal"),
+      QStringLiteral("sketch.constraint.parallel"),            QStringLiteral("sketch.constraint.perpendicular"),
+      QStringLiteral("sketch.constraint.fix"),                 QStringLiteral("sketch.constraint.midpoint"),
+      QStringLiteral("sketch.constraint.concentric"),          QStringLiteral("sketch.constraint.collinear"),
+      QStringLiteral("sketch.constraint.symmetric"),           QStringLiteral("sketch.constraint.smooth"),
+      QStringLiteral("sketch.equal_spacing")};
+  PaletteSectionPlan constraintSection;
+  QList<PaletteMoreEntry> constraintGroup;
+  for (const QString& id : constraintIds) {
+    constraintSection.buttons.append(PaletteButtonPlan{QString(), id, {}});
+    constraintGroup.append(PaletteMoreEntry{id, id});
+  }
+  constraintGroup.append(PaletteMoreEntry{QStringLiteral("sketch.auto_constrain"), QStringLiteral("Auto Constrain")});
+  constraintGroup.append(
+      PaletteMoreEntry{QStringLiteral("sketch.show_unconstrained"), QStringLiteral("Show Unconstrained")});
+  constraintGroup.append(PaletteMoreEntry{QStringLiteral("sketch.show_unconstrained_profile"),
+                                          QStringLiteral("Show Unconstrained Profile Curves")});
+  constraintGroup.append(PaletteMoreEntry{QStringLiteral("sketch.toggle_annotations"),
+                                          QStringLiteral("Hide/Show Constraints and Dimensions")});
+  CHECK(paletteMoreCommands(constraintGroup, constraintSection, english) ==
+        QStringList({QStringLiteral("sketch.auto_constrain"), QStringLiteral("sketch.toggle_annotations"),
+                     QStringLiteral("sketch.show_unconstrained"), QStringLiteral("sketch.show_unconstrained_profile")}));
+
+  // Every command shown: no list, no button.
+  CHECK(paletteMoreCommands(constraintGroup.mid(0, constraintIds.size()), constraintSection, english).isEmpty());
+  CHECK(paletteMoreCommands({}, constraintSection, english).isEmpty());
+
+  // The order: case-insensitive, a command in two submenus once, the same
+  // name in the layout's order.
+  const QList<PaletteMoreEntry> mixed = {{QStringLiteral("c.zed"), QStringLiteral("zed")},
+                                         {QStringLiteral("c.beta"), QStringLiteral("Beta")},
+                                         {QStringLiteral("c.arc"), QStringLiteral("&Arc")},
+                                         {QStringLiteral("c.beta"), QStringLiteral("Beta")},
+                                         {QStringLiteral("c.same2"), QStringLiteral("Same")},
+                                         {QStringLiteral("c.same1"), QStringLiteral("same")}};
+  CHECK(paletteMoreCommands(mixed, PaletteSectionPlan{}, english) ==
+        QStringList({QStringLiteral("c.arc"), QStringLiteral("c.beta"), QStringLiteral("c.same2"),
+                     QStringLiteral("c.same1"), QStringLiteral("c.zed")}));
+  // In the UI language's collation, not by id: Å, Ä and Ö after Z in
+  // Finnish.
+  const QList<PaletteMoreEntry> letters = {{QStringLiteral("c.a"), QStringLiteral("Ö Curve")},
+                                           {QStringLiteral("c.b"), QStringLiteral("Zeta Curve")},
+                                           {QStringLiteral("c.c"), QStringLiteral("Ä Curve")},
+                                           {QStringLiteral("c.d"), QStringLiteral("Å Curve")}};
+  CHECK(paletteMoreCommands(letters, PaletteSectionPlan{}, QLocale(QLocale::Finnish)) ==
+        QStringList({QStringLiteral("c.b"), QStringLiteral("c.d"), QStringLiteral("c.c"), QStringLiteral("c.a")}));
+  CHECK(paletteMoreCommands(letters, PaletteSectionPlan{}, english).constLast() == QStringLiteral("c.b"));
+}
+
 } // namespace
 
 int paletteCreateToolsTests() {
@@ -312,6 +467,7 @@ int paletteCreateToolsTests() {
   countsTests();
   pinnedTests();
   planTests();
+  moreTests();
   // The settings in a folder of the test's own, never the user's.
   QTemporaryDir directory;
   CHECK(directory.isValid());

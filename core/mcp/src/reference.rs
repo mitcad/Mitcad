@@ -1664,6 +1664,13 @@ fn item(
     {
         answer["purpose"] = json!(purpose);
     }
+    // An example request where the topic file has none (mitcad#5594).
+    if kind == "query"
+        && let Some(example) = crate::query_examples::query_example(name)
+        && let Ok(example) = serde_json::from_str::<Value>(example)
+    {
+        answer["example"] = example;
+    }
     if let Some((title, path)) = &entry.section {
         answer["section"] = json!(title);
         answer["path"] = json!(path);

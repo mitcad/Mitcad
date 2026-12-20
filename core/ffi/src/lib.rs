@@ -1262,7 +1262,32 @@ mod ffi {
         /// on other threads.
         fn build(self: &PreparedProfile) -> SharedPtr<Shape>;
     }
+
+    // The check before mitcad-cli replaces a design file (mitcad#5703,
+    // write_guard.rs): the owner file of a design open in a running MitCad
+    // (the command line's guard) and a project's edit locks.
+    unsafe extern "C++" {
+        include!("bridge/design_write_guard.hpp");
+        type DesignWriteGuard;
+        /// Empty when the design file may be replaced; else why not.
+        /// `project_refusal`: why the design's edit lock in its project
+        /// refuses the write, empty when it does not.
+        fn check(self: &DesignWriteGuard, path: &str, project_refusal: &str) -> String;
+    }
+
+    extern "Rust" {
+        /// Every design file this process writes from now on is checked
+        /// right before it is replaced by `guard`, which is told whether
+        /// a design in a project is refused by its edit lock on the
+        /// project's remote (none: only the edit locks are respected). A
+        /// refusal is the write's error.
+        fn guard_design_writes(guard: UniquePtr<DesignWriteGuard>);
+    }
 }
+
+// The check before mitcad-cli replaces a design file (mitcad#5703).
+mod write_guard;
+use write_guard::guard_design_writes;
 
 /// The document of the application and `mitcad-cli`.
 ///
@@ -1783,15 +1808,32 @@ impl Document {
         else {
             return String::new();
         };
-        // Each piece's hash (with the frame), as profile_shape takes them.
+        // Each piece's hash (with the frame), as profile_shape takes them;
+        // kept per sketch evaluation (mitcad#5714: asked on the window's
+        // thread for every profile shape a panel's arrow or highlight takes).
+        use mitcad_model::ProfileHashKind;
         self.0
-            .profile_pieces(sketch, &region)
-            .map(|(frame, regions, _)| {
-                regions
-                    .into_iter()
-                    .map(|piece| mitcad_model_api::profile_hash(&frame, piece))
-                    .collect::<Vec<_>>()
-                    .join("|")
+            .kept_profile_hash(sketch, &region, ProfileHashKind::Pieces, || {
+                let (frame, regions, _) = self.0.profile_pieces(sketch, &region)?;
+                // A reference that means one region: that region's hash,
+                // the `profiles` query's for the key (the region it
+                // resolves to is the same), which a roll of the timeline's
+                // job keeps as it reads the profiles.
+                if let [only] = regions.as_slice() {
+                    return self.0.kept_profile_hash(
+                        sketch,
+                        &region,
+                        ProfileHashKind::Region,
+                        || Some(mitcad_model_api::profile_hash(&frame, only)),
+                    );
+                }
+                Some(
+                    regions
+                        .into_iter()
+                        .map(|piece| mitcad_model_api::profile_hash(&frame, piece))
+                        .collect::<Vec<_>>()
+                        .join("|"),
+                )
             })
             .unwrap_or_default()
     }

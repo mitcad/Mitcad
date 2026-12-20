@@ -1099,16 +1099,20 @@ pub(crate) fn flange_profile_frame(
     ))
 }
 
-/// Where a new profile sketch of a flange goes and the rectangle it starts
-/// with (mitcad#1648): the frame of [`flange_profile_frame`], and the
-/// corners of the wall the flange's length and width make now, in the
-/// sketch's coordinates (`min` on the bend line). Overhangs past the
-/// edge's ends are left to the sketch; a flange without a wall (a length
-/// of 0) starts with a wall 10 mm long.
+/// Where a new profile sketch of a flange goes and the wall it starts with
+/// (mitcad#1648): the frame of [`flange_profile_frame`], and the corners of
+/// the wall the flange's length and width make now, in the sketch's
+/// coordinates, counter-clockwise from the bend line's end at `-x`; the
+/// first two are the side on the bend line, the bend's span. Without an
+/// overhang that is the rectangle of the span and the wall's length. A
+/// width from the middle that passes the edge's ends (mitcad#5465) gives
+/// the outline [`wall_region`] builds: each overhang beside the bend, cut
+/// back at the root (the width's `root` or the relief's depth), up to the
+/// wall's length, so the profile as it opens gives the flange as it is. A
+/// flange without a wall (a length of 0) starts with a wall 10 mm long.
 pub(crate) struct FlangeProfileLayout {
     pub(crate) frame: SketchFrame,
-    pub(crate) min: [f64; 2],
-    pub(crate) max: [f64; 2],
+    pub(crate) corners: Vec<[f64; 2]>,
 }
 
 pub(crate) fn flange_profile_layout(
@@ -1129,11 +1133,65 @@ pub(crate) fn flange_profile_layout(
         .and_then(|steps| steps.first().map(|s| s.wall))
         .filter(|w| *w > TOLERANCE)
         .unwrap_or(10.0);
-    Ok(FlangeProfileLayout {
-        frame,
-        min: [end - half, 0.0],
-        max: [half - start, wall],
-    })
+    // The overhangs past the boundary's start (the sketch's `+x` side) and
+    // end, as the flange builds them.
+    let (before, after) = (-lo.min(0.0), -hi.min(0.0));
+    // The side on the bend line, from `-x` to `+x`.
+    let (left, right) = (end - half, half - start);
+    let mut corners = vec![[left, 0.0], [right, 0.0]];
+    if before <= 0.0 && after <= 0.0 {
+        corners.extend([[right, wall], [left, wall]]);
+        return Ok(FlangeProfileLayout { frame, corners });
+    }
+    // Where the overhangs start along the wall, as the flange cuts them
+    // back (`wall_region`'s `root`).
+    let root = match &d.width {
+        Some(SheetFlangeWidth::Middle { root: Some(r), .. }) => {
+            if !r.is_finite() || *r < 0.0 {
+                return Err("a sheet flange's overhang root must not be negative".into());
+            }
+            *r
+        }
+        _ => d.relief.as_ref().unwrap_or(&rules.bend_relief).cut_depth(),
+    };
+    if root >= wall - TOLERANCE {
+        return Err(
+            "The flange's wall is shorter than the relief cut back beside its bend, so its \
+             overhangs past the edge cannot be drawn."
+                .into(),
+        );
+    }
+    // (A root of 0: the overhang's root edge goes on along the bend line
+    // from the bend's end, as the flange builds it.)
+    let root = if root <= TOLERANCE { 0.0 } else { root };
+    let step = |corners: &mut Vec<[f64; 2]>, point: [f64; 2]| {
+        let last = *corners.last().expect("a corner before");
+        if (point[0] - last[0]).abs() > TOLERANCE || (point[1] - last[1]).abs() > TOLERANCE {
+            corners.push(point);
+        }
+    };
+    if before > 0.0 {
+        step(&mut corners, [right, root]);
+        step(&mut corners, [right + before, root]);
+        step(&mut corners, [right + before, wall]);
+    } else {
+        step(&mut corners, [right, wall]);
+    }
+    if after > 0.0 {
+        step(&mut corners, [left - after, wall]);
+        step(&mut corners, [left - after, root]);
+        step(&mut corners, [left, root]);
+        // (The last corner back to the first on the bend line.)
+        if corners
+            .last()
+            .is_some_and(|c| (c[0] - left).abs() <= TOLERANCE && c[1].abs() <= TOLERANCE)
+        {
+            corners.pop();
+        }
+    } else {
+        step(&mut corners, [left, wall]);
+    }
+    Ok(FlangeProfileLayout { frame, corners })
 }
 
 /// Warns when a flange's profile sketch no longer lies on the wall
@@ -1548,13 +1606,30 @@ pub(super) fn outline_overreach_run(
     tangent: f64,
     run: bool,
 ) -> Result<(f64, f64), String> {
-    let Ok((edges, at)) = boundary_loop(state, reference) else {
+    let Ok((_, at)) = boundary_loop(state, reference) else {
         return Ok((0.0, 0.0));
     };
     let members = if run {
         collinear_run(state, reference)?.0
     } else {
         vec![at]
+    };
+    outline_overreach_of(state, reference, frame, tangent, &members)
+}
+
+/// [`outline_overreach`] from the ends of the straight run of the edges at
+/// the loop positions `members` of `reference`'s loop, which go on from each
+/// other in a line along the port frame (a flange on several edges whose
+/// edges continue each other, mitcad#5746).
+pub(super) fn outline_overreach_of(
+    state: &SheetState,
+    reference: &BoundaryRef,
+    frame: &PortFrame,
+    tangent: f64,
+    members: &[usize],
+) -> Result<(f64, f64), String> {
+    let Ok((edges, _)) = boundary_loop(state, reference) else {
+        return Ok((0.0, 0.0));
     };
     let domain = SheetDomainRef::Panel(reference.panel);
     let map = frame.to_operation;

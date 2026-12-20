@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-background.mitcad-ui (mitcad#5227): Drawing1 (D1) with one empty A3 sheet and, in its model space, a line from 0,-50 to 100,-50; no grid, so that beside the line only the background is drawn."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1",
+   "entities": [{"type": "LINE", "start": [0, -50], "end": [100, -50]}]}
+]

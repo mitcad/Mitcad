@@ -1881,3 +1881,105 @@ fn a_text_whose_path_is_not_decoded_is_named_in_the_report() {
         "{note}"
     );
 }
+
+/// mitcad#5628: a centred text standing on an open arc from outside, its
+/// characters' up away from the arc's centre (`_f3d.pathUpOutward`), as a
+/// reported turned body's text on its construction arc of 50 mm: it reads
+/// against Mitcad's arc (counter-clockwise), so it is Mitcad's text turned
+/// half round on it (both flips), and its letters lie outside the arc,
+/// between 50 and 56 mm from the centre. Before, it was laid on the arc's
+/// left, inside it, reaching toward the centre. Without the flag, the
+/// text stands inside (mitcad#5404's ring); a left-aligned one turned
+/// round starts from the arc's end (right aligned on Mitcad's arc).
+#[test]
+fn a_text_facing_out_from_an_open_arc_stands_outside_it() {
+    let p = |id: &str, x: f64, y: f64| json!({"id": id, "xyz": [x, y, 0.0]});
+    let square = || {
+        json!([[
+            [[0.0, 0.0], [0.4, 0.0]],
+            [[0.4, 0.0], [0.4, 0.6]],
+            [[0.4, 0.6], [0.0, 0.6]],
+            [[0.0, 0.6], [0.0, 0.0]]
+        ]])
+    };
+    let sketch_with = |outward: bool, align: &str| {
+        let mut f3d = json!({"kind": 1});
+        if outward {
+            f3d["pathUpOutward"] = json!(true);
+        }
+        json!({
+            "index": 0, "name": "Sketch1", "objectType": "Sketch",
+            "detail": {
+                "referencePlane": {"kind": "construction_plane", "name": "XY", "origin": "XY"},
+                "model_frame": {"sketch_to_model": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0],
+                                                    [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]},
+                "points": [p("p0", 0.0, 0.0), p("p1", 5.0, 0.0), p("p2", -5.0, 0.0)],
+                "curves": [{"id": "c0", "type": "SketchArc", "isConstruction": true,
+                            "centerSketchPoint": "p0", "startSketchPoint": "p1",
+                            "endSketchPoint": "p2", "radius": 5.0,
+                            "geometry": {"type": "Arc3D", "center": [0.0, 0.0, 0.0],
+                                         "normal": [0.0, 0.0, 1.0],
+                                         "referenceVector": [1.0, 0.0, 0.0], "radius": 5.0,
+                                         "startAngle": 0.0,
+                                         "endAngle": std::f64::consts::PI}}],
+                "texts": [
+                    {"id": "t0", "text": "HI", "height": 0.6, "fontName": "Arial",
+                     "glyphs": [{"advance": 0.5, "contours": square()},
+                                {"advance": 0.5, "contours": square()}],
+                     "definition": {"_type": "AlongPathTextDefinition",
+                                    "path": {"kind": "sketch_entity", "id": "c0"},
+                                    "isAbovePath": true,
+                                    "horizontalAlignment": align},
+                     "_f3d": f3d}
+                ]
+            }
+        })
+    };
+    let sketch_of = |outward: bool, align: &str| {
+        let mut doc = Document::new(MockKernel::default());
+        import(&mut doc, &timeline_dump(vec![sketch_with(outward, align)]));
+        let s: Value =
+            serde_json::from_str(&doc.query(r#"{"query": "sketch", "uid": "F1"}"#).unwrap())
+                .unwrap();
+        s
+    };
+    // The distances of the letters' regions' centroids from the arc's
+    // centre (mm).
+    let letters_at = |s: &Value| -> Vec<f64> {
+        s["regions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r.get("text").is_some())
+            .filter_map(|r| {
+                let c = r["centroid"].as_array()?;
+                Some(c[0].as_f64()?.hypot(c[1].as_f64()?))
+            })
+            .collect()
+    };
+    let s = sketch_of(true, "CenterHorizontalAlignment");
+    let t = &s["texts"][0];
+    assert_eq!(
+        (t["flip_x"].clone(), t["flip_y"].clone()),
+        (json!(true), json!(true)),
+        "{t}"
+    );
+    assert!(t["path"].get("above").is_none(), "{t}");
+    assert_eq!(t["align"], "center", "{t}");
+    let at = letters_at(&s);
+    assert_eq!(at.len(), 2, "{s}");
+    assert!(at.iter().all(|r| (*r - 53.0).abs() < 0.5), "{at:?}");
+    // Without the flag: Mitcad's own text above its arc, inside it.
+    let s = sketch_of(false, "CenterHorizontalAlignment");
+    let t = &s["texts"][0];
+    assert!(
+        t.get("flip_x").is_none() && t.get("flip_y").is_none(),
+        "{t}"
+    );
+    let at = letters_at(&s);
+    assert_eq!(at.len(), 2, "{s}");
+    assert!(at.iter().all(|r| (*r - 47.0).abs() < 0.5), "{at:?}");
+    // Left aligned and turned round: it begins reading at the arc's end.
+    let s = sketch_of(true, "LeftHorizontalAlignment");
+    assert_eq!(s["texts"][0]["align"], "right", "{}", s["texts"][0]);
+}

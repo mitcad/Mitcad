@@ -101,6 +101,17 @@ void MainWindow::updateSelectionCreate() {
                                   .arg(at.x())
                                   .arg(at.y());
       }
+      // Whether every tile shows its label whole at the card's width
+      // (mitcad#5574): "Selection card component labels: whole (3
+      // columns)", else the cut ones.
+      if (!panel->entries().isEmpty() && panel->isVisible()) {
+        const QStringList cut = panel->cutLabels();
+        qDebug().noquote() << QStringLiteral("Selection card %1 labels: %2 (%3 columns)")
+                                  .arg(QLatin1String(row),
+                                       cut.isEmpty() ? QStringLiteral("whole")
+                                                     : QStringLiteral("cut ") + cut.join(QStringLiteral(", ")))
+                                  .arg(panel->columns());
+      }
     }
     logSelectionCardSections();
   });

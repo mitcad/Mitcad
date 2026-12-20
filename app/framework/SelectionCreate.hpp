@@ -21,6 +21,7 @@ class QToolButton;
 namespace mitcad {
 
 struct CommandDef;
+class SelectionTileLayout;
 
 // How many buttons the row has at most.
 constexpr int kSelectionCreateButtons = 4;
@@ -89,7 +90,9 @@ QStringList selectionComponentCommands(const Selection& selection, bool allGroun
 // buttons are made once and changed in place, so the row does not flicker
 // when the selection changes; it is hidden when no command fits. The
 // Component row (mitcad#4355) is the same panel with its own title, name
-// and number of buttons; an entry of it may be a check (Selectable).
+// and number of buttons; an entry of it may be a check (Selectable). The
+// buttons share the panel's width and wrap onto more rows where a label
+// would be cut (mitcad#5574): no tile shows an elided name.
 class SelectionCreatePanel : public QGroupBox {
   Q_OBJECT
 
@@ -129,6 +132,19 @@ public:
   // A name on one or two lines, as the button shows it: a name of several
   // words is broken at the space nearest its middle.
   static QString buttonText(const QString& name);
+  // Whole labels on the tiles (mitcad#5574): how many columns `count`
+  // tiles take in a row `width` pixels wide with `spacing` between them,
+  // where the widest whole tile is `need` pixels: all of them on one row
+  // when each tile has its room, else fewer columns, as many as keep every
+  // tile whole, spread evenly over the rows (five in three columns: three
+  // and two). A width not yet known (0 or less) keeps one row; at least
+  // one column.
+  static int tileColumns(int count, int need, int width, int spacing);
+  // The tiles' columns as laid out last (the button count before that).
+  int columns() const;
+  // The shown entries' names whose tile is narrower than its whole label
+  // (Qt would elide it): none once the panel has its width.
+  QStringList cutLabels() const;
 
 signals:
   void commandRequested(const QString& id);
@@ -139,6 +155,9 @@ protected:
 private:
   QVector<Entry> m_entries;
   QVector<QToolButton*> m_buttons;
+  // The tiles' layout (mitcad#5574): places them in its setGeometry and
+  // tells its height for a width; the panel moves nothing on a resize.
+  SelectionTileLayout* m_tiles = nullptr;
   bool m_section = false; // setSectionTitle: no frame of its own
 };
 

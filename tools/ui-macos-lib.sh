@@ -217,6 +217,9 @@ JSON
   export MITCAD_THUMBNAIL_DIR=$UI_ROOT/thumbnails
   # Crash reports of the run's own (mitcad#62): none offered from the user's.
   export MITCAD_CRASH_DIR=$UI_ROOT/crashes
+  # A picture of the app's windows at a failed test driver step
+  # (mitcad#5742): screen.fail-<script line>.png in the run's output folder.
+  export MITCAD_TEST_FAILURE_PICTURE=$UI_OUT/screen
   # Local MCP discovery records and tokens stay with this run's data too.
   export MITCAD_MCP_DISCOVERY_DIR=$UI_ROOT/mcp
   mkdir -p "$MITCAD_SETTINGS_DIR" "$MITCAD_AUTOSAVE_DIR" "$MITCAD_PROJECTS_DIR" "$MITCAD_THUMBNAIL_DIR"

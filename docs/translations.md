@@ -601,6 +601,16 @@ translates what it shows the user, as it shows it (mitcad#1284).
   tests show the model's refusal of a feature that does not exist in
   English, Finnish, Italian, Simplified Chinese, Brazilian Portuguese,
   Spanish, German, French, Polish and the pseudo-language.
+- **The geometry's words** (mitcad#5729). A refusal the geometry (C++,
+  `geometry/src`) words and a feature passes on unchanged is no template
+  by itself: the list is made from `core/`'s Rust sources only. Without
+  one it is matched after its first colon only, where a shorter template
+  may take the rest, and the person reads one message in two languages
+  ("the faces cannot be moved: el cuerpo …"). Such refusals that a feature
+  commonly shows are listed whole in `core/`, beside the feature that
+  passes them on, with a test that the geometry still says each of them:
+  Offset Face's in `GEOMETRY_REFUSALS` (`core/model/src/features/
+  offset_face.rs`).
 
 ## The check
 
@@ -3940,7 +3950,7 @@ zero where the count directly qualifies a noun.
 | Edit Tool; Finish Block; Isolate, Unisolate | Rediģēt instrumentu (never *Rediģēšanas rīks*, an editing tool); Pabeigt bloku (never *Apdares bloks*, a finish block); Izolēt, Atcelt izolēšanu (never the states *Izolāts*, *Neizolēts*; mitcad#5151) |
 | setup (CAM) | iestatījums: New Setup: Jauns iestatījums; the setup's machine: iestatījuma mašīna (never *iestatīšana*, *uzstādīšana*, the act of setting up; the Setup tab, context RibbonName, is left as it is; mitcad#5151) |
 | setup (CAM) in the model's messages; Setup Sheet | iestatījums in both catalogues, the Stock Material messages too; it is masculine, so the words that agree with it change with it (šis iestatījums; Virpas iestatījums tiek ģenerēts vesels); Setup Sheet: Iestatījuma lapa; a setup that is no CAM setup (a configuration being set up, an assistant's setup folder) may keep *uzstādīšana* (mitcad#5364) |
-| stake weld; plug weld; Passing (+) | Caurmetinājums (never *Fiksēšana*); Cauruma vai rievas šuve (never *spraudnis*, an electrical plug); Izvirzījums (+) (never *Nodošana*, a handing over); router bit profile Bead: Valnītis in every context (never *Lodīte*; mitcad#5151) |
+| stake weld; plug weld; Passing (+) | Caurmetinājums (never *Fiksēšana*); Cauruma vai rievas šuve (never *spraudnis*, an electrical plug); Izvirzījums (+) (never *Nodošana*, a handing over); router bit profile Bead: Valnītis in every context (never *Lodīte*; mitcad#5151); the sheet-metal Bead: Stingrības riba, also in its hints (never *Lodīte*, a little ball; a face there is skaldne, never *seja*) |
 | Facing (constraint orientation); Library tool gone | Vērstas viena pret otru (never *Plānēšana*); Instrumenta vairs nav bibliotēkā (mitcad#5151) |
 | body (model messages too) | ķermenis also in the model's catalogue (never *virsbūve*; mitcad#5151) |
 | Stock Detail (Simulate's Display menu) | Display: Attēlojums (never *Displejs*, a screen); Stock Detail: Sagataves detalizācija (Coarse, Normal, Fine: Rupja, Normāla, Smalka, all feminine with detalizācija); the advice names the menu as Attēlojums ▸ Sagataves detalizācija ▸ Smalka (never *noliktava*, a warehouse; mitcad#5198) |

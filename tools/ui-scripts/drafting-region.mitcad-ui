@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: MIT
+# Boundary, Region, Subtract and Area of 2D drafting (mitcad#5218) on
+# drafting-region.json: Drawing1 with a frame of lines (50,50 to 150,110)
+# around a circle (an island) and two circles at 250,80 (radius 30 and
+# 10) on its sheet.
+#   1. Boundary (BO), Object type Region, a point picked inside the frame:
+#      two regions, the frame's area and the island's, one undo step.
+#   2. Region (REG) of the two circles picked on the sheet: two regions,
+#      the circles erased, one undo step.
+#   3. Subtract (SU): the big region to subtract from, the small one to
+#      subtract: one region with a hole, one undo step.
+#   4. Area (AA), Object, the result picked: its area (800 pi) shown over
+#      the command line.
+# Run by tools/ui-windows-drafting-region-test.ps1 (Windows),
+# tools/ui-drafting-region-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-region-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# The field takes the keys (see drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 1. Boundary as regions, the island too.
+mark
+type bo
+key Return
+wait-log '^Drafting command line: (?=.*"command":"boundary")(?=.*"prompt":"Pick an internal point")'
+type o
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Object type")'
+type region
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Pick an internal point")'
+drawing-sheet-click 70 70
+wait-log '^Drafting command line: (?=.*"message":"Boundary made 2 regions[.]")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Boundary in the paper space of Sheet1 of Drawing1")'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. Region of the two circles.
+mark
+type reg
+key Return
+wait-log '^Drafting command line: (?=.*"command":"region")(?=.*"prompt":"Select objects")'
+drawing-sheet-click 280 80
+wait-log '^Drafting selection: 1 selected by click'
+drawing-sheet-click 260 80
+wait-log '^Drafting selection: 2 selected by click'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Region in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[280,80],"tolerance":0.5}' 'entity.type' 'REGION'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Subtract the small region from the big one.
+mark
+type su
+key Return
+wait-log '^Drafting command line: (?=.*"command":"subtract")(?=.*"prompt":"Select regions to subtract from")'
+drawing-sheet-click 280 80
+wait-log '^Drafting selection: 1 selected by click'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select regions to subtract")'
+drawing-sheet-click 260 80
+wait-log '^Drafting selection: 1 selected by click'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Subtract in the paper space of Sheet1 of Drawing1")'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. Area of the result.
+mark
+type aa
+key Return
+wait-log '^Drafting command line: (?=.*"command":"area")(?=.*"prompt":"First corner")'
+type o
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select a circle, an ellipse, a polyline, a spline, a hatch or a region")'
+drawing-sheet-click 280 80
+wait-log '^Drafting selection: 1 selected by click'
+key Return
+wait-log '^Panel Drafting result values: Area = 2513[.]27'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

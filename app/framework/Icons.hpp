@@ -34,7 +34,7 @@ enum class IconRole {
   ConstructionNear, // planes, the ruler and section faces in front
   ConstructionFar,  // planes behind
   ConstructionLine, // construction lines and points, plane outlines
-  Action,           // what the command does: arrows, edges, the joint dot
+  Action,           // what the command does: arrows, edges, the joint dot; the action blue
   Sketch,           // sketch geometry
   Pencil,           // a pencil outside sketching (Edit, Save As); a sketch's is SketchAccent
   Muted,            // secondary lines: grids, axes, hidden things

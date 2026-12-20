@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MIT
+# The 3D side's panels and dialogs as references for the look review of
+# 2D drafting (mitcad#5347), on drawing-blank-sheet.json (a 40 x 30 x 20
+# block and Drawing1 with a base view): the design's window, Extrude's
+# command panel, Preferences › Display, the Sheet dialog, the drawing with
+# its view's panel. Pictures by `look` steps only (MITCAD_TEST_LOOK_DIR,
+# tools/ui-windows-drafting-look-test.ps1).
+# Run by tools/ui-windows-drafting-look-reference-test.ps1 (Windows).
+wait-idle
+command view.fit
+wait-idle
+look-picture ref-design
+
+# A command panel.
+command solid.extrude
+wait-log '^Panel Extrude input '
+wait-idle
+look-picture ref-extrude-panel
+button '^Cancel$'
+wait-idle
+
+# Preferences › Display.
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+look-picture ref-preferences-display dialog
+key Escape
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+
+# The drawing, its Sheet dialog and a view's panel.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Sheet at '
+wait-idle
+look-picture ref-drawing
+mark
+click-logged '^Drawing Sheet at '
+focus-dialog '^Sheet$'
+wait-log '^Drawing sheet dialog opened: A3'
+wait-idle
+look-picture ref-sheet-dialog dialog
+button '^Cancel$'
+focus-main
+wait-idle
+mark
+click-logged '^Drawing view 1 at '
+wait-idle
+look-picture ref-drawing-view-panel
+expect-never 'TestDriver: FAIL'

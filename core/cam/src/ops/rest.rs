@@ -799,4 +799,41 @@ mod tests {
             &rest.moves[..rest.moves.len().min(5)]
         );
     }
+
+    /// A raised cross given as two overlapping islands (mitcad#5747): the
+    /// roughing and the rest from its stock keep off both bars, the rest
+    /// cleans up the corners where they meet, and nothing is left.
+    #[test]
+    fn rest_from_the_stock_keeps_off_islands_that_overlap() {
+        let big = Tool::flat_end_mill(1, 6.0);
+        let small = Tool::flat_end_mill(3, 2.0);
+        let across = Contour::rectangle([10.0, 12.0], [30.0, 16.0]);
+        let down = Contour::rectangle([18.0, 8.0], [22.0, 22.0]);
+        let region = Region::new(
+            Contour::rectangle([0.0, 0.0], [40.0, 30.0]),
+            vec![across.clone(), down.clone()],
+        );
+        let first = rough(region.clone(), &big, -3.0);
+        assert_no_gouge(&region, 3.0, &first, 0.0);
+        let before = cut(&[(&big, &first)]);
+        let rest = rest_from_stock(&stock_op(region.clone(), -3.0, 3.0), &before, &small).unwrap();
+        assert_no_gouge(&region, 1.0, &rest, 0.0);
+        let pts = floor_points(&rest, -3.0);
+        assert!(
+            !pts.is_empty(),
+            "the corners of the cross are not cleaned up"
+        );
+        for p in &pts {
+            for bar in [&across, &down] {
+                assert!(!bar.contains(*p), "a cut through the cross at {p:?}");
+            }
+        }
+        let after = cut(&[(&big, &first), (&small, &rest)]);
+        let left = left_above(&after, &region, 1.0, 0.3, -3.0);
+        assert!(
+            left.is_empty(),
+            "material left at {:?}",
+            &left[..left.len().min(5)]
+        );
+    }
 }

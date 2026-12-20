@@ -87,6 +87,33 @@ const Pair kCorrected[] = {
     {"web", "tutorial"},                   // Tutorials…
     {"open-in-browser", "web-viewer"},     // two web pages in the File menu's Project group
     {"web-viewer", "user-guide"},
+    // The Insert menu's components shared Insert Component's icon (mitcad#5503).
+    {"insert-component", "insert-open-design"},   // From an Open Design…
+    {"insert-component", "insert-component-web"}, // Component from Web…
+    {"insert-component", "insert-board"},         // Insert Board…
+    // Different commands side by side in one menu (mitcad#5573).
+    {"perspective", "perspective-orthographic-faces"},  // Perspective with Orthographic Faces (View › Camera)
+    {"orthographic", "perspective-orthographic-faces"}, // beside it in the Camera menu
+    {"export", "save-component-design"},                // Save Component as Design…
+    {"export", "save-single-body"},                     // Save as Single Body…
+    {"export", "save-holder"},                          // Save as Holder…
+    {"export", "save-fixture"},                         // Save as Fixture…
+    {"export", "save-mesh"},                            // Save as Mesh…
+    {"component", "new-component"},                     // New Component
+    {"component", "move-to-component"},                 // Move to Component…
+    {"component", "move-features-to-component"},        // Move Features into a Component
+    {"component", "components-from-bodies"},            // Create Components from Bodies
+    {"print-3d", "print-bed-face"},                     // Set as Print Bed Face, Clear Print Bed Face
+    {"print-3d", "filament-change"},                    // Filament Change Here…
+    {"move", "pose-component"},                         // Pose Component…
+    {"feedback", "my-reports"},                         // My Reports…
+    {"feedback", "feedback-region"},                    // Send Feedback on a Region…
+    {"search", "recent-commands"},                      // Recent Commands beside Command Search
+    // Zoom to Scale… beside Fit in the View menu (mitcad#5602).
+    {"fit", "zoom-to-scale"},
+    // Show as Envelope… and Show All as Envelope… beside Show in Full in a
+    // linked design's menu (mitcad#5620): the Envelope's light skin.
+    {"component", "envelope"},
 };
 
 QByteArray iconSource(const QString& name) {
@@ -217,6 +244,103 @@ void mutedOutlineTests() {
   }
 }
 
+// The Insert menu's families, which stand side by side in the menu and in
+// the Insert group's menu (mitcad#5503, GitHub mitcad/Mitcad#1123): Insert
+// DXF, Insert SVG and Insert Points share the plane and the arrow, the
+// components Insert Component's arrow, so their muted outlines have less
+// than 0.7 in common at 16, 24 and 30 on both themes, as the projection
+// commands' (at 16 the file kinds had 0.85 when only their drawings on the
+// plane differed, and the four component entries were one icon).
+void insertFamilyTests() {
+  const std::vector<std::vector<const char*>> families = {
+      {"insert-dxf", "insert-svg", "insert-points"},
+      {"insert-library", "insert-component", "insert-open-design", "insert-component-web", "insert-board"},
+  };
+  struct Size {
+    int side;
+    double weight;
+  };
+  for (const Size size : {Size{16, 1.0}, Size{24, kThinOutlineWeight}, Size{30, kThinOutlineWeight}}) {
+    for (const IconBackdrop backdrop : {IconBackdrop::Light, IconBackdrop::Dark}) {
+      const char* theme = backdrop == IconBackdrop::Dark ? "dark" : "light";
+      for (const std::vector<const char*>& family : families) {
+        std::vector<std::vector<bool>> masks;
+        for (const char* name : family) {
+          masks.push_back(drawn(render(QString::fromLatin1(name), backdrop, size.side, size.weight)));
+          CHECK(std::count(masks.back().begin(), masks.back().end(), true) > 0);
+        }
+        for (std::size_t i = 0; i < masks.size(); ++i) {
+          for (std::size_t j = i + 1; j < masks.size(); ++j) {
+            const double same = sameOutline(masks[i], masks[j]);
+            if (same >= 0.7) {
+              std::fprintf(stderr, "%s and %s at %d (%s): %.2f of their outlines in common\n", family[i], family[j],
+                           size.side, theme, same);
+              CHECK(false);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// The menus that offered different commands with one icon side by side
+// (mitcad#5573): the View menu's Camera, the Browser's and the view's
+// context menus (a component's, a body's, a face's), the Help menu and the
+// command search's pair; the View menu's Fit and Zoom to Scale… and the
+// File menu's design pages (mitcad#5602). Each group stands in one menu;
+// with the colours muted, two of its icons have less than 0.7 of their
+// outlines in common at 16, 24 and 30 on both themes, as the Insert
+// families'.
+void menuFamilyTests() {
+  const std::vector<std::vector<const char*>> families = {
+      {"perspective", "orthographic", "perspective-orthographic-faces"},
+      {"export", "save-component-design", "save-single-body", "save-holder", "save-fixture", "save-mesh"},
+      {"component", "new-component", "move-to-component", "move-features-to-component", "design-policy", "move",
+       "pose-component", "save-component-design", "save-single-body"},
+      {"components-from-bodies", "move-to-component", "move", "save-holder", "save-fixture", "export", "save-mesh"},
+      {"print-3d", "print-bed-face", "filament-change"},
+      {"feedback", "my-reports", "feedback-region"},
+      {"search", "recent-commands"},
+      // The View menu's Fit and Zoom to Scale…, the File menu's Design
+      // Properties… and Optimize Design… (one family, the design's page)
+      // (mitcad#5602; Move/Copy and Pose Component… are in the component's
+      // menu's group above).
+      {"fit", "zoom-to-scale"},
+      {"design-properties", "optimize-design"},
+      // A linked design's menu in the Browser: Show as Envelope… and Show
+      // All as Envelope… beside Show in Full, then Update Link and Choose
+      // Linked Parts… (mitcad#5620).
+      {"envelope", "component", "update"},
+  };
+  struct Size {
+    int side;
+    double weight;
+  };
+  for (const Size size : {Size{16, 1.0}, Size{24, kThinOutlineWeight}, Size{30, kThinOutlineWeight}}) {
+    for (const IconBackdrop backdrop : {IconBackdrop::Light, IconBackdrop::Dark}) {
+      const char* theme = backdrop == IconBackdrop::Dark ? "dark" : "light";
+      for (const std::vector<const char*>& family : families) {
+        std::vector<std::vector<bool>> masks;
+        for (const char* name : family) {
+          masks.push_back(drawn(render(QString::fromLatin1(name), backdrop, size.side, size.weight)));
+          CHECK(std::count(masks.back().begin(), masks.back().end(), true) > 0);
+        }
+        for (std::size_t i = 0; i < masks.size(); ++i) {
+          for (std::size_t j = i + 1; j < masks.size(); ++j) {
+            const double same = sameOutline(masks[i], masks[j]);
+            if (same >= 0.7) {
+              std::fprintf(stderr, "%s and %s at %d (%s): %.2f of their outlines in common\n", family[i], family[j],
+                           size.side, theme, same);
+              CHECK(false);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 } // namespace
 
 int distinctIconTests() {
@@ -224,6 +348,8 @@ int distinctIconTests() {
   projectionKeyTests();
   correctedPairTests();
   mutedOutlineTests();
+  insertFamilyTests();
+  menuFamilyTests();
   return failures;
 }
 MITCAD_UNIT_TEST(distinctIconTests);

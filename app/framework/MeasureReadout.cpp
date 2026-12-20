@@ -17,9 +17,14 @@ namespace mitcad {
 namespace {
 
 // The gap between an anchor and its callout, pixels, for each ring of
-// places tried in turn; a place keeps this far inside the view.
-constexpr double kRings[] = {28.0, 56.0, 96.0, 150.0};
+// places tried in turn; a place keeps this far inside the view. The
+// outer rings (mitcad#5664) are the room beside a body the anchor lies on.
+constexpr double kRings[] = {28.0, 56.0, 96.0, 150.0, 220.0, 300.0};
 constexpr double kViewMargin = 4.0;
+// What a pixel of a callout over a body costs against one over another
+// callout, a control or out of the view (20): off the bodies first, but
+// over a body rather than over another callout (mitcad#5664).
+constexpr double kBodyWeight = 1.0;
 // Boxes this close count as touching.
 constexpr double kBoxGap = 4.0;
 
@@ -71,7 +76,91 @@ QRectF centredAt(const QPointF& centre, const QSizeF& size) {
   return QRectF(centre.x() - size.width() / 2.0, centre.y() - size.height() / 2.0, size.width(), size.height());
 }
 
+// Around another callout's anchor (mitcad#5663): its dot with room to see
+// it, pixels from its centre.
+constexpr double kAnchorClear = 4.0;
+// A leader through a box counts as an overlap this wide along the length
+// it runs inside it, pixels.
+constexpr double kLeaderWidth = 6.0;
+// Two leaders that cross or touch count as this much overlap, square
+// pixels: less than a box over a box, more than any detour.
+constexpr double kLeadersMeet = 50.0;
+
+QRectF anchorArea(const QPointF& at) {
+  return QRectF(at.x() - kAnchorClear, at.y() - kAnchorClear, 2.0 * kAnchorClear, 2.0 * kAnchorClear);
+}
+
+QRectF grown(const QRectF& box) {
+  return box.adjusted(-kBoxGap, -kBoxGap, kBoxGap, kBoxGap);
+}
+
+// The length of the segment `a`–`b` inside `box` (clipped to it).
+double lengthInside(const QPointF& a, const QPointF& b, const QRectF& box) {
+  const QPointF d = b - a;
+  const double p[4] = {-d.x(), d.x(), -d.y(), d.y()};
+  const double q[4] = {a.x() - box.left(), box.right() - a.x(), a.y() - box.top(), box.bottom() - a.y()};
+  double t0 = 0.0;
+  double t1 = 1.0;
+  for (int i = 0; i < 4; ++i) {
+    if (std::abs(p[i]) < 1e-12) {
+      if (q[i] < 0.0) {
+        return 0.0; // parallel to this side and outside it
+      }
+      continue;
+    }
+    const double t = q[i] / p[i];
+    if (p[i] < 0.0) {
+      t0 = std::max(t0, t);
+    } else {
+      t1 = std::min(t1, t);
+    }
+  }
+  return t1 > t0 ? (t1 - t0) * std::hypot(d.x(), d.y()) : 0.0;
+}
+
+double crossProduct(const QPointF& a, const QPointF& b) {
+  return a.x() * b.y() - a.y() * b.x();
+}
+
+// Whether the segments `a`–`b` and `c`–`d` cross or come closer than
+// `gap` to each other.
+bool segmentsMeet(const QPointF& a, const QPointF& b, const QPointF& c, const QPointF& d, double gap) {
+  const double d1 = crossProduct(b - a, c - a);
+  const double d2 = crossProduct(b - a, d - a);
+  const double d3 = crossProduct(d - c, a - c);
+  const double d4 = crossProduct(d - c, b - c);
+  if (((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))) {
+    return true;
+  }
+  const double nearest = std::min(std::min(distanceToSegment(a, c, d), distanceToSegment(b, c, d)),
+                                  std::min(distanceToSegment(c, a, b), distanceToSegment(d, a, b)));
+  return nearest < gap;
+}
+
 } // namespace
+
+QPointF calloutLeaderEnd(const QPointF& anchor, const QRectF& box) {
+  return QPointF(std::clamp(anchor.x(), box.left(), box.right()), std::clamp(anchor.y(), box.top(), box.bottom()));
+}
+
+std::vector<std::size_t> calloutsInTheWay(const std::vector<CalloutBox>& boxes, const std::vector<QRectF>& placed) {
+  std::vector<std::size_t> inTheWay;
+  const std::size_t count = std::min(boxes.size(), placed.size());
+  for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t j = 0; j < count; ++j) {
+      if (i == j) {
+        continue;
+      }
+      const QPointF& anchor = boxes[j].anchor;
+      const QPointF end = calloutLeaderEnd(anchor, placed[j]);
+      if (placed[i].intersects(anchorArea(anchor)) || lengthInside(anchor, end, placed[i]) > 0.0) {
+        inTheWay.push_back(i);
+        break;
+      }
+    }
+  }
+  return inTheWay;
+}
 
 std::array<MeasureComponent, 3> measureComponents(const gp_Pnt& p, const gp_Pnt& q, const LengthFormat& unit) {
   return measureComponents(p, q, unit, {gp_Vec(1, 0, 0), gp_Vec(0, 1, 0), gp_Vec(0, 0, 1)}, false);
@@ -175,18 +264,57 @@ void addAxisReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& q, c
 }
 
 std::vector<QRectF> placeCallouts(const std::vector<CalloutBox>& boxes, const QRectF& view, const QPointF& away,
-                                  QHash<QString, QPointF>& kept, const QHash<QString, QPointF>& dragged) {
+                                  QHash<QString, QPointF>& kept, const QHash<QString, QPointF>& dragged,
+                                  const std::vector<QRectF>& keepClear, const std::vector<QPolygonF>& bodies) {
   const QRectF inside = view.adjusted(kViewMargin, kViewMargin, -kViewMargin, -kViewMargin);
-  std::vector<QRectF> placed;
-  placed.reserve(boxes.size());
-  const auto collides = [&placed](const QRectF& box) {
+  // Over the shown bodies (mitcad#5664): the area it hides of them.
+  const auto overBodies = [&bodies](const QRectF& box) {
     double sum = 0.0;
-    for (const QRectF& other : placed) {
-      sum += overlap(box, other);
+    for (const QPolygonF& body : bodies) {
+      sum += areaOver(box, body);
     }
     return sum;
   };
-  for (const CalloutBox& callout : boxes) {
+  std::vector<QRectF> placed;
+  placed.reserve(boxes.size());
+  // Over another callout or one of the view's controls (mitcad#5504): the
+  // area they share, with the gap of boxes that touch. Over another
+  // callout's anchor, across its leader, its own leader through another
+  // callout or across another's leader (mitcad#5663: the Minimum
+  // distance's callout over the Axis distance's anchor, which hid it, and
+  // the Axis distance's leader through it): as much again, so that every
+  // anchor and leader stays in sight.
+  const auto collides = [&placed, &keepClear, &boxes](const QRectF& box, std::size_t index) {
+    const QPointF& anchor = boxes[index].anchor;
+    const QPointF end = calloutLeaderEnd(anchor, box);
+    const QRectF around = grown(box);
+    double sum = 0.0;
+    for (std::size_t k = 0; k < placed.size(); ++k) {
+      const QRectF& other = placed[k];
+      sum += overlap(box, other);
+      const QPointF& otherAnchor = boxes[k].anchor;
+      const QPointF otherEnd = calloutLeaderEnd(otherAnchor, other);
+      sum += kLeaderWidth * lengthInside(otherAnchor, otherEnd, around);
+      sum += kLeaderWidth * lengthInside(anchor, end, grown(other));
+      // Leaders from one place (coincident anchors) only meet there.
+      const QPointF apart = anchor - otherAnchor;
+      if (std::hypot(apart.x(), apart.y()) > 2.0 * kBoxGap &&
+          segmentsMeet(anchor, end, otherAnchor, otherEnd, kBoxGap)) {
+        sum += kLeadersMeet;
+      }
+    }
+    for (std::size_t k = 0; k < boxes.size(); ++k) {
+      if (k != index) {
+        sum += overlap(box, anchorArea(boxes[k].anchor));
+      }
+    }
+    for (const QRectF& control : keepClear) {
+      sum += overlap(box, control);
+    }
+    return sum;
+  };
+  for (std::size_t index = 0; index < boxes.size(); ++index) {
+    const CalloutBox& callout = boxes[index];
     // Dragged: where the user put it, only kept inside the view.
     const auto drag = dragged.constFind(callout.key);
     if (drag != dragged.cend()) {
@@ -197,7 +325,7 @@ std::vector<QRectF> placeCallouts(const std::vector<CalloutBox>& boxes, const QR
     const auto was = kept.constFind(callout.key);
     if (was != kept.cend()) {
       const QRectF box = centredAt(callout.anchor + was.value(), callout.size);
-      if (outside(box, inside) <= 0.0 && collides(box) <= 0.0) {
+      if (outside(box, inside) <= 0.0 && collides(box, index) <= 0.0) {
         placed.push_back(box);
         continue;
       }
@@ -217,8 +345,8 @@ std::vector<QRectF> placeCallouts(const std::vector<CalloutBox>& boxes, const QR
                             std::abs(way.y()) * callout.size.height() / 2.0;
         const QRectF box = centredAt(callout.anchor + way * (kRings[ring] + half), callout.size);
         const double turn = 1.0 - (way.x() * out.x() + way.y() * out.y()); // 0 away, 2 towards
-        const double score = 20.0 * collides(box) + 20.0 * outside(box, inside) + 40.0 * turn +
-                             60.0 * static_cast<double>(ring);
+        const double score = 20.0 * collides(box, index) + 20.0 * outside(box, inside) + 40.0 * turn +
+                             60.0 * static_cast<double>(ring) + kBodyWeight * overBodies(box);
         if (score < bestScore) {
           bestScore = score;
           best = box;
@@ -242,6 +370,97 @@ double distanceToSegment(const QPointF& at, const QPointF& a, const QPointF& b) 
   }
   const QPointF nearest = a + ab * t;
   return std::hypot(at.x() - nearest.x(), at.y() - nearest.y());
+}
+
+QPolygonF screenOutline(std::vector<QPointF> points) {
+  points.erase(std::remove_if(points.begin(), points.end(),
+                              [](const QPointF& p) { return !std::isfinite(p.x()) || !std::isfinite(p.y()); }),
+               points.end());
+  std::sort(points.begin(), points.end(), [](const QPointF& a, const QPointF& b) {
+    return a.x() < b.x() || (a.x() == b.x() && a.y() < b.y());
+  });
+  points.erase(std::unique(points.begin(), points.end(),
+                           [](const QPointF& a, const QPointF& b) { return a.x() == b.x() && a.y() == b.y(); }),
+               points.end());
+  if (points.size() < 3) {
+    return QPolygonF(QList<QPointF>(points.begin(), points.end()));
+  }
+  // The monotone chain: the lower hull left to right, the upper right to
+  // left, each turning one way only.
+  const auto cross = [](const QPointF& o, const QPointF& a, const QPointF& b) {
+    return (a.x() - o.x()) * (b.y() - o.y()) - (a.y() - o.y()) * (b.x() - o.x());
+  };
+  std::vector<QPointF> hull(2 * points.size());
+  std::size_t k = 0;
+  for (const QPointF& p : points) {
+    while (k >= 2 && cross(hull[k - 2], hull[k - 1], p) <= 0.0) {
+      --k;
+    }
+    hull[k++] = p;
+  }
+  const std::size_t lower = k + 1;
+  for (std::size_t i = points.size() - 1; i > 0; --i) {
+    const QPointF& p = points[i - 1];
+    while (k >= lower && cross(hull[k - 2], hull[k - 1], p) <= 0.0) {
+      --k;
+    }
+    hull[k++] = p;
+  }
+  hull.resize(k - 1); // the last is the first again
+  if (hull.size() < 3) {
+    // All on one line: its two ends.
+    return QPolygonF(QList<QPointF>{points.front(), points.back()});
+  }
+  return QPolygonF(QList<QPointF>(hull.begin(), hull.end()));
+}
+
+double areaOver(const QRectF& box, const QPolygonF& outline) {
+  if (outline.size() < 3 || box.isEmpty() || !box.intersects(outline.boundingRect())) {
+    return 0.0;
+  }
+  // The outline cut by each side of the box in turn (Sutherland and
+  // Hodgman); what is left lies inside the box.
+  std::vector<QPointF> polygon(outline.cbegin(), outline.cend());
+  for (int side = 0; side < 4 && polygon.size() >= 3; ++side) {
+    // How far inside this side a point is.
+    const auto in = [&box, side](const QPointF& p) {
+      if (side == 0) {
+        return p.x() - box.left();
+      }
+      if (side == 1) {
+        return box.right() - p.x();
+      }
+      if (side == 2) {
+        return p.y() - box.top();
+      }
+      return box.bottom() - p.y();
+    };
+    std::vector<QPointF> cut;
+    cut.reserve(polygon.size() + 4);
+    for (std::size_t i = 0; i < polygon.size(); ++i) {
+      const QPointF& a = polygon[i];
+      const QPointF& b = polygon[(i + 1) % polygon.size()];
+      const double da = in(a);
+      const double db = in(b);
+      if (da >= 0.0) {
+        cut.push_back(a);
+      }
+      if ((da >= 0.0) != (db >= 0.0)) {
+        cut.push_back(a + (b - a) * (da / (da - db)));
+      }
+    }
+    polygon.swap(cut);
+  }
+  if (polygon.size() < 3) {
+    return 0.0;
+  }
+  double twice = 0.0;
+  for (std::size_t i = 0; i < polygon.size(); ++i) {
+    const QPointF& a = polygon[i];
+    const QPointF& b = polygon[(i + 1) % polygon.size()];
+    twice += a.x() * b.y() - b.x() * a.y();
+  }
+  return std::abs(twice) / 2.0;
 }
 
 bool measureOtherUnitSetting() {

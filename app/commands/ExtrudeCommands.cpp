@@ -274,17 +274,25 @@ bool curvedProfile(const CommandState& state) {
 }
 
 // Whether the picked profiles or curves lie in a sketch on a curved face
-// (the `sketch` query's `surface`); a face or a 3D sketch's do not.
+// (the `sketch_surface` query's `surface` other than a plane); a face or a
+// 3D sketch's do not. That query answers the face alone: the `sketch`
+// query built the whole sketch's answer for it, at an edit's load and
+// again after its roll-back (mitcad#5492: 0.15 to 0.45 s each of a dense
+// design's Extrude edits).
 bool onCurvedFace(const Selection& profiles, const CommandContext& context) {
   for (const SelectionItem& item : profiles) {
     if (item.kind != SelectKind::Profile && item.kind != SelectKind::SketchCurve) {
       continue;
     }
     try {
-      return context
-          .queryObject({{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), item.owner}})
-          .value(QStringLiteral("surface"))
-          .isObject();
+      const QString kind = context
+                               .queryObject({{QStringLiteral("query"), QStringLiteral("sketch_surface")},
+                                             {QStringLiteral("sketch"), item.owner}})
+                               .value(QStringLiteral("surface"))
+                               .toObject()
+                               .value(QStringLiteral("kind"))
+                               .toString();
+      return !kind.isEmpty() && kind != QStringLiteral("plane");
     } catch (const std::exception&) {
       return false; // a 3D sketch, or one just taken back
     }
@@ -836,6 +844,7 @@ QVector<InputDef> sideInputs(const QString& suffix, std::function<bool(const Com
       choiceInput(extent, name.isEmpty() ? QObject::tr("Extent") : QObject::tr("Extent %1").arg(name),
                   kExtents, kDistance)
           .withChoiceIcons(kExtentIcons)
+          .withDropDownPreference() // mitcad#5705
           .withTooltip(QObject::tr("How far it goes; To Next stops at the first face ahead, without a pick"))
           .withVisible(extentShown)
           // The first side's negative Distance kept as Flip (mitcad#4566).
@@ -1156,6 +1165,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("start"), QObject::tr("Start"), kStarts, QStringLiteral("profile_plane"))
           .withChoices(startChoices)
           .withChoiceIcons(kStartIcons)
+          .withDropDownPreference() // mitcad#5705
           .withTooltip(QObject::tr(
               "Start away from the sketch plane, for example a solid on one side that does not touch the sketch"))
           .withVisible(unlessCurvedAt(QStringLiteral("start"), QStringLiteral("profile_plane")))
@@ -1215,6 +1225,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
           .withVisible(choiceIs(QStringLiteral("start"), QStringLiteral("object"))),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide)
           .withChoiceIcons(kDirectionIcons)
+          .withDropDownPreference() // mitcad#5705
           .withTooltip(QObject::tr("One Side, Two Sides with an extent each, or Symmetric: the same both ways"))
           .withVisible(unlessCurvedAt(QStringLiteral("direction"), kOneSide)),
       // Wrapped onto a cylinder or a cone (mitcad#473), as an emboss.
@@ -2247,10 +2258,8 @@ CommandDef revolveCommand(const CommandContext& context) {
         return Built::failure(QObject::tr("Revolve takes a planar face; the selected face is not planar."),
                               QStringLiteral("profiles"));
       }
-      if (state.choice(QStringLiteral("type")) == kToObject) {
-        return Built::failure(QObject::tr("A revolution of a face turns by angles or a full turn."),
-                              QStringLiteral("type"));
-      }
+      // To Object turns the face up to the object as it turns profiles
+      // (mitcad#5751); the object's pick and link are built below.
       if (state.checked(QStringLiteral("project_axis"))) {
         return Built::failure(QObject::tr("A revolution of a face does not project its axis."),
                               QStringLiteral("project_axis"));

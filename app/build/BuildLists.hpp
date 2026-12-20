@@ -150,13 +150,14 @@ private:
   // Materials' rows shown in the table by the sort and the filters (the
   // listed rows stay as listed); the listed row of a row on screen (-1 for
   // none); each column's comparison; a header's click (Not sorted, A-Z,
-  // Z-A); a column's filter field opened under its header; every filter
-  // cleared.
+  // Z-A); a column's filter field opened under its header, in this window
+  // (mitcad#5646), and closed; every filter cleared.
   void showParts(bool fit = false);
   int listedRow(int shownRow) const;
   QVector<BomColumnKind> partKinds() const;
   void sortClicked(int column);
   void openFilter(int column);
+  void closeFilter();
   void clearFilters();
 
   const CommandContext& m_model;
@@ -229,6 +230,10 @@ private:
   QPushButton* m_clearFilters = nullptr;
   QFrame* m_filterPopup = nullptr;
   QLineEdit* m_filterField = nullptr;
+  // Closes the filter field on Enter, Return, Esc and a press elsewhere
+  // (FilterCloser in BuildLists.cpp); in the application's event filters
+  // only while the field is open.
+  QObject* m_filterCloser = nullptr;
   QString m_filterHeading;
 
   // The design's own purchased items (mitcad#5005, PurchasedItems.hpp):

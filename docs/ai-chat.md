@@ -426,7 +426,9 @@ pictures on your computer before they wait above the field, so that
 every agent that reads pictures can read them:
 
 - **WebP**: the photo decoded (the first frame of an animated one), and
-  scaled down to 4096 pixels on its longer side when it is larger.
+  scaled down to 4096 pixels on its longer side when it is larger. A
+  whole WebP file of only a few dozen bytes (a one-pixel picture) is read
+  too (mitcad#5589).
 - **SVG**: the drawing rendered on white at 200 dots per inch of its own
   size (an A4 sheet in millimetres becomes 1654 × 2339 pixels), its
   longer side at least 1600 and at most 4096 pixels: 2.5 mm dimension and
@@ -877,6 +879,12 @@ paragraph of its own) as the system prompt. Each message is a streamed request w
 - an OpenAI-compatible endpoint: `POST <address>/chat/completions` with
   `Authorization: Bearer <key>` when a key is kept, `stream: true` and the
   tools as `function`s; the tool calls stream in pieces by their index.
+  A call's `extra_content` (a Gemini model's
+  `google.thought_signature`, which the service requires back) is joined
+  across the call's chunks and goes back unchanged on that call alone in
+  every later request, also after the conversation is reopened; it is
+  never part of the call's arguments or the panel's rows, and a call that
+  came without one stays without one.
 
 Each call the model asks for goes to the listener as a `tools/call`; its
 result goes back to the model (pictures too for the Anthropic API; text

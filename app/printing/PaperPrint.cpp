@@ -493,9 +493,22 @@ int printSheets(QPrinter& printer, const QVector<PrintPicture>& sheets, QString&
         return -1;
       }
     }
-    const QRectF paper = printer.pageLayout().fullRect(QPageLayout::Millimeter);
-    const SheetPlacement placement = placeSheet(sheet.size, paper.size());
-    if (placement.scaled() && fitted != nullptr) {
+    // The sheet on its paper as placeSheet places it; a plot fitted to its
+    // paper within the printable area (mitcad#4756).
+    QPageLayout layout = printer.pageLayout();
+    layout.setUnits(QPageLayout::Millimeter);
+    const QRectF paper(QPointF(0.0, 0.0), layout.fullRect(QPageLayout::Millimeter).size());
+    SheetPlacement placement;
+    bool scaled = false;
+    if (sheet.fitPrintable) {
+      const QRectF place = sheetPlace(sheet.size, paper, layout.minimumMargins(), true, &scaled);
+      placement.scale = place.width() / sheet.size.width();
+      placement.toPaper = QTransform(placement.scale, 0.0, 0.0, placement.scale, place.left(), place.top());
+    } else {
+      placement = placeSheet(sheet.size, paper.size());
+      scaled = placement.scaled();
+    }
+    if (scaled && fitted != nullptr) {
       ++*fitted;
     }
     paintSheet(painter, pixelsPerMm, sheet, placement);
@@ -506,6 +519,36 @@ int printSheets(QPrinter& printer, const QVector<PrintPicture>& sheets, QString&
     return -1;
   }
   return printed;
+}
+
+QRectF sheetPlace(const QSizeF& sheet, const QRectF& paper, const QMarginsF& unprintable, bool fitPrintable,
+                  bool* fitted) {
+  if (fitted != nullptr) {
+    *fitted = false;
+  }
+  if (!(sheet.width() > 0.0 && sheet.height() > 0.0)) {
+    return QRectF(paper.topLeft(), sheet);
+  }
+  const bool sameSize =
+      std::abs(paper.width() - sheet.width()) <= 0.5 && std::abs(paper.height() - sheet.height()) <= 0.5;
+  QRectF area = paper;
+  if (fitPrintable) {
+    const QRectF printable = paper.marginsRemoved(unprintable);
+    if (printable.width() > 0.0 && printable.height() > 0.0) {
+      area = printable;
+    }
+  }
+  const bool margins = area.width() < paper.width() || area.height() < paper.height();
+  if (sameSize && !margins) {
+    // At its size from the paper's corner.
+    return QRectF(paper.topLeft(), sheet);
+  }
+  const double scale = std::min(area.width() / sheet.width(), area.height() / sheet.height());
+  const QSizeF size(sheet.width() * scale, sheet.height() * scale);
+  if (fitted != nullptr) {
+    *fitted = !sameSize;
+  }
+  return QRectF(QPointF(area.center().x() - size.width() / 2.0, area.center().y() - size.height() / 2.0), size);
 }
 
 namespace {
@@ -589,7 +632,8 @@ std::vector<ScaledSheet> scaledSheets(const QPrinter& printer, const QVector<Pri
   std::vector<int> wanted;
   for (int i = 0; i < sheets.size(); ++i) {
     sizes << sheets[i].size;
-    if (pageWanted(printer, i + 1) && sheets[i].valid()) {
+    // A plot fitted to its paper (mitcad#4756) is meant to print scaled.
+    if (pageWanted(printer, i + 1) && sheets[i].valid() && !sheets[i].fitPrintable) {
       wanted.push_back(i + 1);
     }
   }

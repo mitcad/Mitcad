@@ -13,8 +13,9 @@
 # Final body against the stored one (mitcad#4794, the checks of
 # 14.12.2026): 148 faces against 140, up to 0.18 mm off. The roundings #3,
 # #5 and #11 matched their states only within 1.9e-5, 1.4e-4 and 1.1e-4 by
-# volume and were taken (mitcad#4830); their corners are splines where the
-# file has spheres (mitcad#4834). The notch corners of #4 are the file's
+# volume and were taken (mitcad#4830); their corners were taken for splines
+# where the file has spheres (mitcad#4834; see the check of 18.12.2026
+# below: the file's spheres are #4's corners). The notch corners of #4 are the file's
 # since mitcad#4932: the side chain's ball rolls on past the resting ball
 # to the mitre, cut by the notch chain's torus run on (OCCT alone on the
 # file's state before #4: within 0.0003 mm of its state after #4). At the
@@ -48,7 +49,32 @@
 # file's stored body); its deviation then was 0.0042 mm, so the row keeps
 # the geometric tolerance (the 0.18 mm at the bar's end are gone with port
 # patch 5010).
-face difference: 2
+# The check of 18.12.2026 (dev with mitcad#4927's last round, the traced
+# designs test, mitcad#5545): the corners are spheres as in the file. #4's
+# 16 corner balls, walked by the kernel, go on spheres within 1e-5 through
+# the walked faces' conversion, with no refusal and the converted body
+# valid; the final body has 16 spheres, as the file's. #3 has no walked
+# faces. #5's two walked faces (its rounding of a side against #4's
+# rounding, and of two sides) lie on no surface within 0.01 mm: not
+# corners, splines in the file too. From #8 on the replay goes on from the
+# file's own state after #8 (a base body). The final body's surface kinds
+# were then the file's (16 spheres, 18 tori, 40 cylinders, 10 cones, 27
+# planes) but for 30 B-splines against 28: #11's two roundings, each two
+# pieces on two B-spline surfaces the kernel made for consecutive stretches
+# of the rounding (1.354 and 0.449 mm² against the file's one face of
+# 1.802, 0.489 and 1.365 against one of 1.853).
+# The two faces over the file's were the fifth rounding's (#11, 0.5 round
+# the rims of the two holes through the arm's end; mitcad#5549): the
+# contact on each hole's wall crosses the wall's seam part of the way along
+# its chain, the walk starts a new piece there on the same two faces, and
+# the section narrows below a third of a turn just past the seam (130 to
+# 101 and on to 90 degrees on one rim, 137 to 111 and on to 102 on the
+# other), so that the piece before took the quasi-angular sections (degree
+# 6 across) and the piece past it the rational ones (degree 2): two
+# surfaces of other forms the faces' join cannot make one face, where the
+# file has one face across the seam. Port patch 5549 gives the piece past
+# the seam the piece before's sections, and the join makes them one face.
+face difference: 0
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13
 inferred: #5
 volume tolerance: 1e-4

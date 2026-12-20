@@ -116,3 +116,7 @@ mod sketch_polygon_segments_4836_tests;
 // The sketch commands refuse an entity or a dimension of the wrong kind in
 // whole messages, the kind no value in them (mitcad#4840).
 mod sketch_kind_messages_4840_tests;
+
+// Midpoint on three points: the third held at the middle of the other two
+// as a Symmetry about it (mitcad#5711, GitHub mitcad/Mitcad#1775).
+mod sketch_midpoint_three_points_5711_tests;

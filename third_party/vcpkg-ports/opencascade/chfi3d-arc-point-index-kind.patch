@@ -1,0 +1,103 @@
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -5390,13 +5390,14 @@
+           {
+             continue;
+           }
+-          const gp_Pnt p0    = gc->Value(Fi.FirstParameter());
+-          const double tolcd = std::max(cd.Tolerance(), tol3d);
+-          bool         onpoint = true;
++          const gp_Pnt p0      = gc->Value(Fi.FirstParameter());
++          // A poor curve fit does not make a moving contact stationary.
++          const double aPointTol = std::max(tol3d, Precision::Confusion());
++          bool onpoint = Fd->Vertex(true, onS).Point().IsEqual(Fd->Vertex(false, onS).Point(), aPointTol);
+           for (int k = 1; k <= 8 && onpoint; k++)
+           {
+             const double w = Fi.FirstParameter() + (Fi.LastParameter() - Fi.FirstParameter()) * k / 8.;
+-            onpoint        = gc->Value(w).Distance(p0) <= tolcd;
++            onpoint        = gc->Value(w).IsEqual(p0, aPointTol);
+           }
+           if (onpoint)
+           {
+@@ -6537,20 +6538,37 @@
+     } // end of degenerated case
+     else if (!Closed || j != SeqFil.Length())
+     {
+-      // Processing of interference Point / Edges
++      // A section can borrow its endpoint index from another point. When that
++      // point does not coincide with the arc's vertex, keep the arc attached
++      // to its own vertex instead of moving a different point onto the arc.
++      const auto anArcEndpoint = [&](const ChFiDS_CommonPoint& thePoint, int theIndex, bool theIsVertex)
++      {
++        if (thePoint.IsVertex() && !theIsVertex)
++        {
++          const TopOpeBRepDS_Point& aStoredPoint = DStr.Point(theIndex);
++          const TopoDS_Vertex&      anArcVertex  = thePoint.Vertex();
++          const double aTolerance = std::max(aStoredPoint.Tolerance(), BRep_Tool::Tolerance(anArcVertex));
++          if (!aStoredPoint.Point().IsEqual(BRep_Tool::Pnt(anArcVertex), aTolerance))
++          {
++            return std::make_pair(DStr.AddShape(anArcVertex), true);
++          }
++        }
++        return std::make_pair(theIndex, theIsVertex);
++      };
+       if (V3.IsOnArc())
+       {
+         if (!(V3.IsVertex() && Fd->IsOnCurve1()) && !RollsOnAcross(DStr, SeqFil, j, 1, V3))
+         {
+           Iarc1 = DStr.AddShape(V3.Arc());
+-          if (!ChFi3d_Contains(DStr.ShapeInterferences(Iarc1), Iarc1, Ipoin1, V3.IsVertex(), true))
++          const auto [anIndex, isArcVertex] = anArcEndpoint(V3, Ipoin1, isVertex1);
++          if (!ChFi3d_Contains(DStr.ShapeInterferences(Iarc1), Iarc1, anIndex, isArcVertex, true))
+           {
+             occ::handle<TopOpeBRepDS_CurvePointInterference> Interfpp =
+               ChFi3d_FilPointInDS(V3.TransitionOnArc(),
+                                   Iarc1,
+-                                  Ipoin1,
++                                  anIndex,
+                                   V3.ParameterOnArc(),
+-                                  V3.IsVertex());
++                                  isArcVertex);
+             DStr.ChangeShapeInterferences(V3.Arc()).Append(Interfpp);
+           }
+         }
+@@ -6561,14 +6579,15 @@
+         if (!(V4.IsVertex() && Fd->IsOnCurve2()) && !RollsOnAcross(DStr, SeqFil, j, 2, V4))
+         {
+           Iarc2 = DStr.AddShape(V4.Arc());
+-          if (!ChFi3d_Contains(DStr.ShapeInterferences(Iarc2), Iarc2, Ipoin2, V4.IsVertex(), true))
++          const auto [anIndex, isArcVertex] = anArcEndpoint(V4, Ipoin2, isVertex2);
++          if (!ChFi3d_Contains(DStr.ShapeInterferences(Iarc2), Iarc2, anIndex, isArcVertex, true))
+           {
+             occ::handle<TopOpeBRepDS_CurvePointInterference> Intfpp =
+               ChFi3d_FilPointInDS(V4.TransitionOnArc(),
+                                   Iarc2,
+-                                  Ipoin2,
++                                  anIndex,
+                                   V4.ParameterOnArc(),
+-                                  V4.IsVertex());
++                                  isArcVertex);
+             DStr.ChangeShapeInterferences(V4.Arc()).Append(Intfpp);
+           }
+         }
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -1765,6 +1765,18 @@
+     gp_Pnt P11, P21;
+     P11 = lin->StartPointOnFirst().Value();
+     P21 = lin->StartPointOnSecond().Value();
++    // On a periodic support the walk's extremity can still name the seam
++    // it left. Keep the fitted corner when it agrees with the contact
++    // sample and the older extremity lies elsewhere on the support.
++    if (!Reversed && S1->IsUPeriodic())
++    {
++      const gp_Pnt& aContact = lin->Point(1).PointOnS1();
++      const gp_Pnt  aFitted  = Surf->Pole(1, 1);
++      if (!P11.IsEqual(aContact, eps) && aFitted.IsEqual(aContact, eps))
++      {
++        P11 = aFitted;
++      }
++    }
+     Surf->SetPole(1, 1, P11);
+     Surf->SetPole(Surf->NbUPoles(), 1, P21);
+   }

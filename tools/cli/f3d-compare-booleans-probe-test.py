@@ -12,10 +12,24 @@ under load), and the trace's cuts of it stopped at their 4 s.
 The design is imported with the import's trace and its final bodies written
 with the stored ones (MITCAD_IMPORT_DUMP_FINAL); the comparison's trace
 lines are printed, then for each pair of bodies test_probe_compare_booleans'
-lines: the time of each stage of both cuts (a - b and b - a, a the replay's
-body, b the file's) and the face pairs whose intersection takes a quarter
-of a second or more, the slowest last. Each body's probe stops after
-PROBE_SECONDS; what it printed by then is printed.
+lines: the vertices and edges of the largest tolerances, the time of each
+stage of the intersection both cuts (a - b and b - a, a the replay's body,
+b the file's) are built from, and the face pairs and the edge/face pairs
+whose intersection takes a quarter of a second or more, the slowest last.
+The plate's intersection stopped in its edge/face stage after 30 s in
+bundle-dev-1046. A pair whose intersection stops is probed once more with
+a fuzzy value above the plate's sampled deviation (0.0257 mm), its cuts
+only: whether the intersection then finishes, and in what time. Each
+probe stops after PROBE_SECONDS; what it printed by then is printed.
+
+Before the probes, the widest edge each item's change added (the trace's
+"by the faces each changed" lines, the file's widest beside it) for the
+items adding one of WIDEST_SHOWN mm or more, with the item's number, and
+the first item whose edge is wider than the import's geometric tolerance:
+the replay's plate carries edges of 0.084 mm and vertices of 0.168 mm
+where the file's carries 0.007 mm (bundle-dev-1082), and the item that
+leaves them is what this names. The slow edge/face pairs also give how far
+the edge lies from the face's surface.
 
 Skipped when the design is not there.
 
@@ -35,7 +49,51 @@ DESIGN = "5ef2dbd5"  # the design, by its content id
 SKIP = "f3d compare booleans probe: skipped"
 CUT_SECONDS = "30"  # each cut's time in the probe
 PROBE_SECONDS = 300  # each pair of bodies' probe in all
+# The fuzzy value of the second probe of a pair whose intersection stops:
+# above the plate's sampled deviation of 0.0257 mm (mitcad#5280).
+WIDER_FUZZY = "0.03"
 TRACE = re.compile(r"^import: (comparing |deviation of |compared in |\S+: material only in the replay)")
+STOPPED = re.compile(r"^intersection [0-9.]+ (stopped|failed)$")
+# The trace's item lines and the widest edge each item's change added
+# beside the file's (mitcad#5280: which item leaves the final plate's edges
+# of 0.084 mm and vertices of 0.168 mm, the file's 0.007 mm).
+ITEM = re.compile(r"^import: item (\d+): (.*)$")
+WIDEST = re.compile(r"^import: (.*): by the faces each changed, .*; the widest edge it added "
+                    r"([0-9.]+|NaN) mm, the file's ([0-9.]+|NaN) mm$")
+# Widest edges from this are printed; the first item over the import's
+# geometric tolerance (0.01 mm, mitcad#224) is named.
+WIDEST_SHOWN = 0.001
+GEOMETRIC_TOLERANCE = 0.01
+
+
+def widest_edges(out):
+    """The trace's widest edge of each checked definition's change, the
+    item's number (the row's #N) and name with it: those of WIDEST_SHOWN mm
+    or more, and the first item whose edge is wider than the import's
+    geometric tolerance."""
+    item = "?"
+    shown = 0
+    first = None
+    for line in out.splitlines():
+        found = ITEM.match(line)
+        if found:
+            item = f"#{found.group(1)} {found.group(2)}"
+            continue
+        found = WIDEST.match(line)
+        if not found:
+            continue
+        ours = float(found.group(2))
+        # (NaN, where the kernel did not tell, fails this too.)
+        if not ours >= WIDEST_SHOWN:
+            continue
+        shown += 1
+        words = f"{item}: {found.group(1)}: {ours:.4f} mm, the file's {found.group(3)} mm"
+        print(f"note widest edge: {words}")
+        if first is None and ours > GEOMETRIC_TOLERANCE:
+            first = words
+    print(f"note widest edge: {shown} checks of a change adding an edge of {WIDEST_SHOWN} mm or more")
+    print(f"note widest edge: the first item adding an edge wider than {GEOMETRIC_TOLERANCE} mm: "
+          f"{first or 'none'}")
 
 
 def content_id(path):
@@ -62,13 +120,13 @@ def find(wanted):
     return None
 
 
-def probe(program, replay, stored, out_path):
+def probe(program, replay, stored, out_path, extra):
     """The probe's lines on one pair of bodies, those printed by its time
     limit when it stops there."""
     with open(out_path, "w", encoding="utf-8") as out:
         try:
-            done = subprocess.run([program, replay, stored, "--seconds", CUT_SECONDS, "--pairs",
-                                   "--most", "20", "--report", "0.25"],
+            done = subprocess.run([program, replay, stored, "--seconds", CUT_SECONDS, "--most", "20",
+                                   "--report", "0.25"] + extra,
                                   stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_SECONDS)
             ending = f"exit {done.returncode}"
         except subprocess.TimeoutExpired:
@@ -105,6 +163,7 @@ def main():
     for line in out.splitlines():
         if TRACE.match(line):
             print(f"note {line[:600]}")
+    widest_edges(out)
     replays = sorted(glob.glob(os.path.join(dump, "final-*.replay.0.bin")))
     if not replays:
         print(f"note {DESIGN}: no final bodies written")
@@ -114,10 +173,16 @@ def main():
         if not os.path.exists(stored):
             continue
         name = os.path.basename(stem)
-        lines, ending = probe(options.probe, replay, stored, stem + ".probe.txt")
+        lines, ending = probe(options.probe, replay, stored, stem + ".probe.txt", ["--pairs", "--edges"])
         print(f"note {name} (a: the replay's body, b: the file's): the probe's {len(lines)} lines, {ending}")
         for line in lines:
             print(f"note {name}: {line}")
+        if not any(STOPPED.match(line) for line in lines):
+            continue
+        lines, ending = probe(options.probe, replay, stored, stem + ".wider.txt", ["--fuzzy", WIDER_FUZZY])
+        print(f"note {name} with fuzzy {WIDER_FUZZY} mm: the probe's {len(lines)} lines, {ending}")
+        for line in lines:
+            print(f"note {name} fuzzy {WIDER_FUZZY}: {line}")
     print("ok   a probe: its figures above, nothing checked")
     return 0
 

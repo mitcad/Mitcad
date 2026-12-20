@@ -23,6 +23,16 @@
 // (its axis, centre and radii), the body valid and its volume kept. The
 // dressup's join of faces on one surface then has the torus's area on one
 // torus (how many faces it makes of a whole turn is printed).
+//
+// As in the reported design, the small part also without the boss: a slot
+// cut through the boss down to the rounding's contact circle, the piece's
+// upper edge on the slot's floor. At the ends of the edges between the
+// pieces the boss's wall, the slot's floor and its side meet, not on one
+// surface, and the conversion left the piece apart from the torus beside
+// it, as where a rounding's contact passes from one face onto another
+// (mitcad#4542). The rounding's contact runs on along the wall's circle
+// there (contact_runs_on): the piece goes on the torus, and the join makes
+// the rounding one face round the whole turn, as the file has it.
 
 #include <cmath>
 #include <cstdio>
@@ -100,8 +110,9 @@ bool is_torus(const TopoDS_Shape& face) {
   return BRepAdaptor_Surface(TopoDS::Face(face)).GetType() == GeomAbs_Torus;
 }
 
-// The profile (see the header), in the xz plane.
-TopoDS_Face profile() {
+// The profile (see the header), in the xz plane; with `floor` without the
+// boss, its top a floor 3 up from the rounding inwards.
+TopoDS_Face profile(bool floor) {
   const double s = std::sqrt(0.5);
   const gp_Pnt a(10, 0, 0);
   const gp_Pnt b(40, 0, 0);
@@ -110,6 +121,7 @@ TopoDS_Face profile() {
   const gp_Pnt e(kMajor - kMinor, 0, kHeight);
   const gp_Pnt f(kMajor - kMinor, 0, 6);
   const gp_Pnt g(10, 0, 6);
+  const gp_Pnt h(10, 0, kHeight);
   const occ::handle<Geom_TrimmedCurve> arc =
       GC_MakeArcOfCircle(d, gp_Pnt(kMajor - s * kMinor, 0, kHeight - s * kMinor), e).Value();
   BRepBuilderAPI_MakeWire wire;
@@ -117,9 +129,14 @@ TopoDS_Face profile() {
   wire.Add(BRepBuilderAPI_MakeEdge(b, c).Edge());
   wire.Add(BRepBuilderAPI_MakeEdge(c, d).Edge());
   wire.Add(BRepBuilderAPI_MakeEdge(arc).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(e, f).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(f, g).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(g, a).Edge());
+  if (floor) {
+    wire.Add(BRepBuilderAPI_MakeEdge(e, h).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(h, a).Edge());
+  } else {
+    wire.Add(BRepBuilderAPI_MakeEdge(e, f).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(f, g).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(g, a).Edge());
+  }
   CHECK(wire.IsDone());
   BRepBuilderAPI_MakeFace face(wire.Wire(), true);
   CHECK(face.IsDone());
@@ -127,11 +144,13 @@ TopoDS_Face profile() {
 }
 
 // The ring revolved in two parts and fused, the small part's piece of the
-// torus a B-spline sewn back in its place; `piece` is its centre.
-ShapePtr ring_with_spline_piece(gp_Pnt& piece) {
+// torus a B-spline sewn back in its place; `piece` is its centre. With
+// `slot` the small part without the boss: a slot cut through the boss down
+// to the rounding's contact circle.
+ShapePtr ring_with_spline_piece(gp_Pnt& piece, bool slot) {
   const gp_Ax1 axis(gp::Origin(), gp::DZ());
-  const TopoDS_Face section = profile();
-  const TopoDS_Shape part = BRepPrimAPI_MakeRevol(section, axis, kPiece).Shape();
+  const TopoDS_Face section = profile(false);
+  const TopoDS_Shape part = BRepPrimAPI_MakeRevol(profile(slot), axis, kPiece).Shape();
   gp_Trsf turn;
   turn.SetRotation(axis, kPiece);
   const TopoDS_Shape turned = BRepBuilderAPI_Transform(section, turn, true).Shape();
@@ -205,9 +224,9 @@ int face_at(const Shape& shape, const gp_Pnt& at) {
   return -1;
 }
 
-void test_spline_piece_goes_on_the_torus_beside_it() {
+void spline_piece_goes_on_the_torus_beside_it(bool slot) {
   gp_Pnt at;
-  const ShapePtr body = ring_with_spline_piece(at);
+  const ShapePtr body = ring_with_spline_piece(at, slot);
   CHECK(body != nullptr);
   if (body == nullptr) {
     return;
@@ -241,7 +260,7 @@ void test_spline_piece_goes_on_the_torus_beside_it() {
   CHECK(BRepCheck_Analyzer(out->occt()).IsValid());
   const double before = volume_of(body->occt());
   const double after = volume_of(out->occt());
-  std::printf("rounding piece: volume %.9f before, %.9f after\n", before, after);
+  std::printf("rounding piece%s: volume %.9f before, %.9f after\n", slot ? " under the slot" : "", before, after);
   CHECK(std::abs(after - before) <= 1e-7 * std::abs(before));
   const int converted = face_at(*out, at);
   CHECK(converted >= 0);
@@ -290,16 +309,39 @@ void test_spline_piece_goes_on_the_torus_beside_it() {
   }
   // A quarter of the tube round the whole turn.
   const double whole = 2.0 * test::kPi * kMinor * (kMajor * test::kPi / 2.0 - kMinor);
-  std::printf("rounding piece: joined, %d torus faces of %.6f mm2 (the quarter tube %.6f)\n", tori, area, whole);
+  std::printf("rounding piece%s: joined, %d torus faces of %.6f mm2 (the quarter tube %.6f)\n",
+              slot ? " under the slot" : "", tori, area, whole);
   CHECK(tori >= 1);
+  // Under the slot one face round the whole turn, as the file has it: the
+  // other faces at the ends of the edges between the pieces (the boss's
+  // wall, the slot's floor and side) do not lie on one surface, but the
+  // rounding's contact runs on along the wall's circle there (the floor
+  // meets the wall on it; contact_runs_on), so the pieces are not kept
+  // apart as where a rounding's contact passes onto another face.
+  if (slot) {
+    CHECK(tori == 1);
+  }
   CHECK(std::abs(area - whole) < 1e-4);
   CHECK(BRepCheck_Analyzer(joined->occt()).IsValid());
+}
+
+void test_spline_piece_goes_on_the_torus_beside_it() {
+  spline_piece_goes_on_the_torus_beside_it(false);
+}
+
+// mitcad#4927: the reported design's piece lies under a slot cut through
+// the wall down to the rounding's contact circle; the walked faces'
+// conversion left it as a piece apart from the torus beside it (the faces
+// at the ends of the edge between them not on one surface).
+void test_spline_piece_under_a_slot_goes_on_the_torus() {
+  spline_piece_goes_on_the_torus_beside_it(true);
 }
 
 } // namespace
 
 MITCAD_BUNDLED_TEST(rounding_piece_on_its_torus) {
   test::guarded("spline_piece_goes_on_the_torus_beside_it", test_spline_piece_goes_on_the_torus_beside_it);
+  test::guarded("spline_piece_under_a_slot_goes_on_the_torus", test_spline_piece_under_a_slot_goes_on_the_torus);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

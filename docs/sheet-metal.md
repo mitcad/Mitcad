@@ -430,6 +430,47 @@ two bends. An ordinary Fillet or Chamfer on such a corner's thickness edge
 (`folded::dressup_corners`), so the body stays a sheet. CLI:
 `cli.sheet_corner_beside_bend`, `cli.sheet_corner_beside_bend_fillet`.
 
+The corner at the end of a bend whose panel side runs on along the bend
+line past the bend's end (mitcad#5653: a flange over part of an edge at
+Edge, a Tear's slit, the clearance square, between the bend's end and the
+panel's side) is the inside corner of the developed outline between that
+side and the bend's side. `corners::bend_end` finds it: a port to a bend
+ending within 0.001 mm of the corner's vertex (so the slit's own corners,
+which the view offers, are that corner), with a straight panel side on the
+bend line beginning within 0.001 mm of the port's end; the bend's side
+there is read with the bend developed. Its round or bevel is material added
+to the bend beyond its end, within its developed width, as a Sheet Cut with
+a rounded corner leaves it: a strip along the panel's side over the stretch
+the round takes is cut and added again, so that the side there is one
+boundary and the slit is closed; the tool is united with the bend's chart
+(the bend developed, `planar_map`); and `join_along` adds a port for each
+stretch where a straight boundary of the panel and one of the bend lie on
+the bend line together, its axial positions those of the bend's port that
+ends there, carried on along the line. Refused in words when the round
+takes more than the panel's side or the bend's side allows. A corner
+beside a bend whose other side is an arc is rounded between the bend's side
+in the developed outline and the arc (`round_beside_arc`, removed with
+`developed_cut`); such a corner is found before the line-arc round of a
+panel without a bend, which would round it against the tangent line. A
+side square to the bend line runs on straight into the bend's side: there
+is no corner in the flat outline, and the refusal says so. Corner Round and
+Corner Chamfer word every refusal as `corner_limit` does for an ordinary
+Fillet (`corner_refusal`). A corner's two sides are found as they meet
+(`corners::corner_sides`): when its curve and piece do not name a side
+alone (the panel's side keeps one piece number on its stretches on both
+sides of a bend over part of it, mitcad#3726), the one place in the
+panel's outline where the incoming curve runs into the outgoing one is the
+corner, as the view picks it. CLI: `cli.sheet_corner_bend_end`.
+On a reporter's design that builds one bracket twice, once with a Sheet Cut
+Across Bends whose rectangle's corner on the bend line is rounded and once
+as a Face and a Flange At Edge with a Start Offset and a Tear (mitcad#5734),
+Corner Round of the cut's radius on the second body's corner gives the first
+body's volume and Flat Pattern area within 0.01 %, and the Flat Pattern's
+arc there has the cut's radius and sweep, and its centre and ends lie as far
+from the bend's tangent lines, within 0.01 mm
+(`cli.sheet_corner_bend_end_reported`, skipped without
+`MITCAD_MITCAD_REPORTED`).
+
 An ordinary Fillet or Chamfer on corners away from every bend (mitcad#3456:
 the inside corners at the back of a flange's relief) goes the same way when
 each corner lies between two straight boundaries of its panel that no port
@@ -1372,7 +1413,13 @@ sheets unfold, refold and have a Flat Pattern:
   K=0.3, 50 wide: setbacks 3 and 5, straights 37, 22 and 25, `8400 + 400
   pi` folded, `8400 + 360 pi` developed, the material on the left, the
   width reversed, back rules, a thickness edit (`4300 + 175 pi`), one line,
-  the refusals, a flange on its last panel, reopened. Its options
+  the refusals, a flange on its last panel, reopened. An arc of the chain
+  between two lines, tangent to both (mitcad#5489), is the bend at their
+  virtual sharp with the arc as its surface on the chain: inside radius the
+  arc's (chain inside) or the arc's less the thickness (chain outside), the
+  panels the lines as drawn; CLI `sheet_contour_arc` (`7000 + 550 pi`
+  folded for a quarter arc of 10 between lines of 40 and 30, 50 wide,
+  t=2). Its options
   (mitcad#3317): a centred wall (`side: center`) is built as the chain
   moved half the thickness to the left of travel (each line moved square
   to itself, the corners where the moved lines meet) with the material on
@@ -1809,7 +1856,13 @@ outline (reference/sheet-metal.md, "A flange's profile sketch").
   copy of the document (its values may be expressions), computes the frame
   against the sheet at the marker, and adds a hidden `flange_wall`
   construction plane and a sketch on it with the rectangle of the current
-  length and width, its corners on the bend line fixed (one undo step); for
+  length and width, its corners on the bend line fixed (one undo step); a
+  width from the middle past the boundary's ends gives the outline
+  `wall_region` builds instead (mitcad#5465, `flange_profile_layout`: the
+  side on the bend line over the bend's span, each overhang's step at the
+  root and its reach past the end up to the wall's length, 8 or 6 lines,
+  its far side at the wall length dimensioned from the bend line), so the
+  profile as it opens gives the flange as it was; for
   a definition with a profile it puts that profile's plane back onto the
   wall (a fixed plane becomes a `flange_wall` plane). The Flange panel's
   Edit Profile runs it and opens the sketch while the panel waits
@@ -1838,10 +1891,15 @@ outline (reference/sheet-metal.md, "A flange's profile sketch").
   plane following the wall after the Face is narrowed and the angle
   changed, within 1e-6 mm of a profile made anew there; an earlier
   design's fixed plane made a flange-wall plane when opened, or on Edit
-  Profile when another sketch shares it);
+  Profile when another sketch shares it; a width from the middle past the
+  edge drawn with its overhangs, one overhang with the width's own root, a
+  width within the edge as its rectangle);
   CLI `cli.sheet_flange_profile` (volumes and Flat Pattern areas of the
   rectangular and the tapered wall, the Face narrowed and the angle changed
-  without a warning, the warning for a profile on the XY plane); `tools/ui-sheet-flange-profile-test.sh`
+  without a warning, the warning for a profile on the XY plane; a width
+  past the edge whose fresh profile keeps its volume and Flat Pattern);
+  the reported tab-and-slot lip (`sheet-flange-tab-slot-reported-test.py`:
+  Edit Profile's outline with only the slots added); `tools/ui-sheet-flange-profile-test.sh`
   and the ctest `app.ui-windows-sheet-flange-profile`.
 
 ### A flange on several edges (mitcad#1872)
@@ -1864,6 +1922,18 @@ several edges"). `sheet/folded/flange_edges.rs`:
   geometry for each edge (its port frame and the wall's plane from the
   construction at the edge's start) is worked out on the input sheet, so
   the corners do not depend on the order the edges are built in.
+- **Edges in one line** (mitcad#5746, `runs`). Two picked edges next to
+  each other in a loop of one face, the second starting where the first
+  ends and running on in its line (a straight side split in two, as by a
+  Face joined in the face's plane whose side continues the face's), are no
+  corner: they are one edge of the flange, its port frame from the run's
+  start to its end (`edge_frame`), one bend and one wall along all of it,
+  as a flange with `run` (mitcad#2117), no miter, no corner gap and no
+  recorded gap between them. The run takes the slot of its edge first in
+  the list (the `sheet_flange_corners` query names it by that index too;
+  `corner_miters` are read by run, one between two edges of a run left
+  out). Edges in one line on two faces (a seam between them) still meet at
+  a corner mitred as before.
 - **Miters as half-spaces.** A corner gives each of its two flanges a
   half-space (`Keep`) its material keeps to. Bisect: the plane through
   the point where the walls' mid-thickness root lines come closest,
@@ -3035,6 +3105,53 @@ second choice.
   bend's arc at K 0; an open Hem at the other; a developed cut on no facet
   refused).
 
+#### Faces as picks, and Contour Roll's cuts (mitcad#5356)
+
+- **Picks.** `pick::parse_face` takes a lofted flange's `lofted_front(i)`
+  and `lofted_back(i)` as the surface of its one panel (slot 0), so Sheet
+  Cut's Face and the Flat Pattern's Fixed Face take any front or back face
+  of the transition (the cut's direction comes from the facet its sketch
+  lies on, not from the face picked). A contour roll's faces are the
+  revolve's `side(c<k>)`: `pick::rolled_face` takes the section's front
+  curves (`k` 1 to `m`, `m` the roll's pieces) and back curves (`m + 2` to
+  `2m + 1`) as its panel's surface; the lines across the section's ends and
+  the roll's start and end are walls no sheet feature takes on a roll. The
+  UI (`SheetCommands.cpp`, `isPanelSurface`) accepts them where a flat
+  face of a sheet is taken as its panel: Sheet Cut's Face, the straight
+  cut's Body and the Flat Pattern's Fixed Face; the other sheet features
+  keep their picks.
+- **Cuts on a contour roll** (`lofted_cut.rs`, `Developed`). A roll of its
+  own (its chart the sheet's only one; `folded::read_rolled`) is cut as a
+  lofted flange's sheet is: developed from a sketch on the front or the
+  back plane of a flat region (`roll::flat_side`: a line piece of the
+  section at constant `h`, the plane across the axis within 1 µm and
+  parallel to 1e-9), straight along the sketch's normal, or by an ordinary
+  feature's hole (`rederive::adapted`); the sheet is then `rederived`. A
+  body point lies on the roll's chart when `RolledEmbedding::coordinates`
+  maps it back onto itself within 0.1 µm (not past the profile's ends);
+  the material direction is the chart's tangent frame's. A cut's front
+  edge is laid as a line where its 65 laid points lie on one (0.1 nm, in
+  order), otherwise as the spline through them; its walls must be square
+  to the sheet as on a lofted flange (0.01 mm), so a cut through a curved
+  region from a straight sketch is refused in words. The Flat Pattern is
+  the chart with its holes (`curved::developed`).
+- **Not yet.** Across Bends on either body (a lofted flange's folds and a
+  roll's arcs), the Flat Pattern laid out by the picked face (the blank
+  keeps the chart's own frame), Corner Round and Corner Chamfer on either
+  body (the panel says so on a pick), and every feature on a roll joined
+  to a sheet's edge.
+- **Tests.** `pick_tests.rs` (the lofted names; a roll's front and back
+  names and its walls refused), `roll_tests.rs` (`flat_side` on a ring
+  and a cylinder; a mock roll's faces picked as its panel),
+  `lofted_cut_tests.rs` (a roll's points located on its chart and back, a
+  radial edge laid as a line, a circle as a closed spline, laid points on
+  a line), `cli.sheet_lofted_flange_sheet_features` (the lofted faces as
+  picks), `cli.sheet_contour_roll_cut` (a ring: a developed Sheet Cut, a
+  straight one and an Extrude's hole, each a loop of the blank of the area
+  the chart's map gives; a sketch off the flat regions and a slanted cut
+  refused) and `ui-sheet-lofted-flange-cut` (Sheet Cut and Flat Pattern
+  picking a lofted flange's face).
+
 ### Bead (mitcad#2645)
 
 A bead is a stiffening rib pressed into one flat panel along a centre line
@@ -3310,9 +3427,11 @@ by converting a solid's cylindrical or conical face
   when its inside is the back), its allowance the arc's developed width,
   the centre line and the tangent lines from x = 0 to the blank's length.
 - **Other features.** `folded::read_any` refuses a rolled sheet in words
-  for every sheet metal feature, and so does the re-derivation after an
-  ordinary feature; the sheet is changed by editing the contour roll.
-  Holes, flanges on its edges and refolding are follow-ups.
+  for every sheet metal feature but Sheet Cut; the sheet is changed by
+  editing the contour roll. Sheet Cut and the holes and cuts of ordinary
+  features through its thickness are taken (mitcad#5356, see "Faces as
+  picks, and Contour Roll's cuts" under Lofted Flange). Flanges on its
+  edges, corners and refolding are follow-ups.
 - **Tests.** `roll_tests.rs`, `sheet_rolled.rs`'s own test,
   `sheet_contour_roll.rs`'s checks and `cli.sheet_contour_roll` (see
   `reference/sheet-metal.md`).

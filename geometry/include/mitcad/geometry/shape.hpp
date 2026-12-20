@@ -198,6 +198,18 @@ public:
   // aside, in index order: find_edges without the order it numbers them
   // by, which measures every one.
   std::vector<int> matching_edges(const std::string& reference) const;
+  // The vertices where faces matching a vertex reference's faces meet, its
+  // "#k" left aside, in index order: find_vertices without the order it
+  // numbers them by. A large shape goes through the vertices of the faces
+  // its first face reference names, not every vertex (mitcad#5736: a pick
+  // test asked about each of a body's thousands of vertices, and each
+  // lookup compared every vertex's faces).
+  std::vector<int> matching_vertices(const std::string& reference) const;
+  // Whether an edge or vertex reference resolves to a sub-shape of this
+  // shape: find_edges or find_vertices is not empty, found without the
+  // geometric order, which measures each candidate (mitcad#5736).
+  bool resolves_edge(const std::string& reference) const;
+  bool resolves_vertex(const std::string& reference) const;
 
   // Volume, area and centre {volume, area, x, y, z} once query.cpp's
   // mass_properties has measured them; the shape never changes, and the
@@ -452,6 +464,9 @@ private:
   // == b also the free curves whose own name matches it (mitcad#3441).
   std::vector<int> edges_between(const std::string& a, const std::string& b) const;
   bool vertex_matches(int i, const NameList& faces) const;
+  // The vertices that match a vertex name's faces (vertex_matches), in
+  // index order; through m_faceVertices on a large shape.
+  std::vector<int> vertices_at(const NameList& faces) const;
   std::vector<int> sorted_edges(std::vector<int> edges) const;
   std::vector<int> sorted_vertices(std::vector<int> vertices) const;
 
@@ -494,6 +509,9 @@ private:
   // compared with every edge's faces).
   using FaceEdges = std::vector<std::vector<int>>;
   LazyValue<std::shared_ptr<const FaceEdges>> m_faceEdges;
+  // A large shape's vertices of each face (from m_vertexFaces), made the
+  // first time a vertex is looked for (mitcad#5736), as m_faceEdges.
+  LazyValue<std::shared_ptr<const FaceEdges>> m_faceVertices;
   bool m_unified = false;
   std::vector<std::array<std::string, 2>> m_keptApart;
   std::vector<std::string> m_notes;

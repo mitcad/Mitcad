@@ -39,41 +39,6 @@
 namespace mitcad::sketch {
 namespace {
 
-// The clipboard type of a sketch fragment: the model's `sketch_fragment`
-// answer as JSON. Nothing else goes with it (no text), so other
-// applications see nothing they would take for theirs.
-const char* const kSketchFragmentMime = "application/x-mitcad-sketch-fragment+json";
-
-// The last fragment copied in this run, for a system clipboard that cannot
-// be written (a session without a desktop, as the Windows UI tests' SSH
-// session 0): used only while the clipboard holds nothing at all, so that
-// what another application copied since is never replaced by it.
-QByteArray& keptFragment() {
-  static QByteArray kept;
-  return kept;
-}
-
-// The sketch fragment the clipboard holds, empty when it holds none;
-// `source` says where it was found, for the log.
-QByteArray clipboardFragment(QString* source = nullptr) {
-  const QClipboard* clipboard = QGuiApplication::clipboard();
-  const QMimeData* data = clipboard != nullptr ? clipboard->mimeData() : nullptr;
-  const QString type = QString::fromLatin1(kSketchFragmentMime);
-  if (data != nullptr && data->hasFormat(type)) {
-    if (source != nullptr) {
-      *source = QStringLiteral("the clipboard");
-    }
-    return data->data(type);
-  }
-  if ((data == nullptr || data->formats().isEmpty()) && !keptFragment().isEmpty()) {
-    if (source != nullptr) {
-      *source = QStringLiteral("the application (the clipboard is empty)");
-    }
-    return keptFragment();
-  }
-  return {};
-}
-
 V2 pointOf(const QJsonValue& value) {
   const QJsonArray xy = value.toArray();
   return V2{xy.at(0).toDouble(), xy.at(1).toDouble()};
@@ -157,18 +122,10 @@ public:
     m_held = heldOf(m_answer);
     m_base = pointOf(m_answer.value(QStringLiteral("base")));
     m_at = m_base;
-    for (const QJsonValue& line : m_answer.value(QStringLiteral("outline")).toArray()) {
-      std::vector<V2> points;
-      for (const QJsonValue& p : line.toArray()) {
-        points.push_back(pointOf(p));
-      }
-      if (points.size() >= 2) {
-        m_outline.push_back(std::move(points));
-      }
-    }
-    for (const QJsonValue& p : m_answer.value(QStringLiteral("points")).toArray()) {
-      m_points.push_back(pointOf(p));
-    }
+    // A drawing's copy shows what comes as construction geometry as such
+    // (mitcad#5190).
+    m_outline = pastePaths(m_answer);
+    m_points = pastePoints(m_answer);
   }
 
   QString name() const override { return QObject::tr("Paste"); }
@@ -228,13 +185,13 @@ public:
 
   void paint(ToolPreview& preview) const override {
     const V2 by = target(m_at) - m_base;
-    for (const std::vector<V2>& line : m_outline) {
+    for (const PastePath& line : m_outline) {
       std::vector<V2> moved;
-      moved.reserve(line.size());
-      for (const V2& p : line) {
+      moved.reserve(line.points.size());
+      for (const V2& p : line.points) {
         moved.push_back(p + by);
       }
-      preview.add(std::move(moved));
+      preview.add(std::move(moved), line.construction ? ToolPreview::Style::Construction : ToolPreview::Style::Draw);
     }
     for (const V2& p : m_points) {
       preview.points.push_back(p + by);
@@ -262,9 +219,17 @@ private:
   // base point on a point or a curve, it is held there in the same step
   // (mitcad#1645).
   bool place(const V2& at, const Snap& snap) {
+    // A drawing's copy goes in through the sketch's DXF import
+    // (mitcad#4754): plain curves, points and texts.
+    const bool drafting = m_answer.value(QStringLiteral("drafting_clip")).isObject();
     SketchOp op(m_c);
-    QJsonObject cmd = op.command(QStringLiteral("sketch.paste"));
-    cmd.insert(QStringLiteral("fragment"), m_answer.value(QStringLiteral("fragment")));
+    QJsonObject cmd =
+        op.command(drafting ? QStringLiteral("drafting_to_sketch") : QStringLiteral("sketch.paste"));
+    if (drafting) {
+      cmd.insert(QStringLiteral("clip"), m_answer.value(QStringLiteral("drafting_clip")));
+    } else {
+      cmd.insert(QStringLiteral("fragment"), m_answer.value(QStringLiteral("fragment")));
+    }
     cmd.insert(QStringLiteral("at"), xy(at));
     QJsonObject result;
     if (!op.run(cmd, &result)) {
@@ -281,11 +246,30 @@ private:
     }
     const int kept = result.value(QStringLiteral("kept")).toInt();
     const int leftOut = result.value(QStringLiteral("left_out")).toInt();
-    qDebug().noquote() << QStringLiteral("Pasted %1 into %2 at %3: %4 constraint(s) and dimension(s) kept, %5 left out")
-                              .arg(m_made.join(QStringLiteral(", ")), m_c.model().name, text(at))
-                              .arg(kept)
-                              .arg(leftOut);
     m_notes.clear();
+    if (drafting) {
+      qDebug().noquote() << QStringLiteral("Pasted %1 into %2 at %3: %4 curve(s), %5 point(s), %6 text(s) of a "
+                                           "drawing, %7 left out")
+                                .arg(m_made.join(QStringLiteral(", ")), m_c.model().name, text(at))
+                                .arg(result.value(QStringLiteral("curves")).toInt())
+                                .arg(result.value(QStringLiteral("points")).toInt())
+                                .arg(result.value(QStringLiteral("text_count")).toInt())
+                                .arg(leftOut);
+      // What came as construction geometry (mitcad#5190).
+      qDebug().noquote() << QStringLiteral("Pasted as construction: %1 curve(s), %2 center line(s), %3 point(s)")
+                                .arg(result.value(QStringLiteral("construction")).toInt())
+                                .arg(result.value(QStringLiteral("center_lines")).toInt())
+                                .arg(result.value(QStringLiteral("construction_points")).toInt());
+      if (leftOut > 0) {
+        m_notes << QObject::tr("%n drafting entities a sketch has no place for left out", nullptr, leftOut);
+      }
+    } else {
+      qDebug().noquote() << QStringLiteral(
+                                "Pasted %1 into %2 at %3: %4 constraint(s) and dimension(s) kept, %5 left out")
+                                .arg(m_made.join(QStringLiteral(", ")), m_c.model().name, text(at))
+                                .arg(kept)
+                                .arg(leftOut);
+    }
     // In plain words (mitcad#1612).
     m_notes << shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages"));
     return true;
@@ -340,22 +324,11 @@ private:
   V2 m_base;
   V2 m_at;
   Snap m_snap; // where the pointer snapped last
-  std::vector<std::vector<V2>> m_outline;
+  std::vector<PastePath> m_outline;
   std::vector<V2> m_points;
 };
 
 } // namespace
-
-void putSketchFragment(const QByteArray& json) {
-  keptFragment() = json;
-  if (QClipboard* clipboard = QGuiApplication::clipboard()) {
-    auto* data = new QMimeData;
-    data->setData(QString::fromLatin1(kSketchFragmentMime), json);
-    clipboard->setMimeData(data); // the clipboard owns it
-  }
-}
-
-QByteArray sketchFragmentOnClipboard(QString* source) { return clipboardFragment(source); }
 
 void SketchController::copySelection() {
   const QStringList items = selectedGeometry(*this);
@@ -391,11 +364,46 @@ void SketchController::cutSelection() {
   qDebug().noquote() << QStringLiteral("Deleted %1").arg(items.join(QStringLiteral(", ")));
 }
 
-bool SketchController::canPaste() const { return !clipboardFragment().isEmpty(); }
+bool SketchController::canPaste() const {
+  return !sketchFragmentOnClipboard().isEmpty() || !draftingClipOnClipboard().isEmpty();
+}
 
 void SketchController::paste() {
   QString source;
-  const QByteArray json = clipboardFragment(&source);
+  const QByteArray json = sketchFragmentOnClipboard(&source);
+  // A drawing's copy (mitcad#4754): its entities as a sketch takes them,
+  // placed as a fragment is.
+  const QByteArray clip = json.isEmpty() ? draftingClipOnClipboard(&source) : QByteArray();
+  if (!clip.isEmpty()) {
+    const QJsonObject clipObject = QJsonDocument::fromJson(clip).object();
+    QJsonObject answer;
+    try {
+      answer = m_host.queryObject(
+          {{QStringLiteral("query"), QStringLiteral("drafting_clip_outline")}, {QStringLiteral("clip"), clipObject}});
+    } catch (const std::exception& e) {
+      error(tr("Could not paste: %1").arg(errorText(e)));
+      return;
+    }
+    const int count = answer.value(QStringLiteral("entities")).toInt();
+    const int leftOut = answer.value(QStringLiteral("left_out")).toInt();
+    qDebug().noquote() << QStringLiteral("Paste: drafting entities from %1, %2 for the sketch, %3 left out, base "
+                                         "point at %4")
+                              .arg(source)
+                              .arg(count)
+                              .arg(leftOut)
+                              .arg(text(pointOf(answer.value(QStringLiteral("base")))));
+    if (count == 0) {
+      error(tr("The drafting entities on the clipboard have nothing a sketch can hold."));
+      return;
+    }
+    // What the preview shows as construction geometry (mitcad#5190).
+    qDebug().noquote() << QStringLiteral("Paste preview: %1 construction curve(s), %2 construction point(s)")
+                              .arg(answer.value(QStringLiteral("construction")).toArray().size())
+                              .arg(answer.value(QStringLiteral("construction_points")).toArray().size());
+    answer.insert(QStringLiteral("drafting_clip"), clipObject);
+    startTool(std::make_unique<PasteTool>(*this, answer));
+    return;
+  }
   if (json.isEmpty()) {
     qDebug().noquote() << QStringLiteral("Paste: the clipboard holds no sketch geometry");
     hint(tr("The clipboard holds no sketch geometry: copy some first (%1).")

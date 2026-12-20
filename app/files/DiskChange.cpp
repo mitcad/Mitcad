@@ -11,16 +11,6 @@
 
 #include "Autosave.hpp"
 
-#ifdef Q_OS_WIN
-#include <QDir>
-
-#include <cstdint>
-
-#include <fcntl.h>
-#include <io.h>
-#include <windows.h>
-#endif
-
 namespace mitcad {
 namespace {
 
@@ -28,26 +18,8 @@ constexpr qint64 kPiece = 1024 * 1024;
 
 } // namespace
 
-bool openToRead(QFile& file) {
-#ifdef Q_OS_WIN
-  const QString native = QDir::toNativeSeparators(file.fileName());
-  HANDLE handle = CreateFileW(reinterpret_cast<const wchar_t*>(native.utf16()), GENERIC_READ,
-                              FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-                              FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (handle != INVALID_HANDLE_VALUE) {
-    const int descriptor = _open_osfhandle(reinterpret_cast<std::intptr_t>(handle), _O_RDONLY | _O_BINARY);
-    if (descriptor < 0) {
-      CloseHandle(handle);
-    } else if (file.open(descriptor, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
-      return true;
-    } else {
-      _close(descriptor);
-    }
-  }
-  // As Qt opens it (a path too long for the above), or why it cannot be.
-#endif
-  return file.open(QIODevice::ReadOnly);
-}
+// openToRead is in OpenToRead.cpp (mitcad#5703: mitcad-cli reads a
+// design's owner file with it too).
 
 std::optional<QString> digestOfFile(const QString& path, const std::function<bool()>& canceled) {
   QFile file(path);

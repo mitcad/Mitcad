@@ -83,6 +83,11 @@ pub(super) const COMMANDS: &[&str] = &[
     "set_body_grain",
     // The eye of a joint's row (mitcad#4351).
     "set_joint_shown",
+    // Display States (mitcad#5530).
+    "add_display_state",
+    "apply_display_state",
+    "rename_display_state",
+    "delete_display_state",
 ];
 
 /// A selection set's member (mitcad#2192): a body, a feature, or an
@@ -453,6 +458,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
     let group = || json!({"type": "string", "minLength": 1, "description": "The timeline group by its name"});
     let analysis =
         || json!({"type": "string", "minLength": 1, "description": "The analysis by its name"});
+    let display_state = || json!({"type": "string", "minLength": 1, "description": "The Display State by its name"});
     let spec = match name {
         "reorder_feature" => json!({
             "description": "Moves a feature to another timeline position; refused when it would come before what it depends on.",
@@ -595,7 +601,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "perspective": flag(false, "A perspective view (else orthographic)"),
                 "orthographic_faces": flag(false, "Perspective with Orthographic Faces: orthographic while the view looks along a face direction"),
                 "height": {"type": "number", "exclusiveMinimum": 0, "description": "The height the view shows, mm"},
-                "replace": flag(false, "Replace a view of the same name instead of refusing")
+                "replace": flag(false, "Replace a view of the same name instead of refusing"),
+                "display_state": text("A Display State by its name that the view brings with its camera; left out: the camera alone")
             },
             "required": ["eye", "target", "up", "height"],
             "examples": [{"cmd": "add_named_view", "name": "Front", "eye": [0, -200, 0], "target": [0, 0, 0], "up": [0, 0, 1], "height": 120}]
@@ -658,14 +665,26 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "delete_center_of_mass"}]
         }),
         "set_view_show" => json!({
-            "description": "View > Show of the whole design: shows or hides every origin, construction feature or sketch whatever their own light bulbs say; a kind left out stays as it is.",
+            "description": "View > Show: shows or hides kinds of items whatever their own light bulbs say, in the whole design or, with occurrence, in that occurrence and everything below it (linked components too); a kind left out stays as it is. What an occurrence's kinds hide adds to what the whole design's hide. No light bulb changes; one undo step unless nothing changes.",
             "properties": {
                 "origins": {"type": "boolean", "description": "The design's origin and the joint origins"},
-                "construction": {"type": "boolean", "description": "Construction planes, axes and points"},
-                "sketches": {"type": "boolean", "description": "Sketches"}
+                "construction": {"type": "boolean", "description": "Planes, axes, points and curves together"},
+                "sketches": {"type": "boolean", "description": "Planar and 3D sketches together"},
+                "planes": {"type": "boolean", "description": "Construction planes"},
+                "axes": {"type": "boolean", "description": "Construction axes and coordinate systems"},
+                "points": {"type": "boolean", "description": "Construction points"},
+                "curves": {"type": "boolean", "description": "Intersection Curves and the other curve features"},
+                "planar_sketches": {"type": "boolean", "description": "Planar sketches"},
+                "sketches_3d": {"type": "boolean", "description": "3D sketches"},
+                "surface_bodies": {"type": "boolean", "description": "Surface bodies (also left out of Export's Visible bodies)"},
+                "mesh_bodies": {"type": "boolean", "description": "Mesh bodies (also left out of Export's Visible bodies)"},
+                "joints": {"type": "boolean", "description": "The frames of joints and as-built joints"},
+                "annotations": {"type": "boolean", "description": "The design's annotations; the whole design only"},
+                "occurrence": text("An occurrence by its path from the root (O1/O4), name or uid: the kinds in it and below it; the whole design when left out or empty")
             },
             "required": [],
-            "examples": [{"cmd": "set_view_show", "sketches": false}]
+            "examples": [{"cmd": "set_view_show", "sketches": false},
+                         {"cmd": "set_view_show", "planes": false, "surface_bodies": false, "occurrence": "O1"}]
         }),
         "set_folder_visible" => json!({
             "description": "The eye of a component's Bodies, Sketches or Construction folder, of its origin and joint origins (origins), or of the root's Annotations folder: a hidden folder hides all it holds. The Joints folder (joints) is hidden until shown: shown, it draws the frames of every joint of the component.",
@@ -1032,6 +1051,36 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["joint", "shown"],
             "examples": [{"cmd": "set_joint_shown", "joint": "F7", "shown": true}]
+        }),
+        "add_display_state" => json!({
+            "description": "Saves the display as it is now as a Display State in the design: View > Show's kinds (the whole design's and each occurrence's), the folders' eyes, Isolate, the Origin folder and the light bulbs of features, bodies and occurrences. One undo step unless nothing changes. Result: name.",
+            "properties": {
+                "name": text("Its name; the next free DisplayState<n> when left out"),
+                "replace": flag(false, "Replace a state of the same name instead of refusing")
+            },
+            "required": [],
+            "examples": [{"cmd": "add_display_state", "name": "Review"}]
+        }),
+        "apply_display_state" => json!({
+            "description": "Brings a Display State back in one undo step: the display as saved and the saved light bulbs of the items still there; items added after it keep theirs.",
+            "properties": {"name": display_state()},
+            "required": ["name"],
+            "examples": [{"cmd": "apply_display_state", "name": "Review"}]
+        }),
+        "rename_display_state" => json!({
+            "description": "Renames a Display State; the named views that bring it follow.",
+            "properties": {
+                "name": display_state(),
+                "new_name": {"type": "string", "minLength": 1, "description": "Its new name"}
+            },
+            "required": ["name", "new_name"],
+            "examples": [{"cmd": "rename_display_state", "name": "Review", "new_name": "Customer"}]
+        }),
+        "delete_display_state" => json!({
+            "description": "Deletes a Display State; the named views that brought it keep their cameras alone.",
+            "properties": {"name": display_state()},
+            "required": ["name"],
+            "examples": [{"cmd": "delete_display_state", "name": "Review"}]
         }),
         _ => return None,
     };

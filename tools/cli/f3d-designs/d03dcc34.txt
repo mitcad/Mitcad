@@ -21,12 +21,11 @@
 # #0 is an empty base feature (skipped, nothing to build).
 parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27
 check time: 85
-# Out of the test (bundle-dev-962, 16.12.2026): with the letters' pieces
-# selected, #17 falls back: every profile loop through the points where
-# the circle crosses those two letters is refused ("it does not connect to
-# the previous segment of its loop"), the pieces' own regions and the
-# circle's alike; the other items are parametric. Why the loops do not
-# close is being traced under mitcad#5104 (the trace names each such
-# loop's widest step and shortest piece); the line goes when #17 is
-# parametric.
-out of the test: item #17 falls back, its letters' pieces make profile loops that do not close (mitcad#5104)
+# Back in the test (mitcad#5497): with the letters' pieces selected, #17
+# fell back in bundle-dev-962 (16.12.2026): every profile loop through the
+# points where the circle crosses those two letters was refused ("it does
+# not connect to the previous segment of its loop"). Each edge of the
+# file's letters is one curve of its Bézier pieces, and the text's profile
+# curve read its control points as one curve of a higher degree, off the
+# letter by up to 0.13 mm where the circle crossed it. Since mitcad#5497
+# the profile curve takes such an edge as its pieces, one edge still.

@@ -17,7 +17,8 @@
 # Light's list chooses the environment's or a light's settings, an appearance from the library goes to a
 # body, two shots are saved, renamed and looked through, Check Now
 # finds the hidden body, and Render All Shots renders both shots with 4
-# samples into the design's folder. Cycles renders on the CPU. A picture
+# samples into the design's folder, the live view resting meanwhile
+# (mitcad#5741). Cycles renders on the CPU. A picture
 # of each stage in a 1024 x 768 window (render-look.png, render-light.png,
 # render-frame.png, render-output.png) is kept in the pictures folder
 # (ui-render-workspace-pictures in MITCAD_UI_LOG_DIR or build/).
@@ -66,6 +67,15 @@ run_layout() {
   ui_expect_log 'Render settings field environment.strength at ' "the environment's settings docked ($1)"
   ui_expect_log 'Render light light1 added (point)' "a light from the Light group's Add Light ($1)"
   ui_expect_log 'Render all shots done: 2 of 2' "both shots rendered ($1)"
+  # The live view rests while the Output stage renders (mitcad#5741): a
+  # rest that begins ends, and no camera or scene is sent meanwhile.
+  awk '
+    /^Rendered view rests during an output render: / { resting = 1; rests++ }
+    /^Rendered view rests no longer/ { if (resting) ended++; resting = 0 }
+    resting && /^Render (view [0-9]+: (orthographic|perspective) |scene [0-9]+: )/ { print "sent while resting: " $0; bad = 1 }
+    END { if (rests == 0 || ended != rests || bad) exit 1 }
+  ' "$UI_LOG" || ui_fail "the live view did not rest during the output renders ($1)"
+  echo "ok   the live view rested during the output renders ($1)"
   for shot in Shot1 Hero; do
     [ -s "$MITCAD_TEST_WORK/render-workspace-$shot.png" ] || ui_fail "no image of $shot ($1)"
   done

@@ -65,6 +65,9 @@ public:
   // Whether there is anything to choose (a form, or a table of options or
   // of more than one row); else the card shows no options.
   bool hasOptions() const { return m_form != nullptr || m_chooser != nullptr; }
+  // The design's form, null for the choosers (the card lines its own
+  // inputs up with it, mitcad#5567).
+  ParameterForm* form() const { return m_form; }
   // insert_component's `library.config`: the row the values match, else
   // the row chosen; empty for none.
   QString config() const;

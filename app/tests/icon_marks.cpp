@@ -45,6 +45,7 @@ const Inside kInside[] = {
     {"property-sets", 6.0, 12.0, "the back card's left edge under the front card"},
     {"design-properties", 15.8, 16.0, "the page's right edge under the information mark"},
     {"properties", 15.9, 15.0, "the body's right edge under the information mark"},
+    {"feedback-region", 17.5, 10.0, "the region's corner under its handle"}, // mitcad#5573
 };
 
 constexpr int kSide = 96; // four pixels to a unit of the 24 grid

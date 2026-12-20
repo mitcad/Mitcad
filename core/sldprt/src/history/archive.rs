@@ -114,7 +114,7 @@ pub(crate) fn declaration_before(d: &[u8], at: usize) -> Option<String> {
 }
 
 /// The class index a reference before `at` names.
-fn reference_before(d: &[u8], at: usize) -> Option<u32> {
+pub(crate) fn reference_before(d: &[u8], at: usize) -> Option<u32> {
     if at >= 6 && d[at - 6] == 0xff && d[at - 5] == 0x7f {
         let big = u32_at(d, at - 4)?;
         if big & 0x8000_0000 != 0 {

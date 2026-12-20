@@ -67,6 +67,11 @@ public:
   static bool windowMenuBarShown();
   // Saves the choice and applies it to every open frame; false if unchanged.
   static bool setWindowMenuBarShown(bool shown);
+  // Whether the design tab `index` shows its name whole, as wide as it
+  // asks for (mitcad#5570, the UI tests' expect-document-frame-tab-name-whole);
+  // `detail` says what it shows ("tab 104 of 115 px in a bar 104 px wide,
+  // its name elided").
+  bool documentTabNameWhole(int index, QString* detail) const;
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
   void closeEvent(QCloseEvent* event) override;

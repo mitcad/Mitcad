@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# Two thickness edges of a sheet picked one after another into one set
+# (mitcad#5463, cloud report #2085), on the reported design with its Home
+# view looking into the slot cut last (pick-short-edges-reported.json):
+# the slot's bottom corners have 2 mm thickness edges between its walls,
+# at x -86 and x -46, y 0 to 2, z -19.5638. In Fillet's Edges the reporter
+# had one corner's edge and could pick faces but not the other corner's
+# edge.
+#   1. Chamfer: both corners' edges clicked one after another, each a
+#      thickness edge between two walls of the slot (faces of F67); OK
+#      chamfers them; undone.
+#   2. Fillet: the same two, OK rounds them.
+# Run by tools/ui-pick-short-edges-reported-test.sh.
+expect-ever 'View area'
+wait-idle 120
+command view.home
+wait-idle 60
+
+# 1. Chamfer: both bottom corners of the slot.
+mark
+command solid.chamfer
+wait-log '^Panel Chamfer input sets[.]0[.]distance at [0-9]+,[0-9]+$' 20
+type-in '^Panel Chamfer input sets[.]0[.]distance at ' '1 mm'
+wait-idle 60
+mark
+click-view-point -86,1,-19.5638
+wait-log '^Chamfer Edges: 1 edge \[edge E\{F67:[^|]*\|F67:[^}]*\} of F3[.]b0\]$' 20
+wait-log '^Preview Chamfer: ok' 60
+wait-idle 60
+mark
+click-view-point -46,1,-19.5638
+wait-log '^Chamfer Edges: 2 edges \[edge E\{F67:[^|]*\|F67:[^}]*\} of F3[.]b0; edge E\{F67:[^|]*\|F67:[^}]*\} of F3[.]b0\]$' 20
+wait-log '^Preview Chamfer: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added chamfer [(]Equal Distance[)] on 2 edge[(]s[)]' 60
+wait-log '^Added Chamfer as F[0-9]+$' 60
+wait-idle 60
+mark
+command edit.undo
+wait-log '^Undo: Add Chamfer' 30
+wait-idle 60
+
+# 2. Fillet: the same two corners in one set, OK rounds them.
+mark
+command solid.fillet
+wait-log '^Pick places:' 30
+type-in '^Panel Fillet input sets[.]0[.]radius at ' '3 mm'
+wait-idle 60
+mark
+click-view-point -86,1,-19.5638
+wait-log '^Fillet Edges: 1 edge \[edge E\{F67:[^|]*\|F67:[^}]*\} of F3[.]b0\]$' 20
+wait-log '^Preview Fillet: ok' 60
+wait-idle 60
+mark
+click-view-point -46,1,-19.5638
+wait-log '^Fillet Edges: 2 edges \[edge E\{F67:[^|]*\|F67:[^}]*\} of F3[.]b0; edge E\{F67:[^|]*\|F67:[^}]*\} of F3[.]b0\]$' 20
+wait-log '^Preview Fillet: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added fillet on 2 edge[(]s[)]$' 60
+wait-log '^Added Fillet as F[0-9]+$' 60
+wait-idle 60
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

@@ -28,8 +28,8 @@ use std::path::{Path, PathBuf};
 // drawing definitions), under their old paths.
 pub use mitcad_model::drawing::template_def::*;
 
-use super::compose::{fitted, projection_symbol};
-use super::sheet::{Anchor, Group, Item, Pen};
+use super::compose::{fitted, fitted_in, projection_symbol};
+use super::sheet::{Anchor, Group, Item, Pen, face_of};
 use super::{P2, Projection};
 
 /// The folder of templates in a user's or a project's library.
@@ -143,20 +143,23 @@ fn title_block(filled: &Filled, width: f64, height: f64) -> Vec<Group> {
         // Across the cell (mitcad#4505): 1.5 mm off its left or right
         // edge, or in its middle; the label as the value.
         let (x, anchor) = field_x(field, lo[0]);
+        // Each in its own style (mitcad#5430), the value fitted to the
+        // cell in its face.
         if !field.label.is_empty() {
             let letters = field.label_height.unwrap_or(LABEL_TEXT);
-            block.text(
+            block.text_in_style(
                 [x, top - 1.5 - letters],
                 letters,
                 0.0,
                 anchor,
                 field.label.clone(),
+                field.label_style,
             );
         }
         if !value.trim().is_empty() {
             let letters = field.height.unwrap_or(VALUE_TEXT);
-            let (text, h) = fitted(value, letters, field.size[0] - 3.0);
-            block.text([x, lo[1] + 2.0], h, 0.0, anchor, text);
+            let (text, h) = fitted_in(value, letters, field.size[0] - 3.0, face_of(field.style));
+            block.text_in_style([x, lo[1] + 2.0], h, 0.0, anchor, text, field.style);
         }
     }
     if let Some(p) = t.title_block.projection_symbol {

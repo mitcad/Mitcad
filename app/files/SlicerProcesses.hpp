@@ -9,19 +9,11 @@
 #include <QString>
 #include <QtGlobal>
 
+// SlicerProcess and slicerProcess(pid): a process by its id and its start
+// time.
+#include "ProcessStart.hpp"
+
 namespace mitcad {
-
-// A process by its id and its start time, so that an id the system gave
-// to another process later is not taken for it.
-struct SlicerProcess {
-  qint64 pid = 0;
-  qint64 started = 0; // the system's start time; 0: not running
-
-  bool isValid() const { return pid > 0 && started != 0; }
-};
-
-// The process `pid` as it runs now (started 0 when it does not).
-SlicerProcess slicerProcess(qint64 pid);
 
 // Whether `process` still runs (the same id with the same start time).
 bool slicerProcessRunning(const SlicerProcess& process);

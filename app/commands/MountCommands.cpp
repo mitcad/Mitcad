@@ -1564,9 +1564,10 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
                                 .arg(part.name)
                           : QObject::tr("Click where %1 mounts: a hole or a shaft; Enter drops it in at the origin")
                                 .arg(part.name);
-    result.text = QObject::tr("<b>%1</b><br>Shown where Enter drops it in, at the origin. Click where it mounts to "
-                              "place it there; dropped in, it is joined later with Joint.")
-                      .arg(name);
+    // No text on the card (mitcad#5567): the view's hint says where to
+    // click and what Enter does, and an intro box above the card's options
+    // only retold it (docs/ui-conventions.md, "A parameter form": no intro
+    // above the form on a tool card).
     // The part where Enter drops it (mitcad#2868), in the card's options:
     // what they do shows before a place is chosen.
     QJsonObject dropped = fieldsOf(part, state, std::nullopt);
@@ -1833,6 +1834,14 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
                      0, 1)
           .withPickRule([part](const CommandState& state) { return takesFor(*part, state); },
                         [part](const SelectionItem& item, const CommandState& state) { return takes(*part, item, state); })
+          // The message band's request (mitcad#5568): the field as the
+          // panel shows it and what to do, not "select place on".
+          .withMissingText([part](const CommandState& state, const CommandContext&) {
+            return mountTakesAxes(chosenFrame(*part, state).kind)
+                       ? QObject::tr("Click a hole or a shaft for Place On, or press Enter to drop it in at the origin.")
+                       : QObject::tr("Click a face, a plane, a hole or a baseplate grid for Place On, or press Enter to "
+                                     "drop it in at the origin.");
+          })
           .withOnPick(
               [part](const SelectionItem& item, CommandState& state, const CommandContext& context) {
                 build::recordPick(kAt, item, state, context);

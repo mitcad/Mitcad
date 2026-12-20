@@ -18,10 +18,13 @@
 
 #include <QColor>
 #include <QPalette>
+#include <QSet>
 #include <QString>
 
 #include "framework/BoostButton.hpp"
+#include "framework/Command.hpp"
 #include "framework/DiscordButton.hpp"
+#include "framework/InputPicks.hpp"
 #include "framework/NoticeLevel.hpp"
 #include "framework/Theme.hpp"
 
@@ -93,11 +96,90 @@ void tableTests() {
   // The command inputs' and the components' shared tables, Qt's and
   // AppKit's, cycling.
   CHECK(commandInputColor(0) == themeColor(ColorRole::Input1, false));
-  CHECK(commandInputColor(5) == themeColor(ColorRole::Input2, false));
+  CHECK(commandInputColor(5) == themeColor(ColorRole::Input6, false));
+  CHECK(commandInputColor(7) == themeColor(ColorRole::Input8, false));
+  CHECK(commandInputColor(8) == themeColor(ColorRole::Input1, false));
+  CHECK(commandInputColor(-1) == themeColor(ColorRole::Input8, false));
   CHECK(componentPaletteColor(0) == themeColor(ColorRole::Component0, false));
   CHECK(componentPaletteColor(9) == themeColor(ColorRole::Component1, false));
   CHECK(componentPaletteColor(-1) == themeColor(ColorRole::Component7, false));
   CHECK(kStateDimOpacity > 0.0 && kStateDimOpacity < 1.0);
+}
+
+void commandPaletteTests() {
+  // Boundary Surface's Fill a Loop: five flat picks, a continuity list
+  // shown only with Boundary Edges, and the two hidden Network picks.
+  const QString edges = QStringLiteral("edges");
+  const QString own = QStringLiteral("own_continuity");
+  const QString chain = QStringLiteral("chain");
+  const QString openFaces = QStringLiteral("open_faces");
+  const auto pick = [](const QString& id) { return selectionInput(id, id, SelectKind::Edge); };
+  const auto list = [](const QString& id, const InputDef& selection) {
+    return listInput(id, id, {selection}, QStringLiteral("Add Chain"), QStringLiteral("Chain %1"), 0);
+  };
+  const InputDef continuity = list(own, pick(chain)).withVisible([&edges](const CommandState& state) {
+    return !state.items(edges).isEmpty();
+  });
+  const auto network = [](const CommandState& state) {
+    return state.choice(QStringLiteral("mode")) == QStringLiteral("network");
+  };
+  const QStringList flat{QStringLiteral("curves"), QStringLiteral("guides"), QStringLiteral("portions"), edges,
+                         openFaces};
+  QVector<InputDef> inputs{pick(flat[0]), pick(flat[1]), pick(flat[2]), pick(edges), pick(openFaces), continuity,
+                           pick(QStringLiteral("u")).withVisible(network),
+                           pick(QStringLiteral("v")).withVisible(network)};
+  CommandState state;
+  state.setChoice(QStringLiteral("mode"), QStringLiteral("loop"));
+  state.setRows(own, 3);
+  const auto row = [&own, &chain](int i) { return CommandState::rowKey(own, i, chain); };
+  CHECK(!commandInputColors(inputs, state, false).contains(row(0)));
+  state.setItems(edges, {{SelectKind::Edge, QStringLiteral("F1.b0"), QStringLiteral("E1"), QString()}});
+  for (const bool dark : {false, true}) {
+    const auto colors = commandInputColors(inputs, state, dark);
+    QSet<QRgb> seen;
+    for (int i = 0; i < flat.size(); ++i) {
+      CHECK(colors.value(flat[i]) == commandInputColor(i, dark));
+      CHECK(!seen.contains(colors.value(flat[i]).rgba()));
+      seen.insert(colors.value(flat[i]).rgba());
+    }
+    for (int i = 0; i < 3; ++i) {
+      CHECK(colors.value(row(i)) == commandInputColor(i + 5, dark));
+      CHECK(!seen.contains(colors.value(row(i)).rgba()));
+      seen.insert(colors.value(row(i)).rgba());
+    }
+  }
+  // The ninth row of a list with the whole palette repeats its first.
+  state.setRows(own, 9);
+  auto colors = commandInputColors({continuity}, state, false);
+  CHECK(colors.value(row(8)) == colors.value(row(0)));
+  colors = commandInputColors(inputs, state, false);
+  CHECK(colors.value(row(3)) == colors.value(row(0)));
+
+  // A second list follows the first list's rows, and reserves neither a
+  // hidden flat field nor a new slot for a click-only field.
+  const QString secondList = QStringLiteral("second_list");
+  const QString clickOnly = QStringLiteral("click_only");
+  state.setRows(own, 1);
+  state.setRows(secondList, 2);
+  inputs.prepend(pick(clickOnly).withChosenByClick());
+  inputs.append(list(secondList, pick(chain)));
+  const QString secondRow = CommandState::rowKey(secondList, 0, chain);
+  CHECK(commandInputColors(inputs, state, false).value(secondRow) == commandInputColor(6));
+
+  // A row's explicit swatch stays in force and puts that color out of
+  // reach of later default rows.
+  state.setRows(own, 1);
+  colors = commandInputColors({list(own, pick(chain).withColor(commandInputColor(0))), list(secondList, pick(chain))},
+                              state, false);
+  CHECK(colors.value(row(0)) == commandInputColor(0));
+  CHECK(colors.value(secondRow) == commandInputColor(1));
+
+  QVector<InputDef> allSwatches;
+  for (int i = 0; i < kCommandInputPaletteSize; ++i) {
+    allSwatches.append(pick(QString::number(i)));
+  }
+  allSwatches.append(list(own, pick(chain)));
+  CHECK(commandInputColors(allSwatches, state, true).value(row(0)) == themeColor(ColorRole::Text, true));
 }
 
 void contrastTests() {
@@ -561,6 +643,31 @@ void hoverTests() {
   }
 }
 
+void addedInputContrastTests() {
+  const std::vector<QColor> light = {QColor(0xf7, 0xf8, 0xfa), QColor(0xdf, 0xe3, 0xea), QColor(0xfc, 0xfc, 0xff),
+                                     QColor(0xde, 0xe3, 0xeb), QColor(Qt::white)};
+  const std::vector<QColor> dark = {QColor(0x3b, 0x42, 0x4d), QColor(0x1c, 0x20, 0x27)};
+  for (const bool tone : {false, true}) {
+    for (int index = 4; index < kCommandInputPaletteSize; ++index) {
+      const QColor input = commandInputColor(index, tone);
+      CHECK(hueDistance(input, viewColor(ColorRole::ErrorBadge, tone)) >= 12.0);
+      CHECK(hueDistance(input, viewColor(ColorRole::WarningBadge, tone)) >= 12.0);
+      CHECK(hueDistance(input, viewColor(ColorRole::SuccessBadge, tone)) >= 25.0);
+      CHECK(hueDistance(input, viewColor(ColorRole::Hover, tone)) >= 20.0);
+      for (const ColorRole other : {ColorRole::Select, ColorRole::Handle}) {
+        const QColor apart = viewColor(other, tone);
+        CHECK(std::hypot(std::hypot(input.red() - apart.red(), input.green() - apart.green()),
+                         input.blue() - apart.blue()) >= 60.0);
+      }
+      for (const QColor& view : tone ? dark : light) {
+        CHECK(contrastRatio(input, view) >= 3.0);
+        CHECK(contrastRatio(readableHoverColor(input.lighter(130), view, viewColor(ColorRole::Hover, tone)), view) >=
+              kHoverContrast);
+      }
+    }
+  }
+}
+
 // The hidden edges drawn as a Solid Line (mitcad#3313, Preferences ›
 // Display › Hidden edge style): at least 3:1 on every view background
 // preset of its tone (the presets' tops and bottoms, as above; the paper
@@ -600,6 +707,7 @@ void hiddenEdgeSolidTests() {
 int colorRoleTests() {
   failures = 0;
   tableTests();
+  commandPaletteTests();
   contrastTests();
   hiddenRowTests();
   hiddenDockedRowTests();
@@ -609,6 +717,7 @@ int colorRoleTests() {
   reservedHueTests();
   camStockEdgeTests();
   hoverTests();
+  addedInputContrastTests();
   hiddenEdgeSolidTests();
   return failures;
 }

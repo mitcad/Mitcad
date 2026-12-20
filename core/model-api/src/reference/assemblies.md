@@ -1496,7 +1496,11 @@ placed (`Document::release_pattern_copy`,
 
 The released occurrence is moved, jointed, made unique, reparented and
 deleted like any other; `delete_occurrence` refuses a copy the pattern
-owns. **Joints on a copy the pattern owns** are allowed and win: a joint
+owns, except a Mirror of components' copy that is an occurrence of its
+mirrored component: that deletes the mirrored component for good and
+keeps the copy, an occurrence of the source again ([Mirrored components of
+asymmetric components](solid-features.md#mirrored-components-of-asymmetric-components)).
+**Joints on a copy the pattern owns** are allowed and win: a joint
 comes after the pattern in the timeline, so it moves that copy for as
 long as it holds, and the pattern places it again when the joint goes.
 Release a copy to give it a life of its own: to delete it, to make it
@@ -5966,3 +5970,75 @@ Code: `core/model/src/policy.rs` (`Movement`, `movement_violations`),
 `core/model-api/src/movement_levels.rs`. Tests:
 `movement_levels_5279_tests` (`core/model-tests/joints`, the mock
 kernel).
+
+## Joints and motion links named after their type
+
+A new Joint is named `Joint<n>` and a new Motion Link `MotionLink<n>`
+unless the command asks for a name by type. `add_feature`, `add_joint` and `add_motion_link`
+take **`name_by_kind`** (default false): without a `name`, a Joint is
+named after its kind and a Motion Link after its coupling, with a number:
+
+| Feature | Type | Word |
+|---|---|---|
+| Joint | `rigid`, `revolute`, `slider`, `cylindrical`, `pin_slot`, `planar`, `ball` | `Rigid`, `Revolute`, `Slider`, `Cylindrical`, `PinSlot`, `Planar`, `Ball` |
+| Motion Link | `gear`, `rack_pinion`, `screw`, `ratio`, `cam` | `Gears`, `RackPinion`, `Screw`, `Ratio`, `Cam` |
+
+The number is counted per word as default names are per type: one more
+than the features of that word, the next when a feature has that name
+(`Revolute1`, `Revolute2`, then `Rigid1` for a rigid joint). Gear
+couplings are `Gears`, since `Gear<n>` is the Gear feature's default
+name. A `name` given wins; on other features `name_by_kind` does nothing.
+
+`edit_feature` takes **`follow_kind`** (default false): when the edit
+changes a Joint's kind or a Motion Link's coupling and its name is
+automatic (`Joint<n>`, `MotionLink<n>`, or the old type's word and a
+number), it is renamed after the new type in the edit's undo step (the
+step is `Edit Rigid1`). The word is replaced and the number kept when that
+name is free (`Revolute1` → `Rigid1`, `Joint3` → `Rigid3`); else the new
+word's next name (`Rigid2` while `Rigid1` exists). A name the user gave
+(`Hinge`, or a word that is not the old type's) stays; an edit that keeps
+the type renames nothing. The preview's `add_feature` and `edit_feature`
+take both fields and leave the names as they are.
+
+```json
+{"cmd": "add_joint", "kind": "revolute", "a": {"occurrence": "Arm:1", "geometry": "z"},
+ "b": {"geometry": "z"}, "name_by_kind": true}
+→ {"uid": "F12", "name": "Revolute1", …}
+{"cmd": "edit_feature", "uid": "F12", "def": {"type": "joint", "kind": "rigid", …},
+ "follow_kind": true}
+```
+
+Without the fields every name is as before: the CLI, scripts and saved
+designs keep `Joint<n>` and `MotionLink<n>`. The application sends them
+from Preferences › Assembly (app/COMMANDS.md, "Joints and motion links
+named after their type"). A joint BUILD placed a part with keeps BUILD's
+name `<part> on <target>`: a new BUILD joint named `Joint<n>` or by its
+kind takes it, and a kind edit with `follow_kind` does not rename it.
+
+Code: `core/model/src/document/kind_names.rs` (`kind_word`,
+`DocState::kind_default_name`, `DocState::follow_kind_name`,
+`Document::kind_name`), `Document::edit_feature_naming`
+(`core/model/src/document.rs`), `is_default_joint_name`
+(`core/model/src/build/auto_name.rs`). Tests: `kind_names_5485_tests`
+(`core/model-tests/joints`), `joint_kind_names_5485_tests`
+(`core/model-tests/build-frames`), the unit tests of `kind_names.rs` and
+`auto_name.rs`.
+
+## Moving components from the middle of a rigid group
+
+A `move_occurrence` with Point to Point's `"origin": "middle"`
+starts from the middle of what moves: the box around the
+moved occurrences, what is placed in them and every occurrence a rigid
+group in effect before the move joins to them ([Rigid
+groups](#rigid-groups)). A column of four panels in a rigid group, one of
+them picked, moves so that the column's middle reaches the target, for
+example a base's top face, whose point is its middle as a joint origin's
+Face center. The points of a move also take a straight edge (its middle)
+and a planar face (its middle): [Points of a move on edges and faces, and
+the middle of what
+moves](solid-features.md#points-of-a-move-on-edges-and-faces-and-the-middle-of-what-moves).
+
+Constraint and Constraint Set keep their references: a planar face is a
+plane and a straight edge an axis there ([Constraint references and
+types](#constraint-references-and-types)); a joint origin gives Face center
+and Edge midpoint ([Joint origins](#joint-origins)).

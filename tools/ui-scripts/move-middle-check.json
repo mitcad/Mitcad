@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design tools/ui-scripts/move-middle.mitcad-ui saved after Move/Copy moved Side:1 Point to Point with Origin Middle onto the base's top face (mitcad#5474): the definition (F5) has origin middle and no origin point, and the rigid group's four panels moved together, the column's middle (550, 350, 190) onto the face's middle (100, 100, 20): by (-450, -250, -170)."},
+  {"expect": {"query": {"query": "feature", "uid": "F5"},
+    "result": {"def": {"type": "move_occurrence", "transform": {"type": "point_to_point", "origin": "middle"}}}}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"occurrence": "Side:1", "body": "F2.b0", "center": [57.5, 100, 20], "tolerance": 1e-6}},
+  {"expect": {"occurrence": "Side:2", "body": "F2.b0", "center": [142.5, 100, 20], "tolerance": 1e-6}},
+  {"expect": {"occurrence": "Front:1", "body": "F3.b0", "center": [100, 57.5, 20], "tolerance": 1e-6}},
+  {"expect": {"occurrence": "Front:2", "body": "F3.b0", "center": [100, 142.5, 20], "tolerance": 1e-6}}
+]

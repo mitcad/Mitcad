@@ -2,6 +2,8 @@
 // mitcad-cli: opens or builds a part without the user interface and prints
 // its timeline and bodies. The kernel and import tests run through it.
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -43,9 +45,13 @@
 #include "gltf.hpp"
 // Export Drawing Pack without a window (mitcad#3493).
 #include "pack.hpp"
+// A DXF file's 2D content converted to a design (mitcad#4751).
+#include "drafting.hpp"
 // A mixed installation at start-up (mitcad#1454).
 #include "framework/UserText.hpp"
 #include "update/InstallationCheck.hpp"
+// No design open in a running MitCad replaced (mitcad#5703).
+#include "write-guard.hpp"
 
 namespace {
 
@@ -79,7 +85,7 @@ const char* const kUsage = R"(usage:
       whose file changed takes it, with a warning). --keep-links leaves
       them as the design saved them, so that the links query says
       "changed": true for a changed file.
-  mitcad-cli run <script.json> [--open <file.mitcad> [--keep-links]] [--save <out.mitcad>] [--json]
+  mitcad-cli run <script.json> [--open <file.mitcad> [--keep-links]] [--save <out.mitcad> [--force]] [--json]
                  [--properties [--density G_PER_CM3]] [--timings]
                  [--preview <command.json> <answer.json>] [--query <query.json> <answer.json>]
                  [--answers <answers.json>]
@@ -114,7 +120,9 @@ const char* const kUsage = R"(usage:
       writes the design as saved plus what the script changed.
       --timings prints how long each step of the script took first,
       "Timing steps[i] <command>: <ms> ms", and adds the last recompute's
-      times to the report.
+      times to the report. With MITCAD_LOG_TIMING=1 each step also
+      writes a line on standard error as it ends, with the processor
+      time of all the process's threads during it.
       --properties adds the physical properties of each body: mass, centre
       of mass and inertia, with its material (steel by default), or with
       --density (g/cm3) for bodies without a material.
@@ -536,7 +544,7 @@ const char* const kUsage = R"(usage:
       of the B-rep files they refer to, without the B-rep files no design
       of the version refers to (they leave the folder too). The author
       is --author, else git's configured one. Nothing changed: no version.
-  mitcad-cli version show <file.mitcad> <version> [--save <out.mitcad>] [--json] [--properties]
+  mitcad-cli version show <file.mitcad> <version> [--save <out.mitcad> [--force]] [--json] [--properties]
       Opens a design as it was in a version (an id or a unique prefix
       of one, HEAD, HEAD~n), with its B-rep data read from that version,
       recomputes it and prints the report as info does; --save writes it.
@@ -544,7 +552,7 @@ const char* const kUsage = R"(usage:
       Lists the project's files that differ between two versions (the
       second defaults to the latest): A added, D deleted, M modified, R
       renamed.
-  mitcad-cli version restore <file.mitcad> <version> [-m <message>] [--author "Name <email>"] [--json]
+  mitcad-cli version restore <file.mitcad> <version> [-m <message>] [--author "Name <email>"] [--force] [--json]
       Writes a design as it was in a version and records it as a new
       version.
   mitcad-cli diff <a.mitcad> <b.mitcad> [--json] [--geometry]
@@ -630,7 +638,7 @@ const char* const kUsage = R"(usage:
       --no-denoise change the settings' output section for this render. PNG
       and JPEG are as the view shows the render (exposure, view transform);
       EXR is the render's linear light without them.
-  mitcad-cli convert <file.mitcad> <out.mitcad> [--format v2|v3|auto]
+  mitcad-cli convert <file.mitcad> <out.mitcad> [--format v2|v3|auto] [--force]
       Writes a design again: v3 (a design in a
       project) refers to B-rep data in the project's store (the output must
       be in a project), v2 is a single-file design with the data inside,
@@ -641,6 +649,56 @@ const char* const kUsage = R"(usage:
       without one is computed and gets one drawn: the bodies it shows from
       the isometric view, 256 x 192 pixels. A design with no body to draw
       is saved without one, with a warning.
+      No write of a design (convert, --save of run, version show and the
+      imports, version restore, a script's save_as_single_body, the MCP
+      server's document_save) replaces a design that is open in a running
+      MitCad: right before the file is replaced, the lock file MitCad keeps
+      beside a design it has open (.<name>.mitcad-lock, of the file a link
+      leads to) is read. When that MitCad still runs, or runs on another
+      computer, nothing is written and the exit status is 6; the message
+      names the file and a free file beside it to save to instead. --force
+      writes over it all the same (with a warning; that MitCad then asks
+      before it saves over the change); a lock file that cannot be read
+      refuses the write with --force too. A lock file whose MitCad has
+      ended is no obstacle, and no lock file is ever changed or removed. A
+      design in a project with edit locks on its remote is written only
+      when nobody else holds its lock (`lock status`; the command line's
+      session is that of the author, as for lock take: version restore's
+      --author, else git's configured author), --force or not. A refused
+      write leaves no new file in the project's store.
+  mitcad-cli convert <file.dxf|file.dwg> <out.mitcad> [--name <drawing>] [--format v2|v3|auto]
+                     [--recover] [--json]
+      Reads a DXF file's (or a .dwg drawing's) 2D content as the one drawing
+      of a new design, as opening the file in MitCad does: the drawing's
+      model space holds the file's entities, with one sheet. --name names
+      the drawing (default: the file's name). Prints the entities read and
+      not read by type and the defects; the warnings and each defect go to
+      standard error. --recover reads a damaged file as far as it can be
+      read and audits it with its defects fixed: what was mended is printed
+      in words, where each fault was goes to standard error; the file
+      itself is never written. --json prints the import's answer instead.
+      The drafting commands run on the design with run --open
+      (core/model-api/src/reference/drafting.md, "2D drafting"). To .pdf or .svg the
+      file's drawing is plotted instead, as plot does, nothing saved.
+  mitcad-cli convert <file.mitcad> <out.dxf> [--drawing <drawing>] [--block <name>]
+                     [--version r2000|r2004|r2007|r2010|r2013|r2018] [--json]
+      Writes a drawing's 2D drafting as a DXF file: its model space, and each
+      sheet as a layout with its paper space and viewports. --drawing names
+      it (default D1, the first); --block writes one of its blocks as a
+      drawing of its own. --version writes it in that DXF version (default:
+      the drawing's own); what the version has no form for is written in one
+      it has or left out, each said as a note on standard error.
+  mitcad-cli plot <file.mitcad|file.dxf> <out.pdf|out.svg> [--drawing <drawing>] [--sheet N]
+                  [--style-table <name|file>] [--paper <size>] [--portrait] [--fit]
+                  [--no-lineweights] [--json]
+      Plots a drawing's sheets as Export Drawing does: each model space
+      viewport at its scale, the paper space, with the sheets' plot
+      settings. A .dxf file is read as a new design's drawing; a sheet of it
+      with no viewport and nothing on its paper shows the whole model space.
+      --sheet plots one sheet (from 1); --style-table, --paper (a named
+      size, landscape unless --portrait), --fit and --no-lineweights change
+      the plot settings for this plot (a .ctb or .stb file is loaded
+      first); nothing is saved.
 )";
 
 // After the commands of other files (library.cpp).
@@ -648,7 +706,9 @@ const char* const kExitStatus = R"(Exit status: 0 on success, 1 on errors (also 
 the remote), failed expectations and exceeded limits, 2 on wrong arguments,
 3 when a sync needs a choice for files changed on both sides, 4 when the installation is
 incomplete (Windows: OCCT DLLs of another build, which an update could not replace while
-they were in use), 5 when export-script --check cannot replay the design by itself.
+they were in use), 5 when export-script --check cannot replay the design by itself,
+6 when a design was not written because it is open in a running MitCad, its lock file
+cannot be read or someone else holds its edit lock (see convert).
 )";
 
 bool read_file(const std::string& path, std::string& text) {
@@ -1688,7 +1748,7 @@ int finish(int code) {
 }
 
 int run(int argc, char* argv[]) {
-  const std::vector<std::string> args(argv + 1, argv + argc);
+  std::vector<std::string> args(argv + 1, argv + argc);
   if (args.empty()) {
     return usage("no command");
   }
@@ -1702,7 +1762,7 @@ int run(int argc, char* argv[]) {
     std::cout << "mitcad-cli " << MITCAD_VERSION << "\n";
     return 0;
   }
-  const std::string& mode = args[0];
+  const std::string mode = args[0];
   // OCCT DLLs of another build beside this program (mitcad#1454): an update
   // could not replace them while they were in use. Nothing runs with them.
   if (const std::string problem = mitcad::installation::mixedInstallationProblem(MITCAD_VERSION);
@@ -1716,6 +1776,24 @@ int run(int argc, char* argv[]) {
   // design) fails that operation instead of the program, as on the
   // application's model worker thread; Ctrl+C still ends the program.
   mitcad::geometry::catch_occt_crashes();
+  // Every design this run writes is checked right before it is replaced
+  // (mitcad#5703, write-guard.hpp): one open in a running MitCad, or held
+  // by someone else's edit lock, is refused (the exit status 6). The
+  // commands that write designs take --force for a MitCad's lock; the MCP
+  // server leaves the decision to the person in MitCad.
+  mitcad::guard_design_writes(mitcad::cli::makeDesignWriteGuard());
+  if (mode == "run" || mode == "convert" || mode == "version" || mode == "import" ||
+      mode.rfind("import-", 0) == 0) {
+    const auto forced = std::remove(args.begin() + 1, args.end(), std::string("--force"));
+    const bool force = forced != args.end();
+    args.erase(forced, args.end());
+    mitcad::cli::offerForcedDesignWrites(force);
+  }
+  // A refusal of the guard is the exit status 6, other errors 1.
+  const auto failed = [](const char* message) {
+    const int status = fail(message);
+    return mitcad::cli::designWriteRefused() ? 6 : status;
+  };
   try {
     // MCP owns its workspace and must not configure the global library
     // resolver, whose cache can read or write outside that workspace.
@@ -1790,7 +1868,19 @@ int run(int argc, char* argv[]) {
       return project(args);
     }
     if (mode == "convert") {
+      // A .dxf file's drawing as a design (mitcad#4751), a .dwg file's too (mitcad#5229).
+      if (args.size() > 1 && (mitcad::cli::is_dxf(args[1]) || mitcad::cli::is_dwg(args[1]))) {
+        return mitcad::cli::convert_dxf(args);
+      }
+      // A design's drawing written as a DXF file (mitcad#4748).
+      if (args.size() > 2 && mitcad::cli::is_dxf(args[2])) {
+        return mitcad::cli::convert_to_dxf(args);
+      }
       return convert(args);
+    }
+    // A drawing's sheets plotted to PDF or SVG (mitcad#4749).
+    if (mode == "plot") {
+      return mitcad::cli::plot(args);
     }
     if (mode == "history") {
       return history(args);
@@ -1850,11 +1940,71 @@ int run(int argc, char* argv[]) {
       return mitcad::cli::pack(args);
     }
   } catch (const rust::Error& error) {
-    return fail(error.what());
+    return failed(error.what());
   } catch (const std::exception& error) {
-    return fail(error.what());
+    return failed(error.what());
   }
   return usage("unknown command '" + mode + "'");
+}
+
+// The file of the UI tests' slow steps (MITCAD_TEST_SLOW_LOG, which
+// tools/ui-test-lib.sh sets), or "" (MSVC deprecates getenv).
+std::string slowStepLog() {
+#ifdef _MSC_VER
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MITCAD_TEST_SLOW_LOG") != 0 || value == nullptr) {
+    return {};
+  }
+  std::string out(value);
+  std::free(value);
+  return out;
+#else
+  const char* value = std::getenv("MITCAD_TEST_SLOW_LOG");
+  return value != nullptr ? value : "";
+#endif
+}
+
+// A command that took over 1 s, for the UI tests' harness (mitcad#5740):
+// with MITCAD_TEST_SLOW_LOG set, a line appended to that file,
+// "mitcad-cli<TAB><command><TAB><seconds><TAB><command and arguments>", the
+// arguments' paths as file names. The tests make their designs with
+// mitcad-cli, and that time is outside the test driver's steps. Not the
+// commands that serve until they are stopped (mcp, live, the cloud's test
+// server): their time is the test's, not a step's.
+void noteSlowCommand(int argc, char* argv[], std::chrono::steady_clock::time_point started) {
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+  if (seconds <= 1.0 || argc < 2 || argv[1] == nullptr) {
+    return;
+  }
+  const std::string command = argv[1];
+  if (command == "mcp" || command == "live" ||
+      (command == "cloud" && argc > 2 && argv[2] != nullptr && std::string(argv[2]) == "test-server")) {
+    return;
+  }
+  const std::string path = slowStepLog();
+  if (path.empty()) {
+    return;
+  }
+  std::string text;
+  for (int i = 1; i < argc; ++i) {
+    std::string arg = argv[i] != nullptr ? argv[i] : "";
+    const std::size_t slash = arg.find_last_of("/\\");
+    if (!arg.empty() && arg[0] != '-' && slash != std::string::npos && slash + 1 < arg.size()) {
+      arg = arg.substr(slash + 1);
+    }
+    std::replace_if(arg.begin(), arg.end(), [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');
+    text += (text.empty() ? "" : " ") + arg;
+  }
+  if (text.size() > 200) {
+    text = text.substr(0, 200) + "...";
+  }
+  std::string mode = command;
+  std::replace_if(mode.begin(), mode.end(), [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');
+  char shown[32];
+  std::snprintf(shown, sizeof shown, "%.1f", seconds);
+  std::ofstream out(path, std::ios::app | std::ios::binary);
+  out << "mitcad-cli\t" << mode << '\t' << shown << '\t' << text << '\n';
 }
 
 } // namespace
@@ -1874,5 +2024,8 @@ int main(int argc, char* argv[]) {
     prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
   }
 #endif
-  return finish(run(argc, argv));
+  const auto started = std::chrono::steady_clock::now();
+  const int code = run(argc, argv);
+  noteSlowCommand(argc, argv, started);
+  return finish(code);
 }

@@ -10,7 +10,8 @@
 #   2. Labels under icons: the rows grow by the labels' height, the SOLID
 #      tab's Create group shows Sketch, Extrude, Revolve and Hole under its
 #      icons, and in a wide window the groups that do not fit collapse
-#      from the right.
+#      from the right. The Select group's Filters and the 3D Print tab's
+#      Note and Annotations are whole (mitcad#5574).
 #   3. A narrow window: the groups fold from the right, as without labels
 #      (a group whose name is not narrower than its buttons stays whole).
 #   4. Icons only again: the rows as high as the buttons.
@@ -53,6 +54,14 @@ wait-log '^Preferences: ribbon labels labels$'
 wait-log '^Ribbon labels: labels [(]rows [0-9]+ px high, [1-9][0-9]* px for the labels[)]$'
 expect-log '^Ribbon group SOLID/CREATE labels: Sketch, Extrude, Revolve, Hole$'
 expect-log '^Ribbon group SOLID/MODIFY labels: .*Fillet'
+# Whole labels where they were cut or alike (mitcad#5574): the Select
+# group's filter reads Filters ("Selection Filt…" before), the sketch's
+# Filter; the Make tabs' Annotate group has Note and Annotations (Notes
+# before), none of them elided.
+expect-log '^Ribbon group SOLID/SELECT labels: Filters$'
+expect-log '^Ribbon group MAKE_PRINT/ANNOTATE labels: (.*, )?Note, Annotations$'
+expect-no-log '^Ribbon group (SOLID|SKETCH)/SELECT labels: .*…'
+expect-no-log '^Ribbon group MAKE_[A-Z]+/ANNOTATE labels: .*…'
 wait-idle
 sleep 300
 # Wide: the collapsed groups logged again after the change. fitGroups

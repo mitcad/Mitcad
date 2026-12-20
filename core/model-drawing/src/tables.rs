@@ -69,6 +69,9 @@ pub struct TableData {
     pub row_height: Option<f64>,
     pub header_row: HeaderRow,
     pub header_style: HeaderStyle,
+    /// How it is split into blocks side by side (mitcad#5522): one block
+    /// when left out.
+    pub split: Option<TableSplit>,
 }
 
 impl TableData {
@@ -90,6 +93,8 @@ impl TableData {
         self.row_height = settings.and_then(|s| s.row_height);
         self.header_row = settings.map(|s| s.header_row).unwrap_or_default();
         self.header_style = settings.map(|s| s.header_style).unwrap_or_default();
+        // Its blocks side by side (mitcad#5522).
+        self.split = settings.and_then(TableSettings::split);
         self
     }
 
@@ -295,15 +300,86 @@ pub fn title_room(titled: bool, scale: f64) -> f64 {
 /// The grid's edges of a table drawn at `place` at this scale: under its
 /// title (none when it was cleared, mitcad#5427) from its upper left
 /// corner, or with its header row at the bottom up from its lower left
-/// corner (mitcad#5247).
+/// corner (mitcad#5247). A split table's (mitcad#5522): its first block's.
 pub fn table_edges(data: &TableData, place: P2, scale: f64) -> TableEdges {
     let g = grid(data, scale);
-    let mut x = vec![place[0]];
+    let blocks = blocks(data, &g, place);
+    block_edges(&g, &blocks[0], data, place, scale)
+}
+
+/// The edges of each block of a table drawn at `place` at this scale
+/// (mitcad#5522), the first block's first: one block when it is not split
+/// or its body rows fit in one.
+pub fn table_block_edges(data: &TableData, place: P2, scale: f64) -> Vec<TableEdges> {
+    let g = grid(data, scale);
+    blocks(data, &g, place)
+        .iter()
+        .map(|b| block_edges(&g, b, data, place, scale))
+        .collect()
+}
+
+/// A block of a table as it is drawn (mitcad#5522): its rows by their
+/// index in the grid (the header's, 0, first when it has it) and the x of
+/// its left side.
+struct Block {
+    rows: Vec<usize>,
+    left: f64,
+}
+
+impl Block {
+    /// Its rows' heights, in its order.
+    fn heights(&self, g: &Grid) -> Vec<f64> {
+        self.rows.iter().map(|&r| g.rows[r]).collect()
+    }
+}
+
+/// A table's grid cut into its blocks (mitcad#5522), never none: the whole
+/// grid at `place` when it is not split or its body rows fit in one block;
+/// else blocks of `split.rows` body rows, each with the header row when
+/// Repeat Header is on (the first always), the first at `place` and each
+/// next one beside the one before it to the split's side, its gap apart.
+/// Every block takes the grid's columns, as wide in each.
+fn blocks(data: &TableData, g: &Grid, place: P2) -> Vec<Block> {
+    let body = g.rows.len().saturating_sub(1);
+    let per = data
+        .split
+        .map(|s| s.rows as usize)
+        .filter(|n| *n > 0 && *n < body);
+    let (Some(per), Some(split)) = (per, data.split) else {
+        return vec![Block {
+            rows: (0..g.rows.len()).collect(),
+            left: place[0],
+        }];
+    };
+    let width: f64 = g.columns.iter().sum();
+    let step = width + split.gap.max(0.0);
+    (0..body.div_ceil(per))
+        .map(|k| {
+            let header = (k == 0 || split.repeat_header).then_some(0);
+            let first = 1 + k * per;
+            let last = (1 + (k + 1) * per).min(1 + body);
+            let offset = k as f64 * step;
+            Block {
+                rows: header.into_iter().chain(first..last).collect(),
+                left: match split.side {
+                    SplitSide::Left => place[0] - offset,
+                    SplitSide::Right => place[0] + offset,
+                },
+            }
+        })
+        .collect()
+}
+
+/// A block's edges (mitcad#5522): its columns' borders from its left side
+/// and its rows from the table's place, every block hanging from the same
+/// top (header row on top) or standing on the same bottom (at the bottom).
+fn block_edges(g: &Grid, block: &Block, data: &TableData, place: P2, scale: f64) -> TableEdges {
+    let mut x = vec![block.left];
     for w in &g.columns {
         x.push(x[x.len() - 1] + w);
     }
     let titled = !data.title.trim().is_empty();
-    let (_, top, bottom) = row_tops(&g.rows, data.header_row, titled, place, scale);
+    let (_, top, bottom) = row_tops(&block.heights(g), data.header_row, titled, place, scale);
     TableEdges { x, top, bottom }
 }
 
@@ -427,6 +503,10 @@ pub fn compare_cells(a: &str, b: &str) -> std::cmp::Ordering {
 /// their style's letters, an underlined one with a line under it.
 /// Without a title (an empty one, mitcad#5427) its grid's upper left
 /// corner is at `place` (header row on top).
+/// Split after a number of body rows (mitcad#5522), it is drawn in blocks
+/// side by side, each a grid of its own with the same columns: the first
+/// at `place`, the others beside it to the split's side, every one hanging
+/// from the first one's top (header row on top) or standing on its bottom.
 /// `scale`: its letters and rows against their usual size (its own
 /// letters' height or its drawing's over 3.5 mm, mitcad#729).
 pub fn lay_out_table(
@@ -442,12 +522,17 @@ pub fn lay_out_table(
     let titled = !data.title.trim().is_empty();
     // Its columns as wide as their texts or as their own widths, its rows
     // as high as their lines or their own height (mitcad#4704).
+    // A split table (mitcad#5522): the grid worked out once over all its
+    // rows, so that every block has the same columns, then cut into its
+    // blocks; the title over the first.
+    let laid_grid = grid(data, scale);
+    let blocks = blocks(data, &laid_grid, place);
+    let top = block_edges(&laid_grid, &blocks[0], data, place, scale).top;
     let Grid {
         columns,
         rows,
         cells,
-    } = grid(data, scale);
-    let (tops, top, bottom) = row_tops(&rows, data.header_row, titled, place, scale);
+    } = laid_grid;
     // The title over the grid; a cleared one (mitcad#5427) draws no text
     // and keeps no room.
     if titled {
@@ -465,28 +550,33 @@ pub fn lay_out_table(
     }
     let width: f64 = columns.iter().sum();
     let face = data.header_face();
-    if !columns.is_empty() {
-        g.rect(Pen::Thin, [place[0], bottom], [place[0] + width, top]);
-        let mut x = place[0];
+    for block in blocks.iter().filter(|_| !columns.is_empty()) {
+        let left = block.left;
+        let heights: Vec<f64> = block.rows.iter().map(|&r| rows[r]).collect();
+        let (tops, top, bottom) = row_tops(&heights, data.header_row, titled, place, scale);
+        g.rect(Pen::Thin, [left, bottom], [left + width, top]);
+        let mut x = left;
         for (i, w) in columns.iter().enumerate() {
             if i > 0 {
                 g.line(Pen::Thin, [x, bottom], [x, top]);
             }
             x += w;
         }
-        for (r, ((lines, height), y)) in cells.iter().zip(&rows).zip(tops).enumerate() {
-            // The line between it and the row before it: over it with the
-            // header on top, under it with the header at the bottom.
-            if r > 0 {
+        for (nth, ((&r, height), y)) in block.rows.iter().zip(&heights).zip(tops).enumerate() {
+            let lines = &cells[r];
+            // The line between it and the row before it in its block: over
+            // it with the header on top, under it with the header at the
+            // bottom.
+            if nth > 0 {
                 let between = match data.header_row {
                     HeaderRow::Top => y,
                     HeaderRow::Bottom => y - height,
                 };
-                g.line(Pen::Thin, [place[0], between], [place[0] + width, between]);
+                g.line(Pen::Thin, [left, between], [left + width, between]);
             }
             let header = r == 0;
             let letters = if header { face } else { TextFace::default() };
-            let mut x = place[0];
+            let mut x = left;
             for (i, w) in columns.iter().enumerate() {
                 let cell = &lines[i];
                 // Its lines in the middle of a row taller than they need.
@@ -538,7 +628,11 @@ pub fn lay_out_table(
         g.line(Pen::Thin, [o[0], o[1] - 2.0], [o[0], o[1] + 2.0]);
     }
     let bounds = group_bounds(&g);
-    Laid { group: g, bounds }
+    Laid {
+        group: g,
+        bounds,
+        ends: None,
+    }
 }
 
 /// The height of a tag's text beside its hole, mm.
@@ -906,5 +1000,212 @@ mod tests {
         assert!(!settings.has_title());
         settings.title = Some("PARTS".to_owned());
         assert!(settings.has_title());
+    }
+
+    /// A bill of materials of `rows` items, one name longer than the rest
+    /// in its last row, so that its column's Auto width comes from a row
+    /// of the last block.
+    fn long_bom(rows: usize) -> TableData {
+        TableData {
+            title: "BILL OF MATERIALS".to_owned(),
+            header: vec!["ITEM".to_owned(), "NAME".to_owned()],
+            rows: (1..=rows)
+                .map(|i| {
+                    let name = if i == rows {
+                        "A much longer component name".to_owned()
+                    } else {
+                        format!("Part {i}")
+                    };
+                    vec![i.to_string(), name]
+                })
+                .collect(),
+            ..TableData::default()
+        }
+    }
+
+    fn split(rows: u32, repeat_header: bool, side: SplitSide, gap: f64) -> Option<TableSplit> {
+        Some(TableSplit {
+            rows,
+            repeat_header,
+            side,
+            gap,
+        })
+    }
+
+    /// The closed rectangles of a laid table: one per block.
+    fn frames(laid: &Laid) -> usize {
+        laid.group
+            .items
+            .iter()
+            .filter(|i| matches!(i, Item::Polyline { closed: true, .. }))
+            .count()
+    }
+
+    fn count(laid: &Laid, text: &str) -> usize {
+        placed(laid).iter().filter(|t| t.0 == text).count()
+    }
+
+    #[test]
+    fn a_split_table_is_drawn_in_blocks_side_by_side() {
+        // mitcad#5522: 30 rows split after 10, to the left without a gap.
+        let place = [300.0, 280.0];
+        let whole = long_bom(30);
+        let one = table_edges(&whole, place, 1.0);
+        let width = one.x[2] - one.x[0];
+        let data = TableData {
+            split: split(10, true, SplitSide::Left, 0.0),
+            ..long_bom(30)
+        };
+        let blocks = table_block_edges(&data, place, 1.0);
+        assert_eq!(blocks.len(), 3, "{blocks:?}");
+        // The first block at the place, with the whole table's columns
+        // (the long name of row 30 widens every block's NAME column).
+        assert_eq!(blocks[0].x, one.x);
+        assert_eq!(table_edges(&data, place, 1.0), blocks[0]);
+        for (k, block) in blocks.iter().enumerate() {
+            assert!((block.x[0] - (place[0] - k as f64 * width)).abs() < 1e-9);
+            assert!(((block.x[2] - block.x[1]) - (one.x[2] - one.x[1])).abs() < 1e-9);
+            // Hanging from the first block's top, a header and 10 rows.
+            assert!((block.top - (place[1] - title_room(true, 1.0))).abs() < 1e-9);
+            assert!(((block.top - block.bottom) - 11.0 * ROW).abs() < 1e-9);
+        }
+        // Sharing their border lines.
+        assert!((blocks[1].x[2] - blocks[0].x[0]).abs() < 1e-9);
+        let laid = lay_out_table(1, "parts-list", &data, place, 1.0);
+        assert_eq!(frames(&laid), 3);
+        assert_eq!(count(&laid, "ITEM"), 3);
+        assert_eq!(count(&laid, "BILL OF MATERIALS"), 1);
+        // Item 11 opens the second block, under its header, in its first
+        // column; the title over the first block.
+        let texts = placed(&laid);
+        let eleven = texts.iter().find(|t| t.0 == "11").unwrap();
+        assert!((eleven.1[0] - (blocks[1].x[0] + 1.5)).abs() < 1e-9);
+        assert!((eleven.1[1] - texts.iter().find(|t| t.0 == "1").unwrap().1[1]).abs() < 1e-9);
+        let title = texts.iter().find(|t| t.0 == "BILL OF MATERIALS").unwrap();
+        assert!((title.1[0] - place[0]).abs() < 1e-9);
+        // Every row once, in its order.
+        for i in 1..=30 {
+            assert_eq!(count(&laid, &i.to_string()), 1, "{i}");
+        }
+
+        // Right, 4 mm apart; 25 rows: the last block holds 5.
+        let right = TableData {
+            split: split(10, true, SplitSide::Right, 4.0),
+            ..long_bom(25)
+        };
+        let blocks = table_block_edges(&right, place, 1.0);
+        assert_eq!(blocks.len(), 3);
+        assert!((blocks[1].x[0] - (blocks[0].x[2] + 4.0)).abs() < 1e-9);
+        assert!((blocks[2].x[0] - (blocks[1].x[2] + 4.0)).abs() < 1e-9);
+        assert!(((blocks[2].top - blocks[2].bottom) - 6.0 * ROW).abs() < 1e-9);
+
+        // Repeat Header off: the header in the first block only, the
+        // others' first row at the same top.
+        let bare = TableData {
+            split: split(10, false, SplitSide::Left, 0.0),
+            ..long_bom(30)
+        };
+        let blocks = table_block_edges(&bare, place, 1.0);
+        let laid = lay_out_table(1, "parts-list", &bare, place, 1.0);
+        assert_eq!(count(&laid, "ITEM"), 1);
+        assert_eq!(frames(&laid), 3);
+        assert!((blocks[1].top - blocks[0].top).abs() < 1e-9);
+        assert!(((blocks[1].top - blocks[1].bottom) - 10.0 * ROW).abs() < 1e-9);
+        let eleven = placed(&laid).into_iter().find(|t| t.0 == "11").unwrap();
+        let header = placed(&laid).into_iter().find(|t| t.0 == "ITEM").unwrap();
+        assert!((eleven.1[1] - header.1[1]).abs() < 1e-9);
+
+        // Header Row Bottom: every block stands on the first one's bottom
+        // line, its header the lowest row.
+        let low = TableData {
+            header_row: HeaderRow::Bottom,
+            split: split(10, true, SplitSide::Left, 0.0),
+            ..long_bom(25)
+        };
+        let blocks = table_block_edges(&low, [300.0, 20.0], 1.0);
+        for block in &blocks {
+            assert!((block.bottom - 20.0).abs() < 1e-9, "{block:?}");
+        }
+        assert!(((blocks[2].top - blocks[2].bottom) - 6.0 * ROW).abs() < 1e-9);
+        let laid = lay_out_table(1, "parts-list", &low, [300.0, 20.0], 1.0);
+        let texts = placed(&laid);
+        let headers: Vec<_> = texts.iter().filter(|t| t.0 == "ITEM").collect();
+        assert_eq!(headers.len(), 3);
+        assert!(
+            headers
+                .iter()
+                .all(|h| (h.1[1] - headers[0].1[1]).abs() < 1e-9)
+        );
+        let title = texts.iter().find(|t| t.0 == "BILL OF MATERIALS").unwrap();
+        assert!(title.1[1] > blocks[0].top && (title.1[0] - 300.0).abs() < 1e-9);
+
+        // Rows that fit in one block, or no split: drawn as before.
+        let plain = lay_out_table(1, "parts-list", &whole, place, 1.0);
+        for rows in [30, 31, 1000] {
+            let fits = TableData {
+                split: split(rows, false, SplitSide::Right, 9.0),
+                ..long_bom(30)
+            };
+            let laid = lay_out_table(1, "parts-list", &fits, place, 1.0);
+            assert_eq!(laid.group.items, plain.group.items, "{rows}");
+            assert_eq!(table_block_edges(&fits, place, 1.0), vec![one.clone()]);
+        }
+    }
+
+    #[test]
+    fn a_split_is_checked_for_every_table_and_saved_only_when_set() {
+        let mut settings = TableSettings::at([0.0, 0.0]);
+        assert!(settings.split().is_none() && settings.repeat_header);
+        let text = serde_json::to_string(&settings).unwrap();
+        for key in ["split_rows", "repeat_header", "split_side", "split_gap"] {
+            assert!(!text.contains(key), "{text}");
+        }
+        let old: TableSettings = serde_json::from_str(r#"{"place": [1, 2]}"#).unwrap();
+        assert_eq!(old.split_rows, None);
+        assert!(old.repeat_header && old.split_side == SplitSide::Left && old.split_gap == 0.0);
+
+        settings.split_rows = Some(50);
+        settings.repeat_header = false;
+        settings.split_side = SplitSide::Right;
+        settings.split_gap = 2.5;
+        settings.check(true).unwrap();
+        settings.check(false).unwrap();
+        settings.check_bends().unwrap();
+        assert_eq!(
+            settings.split(),
+            split(50, false, SplitSide::Right, 2.5),
+            "{settings:?}"
+        );
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(
+            text.contains(r#""split_rows":50"#)
+                && text.contains(r#""repeat_header":false"#)
+                && text.contains(r#""split_side":"right""#)
+                && text.contains(r#""split_gap":2.5"#),
+            "{text}"
+        );
+        assert_eq!(
+            serde_json::from_str::<TableSettings>(&text).unwrap(),
+            settings
+        );
+        // The settings carried into the table's data.
+        let data = TableData::default().formatted(Some(&settings), &[]);
+        assert_eq!(data.split, settings.split());
+
+        settings.split_rows = Some(0);
+        for result in [
+            settings.check(true),
+            settings.check(false),
+            settings.check_bends(),
+        ] {
+            assert!(result.unwrap_err().contains("one row at least"));
+        }
+        settings.split_rows = Some(10);
+        for gap in [-1.0, f64::NAN, f64::INFINITY, TABLE_LENGTH_MAX + 1.0] {
+            settings.split_gap = gap;
+            assert!(settings.check(false).unwrap_err().contains("gap"), "{gap}");
+        }
+        settings.split_gap = TABLE_LENGTH_MAX;
+        settings.check(false).unwrap();
     }
 }

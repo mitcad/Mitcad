@@ -26,7 +26,7 @@ mkdir -p "$UI_OUT/files"
 }
 MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/constraint-rows-preview.mitcad-ui \
   ui_run_app constraint-rows-preview --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/constraint-rows-preview.mitcad"
-ui_expect_log 'Preview Constraint Set without its incomplete rows [(]rows row 2: Select geometry 1[.][)]: ok' \
+ui_expect_log 'Preview Constraint Set without its incomplete rows [(]rows row 2: Select Geometry 1[.][)]: ok' \
   'the empty row left out, row 1 still previewed'
 ui_expect_log 'Constraint Set picks drawn where the preview places them: 2' \
   'the picks on the block where the preview puts it'

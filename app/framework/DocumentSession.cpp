@@ -5,7 +5,9 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <future>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <utility>
 
@@ -377,6 +379,8 @@ bool DocumentSession::runJob(const QString& label, const QString& stage, const J
   }
   QElapsedTimer clock;
   clock.start();
+  noteModelChange(); // the kept reads go (mitcad#5649)
+  m_jobLabel = label;
   m_job = &state;
   emit busyChanged(true);
   emit jobStarted(label, stage);
@@ -502,6 +506,59 @@ void DocumentSession::waitWithoutPresentation(ModelJob& job) {
   disconnect(done);
 }
 
+const QJsonObject& DocumentSession::profilesRead() {
+  static const QJsonObject request{{QStringLiteral("query"), QStringLiteral("profiles")},
+                                   {QStringLiteral("hashes"), true}};
+  return request;
+}
+
+QString DocumentSession::jobLabel() const {
+  if (m_job == nullptr) {
+    return QString();
+  }
+  return m_async != nullptr && m_job == &m_async->job ? m_async->label : m_jobLabel;
+}
+
+void DocumentSession::noteModelChange() {
+  ++m_modelChanges;
+  m_keptReads.answers.clear();
+}
+
+std::optional<QJsonValue> DocumentSession::keptRead(const QByteArray& request) const {
+  if (busy() || m_keptReads.changes != m_modelChanges || m_keptReads.document != &*m_state.document) {
+    return std::nullopt;
+  }
+  const auto kept = m_keptReads.answers.constFind(request);
+  if (kept == m_keptReads.answers.cend()) {
+    return std::nullopt;
+  }
+  return kept.value();
+}
+
+void DocumentSession::keepRead(const QByteArray& request, const QJsonValue& answer) {
+  if (busy()) {
+    return; // read while a job may change the document: not kept
+  }
+  const Document* document = &*m_state.document;
+  if (m_keptReads.changes != m_modelChanges || m_keptReads.document != document) {
+    m_keptReads.answers.clear();
+    m_keptReads.changes = m_modelChanges;
+    m_keptReads.document = document;
+  }
+  m_keptReads.answers.insert(request, answer);
+}
+
+namespace {
+
+// Whether the window refreshes everything after the command (a roll of the
+// timeline), so that its job reads the profiles the refresh shows
+// (DocumentSession::profilesRead, mitcad#5649).
+bool readsProfilesAfter(const QString& name) {
+  return name == QStringLiteral("set_marker") || name == QStringLiteral("undo") || name == QStringLiteral("redo");
+}
+
+} // namespace
+
 QJsonObject DocumentSession::command(const QJsonObject& request) {
   const QString name = request.value(QStringLiteral("cmd")).toString();
   const QByteArray json = compactJson(request);
@@ -511,6 +568,13 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
   timing.setDetail(name);
   // The bodies the view will draw are meshed in the job (meshesForDisplay).
   const bool display = meshesForDisplay(name);
+  // The profiles the refresh after a roll of the timeline reads (mitcad#5649).
+  const bool profiles = readsProfilesAfter(name);
+  const QByteArray profilesJson = profiles ? compactJson(profilesRead()) : QByteArray();
+  std::string profilesAnswer;
+  // This job's start counts one change; another one by the time the read is
+  // kept (a job started at this one's end) and the read is not kept.
+  const quint64 changesBefore = m_modelChanges;
   // An export's plan (`plan`: what it would write, mitcad#1109: Send to
   // Slicer's bed face as its panel opens) is a job of its own name, apart
   // from an export that writes, so that logs and the tests' job delays
@@ -519,7 +583,8 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
                             ? QStringLiteral("export plan")
                             : name;
   DisplayMeshing meshing;
-  const bool done = runJob(label, commandStage(name), [&document, &json, &answer, display, &meshing](ModelJob& job) {
+  const bool done = runJob(label, commandStage(name), [&document, &json, &answer, display, &meshing, &profilesJson,
+                                                       &profilesAnswer](ModelJob& job) {
     // The bodies as the view shows them before the command: the meshes of
     // the faces it leaves as they were (mitcad#635).
     const DisplayShapes before = display ? shownBodyShapes(document) : DisplayShapes();
@@ -527,8 +592,30 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
       const AttachedJob attached(document, job);
       answer = document.command(rustStr(json));
     }
+    const DisplayShapes shown = display ? shownBodyShapes(document) : DisplayShapes();
+    // The profiles read (mitcad#5649) on a thread of its own while this one
+    // meshes the bodies and makes their edge copies, which read the bodies'
+    // shapes only, never the document: from here until the read is taken
+    // below, only that thread uses the document. Left unread (empty) when
+    // the model refuses it.
+    std::future<std::string> reading;
+    if (!profilesJson.isEmpty()) {
+      const Document* reader = &document;
+      reading = std::async(std::launch::async, [reader, &profilesJson]() -> std::string {
+        try {
+          return std::string(reader->query(rustStr(profilesJson)));
+        } catch (const std::exception&) {
+          return std::string();
+        }
+      });
+    }
     if (display) {
-      meshing = meshForDisplay(shownBodyShapes(document), job, DisplayTier::Final, before);
+      meshing = meshForDisplay(shown, job, DisplayTier::Final, before);
+      // Their edge copies too, off the window's thread (mitcad#5609).
+      prepareEdgeCopies(shown, job, meshing);
+    }
+    if (reading.valid()) {
+      profilesAnswer = reading.get();
     }
   }, JobLog::WhenSlow);
   if (!done) {
@@ -537,6 +624,14 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
   timing.finish();
   logDisplayMeshing(meshing, name);
   QJsonObject result = parseObject(answer);
+  if (!profilesAnswer.empty() && m_modelChanges == changesBefore + 1) {
+    // For the refresh that follows (MainWindow::query), while nothing else
+    // changes the document.
+    const QJsonDocument read = QJsonDocument::fromJson(QByteArray::fromStdString(profilesAnswer));
+    if (read.isArray()) {
+      keepRead(profilesJson, QJsonValue(read.array()));
+    }
+  }
   noteForMacro(request);
   return result;
 }
@@ -547,22 +642,27 @@ void DocumentSession::noteForMacro(const QJsonObject& request) {
   }
 }
 
-QJsonObject DocumentSession::preview(const QByteArray& request, const QString& name) {
+QJsonObject DocumentSession::preview(const QByteArray& request, const QString& name, DisplayTier tier) {
   rust::String answer;
   DisplayMeshing meshing;
   Document& document = *m_state.document;
   ScopedTiming timing("preview");
   timing.setDetail(name);
   const bool done = runJob(QStringLiteral("preview"), tr("Preview of %1").arg(name),
-                          [&document, &request, &answer, &meshing](ModelJob& job) {
+                          [&document, &request, &answer, &meshing, tier](ModelJob& job) {
     {
       const AttachedJob attached(document, job);
       answer = document.preview(rustStr(request));
     }
-    // The interactive tier: stand-ins (DisplayMeshes.hpp, mitcad#635).
+    // The interactive tier: stand-ins (DisplayMeshes.hpp, mitcad#635); or
+    // the final one, which the refinement would mesh next (mitcad#5492).
     const QJsonObject report = parseObject(answer);
-    meshing = meshForDisplay(previewShapes(document, report), job, DisplayTier::Interactive,
-                             previewDonors(document, report));
+    meshing = meshForDisplay(previewShapes(document, report), job, tier, previewDonors(document, report));
+    // In the final tier the view draws the changed bodies themselves: their
+    // edge copies too, off the window's thread (mitcad#5609).
+    if (tier == DisplayTier::Final) {
+      prepareEdgeCopies(previewChangedBodies(document, report), job, meshing);
+    }
   }, JobLog::WhenSlow);
   m_standIns = meshing.standIns;
   if (!done) {
@@ -592,7 +692,9 @@ bool DocumentSession::commandAsync(const QJsonObject& request, QObject* context,
       result->answer = parseObject(document->command(rustStr(json)));
     }
     if (display) {
-      *meshing = meshForDisplay(shownBodyShapes(*document), job, DisplayTier::Final, before);
+      const DisplayShapes shown = shownBodyShapes(*document);
+      *meshing = meshForDisplay(shown, job, DisplayTier::Final, before);
+      prepareEdgeCopies(shown, job, *meshing); // as command()'s (mitcad#5609)
     }
   }, result, context, [this, request, meshing, name, completion = std::move(completion)](const AsyncResult& outcome) {
     logDisplayMeshing(*meshing, name);
@@ -629,6 +731,7 @@ bool DocumentSession::runtimeCommandAsync(const QJsonObject& request, QObject* c
   m_async->yields = true;
   m_async->quiet = true;
   m_async->clock.start();
+  noteModelChange(); // as runJob's (mitcad#5649)
   m_job = &m_async->job;
   ModelJob* state = m_job;
   m_worker->post([document, json, result, state, name] {
@@ -657,12 +760,12 @@ bool DocumentSession::yieldRuntimeJob() {
 }
 
 bool DocumentSession::previewAsync(const QByteArray& request, const QString& name, QObject* context,
-                                   Completion completion) {
+                                   Completion completion, DisplayTier tier) {
   auto result = std::make_shared<AsyncResult>();
   Document* document = &*m_state.document;
   auto meshing = std::make_shared<DisplayMeshing>();
   return startAsync(QStringLiteral("preview"), tr("Preview of %1").arg(name),
-                    [document, request, result, meshing](ModelJob& job) {
+                    [document, request, result, meshing, tier](ModelJob& job) {
     // Its phases for the log of a preview that runs long (mitcad#4673).
     job.setPhase("building the feature");
     {
@@ -670,8 +773,12 @@ bool DocumentSession::previewAsync(const QByteArray& request, const QString& nam
       result->answer = parseObject(document->preview(rustStr(request)));
     }
     job.setPhase("meshing the preview for display");
-    *meshing = meshForDisplay(previewShapes(*document, result->answer), job, DisplayTier::Interactive,
+    *meshing = meshForDisplay(previewShapes(*document, result->answer), job, tier,
                               previewDonors(*document, result->answer));
+    if (tier == DisplayTier::Final) {
+      job.setPhase("copying the preview's edges for display");
+      prepareEdgeCopies(previewChangedBodies(*document, result->answer), job, *meshing); // as preview()'s
+    }
     job.setPhase("finishing");
     noteFacesLeftOut(result->answer, *meshing);
   }, result, context, [this, meshing, completion = std::move(completion)](const AsyncResult& outcome) {
@@ -936,6 +1043,7 @@ bool DocumentSession::startAsync(const QString& label, const QString& stage, Job
     m_async->job.control().set_test_delay(static_cast<std::uint32_t>(delay));
   }
   m_async->clock.start();
+  noteModelChange(); // as runJob's (mitcad#5649)
   m_job = &m_async->job;
   ModelJob* state = m_job;
   const auto hold = label == QStringLiteral("preview") ? m_testHoldPreview : nullptr;
@@ -1158,6 +1266,9 @@ void DocumentSession::finishBackgroundEvaluation(bool adopt) {
   // starts); the document adopts nothing of another state.
   if (adopt && !error && !busy()) {
     adopted = m_state.document->adopt_background_run(std::move(finished->run));
+    if (adopted > 0) {
+      noteModelChange(); // new results (mitcad#5649)
+    }
   }
   if (error) {
     try {
@@ -1186,6 +1297,7 @@ void DocumentSession::clearPreview() {
     throw ModelBusy();
   }
   m_state.document->clear_preview();
+  noteModelChange(); // (mitcad#5649)
   m_standIns.clear();
 }
 

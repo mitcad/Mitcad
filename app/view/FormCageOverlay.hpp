@@ -15,6 +15,8 @@
 #include "../commands/FormCage.hpp"
 #include "../framework/EventFilterGuard.hpp"
 
+class QPainter;
+
 namespace mitcad {
 
 class OcctViewer;
@@ -46,6 +48,13 @@ public:
   // The picks drawn, the kind a click picks, and whether clicks pick at
   // all (not while Symmetry is chosen).
   void setPicked(const forms::Picked& picked, forms::Kind kind, bool picking);
+  // Edit Form's Display Box (mitcad#5525): the cage's faces drawn flat
+  // shaded, the far ones first, under its edges and vertices, while the
+  // Form's body is left out of the view; the edges and vertices that only
+  // faces turned away carry are not drawn then. Picking, hover and the
+  // vertex drag stay as they are. Logged "Form cage look: shaded faces" or
+  // "Form cage look: lines" when it changes.
+  void setBoxLook(bool box);
 
 signals:
   // A click asks for these picks (forms::pickedText).
@@ -80,6 +89,9 @@ private:
   // Whether a vertex or an edge is on a face that looks towards the viewer.
   bool vertexSeen(qint64 vertex) const;
   bool edgeSeen(const forms::EdgeIds& edge) const;
+  // Display Box's faces, flat shaded by how squarely each faces the
+  // viewer, the far ones first.
+  void paintShadedFaces(QPainter& painter) const;
   // For UI tests: where each element of the kind picked is seen, one line
   // each ("Form cage face 3 (+z) at x,y"), when they change.
   void logPlaces();
@@ -92,6 +104,7 @@ private:
   forms::Picked m_picked;
   forms::Kind m_kind = forms::Kind::Faces;
   bool m_picking = true;
+  bool m_boxLook = false; // setBoxLook
   std::map<qint64, std::vector<std::size_t>> m_vertexFaces;              // the faces round each vertex
   std::map<std::pair<qint64, qint64>, std::vector<std::size_t>> m_edgeFaces; // the faces along each edge
   Hit m_hover;

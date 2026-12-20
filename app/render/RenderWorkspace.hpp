@@ -210,6 +210,14 @@ private:
   // there are shots.
   void updateRenderAll();
   QJsonObject shotObject(const QString& id) const;
+  // A shot's Display State (mitcad#5547): the Frame card's choice shows the
+  // chosen shot's (None, the design's states, a deleted one by its name
+  // marked so), and a choice made is the shot's in one undo step. A shot
+  // whose state was deleted is marked in the lists and the Shots row
+  // (shotStateGone: its state is named but the design no longer has it).
+  void showShotDisplayState();
+  void setShotDisplayState(const QString& name);
+  bool shotStateGone(const QJsonObject& shot) const;
 
   // Output.
   // Ready to Render's findings shown; false when one is a problem.
@@ -222,6 +230,10 @@ private:
   void setPaused(bool paused);
   void updateLive();
   void connectRenderMode();
+  // The live view rests (RenderMode::rest, mitcad#5741) while the Output
+  // stage renders, Render All Shots between its rows too, and the
+  // workspace is open.
+  void updateRest();
 
   bool runCommands(const QJsonArray& commands, const QString& label);
   QString bodyName(const QString& uid) const;
@@ -297,6 +309,11 @@ private:
   QWidget* m_frameSettings = nullptr;
   QListWidget* m_views = nullptr;
   QLabel* m_shotTitle = nullptr;
+  // The chosen shot's Display State (mitcad#5547), the design's states by
+  // name (the display_states query) and the shots' marks as logged last.
+  QComboBox* m_shotState = nullptr;
+  QStringList m_displayStates;
+  QString m_loggedShotStates;
   // The Frame group's.
   QToolButton* m_lookThrough = nullptr;
   QToolButton* m_updateShot = nullptr;

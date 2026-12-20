@@ -38,7 +38,7 @@ wait-log '^BUILD profile starts with ' 60
 wait-idle
 mark
 qt-choice input_profile_how 'Along sketch lines: a profile on each line'
-wait-log '^Message band: hint Profile: select lines[.]' 30
+wait-log '^Message band: hint Profile: select Lines[.]' 30
 wait-idle
 mark
 click-logged '^Panel Profile input lines_corners=butt at '

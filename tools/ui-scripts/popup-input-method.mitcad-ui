@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MIT
+# The system's input method in the popups' text fields (mitcad#5556, GitHub
+# mitcad/Mitcad#1763; app/COMMANDS.md "Popup text fields and the input
+# method"), in Japanese (--language ja), on recent-commands.json:
+#   1. Command Search: while it is open, the object the input method talks
+#      to (expect-input-focus) is its field; a composition shows in the
+#      field without changing its text, and the committed 押し出し lists
+#      commands; Esc gives the input method back to the 3D view.
+#   2. Recent Commands (R), Keep visible off, then on, then off again: its
+#      field each time; Esc gives it back to the 3D view.
+#   3. The Bill of Materials' column filter (mitcad#5646), a field in that
+#      modal window: its field has the input method; a composition shows
+#      in it without filtering, the committed Rail leaves Rail's row; Esc
+#      closes the field and gives the table the keyboard back, the window
+#      stays; Esc again closes the window.
+# Run by tools/ui-popup-input-method-test.sh (Linux), on
+# popup-input-method.json (Base, and Rail placed twice).
+expect-ever 'View area' 30
+wait-idle
+
+# 1. Command Search.
+focus-widget modelView
+expect-input-focus modelView
+mark
+command tools.search
+wait-log '^Command search opened$'
+expect-log '^Command search: activated for the input method '
+expect-input-focus commandSearchInput
+expect-focus-widget commandSearchInput
+# The named widgets' steps look in the popup from here on.
+focus-widget commandSearchInput
+input-method '' おしだし
+expect-widget-property commandSearchInput text ''
+input-method 押し出し ''
+expect-widget-property commandSearchInput text 押し出し
+wait-idle
+expect-command-search 押し出し *
+mark
+key Escape
+wait-log '^Command search closed$'
+expect-input-focus modelView
+wait-idle
+
+# 2. Recent Commands, Keep visible off, on and off again.
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+expect-log '^Recent commands: activated for the input method '
+expect-input-focus commandSearchInput
+focus-widget commandSearchInput
+mark
+invoke-widget commandSearchKeepVisible click
+wait-log '^Recent commands keep visible: on$'
+expect-input-focus commandSearchInput
+focus-widget commandSearchInput
+mark
+invoke-widget commandSearchKeepVisible click
+wait-log '^Recent commands keep visible: off$'
+expect-log '^Recent commands: activated for the input method '
+expect-input-focus commandSearchInput
+mark
+key Escape
+wait-log '^Command search closed$'
+expect-input-focus modelView
+wait-idle
+
+# 3. The Bill of Materials' column filter, over its modal window.
+mark
+command build.parts_list
+focus-dialog '^(Bill of Materials|部品表)$'
+wait-log '^Build BOM shown: 2 of 2 row\(s\), ' 10
+expect-log '^Build BOM order: Base, Rail$'
+wait-idle
+mark
+dialog-click-logged '^Build BOM filter button (Component|コンポーネント) at '
+wait-log '^Build BOM filter opened: ' 10
+expect-input-focus buildPartsFilter
+expect-focus-widget buildPartsFilter
+input-method '' れーる
+expect-widget-property buildPartsFilter text ''
+mark
+input-method Rail ''
+expect-widget-property buildPartsFilter text Rail
+wait-log '^Build BOM shown: 1 of 2 row\(s\), ' 10
+expect-log '^Build BOM order: Rail$'
+mark
+key Escape
+wait-log '^Build BOM filter closed: ' 10
+expect-input-focus buildPartsList
+expect-widget-property buildPartsFilterPopup visible false
+wait-idle
+key Escape
+expect-dialog-gone '^(Bill of Materials|部品表)$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

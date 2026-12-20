@@ -1099,6 +1099,14 @@ fn item_page(
         let found = reference::item_examples(vocabulary, source_kind, name);
         examples = json_examples(&found, key, name);
     }
+    // A query's example from the catalog of examples when its topic file
+    // has none (mitcad#5594).
+    if examples.is_empty()
+        && kind == PageKind::Query
+        && let Some(example) = crate::query_examples::query_example(name)
+    {
+        examples.push(example.to_owned());
+    }
     // Without fields, the name alone is the whole request.
     if examples.is_empty() && fields_cell.as_deref() == Some("") {
         let mut bare = serde_json::Map::new();

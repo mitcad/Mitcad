@@ -40,6 +40,16 @@
 #                               import's geometric tolerance (0.01 mm,
 #                               mitcad#4794), so a row gives it only for a
 #                               known difference beyond, its ticket named
+#   surface deviation at least: <mm>
+#                               the comparison finds that known difference:
+#                               every stored body measured completely
+#                               (every point of both sides, none left by
+#                               the comparison's time; the report's
+#                               `deviation_in_part` absent) and the largest
+#                               of their distances at least this; given
+#                               with a `surface deviation:` it does not
+#                               exceed. The test's output gives each body's
+#                               reading and each side's time (mitcad#4992)
 #   face difference: <faces>    the final bodies' face counts differ from
 #                               those of the bodies stored in the file by
 #                               at most this many faces in all (the sum
@@ -154,7 +164,13 @@
 #   probe: <VAR>=<value>...     after the design's own run, the design is
 #                               imported once more with these environment
 #                               switches (space separated, each
-#                               MITCAD_<NAME>=<value>), as a diagnosis: the
+#                               MITCAD_<NAME>=<value>, the value letters,
+#                               digits and `_.-`, or a comma separated list
+#                               of such, as the items of
+#                               MITCAD_IMPORT_DUMP_ITEMS, mitcad#5600; a
+#                               folder is a name in the build's tools/cli,
+#                               the test's working folder), as a
+#                               diagnosis: the
 #                               probe fails nothing, its trace, report and
 #                               output are kept as `<id>.probe.trace`,
 #                               `.probe.json` and `.probe.txt`, and both runs'
@@ -168,6 +184,21 @@
 #                               a run of its own). The design counts twice
 #                               its check time in the deal of the parts
 #                               (its row's check time stays)
+#   fallback: <items>           items known to come in as the file's
+#                               stored bodies, each with its open ticket in
+#                               the row's comments (mitcad#5689): they may
+#                               fall back without failing the test, as no
+#                               other item may, and none is named
+#                               `parametric:` too. With `replay matches:
+#                               yes` the replay is then "matching", or
+#                               "replaced" by these items alone: the
+#                               report's `replaced` names no item but them
+#                               and no stored body brought in at the end
+#                               (f3d_design_replaced_by_fallbacks), so the
+#                               replay's own final bodies past them are
+#                               the stored ones. One of them that comes in
+#                               parametric is a note, to move it to
+#                               `parametric:` in the row
 #
 # <items> are comma separated, no spaces: an item's name or its place on the
 # timeline, `#<index>` (names a user gave items stay out of the rows,
@@ -186,7 +217,8 @@
 #                            deviation>|<check time>|<face difference>|
 #                            <diagnosis>` (empty fields for keys not
 #                            given; `yes` for replay matches and for a
-#                            diagnosis)
+#                            diagnosis), and `|<surface deviation at
+#                            least>` where the row gives it
 #   f3d_check_memory         `<id>:<MiB>` of the rows with `check memory`
 #   f3d_carried              `<id>:<items>` of the rows with `carried`
 #   f3d_body_traced          the ids of the rows with `body trace`
@@ -200,6 +232,7 @@
 #   f3d_deviation_trace      the ids with `deviation trace: yes`
 #   f3d_departure_fails      `<id>:<items>` of the rows with `departure
 #                            fails`
+#   f3d_fallbacks            `<id>:<items>` of the rows with `fallback`
 #   f3d_row_problems         one line per row file that cannot be read,
 #                            naming the file (its design is in none of the
 #                            lists above)
@@ -235,7 +268,8 @@
 # the folders MITCAD_F3D_CORPUS and MITCAD_F3D_BACKUP name, with the
 # reported files' folders beside them (mitcad#1175).
 #
-#   f3d_design_body_checks(<report> <id> <surface deviation> <face difference>)
+#   f3d_design_body_checks(<report> <id> <surface deviation> <face difference>
+#                          [<surface deviation at least>])
 #
 # checks a design's final bodies in its import report (the JSON of
 # mitcad-cli import-f3d --report) against the bodies stored in the file, as
@@ -254,6 +288,10 @@
 # <id>) and f3d_body_notes (a face difference smaller than the row's, to
 # lower the row; with <surface deviation> given, the bodies too large to be
 # measured and the largest distance measured within it; not failures).
+# With <surface deviation at least>, every stored body measured completely
+# (no `deviation_in_part`) and the largest `max_deviation` at least that,
+# and a note per body of its reading and each side's points and time
+# (`deviation_sides`; mitcad#4992).
 #
 #   f3d_design_carried_checks(<report> <saved> <id> <items>)
 #
@@ -340,16 +378,28 @@
 #                              (with where the time went) or not known; a
 #                              note, not a failure (the time follows the
 #                              machine's load)
+#
+#   f3d_design_replaced_by_fallbacks(<report> <fallen>)
+#
+# for a row's `fallback:` (mitcad#5689): whether a design's replay (its
+# import report, <report>, the JSON text) is "replaced" by the items of
+# <fallen> alone (a list of `#<index>`, the row's fallback items that fell
+# back): the report's `replaced` names fallbacks, each of them in <fallen>,
+# and nothing else but the first deviation (no stored body or surface body
+# brought in at the end, none taken out, no item the import was cut short
+# at). Sets f3d_replaced_by_fallbacks (TRUE or FALSE) in the caller's
+# scope.
 
 include("${CMAKE_CURRENT_LIST_DIR}/lab-queue.cmake")
 
 # One row file: sets f3d_row_id, f3d_row, f3d_row_reference, f3d_row_out,
-# f3d_row_memory, f3d_row_carried, f3d_row_body_trace, f3d_row_trace, f3d_row_departure and
-# f3d_row_problem in the caller's scope.
+# f3d_row_memory, f3d_row_carried, f3d_row_body_trace, f3d_row_trace, f3d_row_departure,
+# f3d_row_fallback and f3d_row_problem in the caller's scope.
 function(f3d_design_row_read path shown)
   set(f3d_row_id "" PARENT_SCOPE)
   set(f3d_row "" PARENT_SCOPE)
   set(f3d_row_carried "" PARENT_SCOPE)
+  set(f3d_row_fallback "" PARENT_SCOPE)
   set(f3d_row_body_trace FALSE PARENT_SCOPE)
   set(f3d_row_reference FALSE PARENT_SCOPE)
   set(f3d_row_out FALSE PARENT_SCOPE)
@@ -384,7 +434,7 @@ function(f3d_design_row_read path shown)
   set(seen "")
   set(number 0)
   foreach(key IN ITEMS parametric inferred limit volumes retried reference out replay deviation seconds memory faces
-                       diagnosis carried body trace probe departure)
+                       diagnosis carried body trace probe departure least fallback)
     set(value_${key} "")
   endforeach()
   set(value_after "")
@@ -406,7 +456,8 @@ function(f3d_design_row_read path shown)
       return()
     endif()
     list(APPEND seen "${key}")
-    if(key STREQUAL "parametric" OR key STREQUAL "inferred" OR key STREQUAL "retried" OR key STREQUAL "carried")
+    if(key STREQUAL "parametric" OR key STREQUAL "inferred" OR key STREQUAL "retried" OR key STREQUAL "carried"
+       OR key STREQUAL "fallback")
       if(NOT value MATCHES "${items_pattern}")
         set(f3d_row_problem "${at}: \"${key}\" is not a list of items separated by commas without spaces"
             PARENT_SCOPE)
@@ -444,6 +495,13 @@ function(f3d_design_row_read path shown)
         return()
       endif()
       set(value_deviation "${value}")
+    elseif(key STREQUAL "surface deviation at least")
+      if(NOT value MATCHES "^[0-9]+(\\.[0-9]+)?([eE]-?[0-9]+)?$")
+        set(f3d_row_problem "${at}: \"surface deviation at least\" is not a number of millimetres (such as 0.05)"
+            PARENT_SCOPE)
+        return()
+      endif()
+      set(value_least "${value}")
     elseif(key STREQUAL "check time")
       if(NOT value MATCHES "^[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?$")
         set(f3d_row_problem "${at}: \"check time\" is not a whole number of seconds (1 to 999999)" PARENT_SCOPE)
@@ -493,8 +551,9 @@ function(f3d_design_row_read path shown)
       endif()
       set(value_after "${value}")
     elseif(key STREQUAL "probe")
-      # (Only the import's own switches, MITCAD_<NAME>=<value>, mitcad#5261.)
-      set(switch "MITCAD_[A-Z0-9_]+=[A-Za-z0-9_.-]*")
+      # (Only the import's own switches, MITCAD_<NAME>=<value>, mitcad#5261;
+      # a value may list items, comma separated, mitcad#5600.)
+      set(switch "MITCAD_[A-Z0-9_]+=[A-Za-z0-9_.,-]*")
       if(NOT value MATCHES "^${switch}( ${switch})*$")
         set(f3d_row_problem
             "${at}: \"probe\" is not a list of switches MITCAD_<NAME>=<value> separated by single spaces" PARENT_SCOPE)
@@ -532,6 +591,18 @@ function(f3d_design_row_read path shown)
         PARENT_SCOPE)
     return()
   endif()
+  if(NOT value_least STREQUAL "")
+    if(value_deviation STREQUAL "")
+      set(f3d_row_problem "${shown}: \"surface deviation at least\" without a \"surface deviation\"" PARENT_SCOPE)
+      return()
+    endif()
+    if(value_least GREATER value_deviation)
+      set(f3d_row_problem
+          "${shown}: \"surface deviation at least\" (${value_least}) above the \"surface deviation\" (${value_deviation})"
+          PARENT_SCOPE)
+      return()
+    endif()
+  endif()
   # Each carried item is one the row names parametric, written alike
   # (mitcad#5252): the carried check looks only at parametric items.
   string(REPLACE "," ";" parametric_items "${value_parametric}")
@@ -544,14 +615,30 @@ function(f3d_design_row_read path shown)
     endif()
   endforeach()
   set(f3d_row_carried "${value_carried}" PARENT_SCOPE)
+  # A fallback item is not named parametric too (mitcad#5689): an item is
+  # held to one outcome.
+  string(REPLACE "," ";" fallback_items "${value_fallback}")
+  foreach(item IN LISTS fallback_items)
+    list(FIND parametric_items "${item}" named)
+    if(named GREATER -1)
+      set(f3d_row_problem "${shown}: \"fallback\" names ${item}, which \"parametric\" names too" PARENT_SCOPE)
+      return()
+    endif()
+  endforeach()
+  set(f3d_row_fallback "${value_fallback}" PARENT_SCOPE)
   if(value_body)
     set(f3d_row_body_trace TRUE PARENT_SCOPE)
   endif()
   set(f3d_row_probe "${value_probe}" PARENT_SCOPE)
   set(f3d_row_id "${id}" PARENT_SCOPE)
-  set(f3d_row
-      "${id}|${value_parametric}|${value_inferred}|${value_limit}|${value_volumes}|${value_retried}|${value_replay}|${value_deviation}|${value_seconds}|${value_faces}|${value_diagnosis}"
-      PARENT_SCOPE)
+  set(row
+      "${id}|${value_parametric}|${value_inferred}|${value_limit}|${value_volumes}|${value_retried}|${value_replay}|${value_deviation}|${value_seconds}|${value_faces}|${value_diagnosis}")
+  # (The twelfth field only where the row gives it: the rows without it
+  # stay as they were.)
+  if(NOT value_least STREQUAL "")
+    string(APPEND row "|${value_least}")
+  endif()
+  set(f3d_row "${row}" PARENT_SCOPE)
   if(value_reference)
     set(f3d_row_reference TRUE PARENT_SCOPE)
   endif()
@@ -577,6 +664,7 @@ function(f3d_design_rows_read folder)
   set(out "")
   set(trace "")
   set(departure "")
+  set(fallbacks "")
   set(problems "")
   get_filename_component(folder_name "${folder}" NAME)
   if(ARGC GREATER 1)
@@ -621,8 +709,12 @@ function(f3d_design_rows_read folder)
       if(NOT f3d_row_departure STREQUAL "")
         list(APPEND departure "${f3d_row_id}:${f3d_row_departure}")
       endif()
+      if(NOT f3d_row_fallback STREQUAL "")
+        list(APPEND fallbacks "${f3d_row_id}:${f3d_row_fallback}")
+      endif()
     endif()
   endforeach()
+  set(f3d_fallbacks "${fallbacks}" PARENT_SCOPE)
   set(f3d_probes "${probes}" PARENT_SCOPE)
   set(f3d_check_memory "${memory}" PARENT_SCOPE)
   set(f3d_carried "${carried}" PARENT_SCOPE)
@@ -876,6 +968,16 @@ endfunction()
 function(f3d_design_body_checks report id deviation face_difference)
   set(problems "")
   set(notes "")
+  # (The row's `surface deviation at least:`, mitcad#4992: every stored
+  # body measured completely, the largest distance reaching it.)
+  set(least "")
+  if(ARGC GREATER 4)
+    set(least "${ARGV4}")
+  endif()
+  # (Its own largest distance: the one below is of the bodies within the
+  # row's surface deviation only.)
+  set(least_largest "")
+  set(least_file "")
   # The surfaces (mitcad#4677): within the row's `surface deviation:`, each
   # stored body measured. Without it (mitcad#4794), every distance measured
   # within the import's geometric tolerance: a body the comparison did not
@@ -947,6 +1049,40 @@ function(f3d_design_body_checks report id deviation face_difference)
         list(APPEND problems "${id}: the stored body ${file} was measured in part only (${part_measured} of ${part_points} points, not every face) before the comparison's time ran out")
       endif()
     endif()
+    if(NOT least STREQUAL "" AND NOT dmax_missing AND NOT dmax STREQUAL "")
+      string(JSON part_measured ERROR_VARIABLE whole GET "${report}" designs 0 bodies ${b} deviation_in_part measured)
+      if(NOT whole)
+        string(JSON part_points GET "${report}" designs 0 bodies ${b} deviation_in_part points)
+        list(APPEND problems "${id}: the stored body ${file} was measured in part (${part_measured} of ${part_points} points) before the comparison's time ran out: the row's surface deviation at least (${least} mm) asks every point of both sides")
+      endif()
+      if(least_largest STREQUAL "" OR dmax GREATER least_largest)
+        set(least_largest "${dmax}")
+        set(least_file "${file}")
+      endif()
+      # The body's reading and each side's points and time in the output.
+      set(sides_shown "")
+      foreach(s 0 1)
+        string(JSON side_max ERROR_VARIABLE side_missing GET "${report}" designs 0 bodies ${b} deviation_sides ${s} max)
+        if(side_missing)
+          continue()
+        endif()
+        foreach(field measured points seconds searched searched_seconds free_form_seconds classified_seconds)
+          string(JSON side_${field} GET "${report}" designs 0 bodies ${b} deviation_sides ${s} ${field})
+        endforeach()
+        if(s EQUAL 0)
+          set(side_name "the replay's")
+        else()
+          set(side_name "the file's")
+        endif()
+        list(APPEND sides_shown "${side_name} ${side_measured} of ${side_points} points up to ${side_max} mm in ${side_seconds} s (${side_searched} searched through every face and edge near them in ${side_searched_seconds} s, free-form faces' searches ${side_free_form_seconds} s, whether points lie in faces ${side_classified_seconds} s)")
+      endforeach()
+      string(REPLACE ";" ", " sides_shown "${sides_shown}")
+      if(sides_shown STREQUAL "")
+        list(APPEND notes "${id}: the body of ${file} lies up to ${dmax} mm from the stored one")
+      else()
+        list(APPEND notes "${id}: the body of ${file} lies up to ${dmax} mm from the stored one: ${sides_shown}")
+      endif()
+    endif()
     # The face counts (mitcad#4794): a body with none on either side (no
     # body in the import for it) is the volume check's.
     string(JSON file_faces ERROR_VARIABLE file_faces_missing GET "${report}" designs 0 bodies ${b} file_faces)
@@ -978,6 +1114,13 @@ function(f3d_design_body_checks report id deviation face_difference)
       endif()
     endif()
   endforeach()
+  if(NOT least STREQUAL "")
+    if(least_largest STREQUAL "")
+      list(APPEND problems "${id}: no stored body measured, and the row's surface deviation at least is ${least} mm")
+    elseif(least_largest LESS least)
+      list(APPEND problems "${id}: the bodies lie up to ${least_largest} mm from the stored ones (${least_file}), less than the row's surface deviation at least (${least} mm): the comparison missed the known difference, or it is gone (then lower the row)")
+    endif()
+  endif()
   # (Joined with commas: a semicolon would split the line in two.)
   string(REPLACE ";" ", " face_shown "${face_bodies}")
   if(face_sum GREATER face_difference)
@@ -1442,4 +1585,47 @@ function(f3d_design_body_trace report trace id)
     list(APPEND lines "${id} trace: ... ${left} more lines")
   endif()
   set(f3d_body_trace_lines "${lines}" PARENT_SCOPE)
+endfunction()
+
+# A replay replaced by the row's fallback items alone (mitcad#5689; the
+# header says what it sets).
+function(f3d_design_replaced_by_fallbacks report fallen)
+  set(f3d_replaced_by_fallbacks FALSE PARENT_SCOPE)
+  string(JSON result ERROR_VARIABLE result_missing GET "${report}" designs 0 replay_result)
+  if(result_missing OR NOT result STREQUAL "replaced")
+    return()
+  endif()
+  string(JSON keys ERROR_VARIABLE keys_missing LENGTH "${report}" designs 0 replaced)
+  if(keys_missing OR NOT keys MATCHES "^[1-9][0-9]*$")
+    return()
+  endif()
+  set(named_fallbacks FALSE)
+  math(EXPR last_key "${keys} - 1")
+  foreach(k RANGE ${last_key})
+    string(JSON key MEMBER "${report}" designs 0 replaced ${k})
+    if(key STREQUAL "first_deviation")
+      continue()
+    endif()
+    if(NOT key STREQUAL "fallbacks")
+      # (Stored bodies brought in at the end, bodies taken out, or the
+      # items after a stop: not the fallbacks' doing.)
+      return()
+    endif()
+    string(JSON count ERROR_VARIABLE count_missing LENGTH "${report}" designs 0 replaced fallbacks)
+    if(count_missing OR NOT count MATCHES "^[1-9][0-9]*$")
+      return()
+    endif()
+    math(EXPR last "${count} - 1")
+    foreach(i RANGE ${last})
+      string(JSON index GET "${report}" designs 0 replaced fallbacks ${i})
+      list(FIND fallen "#${index}" at)
+      if(at EQUAL -1)
+        return()
+      endif()
+    endforeach()
+    set(named_fallbacks TRUE)
+  endforeach()
+  if(named_fallbacks)
+    set(f3d_replaced_by_fallbacks TRUE PARENT_SCOPE)
+  endif()
 endfunction()

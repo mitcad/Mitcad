@@ -62,6 +62,8 @@ pub(crate) mod mount_dissolve;
 pub(crate) mod mount_cell;
 // A shaft mounted into a hole (mitcad#4605).
 pub(crate) mod mount_shaft;
+// A frame along sketch lines (mitcad#5579).
+pub(crate) mod line_frame;
 
 // What the design file keeps of BUILD: the sources, the records and the
 // libraries' `build` blocks (mitcad#777).
@@ -129,6 +131,8 @@ pub use mount_shaft::{
     BuildMountShaftInput, MountShaftBuild, SHAFT_CLEARANCE, SHAFT_KIND, ShaftHoleInput, ShaftJoint,
     ShaftPlan, is_shaft_mount, shaft_plan_json, shaft_plan_move,
 };
+// A frame along sketch lines (mitcad#5579).
+pub use line_frame::{LINE_MEMBER, LineFrameBuild, LinesFrame, LinesFrameDef};
 
 // The document's BUILD methods (mitcad#777).
 pub use connect::{ConnectBuild, SetMembersBuild};
@@ -190,6 +194,9 @@ pub mod prelude {
     pub use super::mount_dissolve::MountDissolveBuild;
     // A shaft mounted into a hole (mitcad#4605).
     pub use super::mount_shaft::MountShaftBuild;
+    // A frame along sketch lines (mitcad#5579).
+    pub use super::line_frame::LineFrameBuild;
+    pub(crate) use super::line_frame::LineFrameCrateOps;
 }
 
 /// Items other Mitcad crates use; not part of this crate's API.

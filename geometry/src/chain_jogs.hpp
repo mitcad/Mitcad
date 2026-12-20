@@ -19,11 +19,18 @@
 // rim's edges on its two sides meet end to end and the chain runs on round
 // the whole outline.
 
+#include <string>
 #include <vector>
 
 #include "mitcad/geometry/shape.hpp"
 
 namespace mitcad::geometry::detail {
+
+// (The dressups' trace, defined in dressup.cpp: whether MITCAD_DRESSUP_TRACE
+// asks for it, and one "dressup-trace:" line. The jogs' search and the
+// dressup round them say there why a jog is not taken out, mitcad#5169.)
+bool chamfer_trace_on();
+void trace_line(const std::string& line);
 
 // An edge across a chain no longer than this (mm), on a face no wider, is
 // a jog: a micrometre, a hundred times the closing gaps the drawings leave

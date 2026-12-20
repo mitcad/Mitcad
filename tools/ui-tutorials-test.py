@@ -944,6 +944,9 @@ def example_open(source, manifest, via="menu"):
         # The Resources' Tutorials, under User Guide, clicked where it is.
         lines += [
             "expect-ever '^Start page resource Tutorials at ' 20",
+            # Its neighbour by its command's name, the Help menu's
+            # (mitcad#5576).
+            "expect-ever '^Start page resource Keyboard and Mouse Overview at ' 20",
             "click-logged '^Start page resource Tutorials at '",
             "expect-log '^Start page chosen: Tutorials$' 10",
         ]
@@ -1108,7 +1111,7 @@ def start_page_workflow(case, source, manifest):
         ]
         opened = [
             "expect-ever '^Tutorial: starts in the empty design under the Start page$' 10",
-            "expect-ever '^Design shown again after the last design closed$' 10",
+            "expect-ever '^Design shown from the Start page$' 10",
             "expect-document-frame-design open",
             "expect-document-windows 1",
         ]

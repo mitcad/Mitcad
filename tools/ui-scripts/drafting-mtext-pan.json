@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-mtext-pan.mitcad-ui (mitcad#5321): Drawing1 (D1) with one empty A3 sheet; the script reads the wrapper's DXF file of one multiline text of 1 000 paragraphs into the drawing Notes (D2)."},
+  {"cmd": "add_drawing", "size": "A3"}
+]

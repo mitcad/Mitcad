@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# A sketch's construction geometry through a drawing and back (mitcad#5190)
+# on drafting-sketch-construction.json: Drawing1's sheet holds Sketch1's
+# copy (its construction line and center line marked as the sketch's) and
+# a circle of the drawing's own on the layer construction.
+#   1. In Drawing1, CopyBase of the construction line, the center line and
+#      the circle, with the sketch's origin (300, 200) as the base point.
+#   2. The drawing closed, in Sketch1 Paste: the preview shows the two
+#      lines as construction geometry and the circle as profile geometry;
+#      placed with a click at (10, -10), one undo step, the line comes as
+#      a construction line, the center line as a center line and the
+#      circle as profile geometry.
+# Run by tools/ui-windows-drafting-sketch-construction-test.ps1 (Windows),
+# tools/ui-drafting-sketch-construction-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-sketch-construction-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. CopyBase in Drawing1.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[325,180],"tolerance":0.5}' 'entity.type' '^LINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[275,185],"tolerance":0.5}' 'entity.type' '^LINE$'
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+type copybase
+key Return
+wait-log '^Drafting command line: (?=.*"command":"copy_base")(?=.*"prompt":"Base point")'
+type 300,200
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select the entities to copy")'
+drawing-sheet-click 325 180
+wait-log '^Drafting selection: 1 selected by click, picked .* under it, for the command$'
+drawing-sheet-click 275 185
+wait-log '^Drafting selection: 2 selected by click, picked .* under it, for the command$'
+drawing-sheet-click 365 200
+wait-log '^Drafting selection: 3 selected by click, picked .* under it, for the command$'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"clipboard":)'
+wait-log '^Drafting clip copied: 3 entities$'
+expect-no-log '^Drawing command refused'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/drafting-sketch-construction-drawing.png'
+
+# 2. Paste in Sketch1: the construction geometry shown and made as such.
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+capture-undo-depth start
+mark
+command sketch.paste
+wait-log '^Paste: drafting entities from .*, 3 for the sketch, 0 left out, base point at \(300, 200\)$'
+wait-log '^Paste preview: 2 construction curve\(s\), 0 construction point\(s\)$'
+wait-log '^Sketch tool Paste'
+sketch-move 5 -5
+sketch-move 10 -10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/drafting-sketch-construction-preview.png'
+sketch-click 10 -10
+wait-log '^Pasted .* into Sketch1 at \(10, -10\): 3 curve\(s\), 5 point\(s\), 0 text\(s\) of a drawing, 0 left out$'
+wait-log '^Pasted as construction: 1 curve\(s\), 1 center line\(s\), 0 point\(s\)$'
+expect-undo-depth ${start} 1
+expect-no-log '^Sketch command .* refused'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/drafting-sketch-construction-sketch.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+expect-never 'TestDriver: FAIL'

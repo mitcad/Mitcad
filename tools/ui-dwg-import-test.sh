@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/framework app/view app/OcctViewer.cpp core/dwg core/ffi/src/dwg_import.rs
+# check-all sources: core/model-api/src/drafting_dwg.rs core/drafting/src/dwg.rs
 # A drawing's import never holds the window (mitcad#589), on the reader's
 # test drawing (mitcad-cli import-dwg --write-test):
 #   - the import process reads the drawing behind its progress dialog, each
@@ -10,7 +11,8 @@
 #   - the window reads the imported design as a job behind its progress
 #     dialog, each feature made slower (truss.dwg=<ms>): the window
 #     answers, and Esc cancels it, the open document as it was;
-#   - once more to its end: the drawing's bodies come in and are shown.
+#   - once more to its end: the drawing's bodies come in and are shown,
+#     and no 2D drawing with them, as it has no 2D content (mitcad#4752).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh); Qt's own file dialogs
 # (--no-native-dialogs), so that paths can be typed.
@@ -110,6 +112,9 @@ ui_expect_new "Imported truss.dwg: 6 bodies" "the drawing's bodies came in"
 ui_expect_new "Bodies shown: F" "and are shown"
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "faces that could not be meshed" &&
   ui_fail "a face of the test drawing could not be meshed"
+# Only 3D content: no drawing beside the bodies (mitcad#4752).
+tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Opened truss.dwg as the drawing" &&
+  ui_fail "a drawing with only 3D content opened a 2D drawing too"
 expect_title "truss* - MitCad"
 
 ui_finish "UI DWG import test"

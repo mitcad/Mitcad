@@ -20,7 +20,8 @@
 //!   replay's sheet family as a `face` sheet item (`SCHEMA.md`). A base
 //!   flange after the sheet's body is a tab, joined to it (`tab_side`: its
 //!   side from its own faces). A base flange of an open profile is a
-//!   contour (`contour`); an edge flange on its chain's free end
+//!   contour (`contour`): its walls' lines and the drawn arcs between them
+//!   (each the bend there, mitcad#5489); an edge flange on its chain's free end
 //!   (`edge_flange`) or on a wall's side edge (`side_edge_flange`) a
 //!   flange.
 //! - The sheet metal folders and parameters (`moTemplateSheetMetal_c`,
@@ -93,11 +94,25 @@ pub enum Side {
 /// faces parallel to the sketch: `lo` and `hi`, m).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Contour {
-    /// Indices of the chain's lines in the sketch's curves, in order.
+    /// Indices of the chain's lines (and the arcs between them,
+    /// mitcad#5489) in the sketch's curves, in order.
     pub curves: Vec<usize>,
     pub left: bool,
     pub thickness: f64,
     pub width: (f64, f64),
+    /// The inside radius (m) of each arc's bend, in the chain's order.
+    pub arcs: Vec<f64>,
+    /// The width is the stored bodies' extent along the sketch's normal,
+    /// its own faces there taken by later features: the caller holds it
+    /// to a width the file keeps.
+    pub width_from_body: bool,
+}
+
+impl Contour {
+    /// The chain's lines (its corners are one fewer).
+    pub fn lines(&self) -> usize {
+        self.curves.len() - self.arcs.len()
+    }
 }
 
 /// [`Contour`] of a base flange (`feature`) on a sketch's lines (`s` on
@@ -169,37 +184,55 @@ pub fn contour(
     if walls.is_empty() {
         return Err("no line of its sketch carries its walls on the stored bodies".to_owned());
     }
-    // The chain: the walls' lines joined end to end, from an end of it.
-    let degree = |p: usize| walls.iter().filter(|w| w.1 == p || w.2 == p).count();
-    if walls.iter().any(|w| degree(w.1) > 2 || degree(w.2) > 2) {
+    // The pieces of the chain: the walls' lines, and the drawn arcs that
+    // join two of them end to end (each end at an end of another wall's
+    // line), the bends a profile with arcs draws (mitcad#5489): their
+    // walls are the bends' cylinders, which the caller checks.
+    let mut pieces: Vec<(usize, usize, usize, Option<f64>)> =
+        walls.iter().map(|w| (w.0, w.1, w.2, Some(w.3))).collect();
+    for (k, c) in s.curves.iter().enumerate() {
+        if s.construction.get(k) == Some(&true) {
+            continue;
+        }
+        let Curve::Arc { start, end, .. } = *c else {
+            continue;
+        };
+        let wall_of = |p: usize| walls.iter().position(|w| w.1 == p || w.2 == p);
+        if matches!((wall_of(start), wall_of(end)), (Some(x), Some(y)) if x != y) {
+            pieces.push((k, start, end, None));
+        }
+    }
+    // The chain: the pieces joined end to end, from an end of it.
+    let degree = |p: usize| pieces.iter().filter(|w| w.1 == p || w.2 == p).count();
+    if pieces.iter().any(|w| degree(w.1) > 2 || degree(w.2) > 2) {
         return Err("its walls' lines branch".to_owned());
     }
-    let first = walls
+    let first = pieces
         .iter()
         .position(|w| degree(w.1) == 1 || degree(w.2) == 1)
         .ok_or("its walls' lines close: an open profile was expected")?;
     let mut order: Vec<(usize, bool)> = Vec::new();
-    let mut used = vec![false; walls.len()];
-    let w0 = walls[first];
+    let mut used = vec![false; pieces.len()];
+    let w0 = pieces[first];
     let mut point = if degree(w0.1) == 1 { w0.1 } else { w0.2 };
     let mut current = Some(first);
     while let Some(i) = current {
         used[i] = true;
-        let w = walls[i];
+        let w = pieces[i];
         let forward = w.1 == point;
         order.push((i, forward));
         point = if forward { w.2 } else { w.1 };
         current =
-            (0..walls.len()).find(|&j| !used[j] && (walls[j].1 == point || walls[j].2 == point));
+            (0..pieces.len()).find(|&j| !used[j] && (pieces[j].1 == point || pieces[j].2 == point));
     }
-    if order.len() != walls.len() {
+    if order.len() != pieces.len() {
         return Err("its walls' lines are not one chain".to_owned());
     }
     // The thickness and side: each wall's offset along its left normal,
     // turned with the line's run along the chain.
     let sided: Vec<f64> = order
         .iter()
-        .map(|&(i, forward)| if forward { walls[i].3 } else { -walls[i].3 })
+        .filter_map(|&(i, forward)| pieces[i].3.map(|t| if forward { t } else { -t }))
         .collect();
     let t = sided[0].abs();
     if sided.iter().any(|d| (d.abs() - t).abs() > TOLERANCE) {
@@ -208,6 +241,40 @@ pub fn contour(
     let left = sided[0] > 0.0;
     if sided.iter().any(|d| (*d > 0.0) != left) {
         return Err("its material is not on one side of its lines".to_owned());
+    }
+    // Each arc's bend: the arc is its surface on the chain, the inside
+    // where the arc's centre lies on the other side of travel than the
+    // material, the outside (the inside radius less the thickness) where
+    // it lies on the material's side. The side of travel from the line
+    // before it, at the arc's end it enters by.
+    let point2 = |p: usize| s.points.get(p).map(|q| [q.x, q.y]);
+    let mut arcs = Vec::new();
+    for (k, &(i, forward)) in order.iter().enumerate() {
+        let (curve, a, b, wall) = pieces[i];
+        if wall.is_some() {
+            continue;
+        }
+        let Some(Curve::Arc { center, .. }) = s.curves.get(curve) else {
+            continue;
+        };
+        let entry = if forward { a } else { b };
+        let before = k
+            .checked_sub(1)
+            .map(|j| order[j])
+            .and_then(|(j, f)| {
+                let (_, p, q, _) = pieces[j];
+                let (p, q) = if f { (p, q) } else { (q, p) };
+                Some((point2(p)?, point2(q)?))
+            })
+            .ok_or("an arc of its profile ends its chain of walls")?;
+        let (Some(at), Some(c)) = (point2(entry), point2(*center)) else {
+            return Err("an arc of its profile has no points".to_owned());
+        };
+        let u = [before.1[0] - before.0[0], before.1[1] - before.0[1]];
+        let to_centre = [c[0] - at[0], c[1] - at[1]];
+        let centre_left = u[0] * to_centre[1] - u[1] * to_centre[0] > 0.0;
+        let rho = to_centre[0].hypot(to_centre[1]);
+        arcs.push(if centre_left == left { rho - t } else { rho });
     }
     // Its width: its faces parallel to the sketch.
     let ends: Vec<f64> = mine
@@ -220,14 +287,35 @@ pub fn contour(
     }
     let lo = ends.iter().copied().fold(f64::INFINITY, f64::min);
     let hi = ends.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    if !(lo.is_finite() && hi - lo > TOLERANCE) {
-        return Err("its width was not seen on the stored bodies".to_owned());
-    }
+    let (width, width_from_body) = if lo.is_finite() && hi - lo > TOLERANCE {
+        ((lo, hi), false)
+    } else {
+        // Later features took its faces at both ends of its width (cuts
+        // whose outlines run along its sides): the stored bodies' extent
+        // along the normal, which the caller holds to a width the file
+        // keeps (mitcad#5489).
+        let along: Vec<f64> = stored
+            .iter()
+            .flat_map(|f| f.loops.iter().flatten())
+            .map(|p| dot(sub3(*p, frame.origin), n))
+            .collect();
+        let lo = along.iter().copied().fold(f64::INFINITY, f64::min);
+        let hi = along.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+            eprintln!("sldprt: contour: the stored bodies along the normal from {lo} to {hi}");
+        }
+        if !(lo.is_finite() && hi - lo > TOLERANCE) {
+            return Err("its width was not seen on the stored bodies".to_owned());
+        }
+        ((lo, hi), true)
+    };
     Ok(Contour {
-        curves: order.iter().map(|&(i, _)| walls[i].0).collect(),
+        curves: order.iter().map(|&(i, _)| pieces[i].0).collect(),
         left,
         thickness: t,
-        width: (lo, hi),
+        width,
+        arcs,
+        width_from_body,
     })
 }
 
@@ -248,11 +336,12 @@ fn cross3(a: V, b: V) -> V {
 /// material's side of travel, its width (`width`, cm, with `reverse` for
 /// one against the normal or `symmetric` about the plane), the bends'
 /// radius (cm) and the rules (thickness, radius, K-factor; `inferred` what
-/// was not read).
+/// was not read). A chain without a bend (`radius` none, one line) has no
+/// radius to read: the thickness stands for it, listed so.
 pub fn contour_detail(
     profile: Value,
     c: &Contour,
-    radius: f64,
+    radius: Option<f64>,
     k_factor: Option<f64>,
 ) -> Result<Value, String> {
     let cm = |v: f64| json!({"kind": "parameter", "value": v * 100.0, "unit": "cm"});
@@ -271,6 +360,12 @@ pub fn contour_detail(
     if k_factor.is_none() {
         inferred.push(json!("the K-factor (0.5)"));
     }
+    let radius = radius.unwrap_or_else(|| {
+        inferred.push(json!(
+            "the bend radius (the thickness): the sheet has no bend"
+        ));
+        c.thickness
+    });
     Ok(
         json!({"sheet": {"kind": "contour", "operation": "NewBodyFeatureOperation",
         "profile": profile,
@@ -1093,7 +1188,8 @@ mod tests {
         assert!(c.left);
         assert!((c.thickness - 0.002).abs() < 1e-12);
         assert!((c.width.0).abs() < 1e-12 && (c.width.1 - 0.03).abs() < 1e-12);
-        let item = contour_detail(json!([]), &c, 0.003, Some(0.38)).unwrap();
+        assert!(c.arcs.is_empty() && !c.width_from_body);
+        let item = contour_detail(json!([]), &c, Some(0.003), Some(0.38)).unwrap();
         let sheet = &item["sheet"];
         assert_eq!(sheet["kind"], "contour");
         assert_eq!(sheet["curves"], json!(["c0", "c1"]));
@@ -1102,6 +1198,117 @@ mod tests {
         assert!((sheet["width"]["value"].as_f64().unwrap() - 3.0).abs() < 1e-12);
         assert_eq!(sheet["rules"]["k_factor"]["value"], 0.38);
         assert!(contour(&s, &frame, 61, &stored).is_err());
+    }
+
+    /// mitcad#5489: a line 20 mm along x, a quarter arc of radius 100 mm
+    /// turning towards -y (its centre at (20, -100) mm), a line on along
+    /// -y; their walls (the lines') and the material below the first line
+    /// (right of travel), 2 mm thick, the arc's centre on that side: the
+    /// chain is the lines and the arc between them, listed in order (the
+    /// arc drawn the other way), its bend's inside radius 98 mm.
+    #[test]
+    fn a_contour_with_an_arc_between_its_lines() {
+        let at = |x: f64, y: f64| Point { x, y };
+        let s = Sketch {
+            points: vec![
+                at(0.0, 0.0),
+                at(0.02, 0.0),
+                at(0.02, -0.1),
+                at(0.12, -0.1),
+                at(0.12, -0.15),
+            ],
+            curves: vec![
+                Curve::Line { start: 0, end: 1 },
+                Curve::Line { start: 3, end: 4 },
+                Curve::Arc {
+                    start: 3,
+                    end: 1,
+                    center: 2,
+                },
+            ],
+            construction: vec![false; 3],
+            ..Sketch::default()
+        };
+        let frame = Frame {
+            rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            origin: [0.0, 0.0, 0.0],
+        };
+        let stored = [
+            wall(60, [0.01, 0.0, 0.01], [0.0, 1.0, 0.0]),
+            wall(60, [0.01, -0.002, 0.01], [0.0, -1.0, 0.0]),
+            wall(60, [0.12, -0.12, 0.01], [1.0, 0.0, 0.0]),
+            wall(60, [0.118, -0.12, 0.01], [-1.0, 0.0, 0.0]),
+            wall(60, [0.01, -0.001, -0.02], [0.0, 0.0, -1.0]),
+            wall(60, [0.01, -0.001, 0.02], [0.0, 0.0, 1.0]),
+        ];
+        let c = contour(&s, &frame, 60, &stored).unwrap();
+        assert_eq!(c.curves, [0, 2, 1]);
+        assert_eq!(c.lines(), 2);
+        assert!(!c.left);
+        assert!((c.thickness - 0.002).abs() < 1e-12);
+        assert_eq!(c.arcs.len(), 1);
+        assert!((c.arcs[0] - 0.098).abs() < 1e-12, "{:?}", c.arcs);
+        assert!(!c.width_from_body);
+        let item = contour_detail(json!([]), &c, Some(0.098), None).unwrap();
+        assert_eq!(item["sheet"]["curves"], json!(["c0", "c2", "c1"]));
+        assert_eq!(item["sheet"]["width_type"], "symmetric");
+        // The material on the other side of travel: the arc's centre on
+        // the far side, the arc the bend's inside, 100 mm.
+        let mut above = stored.clone();
+        above[1] = wall(60, [0.01, 0.002, 0.01], [0.0, 1.0, 0.0]);
+        above[3] = wall(60, [0.122, -0.12, 0.01], [1.0, 0.0, 0.0]);
+        let c = contour(&s, &frame, 60, &above).unwrap();
+        assert!(c.left);
+        assert!((c.arcs[0] - 0.1).abs() < 1e-12, "{:?}", c.arcs);
+    }
+
+    /// mitcad#5489: a base flange of one line whose faces at the ends of
+    /// its width later cuts took: its width is the stored bodies' extent
+    /// along the normal (from -16 to 16 mm, symmetric), for the caller to
+    /// hold to a width the file keeps; its item takes the thickness for the
+    /// radius of the bend it does not have.
+    #[test]
+    fn a_contour_of_one_line_whose_width_the_body_shows() {
+        let at = |x: f64, y: f64| Point { x, y };
+        let s = Sketch {
+            points: vec![at(0.0, 0.0), at(0.06, 0.0)],
+            curves: vec![Curve::Line { start: 0, end: 1 }],
+            construction: vec![false],
+            ..Sketch::default()
+        };
+        let frame = Frame {
+            rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            origin: [0.0, 0.0, 0.0],
+        };
+        let side = |z: f64| StoredFace {
+            ids: vec![vec![52, 70, 1, 0, 1]],
+            plane: Some(([0.03, -0.001, z], [0.0, 0.0, z.signum()])),
+            loops: vec![vec![
+                [0.0, 0.0, z],
+                [0.06, 0.0, z],
+                [0.06, -0.002, z],
+                [0.0, -0.002, z],
+            ]],
+            ..StoredFace::default()
+        };
+        let stored = [
+            wall(60, [0.03, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            wall(60, [0.03, -0.002, 0.0], [0.0, -1.0, 0.0]),
+            side(-0.016),
+            side(0.016),
+        ];
+        let c = contour(&s, &frame, 60, &stored).unwrap();
+        assert_eq!(c.curves, [0]);
+        assert_eq!(c.lines(), 1);
+        assert!(c.width_from_body);
+        assert!((c.width.0 + 0.016).abs() < 1e-12 && (c.width.1 - 0.016).abs() < 1e-12);
+        let item = contour_detail(json!([]), &c, None, Some(0.5)).unwrap();
+        let sheet = &item["sheet"];
+        assert_eq!(sheet["width_type"], "symmetric");
+        assert!((sheet["width"]["value"].as_f64().unwrap() - 3.2).abs() < 1e-12);
+        assert!((sheet["radius"]["value"].as_f64().unwrap() - 0.2).abs() < 1e-12);
+        let inferred = sheet["rules"]["inferred"].to_string();
+        assert!(inferred.contains("the sheet has no bend"), "{inferred}");
     }
 
     /// A wall from (0, 0) to (0, 50 mm) in the sketch (material 2 mm to

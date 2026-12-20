@@ -20,6 +20,27 @@ use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 
 impl DocState {
+    /// The drawings' dimensional constraints follow the design's
+    /// parameters their expressions use (mitcad#4753): their values worked
+    /// out again and their groups solved. Only drawings with constraints
+    /// are looked into; the others stay shared.
+    pub(crate) fn follow_drafting_parameters(&mut self) {
+        let table = self.parameters.table();
+        for shared in &mut self.drawings {
+            let Some(followed) = shared
+                .drafting
+                .get()
+                .filter(|d| !d.constraints.is_empty())
+                .and_then(|d| mitcad_drafting::constraint::follow_parameters(d, table))
+            else {
+                continue;
+            };
+            if let Ok(drafting) = SharedDrawing::make_mut(shared).drafting_mut() {
+                *drafting = followed;
+            }
+        }
+    }
+
     /// The next free drawing id.
     pub(crate) fn next_drawing_uid(&self) -> DrawingUid {
         DrawingUid(self.drawings.iter().map(|d| d.uid.0).max().unwrap_or(0) + 1)
@@ -192,7 +213,10 @@ impl DocState {
                             *p = path(p);
                         }
                     }
-                    Some(Subject::Design) | None => {}
+                    Some(
+                        Subject::Design | Subject::ModelSpace { .. } | Subject::DisplayState { .. },
+                    )
+                    | None => {}
                 }
                 // What its recorded bodies stand for (mitcad#3649).
                 if let Some(scope) = &mut view.scope {
@@ -408,6 +432,9 @@ impl<K: Kernel> Document<K> {
             drawing.name = self.state.next_drawing_name(drawing.component);
         }
         drawing.name = drawing.name.trim().to_owned();
+        // A sheet's items of an older form into its paper space
+        // (mitcad#4734).
+        drawing.upgrade_drafting().map_err(invalid)?;
         self.check_drawing_name(&drawing, None)?;
         drawing.check().map_err(invalid)?;
         let uid = drawing.uid;
@@ -448,9 +475,49 @@ impl<K: Kernel> Document<K> {
         drawing.uid = uid;
         drawing.component = old.component;
         drawing.name = drawing.name.trim().to_owned();
+        // A sheet's items of an older form into its paper space, a model
+        // space viewport's scale into its subject (mitcad#4734).
+        drawing.upgrade_drafting().map_err(invalid)?;
         // Sketched local sections follow their edited drawn lines
         // (mitcad#3614).
         drawing.relink_local_sections(Some(old)).map_err(invalid)?;
+        // The drawing round an external reference edited in place is
+        // locked (mitcad#5215): an edit that changed or erased its entities
+        // is refused in words.
+        if let (Some(before), Some(after)) = (old.drafting.get(), drawing.drafting.get())
+            && !std::ptr::eq(before, after)
+            && mitcad_drafting::xref::edit::locked_changed(before, after)
+        {
+            return Err(invalid(mitcad_drafting::xref::edit::LOCKED.to_string()));
+        }
+        // Constraints are kept through the edit (mitcad#4753): the groups
+        // of the entities it changed solved again, those on what it removed
+        // gone. The command line keeps them already; this keeps them
+        // through the other edits and changes nothing kept before.
+        if let (Some(before), Some(after)) = (old.drafting.get(), drawing.drafting.get())
+            && !std::ptr::eq(before, after)
+            && !after.constraints.is_empty()
+        {
+            let followed = mitcad_drafting::constraint::follow(before, after);
+            if !followed.is_empty() {
+                let drafting = drawing.drafting_mut().map_err(invalid)?;
+                mitcad_drafting::constraint::apply(drafting, followed);
+            }
+        }
+        // Associative hatches follow the entities they were made from,
+        // found by the chunks the edit changed (mitcad#4746).
+        if let (Some(before), Some(after)) = (old.drafting.get(), drawing.drafting.get())
+            && !std::ptr::eq(before, after)
+        {
+            let updates = mitcad_drafting::hatch::follow::follow(before, after);
+            // Associative dimensions too (mitcad#4745).
+            let dimensions = mitcad_drafting::dimension::follow::follow(before, after);
+            if !updates.is_empty() || !dimensions.is_empty() {
+                let drafting = drawing.drafting_mut().map_err(invalid)?;
+                mitcad_drafting::hatch::follow::apply(drafting, updates);
+                mitcad_drafting::hatch::follow::apply(drafting, dimensions);
+            }
+        }
         let Some(changes) = changed.changes_from(old) else {
             return Ok(());
         };
@@ -692,6 +759,7 @@ mod tests {
             exported: 0,
             defaults: Default::default(),
             cut_sheet: None,
+            drafting: Default::default(),
         }
     }
 

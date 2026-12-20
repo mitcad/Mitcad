@@ -22,10 +22,11 @@ instead. The checks, by mitcad-cli run on the design:
 - as saved, SheetFlange3 is refused naming SheetFlange1 and saying to cut
   the slot in SheetFlange1 first or draw it as a hole in its own profile;
 - sheet_flange_profile, with the marker before SheetFlange3, makes the
-  profile sketch on its wall; its rectangle replaced by the lip's outline
-  as the flange's width made it (45 mm on the bend line, 140 mm from 0.5 mm
-  up to 19 mm) with the two slots as holes, 1.5 x 8.5 mm, 1.75 mm from the
-  lip's ends and 2 mm from its free edge, as Sketch13 has them;
+  profile sketch on its wall with the lip's outline as the flange's width
+  makes it (mitcad#5465: 45 mm on the bend line, 140 mm from 0.5 mm up to
+  19 mm, its side on the bend line fixed); the two slots are added to it
+  as holes, 1.5 x 8.5 mm, 1.75 mm from the lip's ends and 2 mm from its
+  free edge, as Sketch13 has them;
 - SheetFlange3 with that profile builds: the end walls' tabs go through the
   slots, the sheet is valid and its Flat Pattern develops; it still builds
   with the whole timeline after it.
@@ -133,18 +134,25 @@ def main():
     check(len(added) == 2 and len(sketches) == 1,
           f"sheet_flange_profile added {[(f['uid'], f.get('type')) for f in added]}, not a plane and a sketch")
     sketch = sketches[0]["uid"]
-    curves = [e["id"] for e in sketches[0].get("entities", []) if e.get("type") != "point"]
+    entities = sketches[0].get("entities", [])
+    curves = [e for e in entities if e.get("type") != "point"]
     check(curves, f"the profile sketch {sketch} has no curves")
     now = [f["uid"] for f in made["features"]]
     at = now.index(uid)
     check(now.index(sketch) < at, f"the profile sketch {sketch} is not before {LIP}")
+    # The sketch is the lip's outline as its width makes it (mitcad#5465):
+    # its eight corners in order, the two on the bend line fixed.
+    corners = [(p["at"][0], p["at"][1], bool(p.get("fixed"))) for p in entities if p.get("type") == "point"]
+    expected = [start for start, _ in outline()]
+    check(len(curves) == len(expected) and len(corners) == len(expected)
+          and all(abs(c[0] - e[0]) <= 1e-6 and abs(c[1] - e[1]) <= 1e-6 for c, e in zip(corners, expected))
+          and [c[2] for c in corners] == [True, True] + [False] * (len(expected) - 2),
+          f"the profile sketch {sketch} is not the lip's outline {expected}: {corners}")
+    print(f"ok   the profile sketch is {LIP}'s outline as its width makes it")
 
-    # 3. Its rectangle replaced by the lip's outline with the two slots as
-    # holes; the lip takes the profile (and no width).
-    steps = [{"cmd": "set_marker", "position": at + 1},
-             {"cmd": "sketch.remove", "sketch": sketch, "items": curves}]
-    for start, end in outline():
-        steps.append({"cmd": "sketch.add_line", "sketch": sketch, "start": list(start), "end": list(end)})
+    # 3. The two slots added to the sketch as holes; the lip takes the
+    # profile (and no width).
+    steps = [{"cmd": "set_marker", "position": at + 1}]
     for x in (SLOT_X, -SLOT_X - SLOT_WIDTH):
         steps.append({"cmd": "sketch.add_rectangle", "sketch": sketch, "corner": [x, SLOT_Y],
                       "width": SLOT_WIDTH, "height": SLOT_LENGTH})

@@ -105,6 +105,11 @@ mitcad.exe
   MIT or Apache-2.0, used under MIT, Copyright (c) 2026 SolidCraft
   contributors; see licenses\solidcraft\LICENSE-MIT.
 
+CADCraft (https://github.com/storytold/cadcraft), its drafting store,
+adapted for the drawings' 2D drafting, inside mitcad.exe
+  MIT or Apache-2.0, used under MIT, Copyright (c) 2026 ArtCraft Team and
+  the CADCraft contributors; see licenses\cadcraft\LICENSE-MIT.
+
 QtKeychain (https://github.com/frankosterfeld/qtkeychain), linked
 statically into mitcad.exe
   The live updates' credentials in Windows' Credential Manager.

@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: MIT
+# Rich multiline texts of 2D drafting (mitcad#5222) on
+# drafting-mtext-rich.json: Drawing1 with one A3 sheet.
+#   1. The command line takes the keys.
+#   2. Multiline Text (T) with its Columns option: two static columns with a
+#      gutter, then the in-place editor takes a numbered list, a stacked
+#      fraction and a last paragraph typed as codes; the text has its two
+#      columns and its codes.
+#   3. A double-click on it edits it in place: the editor shows it
+#      formatted; a word typed at its end keeps the list's paragraph
+#      properties, the stack and the columns.
+#   4. A line, then a multiline text over it given a background mask (the
+#      Properties palette's Background Mask, set as its command does): the
+#      line's ink is hidden under the mask and shows beside it.
+# Run by tools/ui-windows-drafting-mtext-rich-test.ps1 (Windows),
+# tools/ui-drafting-mtext-rich-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-mtext-rich-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# 1. The field focused by name and Shift alone pressed, as in
+#    drafting-text.mitcad-ui.
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 2. Multiline Text in two static columns, 4 mm apart, as tall as the text
+#    needs; a box 84 mm wide gives columns of 40 mm.
+mark
+type t
+key Return
+wait-log '^Drafting command line: (?=.*"command":"mtext")(?=.*"prompt":"First corner")'
+type c
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Column type")'
+type s
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Number of columns")'
+type 2
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Gutter width")'
+type 4
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Column height")'
+type a
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"First corner")'
+type 100,150
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Opposite corner")'
+type 184,120
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Text")(?=.*"rich":true)'
+wait-log '^Drafting text editor opened at .* formatted$'
+expect-focus-widget draftTextEditor
+type '\pxi-3,l3,t3;1.^IFirst'
+key Return
+type '2.^ISecond'
+key Return
+type 'Size \S1/2;'
+key Return
+type Fourth
+key ctrl+Return
+wait-log '^Drafting text editor gave 4 lines'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Multiline Text in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[101,148],"tolerance":1}' 'entity.type' '^MTEXT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[101,148],"tolerance":1}' 'entity.columns.count' '^2$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[101,148],"tolerance":1}' 'entity.columns.width' '^40$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[101,148],"tolerance":1}' 'entity.text' '^.{1,2}pxi-3,l3,t3;1\.\^IFirst.{1,2}P2\.\^ISecond.{1,2}PSize .{1,2}S1/2;.{1,2}PFourth$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Edited in place, shown formatted; a word typed at its end.
+mark
+drawing-sheet-dblclick 101 148
+wait-log '^Drafting text double-clicked: MTEXT'
+wait-log '^Drafting text editor opened at .* formatted$'
+expect-focus-widget draftTextEditor
+key ctrl+End
+type ' end'
+key ctrl+Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Text in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[101,148],"tolerance":1}' 'entity.text' 'pxi-3,l3,t3;1\.\^IFirst.*pxi-3,l3,t3;2\.\^ISecond.*S1/2;.*Fourth end'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[101,148],"tolerance":1}' 'entity.columns.count' '^2$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. A line, a text 6 mm tall over it (its baseline 2 mm above the
+#    line), the text's background mask on: the mask reaches half its height
+#    past its box (the factor 1.5) and hides the line under it.
+mark
+focus-widget draft_command_field
+expect-focus-widget draft_command_field
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")'
+type 20,58
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"ask":"point")'
+type 80,58
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"ask":"point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the paper space of Sheet1 of Drawing1")'
+type t
+key Return
+wait-log '^Drafting command line: (?=.*"command":"mtext")(?=.*"prompt":"First corner")'
+type h
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Height")'
+type 6
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"First corner")'
+type 30,66
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Opposite corner")'
+type 70,50
+key Return
+wait-log '^Drafting text editor opened at '
+type MASKED
+key ctrl+Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Multiline Text in the paper space of Sheet1 of Drawing1")'
+capture-model-text masked '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[31,63],"tolerance":1}' 'entity.handle'
+model-command '{"cmd":"drafting_set_properties","drawing":"D1","sheet":0,"handles":["${masked}"],"geometry":{"background_mask":"background"}}'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/mtext-mask.png'
+expect-log '^Drawing sheet painted '
+# The line beside the mask, none of it under the mask.
+expect-sheet-ink '${MITCAD_TEST_WORK}/mtext-mask.png' 85 100 20.5,58 25.5,58
+expect-sheet-ink '${MITCAD_TEST_WORK}/mtext-mask.png' 85 100 74.5,58 79.5,58
+expect-sheet-ink '${MITCAD_TEST_WORK}/mtext-mask.png' 0 0 30,58 68,58
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

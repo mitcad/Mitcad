@@ -180,7 +180,9 @@ pub(crate) fn resolve_geo(r: &mut impl Resolver, origin: &JointOrigin) -> Result
         GeomRef::Vertex { .. } | GeomRef::SketchPoint { .. } | GeomRef::FixedPoint(_) => {
             (GeoKind::Point, 0.0)
         }
-        GeomRef::Body(_) => return Err(format!("{} is no constraint's geometry", origin.geometry)),
+        GeomRef::Body(_) | GeomRef::FeatureCurve(_) => {
+            return Err(format!("{} is no constraint's geometry", origin.geometry));
+        }
     };
     if let Some(o) = &origin.frame_override {
         frame_now = apply_override(&frame_now, o)?;

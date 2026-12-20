@@ -40,6 +40,7 @@
 #include "../browser/BrowserPreferences.hpp"
 #include "../browser/DocumentHost.hpp"
 #include "../drawings/DrawingPreferences.hpp"
+#include "../drawings/DraftBackground.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/AppTheme.hpp"
 #include "../framework/CommandRegistry.hpp"
@@ -558,6 +559,14 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // The selection card's lines (mitcad#4624): every window's card follows.
     through<SelectionCardFields>(before, selectionCardFieldKeys(), [] { return savedSelectionCardFields(); },
                                  [](const SelectionCardFields& fields) { saveSelectionCardFields(fields); });
+    // The backgrounds of 2D drafting (mitcad#5227): every open drawing
+    // paints its drafting areas again.
+    through<drawings::DraftBackgrounds>(
+        before,
+        {QStringLiteral("drafting/background/model"), QStringLiteral("drafting/background/paper"),
+         QStringLiteral("drafting/background/workspace")},
+        [] { return drawings::DraftBackgrounds::load(QSettings()); },
+        [](const drawings::DraftBackgrounds& backgrounds) { drawings::saveDraftBackgrounds(backgrounds); });
     const ThemeChoice themeNow = themePreference();
     if (themeNow != was.theme) {
       applyThemePreference(themeNow);

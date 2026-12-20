@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <QByteArray>
 #include <QElapsedTimer>
 #include <QDebug>
+#include <QFile>
 #include <QHash>
+#include <QList>
 #include <QString>
 #include <QtGlobal>
 #include <QtLogging>
@@ -126,6 +129,26 @@ inline bool computeInline() {
 inline int testAutosaveSeconds() {
   static const int seconds = qEnvironmentVariableIntValue("MITCAD_TEST_AUTOSAVE_SECONDS");
   return seconds;
+}
+
+// The calling thread's time ready to run but waiting for a processor since
+// it started, in ms (mitcad#5495): on Linux the second field of
+// /proc/thread-self/schedstat; -1 elsewhere or where the system does not
+// tell it. A UI test's goal for a stage takes off the time a loaded machine
+// gave the window's thread to other work (tools/ui-dense-dxf-test.sh).
+inline double processorWaitMs() {
+#ifdef Q_OS_LINUX
+  QFile file(QStringLiteral("/proc/thread-self/schedstat"));
+  if (!file.open(QIODevice::ReadOnly)) {
+    return -1.0;
+  }
+  const QList<QByteArray> fields = file.readAll().simplified().split(' ');
+  bool ok = false;
+  const qulonglong ns = fields.size() >= 2 ? fields.at(1).toULongLong(&ok) : 0;
+  return ok ? static_cast<double>(ns) / 1.0e6 : -1.0;
+#else
+  return -1.0;
+#endif
 }
 
 // Logs the time from its construction to its destruction (or finish()).

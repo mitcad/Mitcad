@@ -150,7 +150,9 @@ struct ChoiceTile {
 struct Manipulator {
   // Toggle (P9): a dot at a pattern's instance that a click turns on or off.
   // Marker: a labelled point from the preview, without pointer interaction.
-  enum class Kind { Arrow, Ring, Toggle, Marker };
+  // Plane (mitcad#5529): a small square between two axes that a drag moves
+  // in their plane, setting its own value and its partner's at once.
+  enum class Kind { Arrow, Ring, Toggle, Marker, Plane };
   Kind kind = Kind::Arrow;
   gp_Pnt origin;
   // Arrow: the way the value grows, its handle at origin + value along it.
@@ -259,6 +261,17 @@ struct Manipulator {
   // the distance's arrow does and points the same way, mitcad#2508), so
   // that each is grabbed on its own.
   int clearPast = 0;
+  // Plane (mitcad#5529: Edit Form's Transform): `direction` is the way its
+  // own value grows (base and factor as an arrow's), `reference` the way
+  // the value of input `partner` grows, at right angles to it; the square
+  // lies in their plane beside the point origin + both values along them,
+  // so that it goes along with what they move. A drag moves the point in
+  // the plane under the pointer and sets both values, each rounded as an
+  // arrow's (ManipulatorOverlay). Drawn in `color`, the color of the axis
+  // square to the plane; not drawn and taking no press while the plane is
+  // seen edge-on; a press any arrow or ring takes stays theirs.
+  QString partner;
+  double partnerValue = 0.0;
 };
 
 // A handle a sketch command shows in the sketch (CommandDef::sketchHandle,
@@ -813,6 +826,8 @@ struct InputDef {
   // Value: several handles that drag the value (mitcad#1747: an image's
   // four corners drag its Width), each named by its Manipulator::element
   // (0, 1, ...); asked also while the value is none (Manipulator::autoValue).
+  // Also beside a `manipulator`, element -1 (mitcad#5529: Edit Form's
+  // Transform, a plane square on its X Distance beside its arrow).
   std::function<std::vector<Manipulator>(const CommandState&, const CommandContext&)> manipulators;
   // Value with `manipulators`: called after a drag of handle `element` set
   // the value, before onChange, with the inputs as they were when the drag
@@ -900,6 +915,12 @@ struct InputDef {
   // drop-down (BUILD's X / Y / Z direction, mitcad#394). A frontend that
   // has no such row shows the drop-down.
   QHash<QString, QString> choiceIcons;
+  // Choice with choiceIcons: a drop-down of the same options instead of the
+  // icon buttons while Preferences › Display › Use drop-down lists for
+  // Extrude options is on (choiceDropDownsPreferred, mitcad#5705, GitHub
+  // mitcad/Mitcad#1787), chosen as the panel is made; that drop-down takes
+  // the keyboard by Tab and is named by the row's label. Off: the icons.
+  bool dropDownPreference = false;
   // Choice: whether an option is offered in a state (unset: every one; a
   // Wall started on another body's face has no Lapped plates, mitcad#524):
   // its icon button hidden, or in a drop-down of fixed options the option
@@ -1566,6 +1587,10 @@ struct InputDef {
     choiceIcons = icons;
     return *this;
   }
+  InputDef& withDropDownPreference() {
+    dropDownPreference = true;
+    return *this;
+  }
   InputDef& withChoiceOffered(std::function<bool(const CommandState&, const QString&)> offered) {
     choiceOffered = std::move(offered);
     return *this;
@@ -1741,8 +1766,9 @@ struct InputDef {
   // mitcad#3544, GitHub mitcad/Mitcad#1191): the point a click takes is
   // marked under the pointer, and a press held still shows a close-up
   // twice as large beside the pick list whose marks choose its rows.
-  // Move/Copy's Origin Point and Target Point only (not Move Face's, which
-  // shares the motion's inputs).
+  // Move/Copy's Origin Point and Target Point, and since mitcad#5474 its
+  // Point and Pivot Point (not Move Face's, which shares the motion's
+  // inputs).
   bool pickCloseUp = false;
   InputDef& withPickCloseUp() {
     pickCloseUp = true;
@@ -1787,6 +1813,16 @@ struct InputDef {
   std::function<Selection(const CommandState&)> hoverPicks;
   InputDef& withHoverPicks(std::function<Selection(const CommandState&)> items) {
     hoverPicks = std::move(items);
+    return *this;
+  }
+  // Selection: what the view draws in the input's colour beside its picks,
+  // from the picks, the input's scope and the model (mitcad#5639: a path's
+  // curves that Chain Selection joins to the picked ones, which the feature
+  // follows too); unset: the picks alone. Not picks: a click on one is a
+  // click as any other.
+  std::function<Selection(const Selection&, const CommandState&, const CommandContext&)> addedPicks;
+  InputDef& withAddedPicks(std::function<Selection(const Selection&, const CommandState&, const CommandContext&)> items) {
+    addedPicks = std::move(items);
     return *this;
   }
   // Selection: what a double click's second click on `item` takes, the
@@ -2377,6 +2413,11 @@ struct CommandDef {
   // refusal is the panel's error, OK disabled. OK runs the commands again.
   // Not with asynchronous commands (nothing previewed there).
   bool previewModelCommands = false;
+  // With previewModelCommands: occurrence paths ("O1/O4") whose bodies the
+  // commands change where they are (mitcad#5579: Profile Frame's profiles
+  // made of another component): their bodies after the commands are drawn
+  // as the preview too, beside the ones the commands make.
+  std::function<QStringList(const CommandState&)> previewModelOccurrences;
   // Inspections (U4: Measure, Interference, Section Analysis): the panel
   // shows the answer while the inputs change, OK closes it.
   std::function<Inspection(const CommandState&, const CommandContext&)> inspect;
@@ -2947,5 +2988,15 @@ struct CommandDef {
   // (InputDef::places), which would only be where it goes.
   bool completedBy(const Selection& selection, bool creation = false) const;
 };
+
+// Preferences › Display › Use drop-down lists for Extrude options
+// (mitcad#5705, GitHub mitcad/Mitcad#1787): the choices marked
+// InputDef::dropDownPreference shown as drop-downs instead of icon buttons;
+// off by default. Saved in the settings as kChoiceDropDownsSetting; a panel
+// made after a change follows it.
+inline constexpr const char* kChoiceDropDownsSetting = "panels/extrudeDropDowns";
+bool choiceDropDownsPreferred();
+// Saves it; whether it changed.
+bool saveChoiceDropDownsPreferred(bool on);
 
 } // namespace mitcad

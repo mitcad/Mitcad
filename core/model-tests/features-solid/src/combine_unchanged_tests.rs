@@ -15,7 +15,7 @@ use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
 use mitcad_model::features::combine::{
     CUT_UNCHANGED, CUT_UNCHANGED_TOOLS_GONE, INTERSECT_WHOLE, INTERSECT_WHOLE_TOOLS_GONE,
-    JOINED_APART, JOINED_APART_ONE_BODY,
+    JOINED_APART, JOINED_APART_ONE_BODY, TOOL_LEFT_APART,
 };
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::notice::NoticePlace;
@@ -119,7 +119,9 @@ fn a_join_of_bodies_apart_says_they_stay_separate_bodies() {
 
     // Overlapping cubes, cubes that touch at a face and a tool inside the
     // target: one body, as before, and no notice. A mixed join that fuses
-    // two of three bodies: a body per connected group, no notice.
+    // two of three bodies: a body per connected group, the tool left apart
+    // said (mitcad#5701; this kernel does not measure, so the words do not
+    // say whether it touches, combine_left_apart_5701_tests).
     for (bodies, tools, expected) in [
         (
             vec![([0.0, 0.0], 10.0), ([5.0, 0.0], 10.0)],
@@ -144,8 +146,12 @@ fn a_join_of_bodies_apart_says_they_stay_separate_bodies() {
     ] {
         let mut doc = cubes(counting(), &bodies);
         let (uid, reply) = add(&mut doc, combine("F1.b0", &tools, "join", false));
-        assert!(remarks(&doc, uid).is_empty(), "{bodies:?}: {reply}");
-        assert!(reply.get("remarks").is_none(), "{reply}");
+        if tools.len() > 1 {
+            assert_eq!(remarks(&doc, uid), [TOOL_LEFT_APART], "{bodies:?}: {reply}");
+        } else {
+            assert!(remarks(&doc, uid).is_empty(), "{bodies:?}: {reply}");
+            assert!(reply.get("remarks").is_none(), "{reply}");
+        }
         assert_eq!(uids(&doc), expected, "{bodies:?}");
         let joined = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
         assert!(joined.history.starts_with("unite("), "{}", joined.history);

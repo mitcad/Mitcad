@@ -1,0 +1,76 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a piece of the walk on past the spine's end that lies wholly past
+it is cut before its singular section like the first piece (mitcad#5449,
+follow-up of mitcad#5445).
+
+The case: a floor rising to a top through a concave cylinder of radius 2
+and a convex one of radius 1 (an S-profile 2 high), and a rib standing on
+the floor whose end face lies on the concave slope; the rib's foot (a line
+and the two arcs up the slope) rounded with 1.5. Past each end of the spine
+the ball rolls on up the S-profile while its contact on the rib's wall runs
+on past the wall's end over the wall's surface. The walk on past the end
+is made in pieces (the first up to where the contact on the slope reaches
+the convex cylinder); the second piece starts there, past the spine's end,
+and its contact on the slope reaches the top edge in the edge's middle,
+so the run-on of patch 1580 (mitcad#1425) walks on with both sides
+unclassified up to the guide's end. There the guide's parameter all but
+stands still while the contacts move on (the singular section): the last
+points of the walk lie 0.0002 apart along the guide and 0.02 mm apart on
+the faces. ChFi3d_CutRunOnExtension cuts such a line where its contacts
+run more than eight times as fast as at the spine's end, but it measured
+that speed only at a point of the line at or before the spine's end, and
+this piece has none: it was not cut, and the approximation of its surface
+cut it up to its limit at the singular end (5800 questions for a user
+break against 150, half a second on the synthetic body, about 0.95 s for
+each of the three such pieces of the reported rounding) before the piece
+failed or came out with the singular end in it.
+
+- ChFi3d_CutRunOnExtension: a line wholly past the spine's end is
+  measured against its own first point (the one nearest the spine's end,
+  where the piece before it ended); the line is kept past the run-on's
+  edge while its contacts run at most eight times as fast as there, as
+  before for the first piece.
+
+Lines with a point at or before the spine's end are cut as before. Where
+the uncut piece's approximation failed, the walk on was given up at that
+end and its corner was made from the piece before: with the rib's other
+end on the flat floor (only the end on the slope run on, walked backwards)
+that gave a rounding that is not valid; now that corner fails, as the
+corner at the end walked forwards did with and without the patch.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5449.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index dcf93b4fd8..092d3c974b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -1046,7 +1046,14 @@ static int ChFi3d_CutSingularExtension(occ::handle<BRepBlend_Line>&     Lin,
+ //            extension past the spine need not be parametrised by length:
+ //            twice as fast per unit of its parameter stopped the walk round
+ //            the reported corner a third of the way to its end). Returns
+-//            true where it was cut.
++//            true where it was cut. A line wholly past the spine's end (a
++//            piece of the walk on past it that starts where the piece
++//            before it ended, mitcad#5449) is measured against its own first
++//            point, the one nearest the spine's end: uncut, it ran on into
++//            the singular section, where the guide's parameter all but
++//            stands still while the contacts move on, and the approximation
++//            of its surface cut it up to its limit there (seconds) before the
++//            piece failed.
+ //=======================================================================
+
+ static bool ChFi3d_CutRunOnExtension(occ::handle<BRepBlend_Line>&       Lin,
+@@ -1084,6 +1091,10 @@ static bool ChFi3d_CutRunOnExtension(occ::handle<BRepBlend_Line>&       Lin,
+       i0 = i;
+     }
+   }
++  if (i0 == 0 && (atEnd ? Lin->Point(1).Parameter() > SpL : Lin->Point(nb).Parameter() < SpF))
++  {
++    i0 = atEnd ? 1 : nb;
++  }
+   if (i0 == 0 || (atEnd ? i0 >= nb : i0 <= 1))
+   {
+     return false;

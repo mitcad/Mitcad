@@ -412,16 +412,30 @@ Router Edge milling in [Router Edge](#router-edge-router_edge)):
     a saved radius into the equal diameter: a plain value doubled in its
     unit (`"1.5 mm"` gives `"3 mm"`), an expression kept and doubled
     (`"hr"` gives `"(hr) * 2"`).
-  - Entries, holding tabs (laid out by their `count`) and leads go to the
-    engine's contour, pocket and rest as they are.
+  - Entries, holding tabs (laid out by their `count`, or by their
+    `spacing` when they have one) and leads go to the engine's contour,
+    pocket and rest as they are.
 - `lead` `{radius, linear, kind}`: `linear` the Linear Lead-In Distance
   (none: 0); `kind` `arc` (default), `perpendicular` or `straight`.
   `lead_out` (a Contour's or 2D Chamfer's lead out of its own, the same
   fields; none: Same as Lead-In).
 - `entry_positions` (a Contour's or 2D Chamfer's Entry Positions: `point`
   inputs); Generate's operation `notes` say when one is not used.
-- `tabs` `{count, width, height}`: a Contour's holding tabs; on another
-  operation "Holding tabs are for contours.".
+- `tabs` `{count, width, height}` or `{spacing, width, height}`: a
+  Contour's holding tabs; on another operation "Holding tabs are for
+  contours.". `count` gives each outline that many tabs (1 to 64, else
+  "An outline has 1 to 64 holding tabs."); `spacing` (a length value, a
+  parameter too) a tab about every `spacing` mm along each
+  outline, `round(length / spacing)` of them and at least one, so a long
+  outline gets more than a short one. A spacing of 0 or less is refused
+  with "The spacing of the tabs must be more than zero." (an expression
+  when Generate evaluates it), both or neither with "Holding tabs are
+  laid out by their count or by their spacing, not both." and "Holding
+  tabs need their count or their spacing.". Tabs that do not fit along an
+  outline fail at Generate with "The tabs do not fit along an outline;
+  use fewer or narrower tabs.". The operation reports the field it was
+  given back; a file of before the spacing (`count`) reads and saves as
+  it was and its toolpaths stay up to date.
 
 ### Notes, name and suppression
 

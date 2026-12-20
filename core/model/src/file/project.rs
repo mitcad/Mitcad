@@ -34,12 +34,17 @@ use std::time::Duration;
 #[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 
+use mitcad_drafting::save::{ChunkStore, MemoryChunkStore};
+
 use crate::sha256::Sha256;
 
 /// The marker file of a project, relative to its folder.
 pub const PROJECT_MARKER: &str = ".mitcad/project.json";
 /// The folder of a project's B-rep files, relative to its folder.
 pub const BREP_DIR: &str = ".mitcad/brep";
+/// The folder of a project's 2D drafting chunk files (mitcad#4734),
+/// relative to its folder: `.mitcad/drafting/<aa>/<sha256>.json`.
+pub const DRAFTING_DIR: &str = mitcad_drafting::save::CHUNK_DIR;
 /// The folder of a project's per-user state, which is not versioned (the
 /// recommended `.gitignore` lists it), relative to its folder.
 pub const LOCAL_DIR: &str = ".mitcad/local";
@@ -59,6 +64,8 @@ pub const GITATTRIBUTES: &str = "\
 *.mitcad text eol=lf merge=binary
 # B-rep data of base features: content-addressed, never changed.
 .mitcad/brep/** binary
+# 2D drafting chunks of drawings: content-addressed, never changed.
+.mitcad/drafting/** binary
 ";
 
 /// The recommended `.gitignore` of a project: what is not part of a
@@ -88,6 +95,13 @@ pub trait BlobStore {
     /// Stores the content of the file of `sha256`, whole or not at all. A
     /// file that exists is left as it is (same name, same data).
     fn put(&self, sha256: &Sha256, content: &[u8]) -> io::Result<()>;
+
+    /// The store of the drawings' 2D drafting chunk files beside it
+    /// (mitcad#4734): a project's `.mitcad/drafting`. None (the default)
+    /// keeps a drawing's entities in the design file.
+    fn drafting_chunks(&self) -> Option<&dyn ChunkStore> {
+        None
+    }
 }
 
 /// The path of the B-rep file of `sha256` relative to a project's folder:
@@ -97,26 +111,59 @@ pub fn brep_path(sha256: &Sha256) -> String {
     format!("{BREP_DIR}/{}/{name}.brep.zlib", &name[..2])
 }
 
-/// A store in a folder: a project's `.mitcad/brep`.
+/// A store in a folder: a project's `.mitcad/brep`, or its
+/// `.mitcad/drafting` (mitcad#4734).
 #[derive(Debug, Clone)]
 pub struct FsStore {
     dir: PathBuf,
+    /// Its files' name after their SHA-256.
+    suffix: &'static str,
+    /// The drafting chunks' store beside a project's `.mitcad/brep`.
+    drafting: Option<Box<FsStore>>,
 }
 
 impl FsStore {
-    /// The store in `dir` (created when the first file is written).
+    /// The store in `dir` (created when the first file is written); in a
+    /// project's `.mitcad/brep`, with the drafting chunks' store beside it
+    /// ([`BlobStore::drafting_chunks`]).
     pub fn new(dir: impl Into<PathBuf>) -> Self {
-        Self { dir: dir.into() }
+        let dir: PathBuf = dir.into();
+        let drafting = dir
+            .parent()
+            .filter(|p| dir.ends_with("brep") && p.file_name().is_some_and(|n| n == ".mitcad"))
+            .map(|p| Box::new(Self::drafting_in(p.join("drafting"))));
+        Self {
+            dir,
+            suffix: ".brep.zlib",
+            drafting,
+        }
+    }
+
+    /// The store of 2D drafting chunk files in `dir`, a project's
+    /// `.mitcad/drafting` (mitcad#4734).
+    pub fn drafting_in(dir: impl Into<PathBuf>) -> Self {
+        Self {
+            dir: dir.into(),
+            suffix: ".json",
+            drafting: None,
+        }
     }
 
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
+    /// The drafting chunks' store beside a project's `.mitcad/brep`.
+    pub(crate) fn drafting_store(&self) -> Option<&FsStore> {
+        self.drafting.as_deref()
+    }
+
     /// The file of `sha256`.
     pub fn path(&self, sha256: &Sha256) -> PathBuf {
         let name = sha256.to_string();
-        self.dir.join(&name[..2]).join(format!("{name}.brep.zlib"))
+        self.dir
+            .join(&name[..2])
+            .join(format!("{name}{}", self.suffix))
     }
 
     /// Never follow a link in a store supplied by another project participant.
@@ -178,13 +225,33 @@ impl BlobStore for FsStore {
             result => result,
         }
     }
+
+    fn drafting_chunks(&self) -> Option<&dyn ChunkStore> {
+        self.drafting.as_deref().map(|s| s as &dyn ChunkStore)
+    }
 }
 
-/// A store in memory: tests, and B-rep data read from elsewhere.
+impl ChunkStore for FsStore {
+    fn get(&self, sha256: &Sha256) -> io::Result<Option<Vec<u8>>> {
+        BlobStore::get(self, sha256)
+    }
+
+    fn contains(&self, sha256: &Sha256) -> io::Result<bool> {
+        BlobStore::contains(self, sha256)
+    }
+
+    fn put(&self, sha256: &Sha256, content: &[u8]) -> io::Result<()> {
+        BlobStore::put(self, sha256, content)
+    }
+}
+
+/// A store in memory: tests, and B-rep data read from elsewhere; with the
+/// drafting chunks' store of its own (mitcad#4734).
 #[derive(Debug, Default)]
 pub struct MemoryStore {
     files: Mutex<HashMap<Sha256, Vec<u8>>>,
     puts: AtomicU64,
+    drafting: MemoryChunkStore,
 }
 
 impl MemoryStore {
@@ -246,6 +313,17 @@ impl BlobStore for MemoryStore {
             self.puts.fetch_add(1, Ordering::Relaxed);
         }
         Ok(())
+    }
+
+    fn drafting_chunks(&self) -> Option<&dyn ChunkStore> {
+        Some(&self.drafting)
+    }
+}
+
+impl MemoryStore {
+    /// Its drafting chunks' store (mitcad#4734).
+    pub fn drafting(&self) -> &MemoryChunkStore {
+        &self.drafting
     }
 }
 

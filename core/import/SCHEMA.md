@@ -731,12 +731,18 @@ which.
   baseline from the text's corner; `horizontalAlignment`,
   `verticalAlignment` as the API's names) or `AlongPathTextDefinition`
   (`path`: the curve; `isAbovePath` from the order the file stores its
-  characters' placements in, mitcad#1177; for a whole circle as the path,
+  characters' placements in, mitcad#1177, and on an arc that is not a
+  whole circle from where they stand: above where their pens lie more
+  than half the text's height from the arc along their up, mitcad#5404;
+  for a whole circle as the path,
   `_f3d.pathStart`, where the circle starts as a path: radians about the
   sketch normal from the sketch x axis, opposite its reference direction;
   `_f3d.pathClockwise: true` when the circle turns clockwise about the
   sketch normal; a text runs a whole circle from that start against the
-  circle's turning, on its left, mitcad#5104). `textStyle` bit 1 (bold) comes from the font weight
+  circle's turning, on its left, mitcad#5104; for an arc that is not a
+  whole circle, `_f3d.pathUpOutward: true` when its characters' up points
+  away from the arc's centre: the text reads against the arc turning
+  counter-clockwise, outside it when it stands on it, mitcad#5628). `textStyle` bit 1 (bold) comes from the font weight
   (600 and up); italic and underline are not decoded. `_f3d` holds the raw
   flags, weight, width factor and kind. The `.ipt` decoder (mitcad#414)
   adds `lineSpacing` (cm, baseline to baseline, measured from the glyph
@@ -893,6 +899,7 @@ Sheet metal (mitcad#211): the `.ipt` decoder's `SheetMetalFaceFeature`,
 | `unfold` (`.f3d` `UnfoldFeature`, mitcad#2117) | `stationary` (the face that stays, a face reference with its geometry from the history state before the item), `bends` (the faces of the bends it unfolds, face references likewise: both cylinders of a bend where the file names both), `participantBodies` |
 | `refold` (`.f3d` `RefoldFeature`, mitcad#2117) | `participantBodies` (it names no bend: it closes the bends of the Unfold it is paired with) |
 | `convert` (`.sldprt` insert bends of a curved wall, mitcad#5444) | `face` (the face that becomes the sheet's front, the material behind it: a face reference with `point_on_face` and its surface's `geometry.type`), `corner_gap` (the gap of a rip along the wall, where it has one), `rules` |
+| `contour` (`.sldprt` base flange of an open profile, mitcad#2930; arcs mitcad#5489) | `operation` (`NewBodyFeatureOperation`), `profile` (as a face's), `curves` (the sketch's curve ids in the order the chain runs: its lines, and an arc between two lines where the profile draws one, the bend there of the arc's radius), `side` (`left`, `right`: the material's side of travel), `width` and `width_type` (`one`, `reverse`, `symmetric`), `radius` (the bends' inside radius at corners of two lines; the thickness, listed as inferred, where the chain has no bend), `rules`; the replay makes MitCad's Contour Flange (`sheet_contour`) |
 
 `rules` is the rule the body follows: `name`, `thickness`, `bend_radius`,
 `bend_relief` and `corner_relief` (`type`, `width`, `depth`), `k_factor`

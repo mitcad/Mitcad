@@ -446,7 +446,9 @@ with`).
   uses' regions that the stored bodies show partly empty, and the stored
   bodies' choices they turned off (a cut emptied alike on both sides of
   its sketch, a cut up to an earlier rebate's floor). Taking them needs
-  each checked against the stored bodies first. On the corpus' about
+  each checked against the stored bodies first, which the replay now does
+  (mitcad#5499, "The regions an extrusion's file lists, checked against
+  the stored bodies" below). On the corpus' about
   5,000 parts the choosers were: after the instance node 397 contour
   choosers and about 186 region choosers; in the sketch's span about 161
   contour choosers, about 969 region choosers (many name segments the
@@ -1228,13 +1230,45 @@ with`).
   Not read yet, each with no part of the private corpus that shows it
   (17.12.2026; its seven base flanges' and four edge flanges' parts): an
   edge flange at another angle or position (the four edge flanges are read),
-  a plate on both sides of its sketch (each plate read lies on one side), a
-  base flange of one line. A base flange of a profile with arcs is not read
-  either: MitCad's Contour Flange takes a chain of lines only
-  (`core/model/src/sheet/folded/contour.rs`); two parts' base flanges of the
-  corpus are not read for causes not seen yet (a chain of walls broken
-  apart, and a closed profile one of whose curves the sketch reader leaves
-  out).
+  a plate on both sides of its sketch (each plate read lies on one side).
+
+  A base flange of an open profile with arcs (mitcad#5489): a drawn arc
+  whose ends are ends of two walls' lines joins them in the chain, the bend
+  there (`sheet::contour`). Its bend's inside radius is the arc's, less the
+  thickness where the arc's centre lies on the material's side of travel
+  (the chain the bend's outside); it has to be the radius the bends'
+  cylinders on the stored bodies show (`sheet::bend_radius`). The chain's
+  lines are one more than its bends (`BaseBend<n>`), arcs among them. The
+  `contour` item lists the arc among the lines and MitCad's Contour Flange
+  makes it the bend at the lines' virtual sharp, of the arc's radius
+  (`core/model/src/sheet/folded/contour.rs`, mitcad#5489) *(the private
+  corpus: a plate of a line, a tangent arc of 100 mm and a line, its bend
+  98 mm inside, 2 mm thick)*. An edge flange on such a sheet is not read
+  (its base keeps the chain's lines only, `sheet::Base::of`).
+
+  A base flange of one line is a contour without a bend: its item takes
+  the thickness for the bend radius, listed as not read. Where later
+  features took its faces at both ends of its width (cuts whose outlines run
+  along its sides), its width is the stored bodies' extent along the
+  sketch's normal, read where that extent is a value its own span keeps
+  (its parameters up to the next feature of the tree, among them a node
+  named by a GUID whose `D2` is the width) *(the private corpus: a plate of
+  one line 60 mm long, 2 mm thick, 32 mm wide about its sketch plane, three
+  cuts shaping its outline)*. That part's sketch keeps one more arc record
+  whose centre and end are points the sketch does not keep (three point
+  records, the arc naming the fourth and fifth): the leftover of an arc no
+  longer drawn, left out (`1 of its curves were left out: their points do
+  not agree`); the stored plate is flat.
+
+  Not read: the base flange of the corpus part with the arc above. Its
+  chain, thickness and bend are read; its width is not: cuts on its flat
+  state (between an Unfold and a Fold) took the faces at both ends of its
+  width, the stored body's extent across the sketch plane (84 mm) is no
+  value the file keeps, and which way the width the file keeps (88 mm, its
+  parameter node's `D2`) runs from the sketch plane is not read from the
+  file's own data (both parts' parameter nodes are byte for byte alike but
+  for their values, both symmetric). Its Unfold and Fold are not translated
+  either.
 - **Move Face** (`moMoveFace_c`, `history::dressup::move_faces`): read
   where it moves planar faces of the imported body the history starts
   from, nothing modelled since: its records name the faces, found by
@@ -1864,6 +1898,143 @@ on NIST's CTC 2 (its two projected lines construction and reference
 curves, its distances of 250 and 175 mm to the vertical one, no entity
 not read; skipped without the NIST models).
 
+## The regions an extrusion's file lists, checked against the stored bodies (mitcad#5499)
+
+A later use of a shared sketch whose chooser lists regions that read as
+faces of the sketch's loops takes them as they are (mitcad#5199). Every
+other list the reader reads (`contours::taken`) now goes to the replay
+to be taken where the stored bodies agree with it, instead of being kept
+for the counts only (mitcad#5200): a first use's regions and contours,
+a later use's contours (the chains of 397 choosers after an instance
+node in the corpus), regions read by a point inside each, and regions
+read by their boxes. The item's detail keeps it as
+`_profile_listed_check` (`kind`: `regions`, `contours`, `points` or
+`boxes`; `value`: the decoded loops, the points in sketch cm, or the
+boxes in the part's cm), beside the choice by the stored bodies it had
+before (`_profile_by_stored_bodies`, `_profile_among_all`), which stays
+for where the list does not agree.
+
+- **Regions whose edges are pieces of curves** (`contours::region_points`):
+  an edge is the piece of its curve between where the curve before it and
+  the one after it meet it (crossing it, or ending on it), with no other
+  curve meeting it between them; the pair must tell the piece and the way
+  it runs alone (a line across a circle that names the circle before and
+  after it does not: the region may lie on either side, and the next
+  edge is tried). The region lies on the piece's left, and its point is
+  beside the piece's middle, halfway to the nearest curve that side. A
+  region none of whose edges tells its piece, or one whose edge names a
+  segment the sketch no longer has, is read by its box as before.
+- **Boxes**: each box is the region whose box (its outline's box in the
+  part's space) has its centre and its diagonal within 2 % of the file's
+  diagonal and 0.05 mm (the centre within the sketch's plane since
+  mitcad#5733, below); a box that fits no region (left stale by a later
+  edit of the sketch: a sprocket's first tooth extrusion keeps two) is not
+  used, and a list none of whose boxes fits is no list.
+- **The check** (the replay's `features/listed_regions.rs`,
+  `Importer::listed_set`): the regions the list names are found among the
+  sketch's regions (the loops mapped exactly, as the decoded loops are;
+  the region holding each point; the region each box fits). Every region
+  of the sketch is then tested at the points and depths the choice by the
+  stored bodies uses, on both sides of the sketch, the side with more
+  regions changed being the extrusion's. An addition's listed region must
+  hold new material (the stored bodies' material where there was none
+  before it) at a quarter of its points, unless an item after it may have
+  emptied it: a later cut of the same sketch that lists that region
+  (`_profile_listed`), a wall of a later cut or hole in it, an item whose
+  reach is not told (no walls, no list), or new material beneath the
+  deepest later cut at a quarter of its points where every later cut's
+  reach is told (the sign's logo pieces and a letter, whose later cuts'
+  lists do not read onto those regions of the sketch as it is now); a
+  region it does not list must not hold new material. A cut's listed region must be emptied (fewer
+  than half of its points with material before it keep material) or have
+  had no material before it; a region it does not list must not be
+  emptied, unless an item after it may have emptied it. A later addition
+  excuses no region: the stored bodies do not tell its material from this
+  item's, nor from what a stale list or a point that picked one piece of
+  a region leaves out (three parts of `sldprt.history_files` whose first
+  extrusion took one region by a point or a box, a later extrusion or
+  pattern hiding the rest, replayed to another body). Where
+  every region agrees, the list is the extrusion's first set, exact (read
+  as the file's choice; the item's note says "the regions the file
+  lists"), its extent going the way the file reads it, as the decoded
+  loops' set does (one part's boss on an imported body, turned to the
+  side its new material showed on, replayed to another body), a cut tried
+  both ways where both sides were emptied alike; the choice by the stored bodies is
+  not made. An addition's listed region that the edges of the face its
+  sketch lies on cut into pieces, one of them empty in the stored bodies on
+  both sides and another holding their material, where nothing after it
+  empties material, is taken as its filled pieces, as the choice by the
+  stored bodies takes them (that part's boss: its listed region reached
+  over the imported body's slot, whose piece the stored body leaves
+  empty); the set is then not exact. Where one does not, the trace names it (`MITCAD_IMPORT_TRACE`:
+  "the regions the file lists are not taken", the region's area and at how
+  many of its points), and the extrusion is chosen by the stored bodies as
+  before.
+
+**The 1044-face sign** (three contents): the plate's extrusion is a first
+use of the sketch its three cuts share, and lists one contour, an outline
+of five curves of its own (none of them a curve of the border band's
+loops). Before, the plate was
+chosen among all the sketch's regions by the stored bodies: the band, the
+logo and the letters, which the later cuts empty 10 mm deep, hold no
+material at the depths an addition is tested at, so the plate came in as
+40 separate bodies (128,276,000 mm3 against the stored 170,412,944 mm3),
+and the logo's cut then cut into none of them (a fallback; the letters'
+cut skipped). Now the outline is checked: the regions holding no
+material are each listed by one of the later cuts of the sketch, and none
+other has new material, so the plate takes the whole outline, and the
+three cuts take their regions out of it. The first run of the check
+(`sldprt.shared_sketch_plate`) found the plate taking the whole outline
+(68 of the sketch's 68 regions, the three without material at the tested
+depths holding new material beneath the 10 mm cuts) and the three cuts
+their listed loops, yet the final body still differing from the stored
+one. The trace's measures after each item (`MITCAD_IMPORT_TRACE_LACK`, which
+the test sets on a failure) named it: the plate (173,041,722 mm3, 7 faces)
+and the first two cuts (each a 10 mm cut of its one listed region, 89,990.6
+and 35,459.8 mm2) lack none of the stored material; the letters' cut, the
+last item, ends 351,450 mm3 (0.21 %) above the stored body with 913 faces
+of its 1044: the three regions the plate's check found emptied beneath the
+cuts (2,375.8, 12,601.1 and 20,168.1 mm2, together 35,145.0 mm2, 10 mm
+deep) are selected by none of the three cuts' listed loops. A later use's
+cut taken as the file lists it, after which nothing empties or adds
+material, now goes through the same check, and the regions of its sketch
+it does not list that the stored bodies show emptied (with material before
+it, so nothing else can have emptied them) are added to it by the stored
+bodies; the set is then not exact and its note says "the regions the file
+lists and those the stored bodies show it emptied". Which of the three
+cuts the file meant them for is not read (the listed loops select none of
+them); all three cut 10 mm from the same sketch, so the final body does not
+tell.
+
+**Census.** The reader's corpus test (`history_corpus`, the ctests
+`sldprt.corpus_reads.*`) counts the lists sent to the replay by kind
+("listed regions the replay checks", "listed contours the replay checks",
+"listed regions by points the replay checks", "listed region boxes the
+replay checks") beside the extrusions choosing among all the sketch's
+regions; an import of the corpus counts the extrusions whose note says
+"the regions the file lists" against those chosen by the stored bodies.
+The import's count, from the 148 contents whose reports of the
+bundle-dev-1137 check (the mitcad#5733 code) were still kept: 338
+extrusions whose file lists their regions, 152 taking them as listed, 2
+taking them with the regions the stored bodies show they emptied, and 184
+chosen by the stored bodies (the reasons in the mitcad#5769 section at the
+end). The sums over all shards and the reader's counts by kind are still
+to be filled: the reader's corpus ctests run in full checks only, and a
+check keeps no lines of a passing test. Since mitcad#5769 each corpus
+shard keeps its count in its work folder (`listed-census*.txt`); the
+mitcad#5769 section says how both counts are read.
+
+Tests: `contours` (a region read by a point beside the piece of an edge
+between the curves before and after it, both ways along a line across a
+square and along a whole side; no point where the neighbours do not tell
+the piece alone, or a segment is missing), the replay's
+`listed_regions` (an addition's and a cut's agreement, region by region,
+and the box that fits a region or none), `tests/read/history_contours.rs`
+(the sign's plate lists its own outline of five curves for the check), and
+`sldprt.shared_sketch_plate` (the sign's three contents replay their four
+extrusions parametric to the stored body, each within 120 s; skipped
+without `MITCAD_SLDPRT_CORPUS`).
+
 ## Offsets, distances to a circle's rim and driven dimensions (mitcad#5462)
 
 The sketches of a feature stream (above) also come in with these, each
@@ -1891,10 +2062,11 @@ only where the sketch's geometry measures the file's value:
   type 16 after the node pair each source with its result; read as above.
   An offset of 0 mm, or one with a relation on a curve the sketch does not
   hold, is left out.
-- **Driven dimensions.** A driven (reference) dimension is marked by the
-  u16 1 two words after the flag in a compound file's stream (where the
-  kind is 29 bytes after the value) and by the u16 1 29 bytes after the
-  value, before the kind, in the record container's. It comes in with
+- **Driven dimensions.** A driven (reference) dimension is told by its
+  schema word, the u16 after the kind: 3 (since mitcad#5506; mitcad#5462
+  read the u16 1 two words after the flag in a compound file's stream and
+  29 bytes after the value in the record container's, which some driving
+  dimensions of the record container keep too, see below). It comes in with
   `isDriving` false, so that it shows what the sketch measures and never
   over-constrains it; a driven offset is left out.
 
@@ -1923,3 +2095,534 @@ Tests: the unit tests of `dims` on excerpts of NIST's public models
 `a_driven_dimension`: FTC 6's 3 in distance from a point to a line;
 `distances_to_a_circle_s_nearest_and_farthest_points`: FTC 6's distances
 from a point to one circle's nearest and another's farthest point).
+
+## Driven dimensions by their schema word, and the sketch offsets not read (mitcad#5506)
+
+**Driven dimensions.** The u16 after a feature stream's dimension kind (the
+schema word, 2 or 3) is 3 on a driven dimension and 2 on a driving one;
+`dims::feature_value_node` reads it so. Checked on the private corpus and
+NIST's models (study scripts over the streams, not kept): of 20,094 value
+nodes in compound files, the 407 of schema 3 keep values that are round
+numbers (0.01 mm, 0.001 in, 0.01°) in 71 %, the 19,687 of schema 2 in
+96 %; of 5,344 in the record container, the 101 of schema 3 in 83 %, the
+others in 96 %. Every node of schema 3 keeps the u16 1 mitcad#5462 read as
+the driven mark (two words after the flag in a compound file, 29 bytes
+after the value in the record container), and no node of schema 2 in a
+compound file does but two; in the record container 34 nodes of schema 2
+keep it, their values round in 94 %, as typed ones. Those 34 drove after
+this change; they are driven again since mitcad#5535 (see [Driven
+dimensions confirmed by their stored
+values](#driven-dimensions-confirmed-by-their-stored-values-mitcad5535)).
+NIST's FTC 6 keeps its 3 in distance from a point to a line of schema 3.
+
+**Offsets of the sketch's own curves (kind 47) not read.** Of the 162 kind-47
+value nodes of the corpus and NIST's models (flag 0), 3 come in (CTC 2's
+8 mm offset and two of the corpus); the others, by cause:
+
+- 131 keep no chain after any copy of their stored distance. In a
+  compound file the loop data (`moOffsetEdgeData_c`) ends in a count and
+  the offset's loop as an XT wire body in a compressed block, whose edges
+  carry an `EDGE_ID_` attribute of small numbers, not segment ids: neither
+  the sources nor the results are named by segment. In the record
+  container the count is followed by 6-byte references (a class tag, a u16
+  and a u16 segment id); on one part the curves they name lie at the
+  offset's distance from none of the sketch's curves. Reading them needs
+  an XT reader of the block and a match of its edges with the sketch's
+  curves.
+- 14 keep one chain: its curves are the results, the sources named
+  nowhere (NIST's CTC 5: a closed loop of four lines and two arcs 29.21 mm
+  from lines of the sketch whose records keep the segment id 0, which no
+  chain can name), or chains of other objects. Taking the sources as the
+  curves that lie at the distance would be a guess, not the file's.
+- 14 keep two chains that do not pair: a slot whose ends the offset capped
+  (one chain holds both sides and the caps), a mirror copy of the source
+  chain, single circles of other features, ids the sketch does not hold;
+  and NIST's CTC 2 offset of six lines by 45 mm, whose twelve results are
+  its six offset lines and six sketch fillets of 8 mm made after it (not
+  corners of the offset, whose radius would be the distance). Given as an
+  offset, MitCad's offset would join its results at sharp corners against
+  the fillets, so it is left out.
+
+No offset of the corpus or NIST's models has rounded corners of its own
+or sources that vanished (results more or fewer than the sources, with
+chains that name them): the reader keeps pairing one result per source.
+Offsets of splines and ellipses: none of the chains read names a spline,
+and the sketch reader reads no ellipse (`sketch::Curve` has none), so an
+offset of an ellipse cannot name its curves.
+
+**Other cases left out.** Kind-16 offsets of 0 mm (526 value nodes):
+MitCad's sketch offset takes no zero distance (the replay's
+`sketch::groups::offset` rejects "a zero offset"). Kind 41 (a diameter
+across a revolution's axis) measured to a circle's nearest or farthest
+point: none in the corpus or NIST's models (all 1,754 measure to a centre
+or a line), and MitCad's linear diameter measures a point or a parallel
+line only (`mitcad_sketch` `DimensionKind::LinearDiameter`).
+
+Tests: `dims::tests::the_schema_word_tells_a_driven_dimension` on a node of
+the private corpus (a 1.18 mm distance of schema 2 with the word that
+mitcad#5462 read as the mark: it drives; made schema 3 it is driven) and
+`a_driven_dimension` on NIST's FTC 6. (mitcad#5535 replaced the first with
+`the_mark_tells_a_driven_dimension_of_schema_2`: that node is driven.)
+
+## Sketch offsets named by their stored points (mitcad#5509)
+
+An offset of a sketch's own curves (kind 47) whose data keeps no chains
+of segment ids that pair (above) is now named by what its loop data
+stores (`history::offset_loop`, called from `dims::feature_sketch` after
+`offset_chains`):
+
+- **The loop data.** Before the offset's profile data
+  (`sgPGMProfileData_c`, then `sgPGMLoopOffsetData_c` with a first and a
+  last id and a u16 count, and an `sgPGMLoopOffsetEdgeData_c` of one u32
+  per source curve) it keeps a u32 count of the offset's source curves
+  and as many ids counting up by one (the offset's own numbering: 5 to 9
+  on a part whose five sources have the segment ids 8 to 14 and its
+  results 15 to 19, 48 to 59 on NIST's CTC 2, whose sources are 46 to 57;
+  not the segment ids, and no other numbering of the sketch found), 8
+  bytes, the signed distance (a double), a point on one of the results and
+  that point's foot on its source (three doubles each, in the sketch's
+  coordinates, z 0), and `02 00` (`offset_loop::loop_data_at`).
+- **The curves.** The one curve that holds the stored source point (within
+  0.01 µm; a point at a joint or on two curves names none) and the chain
+  of curves joined end to end with it, each joint joining exactly two
+  curves of its kind (construction curves with construction curves, drawn
+  ones with drawn ones), are the sources; the same through the stored
+  result point gives the results. Both must have the stored count of
+  curves and pair one to one at the distance as the replay pairs them
+  (`dims::offset_pairs`); then the offset comes in as the others do, its
+  dimension driving its distance.
+
+How it was checked (study scripts over the streams, not kept): on the
+private corpus and NIST's models, 587 copies of such loop data (a part's
+offsets counted once per copy of the data in its stream) keep the count,
+the ids counting up, the distance and the two points so. On the sketches
+read, the stored result point lies on a result and the source point on
+the curve it is the offset of wherever chains also name them (NIST's
+CTC 2's 8 mm offset: the result at (-101, 256.58) mm, its source at
+(-109, 256.58) mm). By the rule above 33 of the 587 come in; the others,
+by cause: in 461 a stored point lies on no curve the sketch holds or on
+more than one (splines, the sketch's lines projected from the body's
+edges, which are not read, picks at a joint or on overlapping lines),
+in 50 the results' chain holds more curves than the sources (an open
+chain offset with its ends capped), and in 43 the sources' chain is
+shorter or longer than the stored count (sources that are not one chain,
+or a chain with a third curve at a joint). Construction curves count only
+with each other: NIST's CTC 2's 45 mm offset, which mitcad#5506 leaves
+out, stays out (its drawn results, six lines and six fillets made after
+the offset, are one chain of twelve; the six construction lines at its
+sharp corners are not taken for its results).
+
+What the ticket of mitcad#5509 supposed and the bytes do not show:
+
+- The compressed block after the loop data in a compound file (an XT
+  wire body whose edges carry an `EDGE_ID_` attribute) holds the outline
+  of the face the sketch lies on (on a corpus part a 100 by 88 mm
+  rectangle and its three holes, numbered 1 to 7), not the offset's loop;
+  references to that face's edges of the body follow it. Its numbers name
+  no curve of the offset.
+- In the record container the data is followed by the sketch's closed
+  loops (a class tag and a u16 count of loops, each a list of handles, a
+  class tag and a line's or circle's place, as dimensions name curves),
+  then the chains of the contours a feature chose; on a corpus part the
+  loops are the offset's four construction sources, two circles and its
+  four results, every closed loop of the sketch, so they do not tell the
+  sources from the results by themselves.
+- NIST's CTC 5's 29.21 mm offset (its loop data's count 3, one chain of
+  six segment ids after it) is not read: its stored source point
+  (-25.4, 0) mm lies on a line projected from a body edge (a record named
+  `Edge`, segment id 0, from (-25.4, -92.84) to (-25.4, 92.84) mm), which
+  the sketch reader does not read as a curve (`sketch::read_with`, lines
+  projected from model edges stay not read, mitcad#5448), and a drawn line
+  of the sketch lies over it; the chain after the data is a closed contour
+  of six curves of which three are the offset's results (the line at
+  x = -54.61 mm and the two arcs), so no walk through the stored result
+  point stops at three. Reading it needs the lines and arcs projected from
+  the body's edges read as reference curves, and the results named by the
+  offset's ids, whose numbering was not found.
+
+Tests: `offset_loop::tests` on bytes of two corpus parts: the layout
+(`an_offset_s_loop_data`), an offset of five lines by 8 mm in a compound
+file through `feature_sketch` with its node (and left out with a result
+line missing or both chains cut to four;
+`an_offset_named_by_its_stored_points`), an offset of a construction
+rectangle by 2 mm in the record container
+(`an_offset_of_construction_lines_by_its_stored_points`), and the picks
+that name no curve (`a_stored_point_names_one_curve`).
+
+## Driven dimensions confirmed by their stored values (mitcad#5535)
+
+A feature stream's sketch dimension is driven where its node keeps the
+mark mitcad#5462 read (the u16 1 two words after the flag in a compound
+file, 29 bytes after the value, before the kind, in the record container)
+or the schema word 3 mitcad#5506 read; every node of schema 3 keeps the
+mark, so the mark alone tells it (`dims::feature_value_node`). mitcad#5506
+had read the schema word alone, which made 34 nodes of schema 2 with the
+mark in the record container drive, and 6 in compound files. They are
+driven, by two checks over the private corpus and NIST's models (study
+scripts over the streams, not kept):
+
+- **The stored value.** A typed value is kept as the double nearest to
+  the decimal typed (38 mm as 0.038, 1.25 in as 0.03175), a driven one as
+  the geometry measures it, which is that double only where the
+  coordinates add up exactly (0.03800000000000002 elsewhere). Of the
+  lengths in the record container the nodes without the mark keep a typed
+  value in 92 % (4,522 of 4,901), those of schema 3 in 7 % (7 of 99) and
+  the 34 of schema 2 with the mark in 6 % (2 of 34: one of them the
+  1.18 mm distance mitcad#5506 took for typed, stored as
+  0.0011800000000000005). In compound files: 97 % of 32,464 without the
+  mark, 19 % of 781 of schema 3; of the 6 of schema 2 with the mark, 4
+  keep measured values (0.5192160314845926 m). The earlier count of values
+  round to 0.01 mm did not tell these apart: a driven dimension of a
+  sketch its typed dimensions define measures round values too.
+- **Measures dimensioned twice.** Two dimensions of one measure cannot
+  both drive (the sketch would be over-defined), so one of them is known
+  to be driven. Of the 31 pairs of nodes in one sketch with the same kind,
+  handles and value: on one circle (a radius or diameter twice; 7 pairs),
+  between entities of two classes (4) and across an axis (6), each keeps
+  the mark on exactly one node. Of the 14 between two points, 9 keep the
+  mark (and schema 3) on one node; the 4 with neither node marked join
+  points at 45°, a horizontal and a vertical distance, which may both
+  drive; the last, of schema 2 on both nodes and the mark on one,
+  measures 1 m twice between two points on one horizontal line: that node
+  is the driven one.
+
+Where a sketch keeps both, `dims::feature_sketch` gives the measure once,
+driving, also where the driven node comes first in the stream (it kept the
+first before). No reported part under `MITCAD_MITCAD_REPORTED` and none of
+NIST's models keeps a node of schema 2 with the mark.
+
+Tests: `dims::tests::a_repeated_distance_is_driven_by_its_mark` on the
+corpus part's two distances of 1 m (the marked one driven, one driving
+distance between the points), `the_mark_tells_a_driven_dimension_of_schema_2`
+on the measured 1.18 mm distance (driven; without the mark driving; of
+schema 3 driven), and `a_driven_dimension` on NIST's FTC 6 (of schema 2
+with the mark still driven, without it driving).
+
+## Parametric sketches traced to their parts (mitcad#5581)
+
+The bundle check that carried mitcad#5533, mitcad#5535 and mitcad#5537
+together counted 4121 parametric sketches against 4149 before. Its
+`sldprt.corpus.*` logs held only sums; the reports the corpus test keeps
+per part (`<content id>.json` in its work folder) did not: compared with
+the check before (which carried none of the three), 29 distinct parts (32
+with their copies) each lost one parametric sketch, all of them for one
+reason, the replay's note `left out: an offset whose corners MitCad's
+offset does not make as the file's`, and no part changed otherwise. They
+are one family of similar parts; in each, the sketch on a face holds an
+offset that the sketch reader names only with mitcad#5533's converted
+curves read (the notes of its entities not read fell from 5 or 6 to 3).
+The replay makes that offset as a derived one (round corners or a chain
+with a spline, MitCad's offset computed from the source chain after every
+solve), and no solve with it kept the file's geometry, so the sketch came
+in without it, partial. Without mitcad#5533 the offset was not read and
+the sketch counted parametric. mitcad#5535 and mitcad#5537 changed no
+part's count.
+
+So that the next drop is traced from the log alone:
+
+- The corpus test prints each part's sketches (`sldprt corpus: sketches by
+  part (parametric/read): <content id> <parametric>/<read>, …`, twenty to
+  a line; `-` where the history was not replayed, `xN` for a file N parts
+  hold) and each sketch of a replayed history that did not come in
+  parametric (`sldprt corpus: part <content id>: sketch #<place in the
+  history> <outcome>: <the replay's notes of it>`; no feature names, the
+  part's file name and stem replaced). Two checks' logs compared line by
+  line name the parts and sketches whose counts moved.
+- The replay's note of a sketch whose derived offsets are left out says
+  how the solves that kept them missed: `(with it, the closest solve moved
+  points up to <d> mm from the file's)`, or `(with it, the sketch was not
+  made)` where the model refused it (`features::offset_left_out`).
+
+Tests: `cli.sldprt_corpus_sketch_lines` (two planted parts and a stand-in
+for `mitcad-cli`; not on Windows), `features::offset_left_out::tests` in
+`mitcad-import-replay`.
+
+## The orientation of a distance between two points (mitcad#5537)
+
+A feature stream's distance between two points (kind 1) now takes its
+orientation from the file, not from its value: before, `dims::feature_measured`
+took it aligned where the points are that far apart, else horizontal where
+their x differ by it, else vertical, so a horizontal and a vertical
+distance of one value between the same two points at 45 degrees were both
+taken for horizontal, and the second was dropped as a repeat or kept as a
+second horizontal one. The value node's bytes, from the value to the
+words after the handles, are the same in both.
+
+- **Where the orientation is.** A dimension node is the parameter of its
+  dimension's object, which starts right before the node: the object's
+  class (a declaration, or the tag of a class declared earlier), then a
+  u32 0, then the node's own class tag and name. Its class is the kind of
+  dimension: `sgPntPntDist` an aligned distance between two points,
+  `sgPntPntHorDist` a horizontal one, `sgPntPntVertDist` a vertical one;
+  `sgLLDist` and `sgPntLineDist` (kinds 1 and 41), `sgCircleDim` (3 and 15),
+  `sgAnglDim` (2), `sgSkOffsetDim` (47), `sgOffsetDim` (16) and
+  `sgSplineLengthDim` (1) the others.
+- **Classes by their tag** (`dims::dimension_classes`, read once per stream
+  with the handle tags). A class is declared once, at its first object;
+  later objects refer to it by its index, which the archive assigns as it
+  writes classes and objects, so the index cannot be counted without
+  walking every object. The references are tied to the stream's
+  declarations of dimension classes (every `sg…Dim` or `sg…Dist` declared
+  in the stream) in order: the larger index the later declaration, each
+  reference to one declared before its first node and fitting its nodes'
+  kinds. A reference whose class is the same in every such tie takes it;
+  one with a choice takes none, and its distance's orientation is taken
+  from the value as before.
+- **The distance** comes in in its class's orientation, and only where the
+  points measure the value in it (within 0.01 µm). The repeat check of
+  `dims::feature_sketch` compares the orientation too, so a horizontal and
+  a vertical distance between the same points both come in.
+
+How it was checked (study scripts over the streams, not kept): in the
+private corpus, the five pairs of flag-0 distances of one value between
+the same points under one sketch, both driving: in four (three compound
+parts, one in the record container) one is of `sgPntPntHorDist` and the
+other of `sgPntPntVertDist` (in three declared at the two nodes, in one
+both references); the fifth pair keeps the same class twice (a repeat).
+Of the 31,424 flag-0 distances between two handles whose class is a
+reference, the tie settles 31,166; tied by the order alone, none of the
+5,257 references it settles takes a class that does not fit its nodes'
+kinds, and the kinds' check never chose a different class than the order.
+
+Tests: `dims::tests::a_horizontal_and_a_vertical_distance_at_45_degrees`
+on a corpus part's bytes of such a pair (both declared): one vertical and
+one horizontal distance, both driving, and the vertical one left out where
+the points do not measure it vertically;
+`a_distance_s_class_by_its_reference` the same nodes referring to the
+classes by index, and a reference with a choice of classes, which is not
+tied.
+
+## The listed regions' census, boxes off their sketch's plane, and choosers of regions and contours (mitcad#5733)
+
+What mitcad#5499 left open: the census of its section, whether the
+sprocket parts' first extrusions take the regions their file lists, and
+which cut lists the three regions the stored bodies show emptied on the
+1044-face sign.
+
+**Why the census was not counted.** The reader's corpus ctests
+(`sldprt.corpus_reads.1` to `.12`) are in `FULL_ONLY`
+(`tools/ctest-fingerprints.py`): only a full check (`check-all.sh --full`,
+a release) runs them, and a bundle check is a scoped one. Both bundle
+checks after mitcad#5499 logged them as "skipped, full check only". In the
+check history, of their 3,840 rows 3,744 are skipped. The 96 that ran came
+from two full checks of another branch, and a passing ctest's own lines
+(the counts) are not kept in a check's log. The counts need one of these
+runs, with `MITCAD_SLDPRT_CORPUS` set: the twelve ctests
+`sldprt.corpus_reads.*` (their counts summed), or the reader's test whole
+(`cargo test --release -p mitcad-sldprt --test read history_corpus --
+--ignored --nocapture`, about 23 minutes). The census also counts
+`listed regions and contours the replay checks` (below).
+
+**The census of the import.** The corpus import (`sldprt-corpus.cmake`, the
+ctests `sldprt.corpus.*`, which bundle checks run) now prints, per shard,
+the extrusions whose file lists their regions. Each counts by what the
+replay made of the list:
+
+- taken as the file lists it (the note "the regions the file lists");
+- taken with the regions the stored bodies show it emptied besides;
+- not taken, its regions chosen by the stored bodies.
+
+A line per extrusion not taken gives the part's content id, its place in
+the history and why. That reason is the replay's new note on the item,
+"the regions the file lists are not taken: …", which names the first
+region that disagrees (its area, at how many of its points) or, for boxes,
+by how much the nearest region's box misses. So a corpus import's report
+names the cause without a trace. The shards' counts summed are the second
+count of the mitcad#5499 census.
+
+**Boxes off their sketch's plane** (`listed_regions::fitting_box`). A part
+copied from another whose sketch's plane has moved since keeps its
+regions' boxes on the old plane: on three sprocket parts the boxes lie
+11 mm off along the sketch's normal (the reader's measure, `contours`).
+Compared in 3D, those boxes fitted no region, so the list was no list,
+and the first extrusion was chosen among all the sketch's regions. A box
+is now compared within the sketch's plane: the distance from its centre to
+the region box's centre, less the part along the normal, and the two
+diagonals, within 2 % of the file's diagonal and 0.05 mm as before. A
+region box keeps its diagonal when its plane moves along its normal. A box
+that the sketch's edit moved within its plane still fits none. Where no
+box fits, the reason (in the note and the trace) gives how far the nearest
+region's box is off and how far apart the diagonals are.
+
+**Choosers of regions and contours** (`contours::taken`). A chooser can
+list regions and then contours. Before, the reader read both and dropped
+the contours wherever regions were listed. Now, where the regions read as
+faces of the sketch's loops and the contours read too, both go to the
+replay as one list of kind `regions_and_contours`, which the replay checks
+against the stored bodies like a first use's regions. A later use of a
+shared sketch keeps its listed regions alone, taken as they are, as
+before: the sign's band cut is such a later use, and the regions and
+contours together turned it to the choice among all the sketch's regions
+(`history_contours::a_shared_sketch_s_three_cuts_take_the_regions_they_list`
+failed on `_profile_among_all` in the bundle check). How many contours it
+lists besides its regions is kept as `_profile_listed_contours_besides`,
+counted by the reader's census, and the trace prints them. Where the
+contours do not read, the regions alone are taken, as before. A chooser
+whose regions read only by points or boxes still drops its contours.
+
+**The trace** (`MITCAD_IMPORT_TRACE`). The decoded list is printed whole;
+before, it was cut at 1,500 characters. Each chooser in the extrusion's
+span is printed as the file keeps it: per region, the own segment ids of
+its listed edges and whether it keeps a box; per contour, its segment ids.
+The extrusion takes the first chooser. This shows which cut's chooser
+names the sign's three regions: as one of its regions, as a contour after
+them, or in another chooser of its span. `sldprt.shared_sketch_plate`
+prints these lines when it fails.
+
+**Left open, needing a run.**
+
+- The two counts (above).
+- The sprocket parts: whether their first extrusions now take their
+  boxes' regions (the corpus import's count and lines name each part not
+  taken and why).
+
+**The sign's three regions, answered by the bundle check's trace** (the
+`sldprt.shared_sketch_plate` run of the commit before the later uses' fix
+above). All three of the sign's cuts list contours after their regions:
+
+- The band cut: one region of 50 edges (the band) and one contour of 35
+  segments, the outer outline whole. Its region is everything inside the
+  outline, so 67 of the sketch's 68 regions; a 535.7 mm2 region among
+  them keeps its material in the stored bodies, and the check took none
+  of the list.
+- The logo cut: one region of 45 edges and one contour of 5 segments; a
+  1748.0 mm2 region it bounds keeps its material, so again none was taken.
+- The letters' cut: 23 regions (the letters) and three contours of 52, 40
+  and 36 segments. Its 26 regions all agree with the stored bodies, and
+  the three regions of 2375.8, 12601.1 and 20168.1 mm2 are among them,
+  read as new (not in the replay's body before the cut). So the three
+  regions are the letters' cut's three contours, which the reader dropped
+  before mitcad#5733. The trace also shows 22 later choosers in that
+  cut's span, each listing one region and no contour (the last one of the
+  letters' regions again).
+
+Since a later use keeps its regions alone (above), the letters' cut still
+adds the three regions through the stored bodies, as before. Taking its
+contours as the file's own choice would need the replay to take a later
+use's regions as they are and check only its contours against the stored
+bodies. That is left for a ticket of its own: the band and logo cuts
+show that a later use's contours can bound regions the cut leaves full.
+
+Tests:
+
+- `contours::tests::a_chooser_of_regions_and_contours_takes_both`: a
+  region and a contour of the nested sketch become both profiles, or the
+  region alone where the contour does not close.
+- `every_chooser_of_a_span_is_found_for_the_trace`: two choosers of a
+  span, the first the one taken.
+- The replay's `a_box_fits_the_region_of_its_centre_and_size_or_none`: a
+  box 11 mm off along the normal fits, on a plane through the origin and
+  on a tilted one; 11 mm off within the plane fits none, and the miss is
+  told in millimetres.
+- `cli.sldprt_corpus_sketch_lines`: a planted report's two extrusions are
+  counted, one taken and one not, and the one not taken is listed with
+  why.
+
+## The sign's three regions from the letters cut's contours, and the census's sources (mitcad#5769)
+
+What mitcad#5733 left open: the census numbers, whether the sprocket
+parts' first extrusions take their boxes' regions, and the sign's three
+regions taken from the letters cut's own contours.
+
+**A later use's contours, checked alone.** A later use of a shared sketch
+whose chooser lists contours besides the regions it takes as they are
+keeps those regions as before (`_profile_listed`), and the regions its
+contours bound now go to the replay as `_profile_listed_contours`
+(`contours::contour_profiles`; their number stays
+`_profile_listed_contours_besides`). The replay (`features.rs`, before the
+later use's last-cut check of mitcad#5499) checks them with
+`Importer::listed_set`, given the regions taken as they are (`as_is`):
+only the regions the contours add are checked, each as a first use's
+listed region is (a cut's must be emptied or have had no material before
+it, an addition's must hold new material or be emptied later); the
+regions taken as they are and those it does not list are not checked.
+Where every one agrees, they are added to its regions as the file's own
+choice (exact; the note "the regions the file lists"), and the later use's
+last-cut check then runs on the regions and contours together. Where one
+does not, the regions are taken alone, as before, and only the trace
+(`MITCAD_IMPORT_TRACE`) says why; the item's note is unchanged.
+
+On the 1044-face sign, the letters cut lists 23 regions and three contours
+(52, 40 and 36 curves): the three regions of 2,375.8, 12,601.1 and
+20,168.1 mm2 that the stored bodies show it emptied. They are now taken
+from its own list, not from the stored bodies, and its note says "the
+regions the file lists" instead of "the regions the file lists and those
+the stored bodies show it emptied". The band cut's contour (its outer
+outline whole) bounds a 535.7 mm2 region and the logo cut's contour a
+1,748.0 mm2 region that the stored bodies keep full, so both take their
+regions alone, as before.
+
+**The census's sources.** Both counts need lines a check does not keep:
+
+- The reader's counts by kind (listed regions, listed contours, listed
+  regions by points, listed region boxes, listed regions and contours the
+  replay checks, beside the extrusions choosing among all the sketch's
+  regions; since mitcad#5769 also the later uses whose contours the
+  replay checks) come from the reader's corpus test only. Its ctests
+  (`sldprt.corpus_reads.*`) run in full checks only, so it is run alone,
+  its output kept: `history_corpus` of the `read` test of `mitcad-sldprt`,
+  in release, with `--ignored --nocapture` and `MITCAD_SLDPRT_CORPUS` set
+  (about 23 minutes).
+- The import's counts (taken as listed, taken with the regions the stored
+  bodies show emptied, not taken) are printed by each `sldprt.corpus.*`
+  shard, and each shard now also writes them, with its lines of the
+  extrusions not taken, to `listed-census-<shard>-of-<shards>.txt` in its
+  work folder (`build/dev/tools/cli/sldprt-corpus`). The counts summed
+  over those files after a check are the census.
+
+The import's count could be read only in part: the reports of the
+corpus import's work folder are overwritten by each check, and when this
+was written the folder held the reports of 148 contents from the
+bundle-dev-1137 check (the mitcad#5733 code) and the rest from a later
+check of code without mitcad#5733. In those 148 contents, 338 extrusions'
+files list their regions: 152 take them as listed, 2 take them with the
+regions the stored bodies show they emptied, and 184 are chosen by the
+stored bodies. The reasons for those 184:
+
+- 76: a region it does not list is emptied in the stored bodies, and
+  nothing after it empties material there;
+- 71: none of the region boxes it lists fits a region of the sketch;
+- 20: a region it does not list holds new material;
+- 15: the stored bodies show no material it adds or removes on either
+  side of its sketch;
+- 1: a region it lists keeps its material;
+- 1: the history's states settle its regions.
+
+**The sprocket parts.** Nine sprocket contents were among those 148. None
+of their extrusions takes the regions its file lists. Their first
+extrusions (the disc, `Boss-Extrude1`) have no list the replay checks.
+Every box list that reached the check fits no region, and each miss is
+within the sketch's plane, not along its normal:
+
+| Contents | Extrusion | Nearest region's box: centre off within the plane | Diagonals apart | Allowed |
+|---|---|---|---|---|
+| 2afb21aa, 3b2a85c1, 52357d39, cb03b77f, e137b5e0 | the first tooth extrusion (`Boss-Extrude2`) | 16.69 mm | 22.91 mm | 1.10 mm |
+| 1238c718 | the first tooth extrusion (`Boss-Extrude2`) | 13.10 mm | 30.86 mm | 0.94 mm |
+| 8f8ea1bd, a1acaa9c | the first cut (`Cut-Extrude1`) | 6.23 mm | 8.42 mm | 1.58 mm |
+| e30e06ce | the first cut (`Cut-Extrude1`) | 62.27 mm | 2.34 mm | 0.79 mm |
+
+The comparison within the plane (mitcad#5733) removed the 11 mm offset
+along the normal. What is left is the stale box of the mitcad#5499
+section: the sketch was edited after the boxes were kept (regions of
+another size, or moved within the plane), so the boxes name regions the
+sketch no longer has. The region the extrusion meant cannot be told from
+such a box, so the stored bodies' choice stays. Whether the three parts
+measured in mitcad#5733 are among these nine is not read here, because the
+reader's measure named no content. The other sprocket contents' lines are
+in the `listed-census*.txt` files of the next check that runs the corpus
+import.
+
+Tests:
+
+- The replay's `a_later_use_s_contours_are_checked_alone`: a later use's
+  cut whose regions are taken as they are agrees where its contours'
+  region is emptied, whatever its own regions and the regions it does not
+  list hold; a contour's region the stored bodies keep full (the band
+  cut's 535.7 mm2) disagrees.
+- `history_contours::a_shared_sketch_s_three_cuts_take_the_regions_they_list`:
+  the band, logo and letters cuts pass on the regions their contours bound
+  (outlines of 35, 5 and 52, 40 and 36 curves).
+- `sldprt.shared_sketch_plate`: besides the four extrusions replaying to
+  the stored body, the letters cut's note is "the regions the file lists"
+  (not the stored bodies' addition), and the band and logo cuts carry no
+  note about the list.

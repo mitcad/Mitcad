@@ -535,16 +535,63 @@ int runImportWorker(int argc, char* argv[]) {
       questions.join();
     }
   };
+  // A drawing whose 3D content does not read may still have 2D content.
+  QString failed3d;
   try {
     answer = parseObject(document->command(rustStr(compactJson(command))));
   } catch (const std::exception& e) {
-    endQuestions();
-    std::fprintf(stderr, "import-failed %s\n", e.what());
-    return endWorker(3);
+    if (!dwg) {
+      endQuestions();
+      std::fprintf(stderr, "import-failed %s\n", e.what());
+      return endWorker(3);
+    }
+    failed3d = QString::fromUtf8(e.what());
   }
   endQuestions();
   // A stop from now on has nothing to stop.
   document->detach_job();
+  // A drawing's 2D content (mitcad#4752): a drawing of the design whose
+  // model space holds it, its layouts sheets, beside the 3D content (none
+  // added for a drawing without 2D content). Its answer goes with the
+  // import's as `drawing_2d`; its notes join the import's warnings.
+  if (dwg) {
+    QJsonObject drawing;
+    QJsonObject command2d{{QStringLiteral("cmd"), QStringLiteral("drafting_import_dwg")},
+                          {QStringLiteral("path"), QString::fromUtf8(path)},
+                          {QStringLiteral("only_with_2d"), true}};
+    // A damaged drawing read with Recover (mitcad#5229): as far as it can
+    // be read, then audited.
+    if (moreOptions.value(QStringLiteral("recover")).toBool()) {
+      command2d.insert(QStringLiteral("recover"), true);
+    }
+    try {
+      drawing = parseObject(document->command(rustStr(compactJson(command2d))));
+    } catch (const std::exception& e) {
+      if (!failed3d.isEmpty()) {
+        std::fprintf(stderr, "import-failed %s\n", failed3d.toUtf8().constData());
+        return endWorker(3);
+      }
+      QJsonArray warnings = answer.value(QStringLiteral("warnings")).toArray();
+      warnings.append(
+          QObject::tr("The drawing's 2D content could not be read: %1").arg(QString::fromUtf8(e.what())));
+      answer.insert(QStringLiteral("warnings"), warnings);
+    }
+    const QJsonValue added = drawing.value(QStringLiteral("drawing"));
+    if (!added.isNull() && !added.isUndefined()) {
+      QJsonArray warnings = answer.value(QStringLiteral("warnings")).toArray();
+      if (!failed3d.isEmpty()) {
+        warnings.append(QObject::tr("The drawing's 3D content could not be read: %1").arg(failed3d));
+      }
+      for (const QJsonValue& note : drawing.value(QStringLiteral("notes")).toArray()) {
+        warnings.append(note);
+      }
+      answer.insert(QStringLiteral("warnings"), warnings);
+      answer.insert(QStringLiteral("drawing_2d"), drawing);
+    } else if (!failed3d.isEmpty()) {
+      std::fprintf(stderr, "import-failed %s\n", failed3d.toUtf8().constData());
+      return endWorker(3);
+    }
+  }
   const QByteArray label = QFileInfo(QString::fromUtf8(path)).fileName().toUtf8();
   if (parser.isSet(handOff)) {
     const QJsonObject handed = parseObject(document->hand_off_results(

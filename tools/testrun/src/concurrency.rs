@@ -44,10 +44,12 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::options::Options;
 use crate::profile::{self, ResultKind, Run};
+use crate::slow_steps;
 
 /// Passes with its room full after which a test's room grows by one.
 pub const ROOM_GROW_PASSES: u32 = 3;
@@ -299,6 +301,17 @@ pub fn command(o: &Options) -> Result<String, String> {
     };
     let text =
         fs::read_to_string(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+    // The UI tests' steps over 1 s from their last logs beside the file
+    // (check-logs/ui-<name>.log), into ui-slow-steps.tsv there (mitcad#5740);
+    // first, so that a line the profiles cannot take loses none of them.
+    let dir = file.parent().unwrap_or(Path::new("."));
+    let names = text
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split('\t').next())
+        .map(str::trim);
+    let slow = slow_steps::write_table(dir, names, &dir.join(slow_steps::UI_TABLE))
+        .unwrap_or_else(|message| format!("UI steps over 1 s: {message}"));
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     let runs = parse_ui_runs(&text, since.map_or(0, |d| d.as_secs()))?;
     let facts = run_facts(&runs);
@@ -311,7 +324,7 @@ pub fn command(o: &Options) -> Result<String, String> {
             }
         })?;
     }
-    Ok(summary(&facts, cap))
+    Ok(format!("{}\n{slow}", summary(&facts, cap)))
 }
 
 #[cfg(test)]
@@ -539,11 +552,27 @@ mod tests {
             (facts.at_once, facts.contended, facts.unresolved),
             (6, 3, 0)
         );
+        // ui-pick's last log has a slow step (mitcad#5740); it ran twice,
+        // and its step is in the table once.
+        fs::write(
+            dir.join("ui-pick.log"),
+            "slow step pick.mitcad-ui:7 (4.5 s, TestDriver): click-pick face\nPASS: pick\n",
+        )
+        .unwrap();
         let (r, p) = (runs.to_str().unwrap(), path.to_str().unwrap());
         let record = ["--record-ui", r, "--ui-max", "6", "--profiles", p];
         let line = command(&options(&record)).unwrap();
         assert!(line.starts_with("UI entries at once: cap 6;"), "{line}");
         assert!(!line.contains("->"), "{line}");
+        assert!(
+            line.contains("\nUI steps over 1 s: 1 in 1 tests ("),
+            "{line}"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join(slow_steps::UI_TABLE)).unwrap(),
+            "name\tsource\tplace\tseconds\tstep\n\
+             ui-pick\tTestDriver\tpick.mitcad-ui:7\t4.5\tclick-pick face\n"
+        );
         // Each contended test's room is halved from what it had beside it;
         // the test that passed keeps none.
         let profiles = profile::load(&path).unwrap();

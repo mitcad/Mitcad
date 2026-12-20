@@ -109,6 +109,33 @@ impl Frame {
     }
 }
 
+/// The import's geometric tolerance (mm): a saved plane nearer its face
+/// than this is on it.
+const ON_FACE: f64 = 0.01;
+
+/// `saved`, a face sketch's plane as the file saved it, moved along the
+/// normal of `face` (the face's plane now) onto it; its place in the plane
+/// and its axes stay. A saved plane at an angle to the face is left as it
+/// is.
+fn on_face(saved: Frame, face: &Frame, notes: &mut Vec<String>) -> Frame {
+    let n = face.normal();
+    let parallel = unit(saved.normal()).is_some_and(|s| dot(s, n).abs() >= 1.0 - 1e-9);
+    let off = dot(sub(saved.o, face.o), n);
+    if !parallel || off.abs() < 1e-9 {
+        return saved;
+    }
+    if off.abs() > ON_FACE {
+        notes.push(
+            "it lies on its face where the face is now: the file had kept its plane where the face was when the sketch was drawn"
+                .to_owned(),
+        );
+    }
+    Frame {
+        o: sub(saved.o, scale(n, off)),
+        ..saved
+    }
+}
+
 /// SolidCraft's origin planes (`crates/geom/src/plane.rs`).
 pub(crate) fn origin_frame(name: &str) -> Option<(&'static str, Frame)> {
     match name.to_ascii_uppercase().as_str() {
@@ -164,6 +191,19 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     .push("the sketch's frame on its plane is MitCad's".to_owned());
                 mitcad
             }
+        };
+        // A sketch attached to a face (its `anchor`) lies on the face where
+        // the face is now: SolidCraft finds its plane on the face again each
+        // time it evaluates and keeps the saved plane only as a record
+        // (`resolve_face_anchor_noted`, `crates/doc/src/face_anchor.rs`). A
+        // saved plane the face has since moved away from along its normal
+        // (an edit of what built the face) would put the sketch beside the
+        // face, its features cutting or joining nothing there (mitcad#5520).
+        let world = match p {
+            PlaneRef::Face {
+                anchor: Some(_), ..
+            } => on_face(world, &mitcad, &mut made.notes),
+            _ => world,
         };
         Ok(SketchPlane {
             frame: mitcad.relative(&world),
@@ -272,12 +312,30 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 let base = self.plane_ref(base, names, component, None)?;
                 notes.extend(base.notes);
                 let point = self.geo(point, component, &mut notes)?;
-                self.constructed(
+                let mut made = self.constructed(
                     json!({"type": "offset_through_point", "plane": base.geom, "point": point}),
                     component,
                     final_name,
                     notes,
-                )?
+                )?;
+                // SolidCraft's plane through a point keeps its base's axes,
+                // moved along the base's normal through the point
+                // (`plane_through_point`, `crates/kernel/src/datum.rs`), not
+                // MitCad's frame of the plane: a sketch on it is drawn in
+                // those axes (mitcad#5520: a YZ plane's sketch came in a
+                // quarter turn about the plane's normal).
+                if let Some(w) = base.world {
+                    let now = self.mitcad_frame(&made.geom)?;
+                    let n = unit(w.normal()).unwrap_or([0.0, 0.0, 1.0]);
+                    let d = dot(sub(now.o, w.o), n);
+                    made.world = Some(Frame {
+                        o: add(w.o, scale(n, d)),
+                        ..w
+                    });
+                    made.notes
+                        .retain(|n| n != "the frame of the plane is MitCad's");
+                }
+                made
             }
             PlaneRef::AtAngle {
                 base,
@@ -433,7 +491,13 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 let author = super::features::CURRENT
                     .with(|c| c.borrow().as_ref().map(|current| current.component));
                 if let (Some(placement), Some(author)) = (placement, author)
-                    && super::features::moved_since(self.design, author, f.component, placement)
+                    && super::features::moved_since(
+                        self.design,
+                        &self.poses,
+                        author,
+                        f.component,
+                        placement,
+                    )
                 {
                     notes.push(
                         "the plane of another component is where that component stands now, where the file keeps it where it stood when it was picked"
@@ -927,14 +991,14 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 .iter()
                 .find(|o| o.id == *id)
                 .ok_or("a component's origin datum on a placement the file does not have")?;
-            placed = mat_mul(&placed, &o.transform);
+            placed = mat_mul(&placed, &self.poses.placement(o));
         }
         let own = self
             .components
             .iter()
             .find(|(_, uid)| **uid == component)
             .map_or(0, |(id, _)| *id);
-        let world = self.design.component_world(own);
+        let world = self.poses.world(self.design, own);
         Ok((item, mat_mul(&rigid_inverse(&world), &placed)))
     }
 

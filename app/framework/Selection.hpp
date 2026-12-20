@@ -72,6 +72,11 @@ struct SelectionItem {
   // Where a click hit it, in its component's coordinates (U4: hole
   // positions, primitives placed by a click); not part of its identity.
   std::optional<std::array<double, 3>> at = std::nullopt;
+  // The line of a coordinate system's triad a click picked its frame on
+  // (mitcad#5469): 0, 1 or 2 for X, Y or Z; -1 for every other pick (the
+  // Browser's row too). Create Sketch takes the frame's YZ or XZ plane
+  // from it; not part of its identity.
+  int frameAxis = -1;
 
   bool isValid() const { return kind != SelectKind::None; }
   bool operator==(const SelectionItem& other) const {
@@ -315,7 +320,9 @@ QString pickListText(const SelectionItem& item, const DocumentSnapshot& snapshot
 // interface language, for its Browser tooltip, the Timeline's tooltip, the
 // idle card and the Sketch Palette: "On: XY plane of Origin" (an origin
 // plane; "of Bracket:1's Origin" for a sketch not in the root), "On:
-// Plane1" (a construction plane), "On: a face of Body1" ("a curved face"
+// Plane1" (a construction plane; "On: YZ plane of CoordinateSystem1" for a
+// coordinate system's YZ or XZ plane as an own frame, mitcad#5469), "On:
+// a face of Body1" ("a curved face"
 // on a developed face, mitcad#1768; "in Group:1 › Bracket:1" for a body
 // in another component), then the placement Redefine Sketch Plane gave it
 // where it is not zero (", offset 5 mm, angle 30 deg, flipped"). `lost`:

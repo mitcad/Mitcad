@@ -950,6 +950,8 @@ fn fields(
             height: (height > 0.0 && (height - 3.5).abs() > 1e-6).then(|| round(height)),
             label_height: None,
             align: Default::default(),
+            style: Default::default(),
+            label_style: Default::default(),
         });
     }
     out
@@ -1158,6 +1160,7 @@ fn from_drawing(flat: &Flat, name: &str, id: &str) -> Result<Imported, String> {
         }),
         show_frame: lay.show_frame,
         properties: Vec::new(),
+        table_formats: Default::default(),
     };
     template.check().map_err(|_| NO_FIT.to_owned())?;
     Ok(Imported {

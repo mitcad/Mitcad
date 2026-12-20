@@ -224,6 +224,15 @@ fn a_query_or_a_command_by_its_reference_row() {
         crate::query_purposes::query_purpose("faces")
     );
     assert!(answer["purpose"].as_str().is_some());
+    // A query whose topic file has no example gets the catalog's
+    // (mitcad#5594); one with its own has none added.
+    assert_eq!(answer.get("example"), None);
+    let datums = crate::reference::answer(&json!({"query": "datums"}), &Vocabulary::default())
+        .expect("the datums query's entry");
+    assert_eq!(
+        datums["example"],
+        json!({"query": "datums", "origin": true})
+    );
     let (answer, _) = lookup(&mut session, json!({"command": "sketch.add_line"}));
     assert!(text(&answer).contains("| Command | Fields | Notes |"));
     assert!(text(&answer).contains("| `sketch.add_line` | `start`, `end`"));

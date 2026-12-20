@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-blocks.mitcad-ui (mitcad#4747): Drawing1 (D1) with one A3 sheet; its model space has a line from 20,20 to 60,20."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1",
+   "entities": [{"type": "LINE", "start": [20, 20], "end": [60, 20]}]}
+]

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <array>
 #include <functional>
 
 #include <QPoint>
@@ -94,6 +95,20 @@ bool setViewCubeStyle(AIS_ViewCube& cube, CubeStyle style);
 // function (the default) leaves every turn to AIS_ViewCube.
 using ViewCubeFit = std::function<bool(const occ::handle<Graphic3d_Camera>& end)>;
 void setViewCubeFit(AIS_ViewCube& cube, ViewCubeFit fit);
+
+// The axis triad's letters (mitcad#5669): the point each of X, Y and Z is
+// written at, in the cube's own coordinates as drawn (viewCubePoint), its
+// letter standing above and right of it (the text's bottom left), and the
+// letters' height, both in the cube's units (device pixels).
+std::array<gp_XYZ, 3> viewCubeAxisLetters(const AIS_ViewCube& cube);
+double viewCubeAxisLetterHeight(const AIS_ViewCube& cube);
+// How far from the cube's middle the axis triad reaches in the cube's units
+// whichever way the view turns, in the cube's own perspective too: its
+// letters' points, the farthest, its arrowheads and the ball at its origin.
+// The letters stand above their points, so no part reaches lower below the
+// middle: the part of the view the cube's corner keeps clear below the
+// cube (OcctViewer::cubeCornerDepth).
+double viewCubeAxesReach(const AIS_ViewCube& cube);
 
 // The Home button at the cube: a small capsule of the cube's glass, its
 // house in the colour of the cube's names, the accent on hover and as the

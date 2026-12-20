@@ -4,7 +4,9 @@
 //! axis and the angles), Join and New Body, the face followed through an
 //! upstream edit and a saved design, and the refusals: a face that is gone
 //! or not planar fails the feature without another profile taken, and
-//! options a face's revolution has not are refused.
+//! options a face's revolution has not are refused. Up to an object
+//! (mitcad#5751): the plane, face or body reaches the kernel as a sketch
+//! profile's would, follows a move of the other body and a saved design.
 
 use serde_json::{Value, json};
 
@@ -234,14 +236,164 @@ fn options_a_face_revolution_has_not_are_refused() {
     let mut projected = base.clone();
     projected["project_axis"] = json!(true);
     refused(&mut b.doc, projected, "does not project its axis");
-    let up_to = face_revolution(
+    // Up to an object (mitcad#5751): only what a sketch profile's
+    // revolution refuses: a point or a line, an object that is not there.
+    let up_to_line = face_revolution(
         b.body,
         SIDE,
-        json!({"type": "to_object", "object": {"type": "plane", "plane": "yz"}}),
+        json!({"type": "to_object", "object": {"type": "line", "line": "z"}}),
         "join",
     );
-    refused(&mut b.doc, up_to, "turns by angles");
+    refused(&mut b.doc, up_to_line, "not a point or a line");
+    let up_to_missing = face_revolution(
+        b.body,
+        SIDE,
+        json!({"type": "to_object", "object": {"type": "body", "body": "F9.b0"}}),
+        "join",
+    );
+    assert!(b.doc.add_feature(&def(up_to_missing), None).is_err());
     // A body that is not there.
     let missing = face_revolution(BodyUid::new(FeatureUid(9), 0), "F9:top", angle(1.0), "join");
     assert!(b.doc.add_feature(&def(missing), None).is_err());
+}
+
+// Up to an object (mitcad#5751).
+
+fn to_object(object: Value) -> Value {
+    json!({"type": "to_object", "object": object})
+}
+
+#[test]
+fn a_face_turns_up_to_a_plane_a_face_and_a_body_as_a_profile_does() {
+    let mut b = block();
+    // The face touches the X axis along its edge c1.
+    let uid = add(
+        &mut b.doc,
+        face_revolution(
+            b.body,
+            SIDE,
+            to_object(json!({"type": "plane", "plane": "xy"})),
+            "join",
+        ),
+    );
+    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+    assert_eq!(
+        last_spec(&b.doc),
+        format!(
+            "revolve_face F3 {SIDE} key {SIDE} axis [0.0, 0.0, 0.0] [1.0, 0.0, 0.0] angles 0 None \
+             to plane [0.0, 0.0, 0.0] [0.0, 0.0, 1.0]"
+        )
+    );
+    assert_eq!(
+        history(&b.doc, b.body),
+        format!("join(prism(F2:0..20),face_revolution(F3:{SIDE}:to_object))")
+    );
+    // Its caps, as an angle's: the face where it is and the far end.
+    let names = faces(&b.doc, b.body);
+    for name in [format!("F3:start({SIDE})"), format!("F3:end({SIDE})")] {
+        assert!(names.contains(&name), "{name} not in {names:?}");
+    }
+    // The block's far side, continued past its edges or with the faces
+    // next to it, and a body.
+    let far = "F2:side(c3[c2,c4])";
+    let cases = [
+        (
+            json!({"type": "face", "body": b.body, "face": far}),
+            format!(" to face {far} extend true"),
+        ),
+        (
+            json!({"type": "face", "body": b.body, "face": far, "chained": true}),
+            format!(" to face {far} extend false"),
+        ),
+        (
+            json!({"type": "body", "body": b.body}),
+            " to body through false".to_owned(),
+        ),
+        (
+            json!({"type": "body", "body": b.body, "through": true}),
+            " to body through true".to_owned(),
+        ),
+    ];
+    for (object, expected) in cases {
+        b.doc
+            .edit_feature(
+                uid,
+                &def(face_revolution(b.body, SIDE, to_object(object), "join")),
+            )
+            .unwrap();
+        assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+        let spec = last_spec(&b.doc);
+        assert!(spec.ends_with(&expected), "{expected}: {spec}");
+        assert!(spec.contains("angles 0 None"), "{spec}");
+    }
+    // Back to an angle: no target.
+    b.doc
+        .edit_feature(uid, &def(face_revolution(b.body, SIDE, angle(1.0), "join")))
+        .unwrap();
+    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+    assert!(last_spec(&b.doc).ends_with("angles 1 None"));
+    assert_eq!(
+        b.doc.kernel().count("revolve"),
+        0,
+        "no sketch region turned"
+    );
+}
+
+#[test]
+fn a_face_turned_up_to_another_body_follows_its_move_and_a_saved_design() {
+    let mut b = block();
+    // A second block (F4.b0) beside the first, moved by Move1 (F5).
+    let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = b
+        .doc
+        .add_rectangle(
+            sketch,
+            [0.0, -60.0],
+            &crate::test_support::num(60.0),
+            &crate::test_support::num(20.0),
+        )
+        .unwrap()
+        .region;
+    let second = add(
+        &mut b.doc,
+        json!({"type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
+               "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}),
+    );
+    let other = BodyUid::new(second, 0);
+    let move_of = |z: f64| {
+        json!({"type": "move", "bodies": [other],
+               "transform": {"type": "translate_xyz", "x": 0, "y": 0, "z": z}})
+    };
+    let moved = add(&mut b.doc, move_of(-5.0));
+    assert_eq!(status(&b.doc, moved), FeatureStatus::Ok);
+    let uid = add(
+        &mut b.doc,
+        face_revolution(
+            b.body,
+            SIDE,
+            to_object(json!({"type": "body", "body": other})),
+            "join",
+        ),
+    );
+    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+    assert!(
+        last_spec(&b.doc).ends_with(" to body through false"),
+        "{}",
+        last_spec(&b.doc)
+    );
+    // The revolution depends on the other body: moving it again turns the
+    // face again, up to where the body is now.
+    let turns = b.doc.kernel().count("revolve_face");
+    b.doc.edit_feature(moved, &def(move_of(-8.0))).unwrap();
+    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+    assert!(b.evaluated().contains(&uid), "{:?}", b.evaluated());
+    assert!(b.doc.kernel().count("revolve_face") > turns);
+    // Saved and opened again: the same target, the same body.
+    let saved = b.doc.to_json();
+    assert!(saved.contains("\"to_object\""), "{saved}");
+    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
+    loaded.recompute();
+    assert_eq!(status(&loaded, uid), FeatureStatus::Ok);
+    assert_eq!(history(&loaded, b.body), history(&b.doc, b.body));
+    assert!(last_spec(&loaded).ends_with(" to body through false"));
 }

@@ -43,3 +43,6 @@ mod unused_resources_5143_tests;
 // One use finder for library looks' sets in the save and Optimize Design
 // (mitcad#5156).
 mod library_texture_uses_5156_tests;
+// The default material's look with suppressed, failed and rolled-back
+// features (mitcad#5692).
+mod default_look_timeline_5692_tests;

@@ -1,6 +1,12 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
   {"comment": "The library's Gridfinity Baseplate (mitcad#2691), opened as tools/libraries/script_designs.py built it (gridfinity-library-test.cmake). Its corner at the origin, cells of 42 mm along +X and +Y, 5 mm high (0.35 mm open under the sockets' profile of 4.65)."},
+  {"comment": "Opened, it shows its bodies alone (mitcad#5614): its five socket planes hidden, no construction plane, axis or point and no sketch shown."},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "some": {"type": "construction_plane", "visible": false}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_plane", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_axis", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_point", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "sketch", "visible": true}}},
   {"comment": "3x2, the default row: 126 x 84 x 5, its base frame (a face frame, planar) at the corner of its underside, then its grid frame 3 x 2 cells on its top."},
   {"expect": {"bodies": 1, "body": "Baseplate", "bbox": {"min": [0, 0, 0], "max": [126, 84, 5]}, "tolerance": 1e-6}},
   {"expect": {"query": {"query": "mount_frames"}, "result": {"frames": [{"name": "base", "kind": "face", "joint": "planar", "frame": {"origin": [0, 0, 0]}}, {"name": "grid", "kind": "grid", "cells": [3, 2], "pitch": [42, 42]}]}}},

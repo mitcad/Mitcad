@@ -40,7 +40,14 @@ struct CompareOptions {
   // of the shape, so never less than the true one). A point lying on the
   // other shape (nearly every point of nearly equal shapes) took every
   // face and edge whose box held it, and the searches of the free-form
-  // ones (mitcad#4992). 0: always the nearest.
+  // ones (mitcad#4992). 0: always the nearest. With a resolution, the
+  // faces and edges whose boxes lie within it are searched quickly first:
+  // an elementary face by its projection, a free-form one by a descent
+  // from the nearest of its own points, an edge by a descent along its
+  // curve; a point not found within it so is searched in full. A modelled
+  // thread's whole faces and helices made each point's full search take
+  // milliseconds (mitcad#5494). With MITCAD_IMPORT_TRACE set, compare
+  // prints a `geometry: compare:` line telling where its time went.
   double resolution = 1e-5;
   // Leave out the boolean differences when every point was sampled and
   // none lies farther than this from the other shape, mm (0: never). Of
@@ -73,6 +80,18 @@ struct Deviation {
   bool every_face = false;
   // How long its points took to measure, s.
   double seconds = 0.0;
+  // Where that time went (mitcad#4992): the points not found within
+  // CompareOptions::resolution at a vertex or by the quick search, whose
+  // search went through every face and edge near them, and the seconds of
+  // those full searches; of them, the seconds of the free-form faces'
+  // searches (Extrema_ExtPS scans a grid of the surface's points for each
+  // point); and the seconds of the questions whether points lie in a face
+  // (its minima, its seeds), of all points, the faces' classifiers' set-up
+  // included.
+  std::size_t searched = 0;
+  double searched_seconds = 0.0;
+  double free_form_seconds = 0.0;
+  double classified_seconds = 0.0;
 };
 
 struct Comparison {

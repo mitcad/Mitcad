@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-layer-states.mitcad-ui (mitcad#5224): Drawing1 (D1) with one A3 sheet and the layers A, B, Walls and C; on the sheet a line on each of A and B (to be merged into Walls) and one on C (a used layer to be deleted). Walls gets the handle A while a layer is named A, which the layer panel's commands must not mix up (mitcad#5311)."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add_layer", "drawing": "D1", "name": "A"},
+  {"cmd": "drafting_add_layer", "drawing": "D1", "name": "B"},
+  {"cmd": "drafting_add_layer", "drawing": "D1", "name": "Walls"},
+  {"cmd": "drafting_add_layer", "drawing": "D1", "name": "C"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0, "entities": [
+    {"type": "LINE", "layer": "A", "start": [250, 40], "end": [350, 40]},
+    {"type": "LINE", "layer": "B", "start": [250, 60], "end": [350, 60]},
+    {"type": "LINE", "layer": "C", "start": [250, 80], "end": [350, 80]}
+  ]}
+]

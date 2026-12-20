@@ -16,7 +16,10 @@
 #include "OcctViewer.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <utility>
+#include <vector>
 
 #include <QApplication>
 #include <QCursor>
@@ -27,7 +30,9 @@
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPen>
+#include <QStringList>
 #include <QTimer>
+#include <QToolButton>
 #include <QWidget>
 #include <QtLogging>
 
@@ -48,6 +53,14 @@ constexpr int kCubeSnapReach = 16;
 // right, where no arrow is (they are at the sides, below and at the upper
 // right).
 constexpr int kHandleRight = 60;
+
+// Widget pixels per unit of the cube's own coordinates (device pixels at
+// the cube's size: sizeViewCube gave it baseSize at ratio 1 and 100 %,
+// times the device pixel ratio and the cube's size in percent).
+double cubeWidgetScale(const AIS_ViewCube& cube, double baseSize, int percent) {
+  const double size = viewCubeSize(cube);
+  return size > 0.0 ? baseSize * percent / 100.0 / size : 1.0;
+}
 constexpr int kHandleDown = 62;
 
 // The snapped edges of the free area while the corner is dragged: thin
@@ -158,6 +171,61 @@ QPoint OcctViewer::cubeMiddle() const {
   return cubeSquare().topLeft() + QPoint(cubeAreaSize() - cubeOffset(), cubeOffset());
 }
 
+int OcctViewer::cubeCornerDepth() const {
+  if (!m_cubeShown || m_orientationCube.IsNull()) {
+    return 0;
+  }
+  const double reach = viewCubeAxesReach(*m_orientationCube) *
+                       cubeWidgetScale(*m_orientationCube, m_cubeBaseSize, m_cubeScale);
+  return std::max(cubeAreaSize(), cubeOffset() + static_cast<int>(std::ceil(reach)));
+}
+
+std::vector<std::pair<QString, QRectF>> OcctViewer::cubeAxisLetterBoxes() const {
+  std::vector<std::pair<QString, QRectF>> boxes;
+  if (!m_cubeShown || m_orientationCube.IsNull() || m_view.IsNull()) {
+    return boxes;
+  }
+  // The cube turns with the camera (its transform persistence keeps the
+  // camera's rotation): a point of its coordinates lies along the camera's
+  // right and up from its middle.
+  const occ::handle<Graphic3d_Camera>& camera = m_view->Camera();
+  const gp_XYZ up = camera->OrthogonalizedUp().XYZ();
+  const gp_XYZ right = camera->Direction().XYZ().Crossed(up);
+  const double scale = cubeWidgetScale(*m_orientationCube, m_cubeBaseSize, m_cubeScale);
+  const double height = viewCubeAxisLetterHeight(*m_orientationCube) * scale;
+  const QPointF middle(cubeMiddle());
+  const std::array<gp_XYZ, 3> letters = viewCubeAxisLetters(*m_orientationCube);
+  const std::array<QString, 3> names{QStringLiteral("X"), QStringLiteral("Y"), QStringLiteral("Z")};
+  for (std::size_t i = 0; i < letters.size(); ++i) {
+    const QPointF at = middle + QPointF(letters[i].Dot(right), -letters[i].Dot(up)) * scale;
+    boxes.emplace_back(names[i], QRectF(at.x(), at.y() - height, height, height));
+  }
+  return boxes;
+}
+
+void OcctViewer::logCubeAxes() {
+  const std::vector<std::pair<QString, QRectF>> boxes = cubeAxisLetterBoxes();
+  if (boxes.empty()) {
+    m_loggedCubeAxes.clear(); // logged again once shown
+    return;
+  }
+  QStringList under;
+  for (const auto& [name, box] : boxes) {
+    const QRectF letter = box;
+    if (std::any_of(m_covered.begin(), m_covered.end(),
+                    [&letter](const QRect& card) { return QRectF(card).intersects(letter); })) {
+      under << name;
+    }
+  }
+  const QString line = under.isEmpty()
+                           ? QStringLiteral("Orientation cube axes clear of the cards")
+                           : QStringLiteral("Orientation cube axes under a card: %1").arg(under.join(QStringLiteral(", ")));
+  if (line != m_loggedCubeAxes) {
+    m_loggedCubeAxes = line;
+    qDebug().noquote() << line;
+  }
+}
+
 CubeAnchor OcctViewer::cubePersistenceAnchor() const {
   if (m_cubeMove) {
     return cubePlaceOf(m_cubeMove->square, cubeRoom()).anchor;
@@ -212,6 +280,34 @@ void OcctViewer::setBadgeArea(const QRect& area) {
   if (cubeSquare() != before) {
     cubeCornerMoved();
   }
+  emit badgeAreaChanged();
+}
+
+std::vector<QRect> OcctViewer::cubeControlRects() const {
+  std::vector<QRect> rects;
+  if (!m_cubeShown) {
+    return rects;
+  }
+  rects.push_back(cubeSquare());
+  const auto shown = [&rects](const QWidget* control) {
+    if (control != nullptr && !control->isHidden()) {
+      rects.push_back(control->geometry());
+    }
+  };
+  shown(m_homeButton);
+  shown(m_cubePan);
+  shown(m_cubeZoom);
+  // The arrows where they show when the view is face on (the native ones
+  // take the same spots), shown or not: what keeps clear of them does not
+  // move as the view turns. The handle shows only under the pointer and
+  // inside the corner.
+  for (const auto& [id, arrow] : m_cubeArrows) {
+    (void)id;
+    if (arrow != nullptr) {
+      rects.push_back(arrow->geometry());
+    }
+  }
+  return rects;
 }
 
 void OcctViewer::cubeCornerMoved() {

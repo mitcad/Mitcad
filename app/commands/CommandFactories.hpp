@@ -299,4 +299,8 @@ CommandDef knurlCommand(const CommandContext& context);
 // menu after Scale, bodies bent round an axis parallel to a neutral face.
 CommandDef wrapBodyCommand(const CommandContext& context);
 
+// PrimitiveCommands.cpp (mitcad#5761): Tube in the Solid tab's Create group
+// after Cylinder, a cylinder with a round bore.
+CommandDef tubeCommand(const CommandContext& context);
+
 } // namespace mitcad::cmd

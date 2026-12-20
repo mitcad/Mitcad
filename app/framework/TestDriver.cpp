@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "TestDriver.hpp"
 #include "Diagnostics.hpp"
+#include "PickSearchNotes.hpp"
 #include "TestDriverSupport.hpp"
 
 #include <algorithm>
@@ -28,11 +29,13 @@
 #include <QAction>
 #include <QAbstractScrollArea>
 #include <QApplication>
+#include <QBuffer>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QColor>
 #include <QComboBox>
 #include <QContextMenuEvent>
+#include <QDateTime>
 #include <QDir>
 #include <QDockWidget>
 #include <QEnterEvent>
@@ -170,6 +173,8 @@ constexpr qint64 kBusyLimitMs = 60000;
 constexpr qint64 kBlockedLimitMs = 60000;
 constexpr qint64 kNoMainLimitMs = 60000;
 constexpr int kDragSteps = 8;
+// A step that took longer is logged as a slow step (mitcad#5740).
+constexpr qint64 kSlowStepMs = 1000;
 
 const TestDriver::StepSpec kSpecs[] = {
     {"key", 1, -1, TestDriver::kInputOfTarget},
@@ -579,6 +584,45 @@ QString popupState() {
                                                                        : visible.join(QStringLiteral("; ")));
 }
 
+// The popups open now, as the window system stacks them: a menu before the
+// submenus it opened (the menus that lead to it counted), Qt's active popup
+// last among its level. mitcad#5577: a submenu's pictures showed it alone in
+// the middle of the window, the menus it was opened from not drawn.
+QList<QWidget*> openPopups() {
+  QList<QWidget*> popups;
+  for (QWidget* widget : QApplication::topLevelWidgets()) {
+    if (widget->isVisible() && widget->windowType() == Qt::Popup) popups << widget;
+  }
+  QWidget* active = QApplication::activePopupWidget();
+  if (active != nullptr && active->isVisible() && !popups.contains(active)) popups << active;
+  // The open menu each popup was opened from, when it is one.
+  QHash<const QWidget*, const QWidget*> openedFrom;
+  for (const QWidget* popup : std::as_const(popups)) {
+    const auto* menu = qobject_cast<const QMenu*>(popup);
+    if (menu == nullptr) continue;
+    for (const QAction* action : menu->actions()) {
+      const QWidget* sub = action->menu();
+      if (sub != nullptr && sub != popup && popups.contains(const_cast<QWidget*>(sub))) openedFrom.insert(sub, popup);
+    }
+  }
+  QHash<const QWidget*, int> depth;
+  for (const QWidget* popup : std::as_const(popups)) {
+    int levels = 0;
+    for (const QWidget* at = openedFrom.value(popup); at != nullptr && levels < popups.size();
+         at = openedFrom.value(at)) {
+      ++levels;
+    }
+    depth.insert(popup, levels);
+  }
+  std::stable_sort(popups.begin(), popups.end(), [&depth, active](const QWidget* a, const QWidget* b) {
+    const int da = depth.value(a);
+    const int db = depth.value(b);
+    if (da != db) return da < db;
+    return a != active && b == active;
+  });
+  return popups;
+}
+
 } // namespace
 
 namespace testdriver {
@@ -608,10 +652,16 @@ QWidget* namedWidget(QWidget* scope, const QString& name, bool forInput) {
 // them (0.80.0's macOS gate: the click missed the box). Its point now, in
 // `top`'s coordinates: a check box's or radio button's indicator, which
 // toggles it whatever the width of its label, as the palette logs it;
-// false when the line names no such widget or it is in view, and the
-// logged place stands.
+// false when the line names no such widget or it is in view where it was
+// logged, and the logged place stands. A line may end in the button's
+// state ("Palette paletteAcknowledgeWarning at x,y: Acknowledge Warning").
+// A button in view that moved after its place was logged is aimed at where
+// it is now, noted in the log (mitcad#5508: on a loaded machine the
+// palette's rows moved up a row's height after the warnings logged their
+// places, and the click at Acknowledge Warning's logged place pressed
+// Project Again under it).
 static bool revealedPalettePlace(QWidget* main, QWidget* top, const QString& logged, QPoint& at) {
-  static const QRegularExpression line(QStringLiteral("^Palette (\\S+) at -?\\d+,-?\\d+$"));
+  static const QRegularExpression line(QStringLiteral("^Palette (\\S+) at (-?\\d+),(-?\\d+)(?:: .+)?$"));
   const QRegularExpressionMatch match = line.match(logged);
   if (!match.hasMatch() || main == nullptr || top == nullptr) {
     return false;
@@ -635,9 +685,16 @@ static bool revealedPalettePlace(QWidget* main, QWidget* top, const QString& log
     option.text = button->text();
     return button->style()->subElementRect(element, &option, button).center();
   };
-  // In view already: the logged place stands.
+  // In view already: the logged place stands while the button is there.
+  const QPoint was(match.captured(2).toInt(), match.captured(3).toInt());
   if (button->visibleRegion().contains(point())) {
-    return false;
+    const QPoint now = top->mapFromGlobal(button->mapToGlobal(point()));
+    if (now == was) {
+      return false;
+    }
+    qInfo().noquote() << QStringLiteral("TestDriver: note: '%1' is at %2,%3 now").arg(logged).arg(now.x()).arg(now.y());
+    at = now;
+    return true;
   }
   // Vertically only, as little as it takes, as the palettes reveal their
   // own rows (Sketch3dPalette): ensureWidgetVisible could also scroll the
@@ -975,6 +1032,16 @@ TestDriver::TestDriver() {
     m_settleMs = settleMs;
   }
   m_stepTimes = qEnvironmentVariable("MITCAD_TEST_STEP_TIMES") == QLatin1String("1");
+  m_scriptName = QFileInfo(script).fileName();
+  // This start's own values from the harness (mitcad#5740), taken out of
+  // the environment so that an application this one starts (a restart)
+  // does not take them for its own.
+  m_launchedMs = qEnvironmentVariable("MITCAD_TEST_LAUNCHED_MS").toLongLong();
+  m_leftFile = qEnvironmentVariable("MITCAD_TEST_LEFT_FILE");
+  m_stepFile = qEnvironmentVariable("MITCAD_TEST_STEP_FILE");
+  qunsetenv("MITCAD_TEST_LAUNCHED_MS");
+  qunsetenv("MITCAD_TEST_LEFT_FILE");
+  qunsetenv("MITCAD_TEST_STEP_FILE");
   m_clock.start();
   load(script);
   TestInputTime::install();
@@ -1342,8 +1409,82 @@ void TestDriver::fail(int line, const QString& reason) {
   if (m_finished) {
     return;
   }
+  // A driver that fails before its first step (no main window, a script
+  // it cannot read) has its start timed here.
+  noteStart(QStringLiteral("the application's start to the driver's failure"));
+  endStep();
   qCritical().noquote() << QStringLiteral("TestDriver: FAIL line %1: %2").arg(line).arg(reason);
+  saveFailurePicture(line);
   leave(1);
+}
+
+void TestDriver::noteStart(const QString& what) {
+  if (m_startTimed) {
+    return;
+  }
+  m_startTimed = true;
+  // The pick place searches before the first step (mitcad#5766): the
+  // start's, as a step's are its own.
+  const QString searches = PickSearchNotes::take();
+  const qint64 since = QDateTime::currentMSecsSinceEpoch() - m_launchedMs;
+  if (m_launchedMs > 0 && since > kSlowStepMs) {
+    slowStep(m_scriptName + QStringLiteral(":start"), static_cast<double>(since) / 1000.0, what + searches);
+  }
+}
+
+void TestDriver::noteStep(const QString& note) const {
+  if (m_stepStartMs >= 0 && !m_stepNote.contains(note)) {
+    m_stepNote += note;
+  }
+}
+
+void TestDriver::endStep(const QString& note) {
+  if (m_stepStartMs < 0) {
+    return;
+  }
+  const qint64 took = m_clock.elapsed() - m_stepStartMs;
+  // The pick place searches the step ran (mitcad#5766), taken whatever
+  // the step took, so that the next step has only its own.
+  const QString text = m_stepText + m_stepNote + note + PickSearchNotes::take();
+  m_stepStartMs = -1;
+  m_stepNote.clear();
+  if (took > kSlowStepMs) {
+    slowStep(m_scriptName + QLatin1Char(':') + QString::number(m_stepLine), static_cast<double>(took) / 1000.0,
+             text);
+  }
+}
+
+void TestDriver::writeStepFile(const QString& content) const {
+  if (m_stepFile.isEmpty()) {
+    return;
+  }
+  QFile file(m_stepFile);
+  if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    file.write(content.toUtf8());
+  }
+}
+
+// A field of the harness's files: no tab or line break inside.
+static QString flatField(QString text) {
+  text.replace(QLatin1Char('\t'), QLatin1Char(' '));
+  text.replace(QLatin1Char('\r'), QLatin1Char(' '));
+  text.replace(QLatin1Char('\n'), QLatin1Char(' '));
+  return text;
+}
+
+void TestDriver::slowStep(const QString& place, double seconds, const QString& text) {
+  const QString shown = QString::number(seconds, 'f', 1);
+  qDebug().noquote() << QStringLiteral("TestDriver: slow step %1 (%2 s): %3").arg(place, shown, text);
+  // The harness's record (tools/ui-test-lib.sh): one line, its fields
+  // separated by tabs.
+  const QString path = qEnvironmentVariable("MITCAD_TEST_SLOW_LOG");
+  if (path.isEmpty()) {
+    return;
+  }
+  QFile file(path);
+  if (file.open(QIODevice::WriteOnly | QIODevice::Append)) {
+    file.write(QStringLiteral("TestDriver\t%1\t%2\t%3\n").arg(place, shown, flatField(text)).toUtf8());
+  }
 }
 
 void TestDriver::leave(int code) {
@@ -1370,6 +1511,15 @@ void TestDriver::leave(int code) {
   if (m_timer != nullptr) {
     m_timer->stop();
   }
+  // When the driver ended the application, for the harness's time of its
+  // exit, and no step in progress (mitcad#5740, tools/ui-test-lib.sh).
+  if (!m_leftFile.isEmpty()) {
+    QFile file(m_leftFile);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+      file.write(QByteArray::number(QDateTime::currentMSecsSinceEpoch()) + '\n');
+    }
+  }
+  writeStepFile(QString());
   // Closes no window (no closeEvent, no question about unsaved work); every
   // event loop that runs, a dialog's too, ends. Before the main event loop
   // runs, main() reads left() instead (mitcad#1933).
@@ -1434,7 +1584,9 @@ void TestDriver::finish() {
       return;
     }
   }
+  endStep();
   if (m_stay) {
+    writeStepFile(QString());
     qDebug().noquote() << QStringLiteral("TestDriver: done (%1 steps), staying").arg(m_steps.size());
     m_finished = true;
     if (m_timer != nullptr) {
@@ -1483,6 +1635,9 @@ void TestDriver::pollWait() {
     return;
   }
   if (m_waitClock.elapsed() >= m_waitLimitMs) {
+    // The step's slow line says that it ran out of its time (mitcad#5740).
+    endStep(QStringLiteral(" (reached its limit of %1 s)")
+                .arg(QString::number(static_cast<double>(m_waitLimitMs) / 1000.0, 'g', 6)));
     QString why = m_waitMessage;
     if (!m_waitDetail.isEmpty()) {
       why += QStringLiteral(" (%1)").arg(m_waitDetail);
@@ -1564,6 +1719,9 @@ void TestDriver::tick() {
       }
       qWarning().noquote() << QStringLiteral("TestDriver: note: the app was still computing after %1 s")
                                   .arg(kBusyLimitMs / 1000);
+      // The wait counts to the step before, which set the work going.
+      noteStep(QStringLiteral(" (the next step waited %1 s for the app, which was still computing)")
+                   .arg(kBusyLimitMs / 1000));
       m_ignoreStarted = m_started.load();
     }
     m_busySince = -1;
@@ -1574,6 +1732,9 @@ void TestDriver::tick() {
       }
       if (now - m_blockedSince >= kBlockedLimitMs) {
         const QWidget* modal = QApplication::activeModalWidget();
+        noteStep(QStringLiteral(" (then line %1 waited %2 s for a dialog to close: reached its limit)")
+                     .arg(step.line)
+                     .arg(kBlockedLimitMs / 1000));
         fail(step.line, QStringLiteral("the window is blocked by the dialog '%1'")
                             .arg(modal != nullptr ? modal->windowTitle() : QString()));
       }
@@ -2022,7 +2183,10 @@ void TestDriver::queueClickFollowing(const QString& logged, const QPoint& at, Qt
       *point = now;
     }
   };
-  static const QRegularExpression movingButton(QStringLiteral("^(?:Panel .* button_\\S+|3D sketch control .+) at "));
+  // (A Sketch Palette button too, whose rows can move under the pointer,
+  // mitcad#5508.)
+  static const QRegularExpression movingButton(
+      QStringLiteral("^(?:Panel .* button_\\S+|3D sketch control .+|Palette \\S+) at "));
   const bool reaimRelease = movingButton.match(logged).hasMatch();
   queue([this, aim, point, modifiers] {
     aim();
@@ -2251,8 +2415,9 @@ bool TestDriver::saveScreenshot(const QString& path, bool viewOnly, QWidget* cro
       }
     }
     // An open popup menu (the view's context menu, mitcad#1713's review
-    // shots): a window of its own over this one, drawn at its place.
-    if (QWidget* popup = QApplication::activePopupWidget(); popup != nullptr && popup->isVisible()) {
+    // shots): a window of its own over this one, drawn at its place; a
+    // submenu with the menus it was opened from under it (mitcad#5577).
+    for (QWidget* popup : openPopups()) {
       painter.drawPixmap(top->mapFromGlobal(popup->geometry().topLeft()), popup->grab());
     }
   }
@@ -2271,6 +2436,15 @@ bool TestDriver::saveScreenshot(const QString& path, bool viewOnly, QWidget* cro
 }
 
 bool TestDriver::saveHeadlessScreen(const QString& path) const {
+  int count = 0;
+  const QImage image = topLevelWindowsImage(&count);
+  if (image.isNull()) return false;
+  qDebug().noquote() << QStringLiteral("TestDriver: headless screen capture of %1 Qt windows, %2x%3")
+                            .arg(count).arg(image.width()).arg(image.height());
+  return image.save(path);
+}
+
+QImage TestDriver::topLevelWindowsImage(int* count) const {
   // The visible top-level Qt windows at their places on the offscreen
   // screen: the main window first, then tool windows and dialogs, popups
   // last, as the window server would stack them.
@@ -2287,7 +2461,7 @@ bool TestDriver::saveHeadlessScreen(const QString& path) const {
                    [&rank](const QWidget* a, const QWidget* b) { return rank(a) < rank(b); });
   QRect bounds;
   for (const QWidget* window : windows) bounds |= window->frameGeometry();
-  if (windows.isEmpty() || bounds.isEmpty()) return false;
+  if (windows.isEmpty() || bounds.isEmpty()) return QImage();
   QImage image(bounds.size(), QImage::Format_ARGB32_Premultiplied);
   image.fill(Qt::transparent);
   QPainter painter(&image);
@@ -2295,9 +2469,110 @@ bool TestDriver::saveHeadlessScreen(const QString& path) const {
     painter.drawPixmap(window->geometry().topLeft() - bounds.topLeft(), window->grab());
   }
   painter.end();
-  qDebug().noquote() << QStringLiteral("TestDriver: headless screen capture of %1 Qt windows, %2x%3")
-                            .arg(windows.size()).arg(bounds.width()).arg(bounds.height());
-  return image.save(path);
+  if (count != nullptr) *count = static_cast<int>(windows.size());
+  return image;
+}
+
+namespace {
+
+// A failure picture's most bytes (mitcad#5742: about 300 kB each, kept like
+// the other check logs).
+constexpr qsizetype kFailurePictureBytes = 300000;
+
+// Every screen of the display as it shows now, each at its place in the
+// virtual desktop: the test display's whole screen, the 3D view's frame
+// with the windows over it as the window system composed them. Null when
+// no screen could be read (Wayland, a system that refuses it).
+QImage screensImage() {
+  const QList<QScreen*> screens = QGuiApplication::screens();
+  QRect bounds;
+  qreal ratio = 1.0;
+  for (const QScreen* screen : screens) {
+    bounds |= screen->geometry();
+    ratio = std::max(ratio, screen->devicePixelRatio());
+  }
+  if (bounds.isEmpty()) return QImage();
+  QImage image((QSizeF(bounds.size()) * ratio).toSize(), QImage::Format_RGB32);
+  image.setDevicePixelRatio(ratio);
+  image.fill(Qt::black);
+  QPainter painter(&image);
+  bool read = false;
+  for (QScreen* screen : screens) {
+    const QPixmap shot = screen->grabWindow(0);
+    if (shot.isNull()) continue;
+    painter.drawPixmap(QRectF(QPointF(screen->geometry().topLeft() - bounds.topLeft()), QSizeF(screen->size())), shot,
+                       QRectF(shot.rect()));
+    read = true;
+  }
+  painter.end();
+  return read ? image : QImage();
+}
+
+// The picture as PNG of at most kFailurePictureBytes: at its full size when
+// that fits, else smaller by steps of three quarters. `size` is what was
+// written.
+QByteArray failurePicturePng(QImage image, QSize& size) {
+  image = image.convertToFormat(image.hasAlphaChannel() ? QImage::Format_ARGB32 : QImage::Format_RGB888);
+  for (;;) {
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    // Quality 0: the PNG writer's strongest compression.
+    if (!image.save(&buffer, "PNG", 0)) return QByteArray();
+    if (bytes.size() <= kFailurePictureBytes || image.width() < 320 || image.height() < 200) {
+      size = image.size();
+      return bytes;
+    }
+    image = image.scaled(image.size() * 0.75, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+  }
+}
+
+} // namespace
+
+void TestDriver::saveFailurePicture(int line) const {
+  // MITCAD_TEST_FAILURE_PICTURE: the picture's place without its ending
+  // (tools/ui-test-lib.sh gives <check-logs>/ui-<test>), saved as
+  // <that>.fail-<script line>.png. Unset (a run by hand, a test that
+  // checks no failure), nothing is taken.
+  const QString prefix = qEnvironmentVariable("MITCAD_TEST_FAILURE_PICTURE");
+  if (prefix.isEmpty()) return;
+  // An earlier run's picture of the same line is replaced (tools/ui-test-lib.sh
+  // does the same; check-all moves a failed run's aside before the rerun).
+  const QString path = QStringLiteral("%1.fail-%2.png").arg(prefix).arg(line);
+  QDir().mkpath(QFileInfo(path).absolutePath());
+  QImage image;
+  QString what;
+  // macOS: the app's own windows as the window server composes them, which
+  // needs no permission to read the screen (no-op elsewhere).
+  if (!headlessUiTest() && mac::captureOwnWindows(path) && image.load(path)) {
+    what = QStringLiteral("the app's windows");
+  }
+  if (image.isNull() && !headlessUiTest()) {
+    image = screensImage();
+    what = QStringLiteral("the screen");
+  }
+  if (image.isNull()) {
+    // No screen to read (the offscreen platform, Wayland): every visible
+    // top-level window at its place.
+    image = topLevelWindowsImage(nullptr);
+    what = QStringLiteral("the app's windows");
+  }
+  QSize size;
+  const QByteArray png = image.isNull() ? QByteArray() : failurePicturePng(image, size);
+  QFile file(path);
+  if (png.isEmpty() || !file.open(QIODevice::WriteOnly) || file.write(png) != png.size()) {
+    qCritical().noquote() << QStringLiteral("TestDriver: no picture of the screen at the failure (%1)")
+                                 .arg(image.isNull() ? QStringLiteral("nothing on the screen could be read")
+                                                     : QStringLiteral("it could not be written"));
+    return;
+  }
+  file.close();
+  qCritical().noquote() << QStringLiteral("TestDriver: the screen at the failure (%1, %2 x %3, %4 kB): %5")
+                               .arg(what)
+                               .arg(size.width())
+                               .arg(size.height())
+                               .arg((png.size() + 1023) / 1024)
+                               .arg(path);
 }
 
 // ---------------------------------------------------------------------------
@@ -2306,6 +2581,20 @@ bool TestDriver::saveHeadlessScreen(const QString& path) const {
 void TestDriver::run(const Step& step) {
   m_line = step.line;
   const int line = step.line;
+  // Slow steps (mitcad#5740): the step before this one ends here; the
+  // application's start, from when the harness started it, at the first.
+  endStep();
+  noteStart(QStringLiteral("the application's start to the first step"));
+  m_stepStartMs = m_clock.elapsed();
+  m_stepLine = line;
+  m_stepText = step.text;
+  // For the harness, which notes the step in progress when it stops the
+  // application (a test over its time): when it began, where, and what.
+  if (!m_stepFile.isEmpty()) {
+    writeStepFile(QStringLiteral("%1\t%2\t%3\n")
+                      .arg(QString::number(QDateTime::currentMSecsSinceEpoch()),
+                           m_scriptName + QLatin1Char(':') + QString::number(line), flatField(step.text)));
+  }
   if (m_stepTimes) {
     qDebug().noquote() << QStringLiteral("TestDriver: time %1 s").arg(static_cast<double>(m_clock.elapsed()) / 1000.0, 0, 'f', 3);
   }
@@ -3756,18 +4045,35 @@ void TestDriver::run(const Step& step) {
       return;
     }
     QDir().mkpath(QFileInfo(a.at(0)).absolutePath());
-    if (mac::test::active() && !popup ? !mac::test::screenshot(a.at(0))
-                                      : (window == nullptr || !window->grab().save(a.at(0)))) {
+    // A submenu with the menus it was opened from (mitcad#5577): each at its
+    // place in one picture of the room they take, transparent between them.
+    const QList<QWidget*> chain = popup ? openPopups() : QList<QWidget*>();
+    QPixmap composed;
+    if (chain.size() > 1) {
+      QRect room;
+      for (const QWidget* open : chain) room |= open->geometry();
+      const qreal ratio = window->devicePixelRatioF();
+      composed = QPixmap((QSizeF(room.size()) * ratio).toSize());
+      composed.setDevicePixelRatio(ratio);
+      composed.fill(Qt::transparent);
+      QPainter painter(&composed);
+      for (QWidget* open : chain) painter.drawPixmap(open->geometry().topLeft() - room.topLeft(), open->grab());
+    }
+    if (mac::test::active() && !popup
+            ? !mac::test::screenshot(a.at(0))
+            : (window == nullptr || !(composed.isNull() ? window->grab() : composed).save(a.at(0)))) {
       fail(line, QStringLiteral("could not save the screenshot %1").arg(a.at(0)));
       return;
     }
     // What was grabbed, and whether the window system has shown it
     // (exposed): a window it never exposed is never painted on the screen,
-    // so a picture of the screen shows it empty (mitcad#2851).
+    // so a picture of the screen shows it empty (mitcad#2851). Then the
+    // picture's file: the hidden display has no title bars, so a look
+    // script tells each picture's window by its title here (mitcad#5577).
     if (window != nullptr) {
       const QWindow* handle = window->window()->windowHandle();
       const QRect rect = window->frameGeometry();
-      qDebug().noquote() << QStringLiteral("TestDriver: %1 of %2 '%3', %4 x %5 at %6,%7, exposed %8")
+      qDebug().noquote() << QStringLiteral("TestDriver: %1 of %2 '%3', %4 x %5 at %6,%7, exposed %8, saved as %9")
                                 .arg(name, QString::fromLatin1(window->metaObject()->className()),
                                      window->windowTitle())
                                 .arg(rect.width())
@@ -3775,7 +4081,8 @@ void TestDriver::run(const Step& step) {
                                 .arg(rect.x())
                                 .arg(rect.y())
                                 .arg(handle != nullptr && handle->isExposed() ? QStringLiteral("yes")
-                                                                              : QStringLiteral("no"));
+                                                                              : QStringLiteral("no"))
+                                .arg(a.at(0));
     }
   } else if (name == QLatin1String("quit")) {
     double code = 0;

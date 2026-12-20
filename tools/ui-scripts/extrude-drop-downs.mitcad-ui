@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Display › Use drop-down lists for Extrude options
+# (mitcad#5705, GitHub mitcad/Mitcad#1787), the first run, on
+# extrude-icon-rows.json (a 60 x 40 x 20 block, F2.b0, its top
+# F2:end(r{...}); a free 20 x 20 rectangle of Sketch2, F3):
+#   1. Off (the default): a new Extrude's Start, Direction and Extent are
+#      icon buttons, no drop-down.
+#   2. Switched on in Preferences › Display by the keyboard, OK: saved.
+#   3. A new Extrude: Start, Direction, Extent and Extent 2 are drop-downs
+#      named by their labels, showing the chosen option's name. The
+#      keyboard chooses: Down and Up step Start, Tab goes on to Direction,
+#      Down there chooses Two Sides (Extent 2 shown). The mouse chooses as
+#      before: Extent To Object shows its Object pick, Extent 2 To Object
+#      its Object 2, both back to Distance. In the narrow panel each
+#      drop-down shows its option whole, apart from its label and the next
+#      row, its text readable in the theme's text color (mitcad#5716).
+#   4. Start Object by the mouse, then the block's top as the profile: Start
+#      offers Profile Plane and Offset only and is set back to Profile
+#      Plane; the rectangle again: all three.
+#   5. Distance 10 mm and Distance 2 5 mm: a 20 x 20 x 15 body
+#      (48000 + 6000 mm3), saved.
+# tools/ui-scripts/extrude-drop-downs-edit.mitcad-ui is the second run,
+# after a restart. Run by tools/ui-extrude-drop-downs-test.sh (Docked and
+# Floating).
+expect-ever 'View area'
+wait-idle
+set-setting panels/extrudeDropDowns false
+command view.fit
+wait-idle
+
+# 1. Off: icon buttons.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile '
+wait-log '^Panel Extrude input start=object at '
+wait-idle
+expect-widget-property input_start_profile_plane checked true
+expect-widget-property input_direction_one_side checked true
+expect-widget-property input_extent_distance checked true
+expect-no-log 'Panel Extrude input [a-z0-9_]+: drop-down [(]preference[)]'
+focus-main
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle
+
+# 2. Preferences › Display: on, OK by Return from the search field.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property extrudeDropDowns checked false
+focus-widget extrudeDropDowns
+key space
+expect-widget-property extrudeDropDowns checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: Extrude drop-down lists on$'
+expect-setting panels/extrudeDropDowns true
+wait-idle
+
+# 3. A new Extrude: drop-downs.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Panel Extrude input start: drop-down [(]preference[)]$'
+wait-log '^Panel Extrude input direction: drop-down [(]preference[)]$'
+wait-log '^Panel Extrude input extent: drop-down [(]preference[)]$'
+wait-log '^Panel Extrude input extent2: drop-down [(]preference[)]$'
+wait-log '^Extrude Profiles: 1 profile '
+wait-log '^Panel Extrude options start: Profile Plane [|] Offset [|] Object$'
+wait-idle
+expect-no-log '^Panel Extrude input (start|direction|extent2?)=[a-z_]+ at '
+expect-choice-text start '^Profile Plane$'
+expect-choice-text direction '^One Side$'
+expect-choice-text extent '^Distance$'
+expect-widget-property input_start currentText 'Profile Plane'
+expect-widget-property input_start accessibleName 'Start'
+expect-widget-property input_direction accessibleName 'Direction'
+expect-widget-property input_extent accessibleName 'Extent'
+
+# The keyboard: Down and Up on Start, Tab to Direction, Down.
+mark
+reveal-widget input_start
+wait-idle
+focus-widget input_start
+key Down
+wait-log '^Extrude: Start = Offset'
+expect-choice-text start '^Offset$'
+key Up
+wait-log '^Extrude: Start = Profile Plane'
+expect-choice-text start '^Profile Plane$'
+wait-idle
+mark
+focus-widget input_start
+key Tab
+wait-log '^Panel Extrude Tab: start -> direction$'
+expect-focus-widget input_direction
+key Down
+wait-log '^Extrude: Direction = Two Sides'
+expect-choice-text direction '^Two Sides$'
+wait-idle
+expect-widget-property input_extent2 visible true
+expect-widget-property input_extent2 accessibleName 'Extent 2'
+expect-choice-text extent2 '^Distance$'
+# The narrow panel in the light theme at the default sizes (mitcad#5716):
+# each drop-down whole, apart from its label and the next row, its text
+# readable in the theme's text color.
+wait-log '^Panel Extrude inputs: none clipped$' 10
+expect-no-log '^Panel Extrude inputs clipped: '
+expect-widgets-in-order input_start input_direction input_extent input_extent2
+expect-widgets-disjoint input_start input_direction
+expect-widgets-disjoint input_direction input_extent
+expect-widgets-disjoint input_extent input_extent2
+reveal-widget input_start
+wait-idle
+expect-widgets-disjoint label_start input_start
+expect-widget-whole input_start
+expect-choice-readable input_start 4.5
+reveal-widget input_direction
+wait-idle
+expect-widgets-disjoint label_direction input_direction
+expect-widget-whole input_direction
+expect-choice-readable input_direction 4.5
+reveal-widget input_extent
+wait-idle
+expect-widgets-disjoint label_extent input_extent
+expect-widget-whole input_extent
+expect-choice-readable input_extent 4.5
+reveal-widget input_extent2
+wait-idle
+expect-widgets-disjoint label_extent2 input_extent2
+expect-widget-whole input_extent2
+expect-choice-readable input_extent2 4.5
+
+# The mouse: Extent and Extent 2 To Object with their picks, then back.
+mark
+qt-choice input_extent 'To Object'
+wait-log '^Extrude: Extent = To Object'
+expect-choice-text extent '^To Object$'
+wait-idle
+expect-widget-property input_object visible true
+qt-choice input_extent 'Distance'
+wait-log '^Extrude: Extent = Distance'
+expect-choice-text extent '^Distance$'
+mark
+qt-choice input_extent2 'To Object'
+wait-log '^Extrude: Extent 2 = To Object'
+expect-choice-text extent2 '^To Object$'
+wait-idle
+expect-widget-property input_object2 visible true
+qt-choice input_extent2 'Distance'
+wait-log '^Extrude: Extent 2 = Distance'
+expect-choice-text extent2 '^Distance$'
+wait-idle
+
+# 4. Start Object, then a body face as the profile: set back, Object not
+#    offered; the rectangle again: all three.
+mark
+qt-choice input_start 'Object'
+wait-log '^Extrude: Start = Object'
+expect-choice-text start '^Object$'
+wait-idle
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+click-logged '^Panel Extrude input profiles at '
+wait-idle
+wait-log '^Pick face F2[.]b0/F2:end[(]' 20
+click-pick 'face F2[.]b0/F2:end[(]'
+wait-log '^Extrude Profiles: 1 face [[]face F2:end[(]'
+wait-log '^Extrude: Start set back to Profile Plane$'
+wait-log '^Panel Extrude options start: Profile Plane [|] Offset$'
+wait-idle
+expect-choice-text start '^Profile Plane$'
+expect-no-log 'Panel Extrude error: An extrusion of a face starts'
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+click-pick 'profile F3/'
+wait-log '^Extrude Profiles: 1 profile '
+wait-log '^Panel Extrude options start: Profile Plane [|] Offset [|] Object$'
+wait-idle
+expect-choice-text start '^Profile Plane$'
+expect-choice-text direction '^Two Sides$'
+
+# 5. The distances, OK, saved.
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-idle
+mark
+type-in '^Panel Extrude input distance2 at ' '5 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added extrude ' 30
+wait-idle
+expect-model-bodies 2 54000
+mark
+menu 'File/Save'
+wait-log '^Saved ' 30
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -4,23 +4,30 @@
 #include "CefEngine.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <QAbstractEventDispatcher>
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
 #include <QList>
+#include <QMetaEnum>
 #include <QMetaObject>
 #include <QObject>
 #include <QPointer>
+#include <QStringList>
 #include <QThread>
 #include <QTimer>
 #include <QtGlobal>
@@ -48,6 +55,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <sys/resource.h>
+#include <unistd.h>
 #endif
 
 namespace mitcad::cef {
@@ -66,44 +76,466 @@ QString helperPath(const QString& folder) {
 
 std::string utf8(const QString& text) { return text.toStdString(); }
 
-// The loop's driver on Qt's main thread: CEF's work whenever CEF asks for
-// it (OnScheduleMessagePumpWork, from any thread), and at least every 30 ms.
-class Pump : public QObject {
+// The loop's pace (mitcad#5745): a regular call every 30 ms while CEF works,
+// twice as late after each call in which nothing happened, up to once a
+// second; a call that ran this long used up CEF's time slice (10 ms), so
+// that CEF has more to do at once.
+constexpr int kLoopFastMs = 30;
+constexpr int kLoopQuietMs = 1000;
+constexpr qint64 kLoopSliceNs = qint64(8) * 1000 * 1000;
+// A delay CEF asks for is honoured up to a day (a QTimer's int).
+constexpr std::int64_t kLoopLongestAskMs = std::int64_t(24) * 60 * 60 * 1000;
+
+// CEF's requests (OnScheduleMessagePumpWork), numbered as they are made, on
+// any thread: a call that began after a request was made has done its work.
+std::atomic<std::uint64_t> g_asked{0};
+
+// The processor time of MitCad's own process so far (all its threads, not
+// CEF's helper processes), for the loop's report; -1 where it is not known.
+qint64 processCpuMs() {
+#if defined(_WIN32)
+  FILETIME created;
+  FILETIME ended;
+  FILETIME kernel;
+  FILETIME user;
+  if (!GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user)) {
+    return -1;
+  }
+  const auto ticks = [](const FILETIME& time) {
+    return (static_cast<std::uint64_t>(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+  };
+  return static_cast<qint64>((ticks(kernel) + ticks(user)) / 10000);
+#else
+  rusage usage{};
+  if (getrusage(RUSAGE_SELF, &usage) != 0) {
+    return -1;
+  }
+  return static_cast<qint64>(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000 +
+         static_cast<qint64>(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1000;
+#endif
+}
+
+#if defined(__linux__)
+// A thread's name and its processor time so far.
+struct ThreadTime {
+  QString name;
+  qint64 ms = 0;
+};
+
+// Each thread of MitCad's process by its id, from /proc/self/task: which
+// threads the process's time went to (mitcad#5745).
+std::map<qint64, ThreadTime> threadTimes() {
+  std::map<qint64, ThreadTime> times;
+  const long ticksPerSecond = sysconf(_SC_CLK_TCK);
+  if (ticksPerSecond <= 0) {
+    return times;
+  }
+  const QDir tasks(QStringLiteral("/proc/self/task"));
+  const QStringList ids = tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+  for (const QString& id : ids) {
+    QFile file(tasks.filePath(id + QStringLiteral("/stat")));
+    if (!file.open(QIODevice::ReadOnly)) {
+      continue;
+    }
+    const QByteArray text = file.readAll();
+    const qsizetype open = text.indexOf('(');
+    const qsizetype close = text.lastIndexOf(')');
+    if (open < 0 || close <= open) {
+      continue;
+    }
+    // After the name: the state (the line's 3rd field), ..., the user time
+    // (14th) and the system time (15th), in clock ticks.
+    const QList<QByteArray> fields = text.mid(close + 2).split(' ');
+    if (fields.size() < 13) {
+      continue;
+    }
+    ThreadTime time;
+    time.name = QString::fromUtf8(text.mid(open + 1, close - open - 1));
+    time.ms = (fields.at(11).toLongLong() + fields.at(12).toLongLong()) * 1000 / ticksPerSecond;
+    times[id.toLongLong()] = time;
+  }
+  return times;
+}
+#endif
+
+// What Qt's main thread was given to do, by event type and, for timer and
+// queued-call events, by receiver (mitcad#5745: the main thread busy while
+// the browser's loop had nearly nothing to do). Only with the environment
+// variable MITCAD_TEST_LOOP_EVENTS (the tests), as an application-wide
+// event filter sees every event.
+class EventTally : public QObject {
 public:
-  Pump() {
-    m_regular.setInterval(30);
-    connect(&m_regular, &QTimer::timeout, this, [this] { work(); });
-    m_soon.setSingleShot(true);
-    connect(&m_soon, &QTimer::timeout, this, [this] { work(); });
-  }
-  void start() { m_regular.start(); }
-  void stop() {
-    m_regular.stop();
-    m_soon.stop();
-  }
-  void schedule(std::int64_t delayMs) {
-    const int delay = static_cast<int>(std::clamp<std::int64_t>(delayMs, 0, 30));
-    if (!m_soon.isActive() || m_soon.remainingTime() > delay) {
-      m_soon.start(delay);
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    const QEvent::Type type = event->type();
+    ++m_types[static_cast<int>(type)];
+    if (type == QEvent::Timer || type == QEvent::MetaCall) {
+      ++m_receivers[describe(watched, type)];
     }
+    return QObject::eventFilter(watched, event);
   }
-  void work() {
-    if (m_working || m_stopped) {
-      return;
-    }
-    m_working = true;
-    CefDoMessageLoopWork();
-    m_working = false;
-  }
-  void halt() {
-    stop();
-    m_stopped = true;
+  // "Timer 2900, MetaCall 40, …; receivers: Timer QTimer 'name' of Foo
+  // 2800, …", the most frequent first, then counted afresh.
+  QString take() {
+    QString text = QStringLiteral("events: %1; receivers: %2").arg(top(m_types), top(m_receivers));
+    m_types.clear();
+    m_receivers.clear();
+    return text;
   }
 
 private:
-  QTimer m_regular;
-  QTimer m_soon;
+  static QString describe(const QObject* watched, QEvent::Type type) {
+    QString text = type == QEvent::Timer ? QStringLiteral("Timer ") : QStringLiteral("MetaCall ");
+    if (watched == nullptr) {
+      return text + QStringLiteral("(none)");
+    }
+    text += QString::fromLatin1(watched->metaObject()->className());
+    if (!watched->objectName().isEmpty()) {
+      text += QStringLiteral(" '%1'").arg(watched->objectName());
+    }
+    if (const auto* timer = qobject_cast<const QTimer*>(watched)) {
+      text += QStringLiteral(" (%1 ms)").arg(timer->interval());
+    }
+    if (const QObject* parent = watched->parent()) {
+      text += QStringLiteral(" of %1").arg(QString::fromLatin1(parent->metaObject()->className()));
+      if (!parent->objectName().isEmpty()) {
+        text += QStringLiteral(" '%1'").arg(parent->objectName());
+      }
+    }
+    return text;
+  }
+  template <typename Key>
+  static QString top(const QHash<Key, std::uint64_t>& counts) {
+    std::vector<std::pair<std::uint64_t, QString>> sorted;
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+      sorted.emplace_back(it.value(), name(it.key()));
+    }
+    std::sort(sorted.begin(), sorted.end(),
+              [](const std::pair<std::uint64_t, QString>& a, const std::pair<std::uint64_t, QString>& b) {
+                return a.first > b.first;
+              });
+    QStringList parts;
+    for (std::size_t i = 0; i < sorted.size() && i < 8; ++i) {
+      parts << QStringLiteral("%1 %2").arg(sorted[i].second).arg(sorted[i].first);
+    }
+    return parts.isEmpty() ? QStringLiteral("none") : parts.join(QStringLiteral(", "));
+  }
+  static QString name(int type) {
+    const char* key = QMetaEnum::fromType<QEvent::Type>().valueToKey(type);
+    return key != nullptr ? QString::fromLatin1(key) : QString::number(type);
+  }
+  static QString name(const QString& receiver) { return receiver; }
+
+  QHash<int, std::uint64_t> m_types;
+  QHash<QString, std::uint64_t> m_receivers;
+};
+
+// What the loop did since its last report (mitcad#5745, ComponentBrowser's
+// logLoop for the tests).
+struct LoopCounts {
+  std::uint64_t calls = 0;         // CefDoMessageLoopWork
+  std::uint64_t askedCalls = 0;    // of them on a request (CEF's, or MitCad's pumpSoon)
+  std::uint64_t regularCalls = 0;  // of them the regular call
+  std::uint64_t sliced = 0;        // of them used CEF's whole time slice
+  std::uint64_t nested = 0;        // asked for inside a call (a nested event loop), run after it
+  std::uint64_t requests = 0;      // CEF's requests
+  std::uint64_t atOnce = 0;        // of them for work at once (no delay)
+  std::uint64_t alreadyDone = 0;   // of those, made before a call that had begun
+  std::uint64_t otherThread = 0;   // of all requests, made on another thread than Qt's main one
+  std::uint64_t frames = 0;        // pages' frames painted
+  std::uint64_t wakeups = 0;       // Qt's main event loop woken (QAbstractEventDispatcher::awake)
+  qint64 workingNs = 0;
+};
+
+// The loop's driver on Qt's main thread (mitcad#5745): CefDoMessageLoopWork
+// when CEF asks for it (OnScheduleMessagePumpWork, from any thread: at once,
+// or after the delay it asks for), and a regular call besides, as CEF does
+// not ask for the delayed work a call of its own leaves behind, nor for what
+// a call ran out of time for. The regular call comes every 30 ms while CEF
+// works (a request for work at once, a page's frame, the view's input or
+// visibility, a call that used its whole time slice, a call asked for inside
+// a call) and twice as late after each call in which nothing of that
+// happened, up to once a second: a page at rest and a closed window's hidden
+// browser wake MitCad once a second, not every 30 ms. A request for work at
+// once made before a call began was done by that call: when it arrives
+// after it, it is counted, not run, so a pending callback never brings the
+// fast pace back by itself. A request with a delay is run at its time and
+// does not change the pace. One timer for both.
+class Pump : public QObject {
+public:
+  Pump() {
+    m_timer.setSingleShot(true);
+    m_timer.setTimerType(Qt::PreciseTimer);
+    connect(&m_timer, &QTimer::timeout, this, [this] { due(); });
+    m_clock.start();
+    m_reportClock.start();
+    m_reportCpuMs = processCpuMs();
+    busiestThreads();
+    if (QAbstractEventDispatcher* dispatcher = QAbstractEventDispatcher::instance()) {
+      connect(dispatcher, &QAbstractEventDispatcher::awake, this, [this] { ++m_counts.wakeups; });
+    }
+    if (qEnvironmentVariableIsSet("MITCAD_TEST_LOOP_EVENTS") && QCoreApplication::instance() != nullptr) {
+      m_tally = new EventTally();
+      m_tally->setParent(this);
+      QCoreApplication::instance()->installEventFilter(m_tally);
+    }
+  }
+  void start() {
+    m_stopped = false;
+    m_interval = kLoopFastMs;
+    m_regularAt = now() + m_interval;
+    arm();
+  }
+  void halt() {
+    m_stopped = true;
+    m_timer.stop();
+    m_askedAt = -1;
+    m_regularAt = -1;
+    if (m_logTimer != nullptr) {
+      m_logTimer->stop();
+    }
+    if (m_tally != nullptr && QCoreApplication::instance() != nullptr) {
+      QCoreApplication::instance()->removeEventFilter(m_tally);
+    }
+  }
+  // CEF's request, with its number (g_asked) and whether a thread other than
+  // Qt's main thread made it.
+  void ask(std::int64_t delayMs, std::uint64_t number, bool otherThread) {
+    if (m_stopped) {
+      return;
+    }
+    ++m_counts.requests;
+    if (otherThread) {
+      ++m_counts.otherThread;
+    }
+    if (delayMs <= 0) {
+      ++m_counts.atOnce;
+      if (number <= m_covered) {
+        ++m_counts.alreadyDone;
+        return;
+      }
+      active();
+      callIn(0);
+      return;
+    }
+    callIn(static_cast<int>(std::min(delayMs, kLoopLongestAskMs)));
+  }
+  // MitCad's own: CEF has work (a browser asked for, the view's input).
+  void soon() {
+    if (m_stopped) {
+      return;
+    }
+    active();
+    callIn(0);
+  }
+  void frame() {
+    ++m_counts.frames;
+    active();
+  }
+  // Read every 2 s while the loop works (readLog), not while it is quiet.
+  void setLogTimer(QTimer* timer) { m_logTimer = timer; }
+  // The counts since the last report, then counted afresh.
+  QString report(const QString& period) {
+    const LoopCounts counts = m_counts;
+    m_counts = LoopCounts();
+    const qint64 elapsed = m_reportClock.restart();
+    const qint64 cpu = processCpuMs();
+    const QString cpuText = cpu >= 0 && m_reportCpuMs >= 0
+                                ? QStringLiteral("%1 ms").arg(cpu - m_reportCpuMs)
+                                : QStringLiteral("unknown");
+    m_reportCpuMs = cpu;
+    const QString head = QStringLiteral("Component browser loop (%1): ").arg(period);
+    // Where the process's time went and where CEF's requests came from
+    // (mitcad#5745: the loop's own working time is only part of it).
+    QString tail = QStringLiteral("; %1 of CEF's requests made on other threads than Qt's main one; Qt's main "
+                                  "event loop woken %2 time(s)")
+                       .arg(counts.otherThread)
+                       .arg(counts.wakeups);
+    const QString threads = busiestThreads();
+    if (!threads.isEmpty()) {
+      tail += QStringLiteral("; the busiest threads: %1").arg(threads);
+    }
+    if (m_tally != nullptr) {
+      tail += QStringLiteral("; the main thread's %1").arg(m_tally->take());
+    }
+    return head + QStringLiteral("%1 work call(s) in %2 ms (%3 asked for, %4 regular, %5 used the whole time "
+                                 "slice, %6 asked for inside a call; %7 ms working), %8 request(s) of CEF (%9 for "
+                                 "work at once, %10 of them already done), %11 frame(s); a regular call every %12 "
+                                 "ms; MitCad's processor time %13")
+        .arg(counts.calls)
+        .arg(elapsed)
+        .arg(counts.askedCalls)
+        .arg(counts.regularCalls)
+        .arg(counts.sliced)
+        .arg(counts.nested)
+        .arg(counts.workingNs / 1000000)
+        .arg(counts.requests)
+        .arg(counts.atOnce)
+        .arg(counts.alreadyDone)
+        .arg(counts.frames)
+        .arg(m_interval)
+        .arg(cpuText) + tail;
+  }
+
+private:
+  qint64 now() const { return m_clock.elapsed(); }
+  // The threads that used the most processor time since the last call, as
+  // "name ms" (the main thread marked), where the system tells it (Linux);
+  // empty elsewhere.
+  QString busiestThreads() {
+#if defined(__linux__)
+    const std::map<qint64, ThreadTime> times = threadTimes();
+    const qint64 mainId = static_cast<qint64>(getpid());
+    std::vector<std::pair<qint64, QString>> used;
+    for (const auto& entry : times) {
+      const auto before = m_threadMs.find(entry.first);
+      const qint64 ms = entry.second.ms - (before != m_threadMs.end() ? before->second : 0);
+      if (ms >= 10) {
+        used.emplace_back(ms, entry.first == mainId ? entry.second.name + QStringLiteral(" (main)")
+                                                    : entry.second.name);
+      }
+    }
+    m_threadMs.clear();
+    for (const auto& entry : times) {
+      m_threadMs[entry.first] = entry.second.ms;
+    }
+    std::sort(used.begin(), used.end(),
+              [](const std::pair<qint64, QString>& a, const std::pair<qint64, QString>& b) {
+                return a.first > b.first;
+              });
+    QStringList parts;
+    for (std::size_t i = 0; i < used.size() && i < 6; ++i) {
+      parts << QStringLiteral("%1 %2 ms").arg(used[i].second).arg(used[i].first);
+    }
+    return parts.isEmpty() ? QStringLiteral("none over 10 ms") : parts.join(QStringLiteral(", "));
+#else
+    return QString();
+#endif
+  }
+  void active() {
+    if (m_stopped) {
+      return;
+    }
+    m_active = true;
+    if (m_logTimer != nullptr && !m_logTimer->isActive()) {
+      m_logTimer->start();
+    }
+  }
+  // A call asked for in `ms`: the earliest one asked for is kept.
+  void callIn(int ms) {
+    const qint64 at = now() + ms;
+    if (m_askedAt < 0 || at < m_askedAt) {
+      m_askedAt = at;
+    }
+    arm();
+  }
+  // The timer set for the next call, asked for or regular.
+  void arm() {
+    if (m_stopped) {
+      m_timer.stop();
+      return;
+    }
+    qint64 next = m_regularAt;
+    if (m_askedAt >= 0 && (next < 0 || m_askedAt < next)) {
+      next = m_askedAt;
+    }
+    if (next < 0) {
+      m_timer.stop();
+      return;
+    }
+    if (m_timer.isActive() && m_armedAt == next) {
+      return;
+    }
+    m_armedAt = next;
+    m_timer.start(static_cast<int>(std::max<qint64>(0, next - now())));
+  }
+  void due() {
+    const qint64 time = now();
+    const bool asked = m_askedAt >= 0 && m_askedAt <= time;
+    const bool regular = m_regularAt >= 0 && m_regularAt <= time;
+    if (!asked && !regular) {
+      arm();
+      return;
+    }
+    if (asked) {
+      m_askedAt = -1;
+      ++m_counts.askedCalls;
+    } else {
+      ++m_counts.regularCalls;
+    }
+    work();
+  }
+  void work() {
+    if (m_stopped) {
+      return;
+    }
+    if (m_working) {
+      // From an event loop nested in a call (a dialog CEF's callback
+      // opened): CEF does not run inside it; once the call has returned.
+      ++m_counts.nested;
+      m_nested = true;
+      return;
+    }
+    m_working = true;
+    m_covered = g_asked.load();
+    QElapsedTimer took;
+    took.start();
+    CefDoMessageLoopWork();
+    const qint64 ns = took.nsecsElapsed();
+    m_working = false;
+    ++m_counts.calls;
+    m_counts.workingNs += ns;
+    if (m_stopped) {
+      return;
+    }
+    if (ns >= kLoopSliceNs) {
+      ++m_counts.sliced;
+      active();
+    }
+    if (m_nested) {
+      m_nested = false;
+      active();
+      callIn(0);
+    }
+    ++m_callsSinceQuiet;
+    if (m_active) {
+      m_active = false;
+      m_interval = kLoopFastMs;
+    } else if (m_interval < kLoopQuietMs) {
+      m_interval = std::min(m_interval * 2, kLoopQuietMs);
+      if (m_interval == kLoopQuietMs) {
+        qDebug().noquote() << QStringLiteral("Component browser loop: quiet, a regular call every %1 ms after "
+                                             "%2 work call(s) in %3 ms")
+                                  .arg(kLoopQuietMs)
+                                  .arg(m_callsSinceQuiet)
+                                  .arg(m_sinceQuiet.isValid() ? m_sinceQuiet.elapsed() : now());
+        m_callsSinceQuiet = 0;
+        m_sinceQuiet.start();
+      }
+    }
+    m_regularAt = now() + m_interval;
+    arm();
+  }
+
+  QTimer m_timer;
+  QPointer<QTimer> m_logTimer;
+  EventTally* m_tally = nullptr; // with MITCAD_TEST_LOOP_EVENTS; a child of the pump
+  QElapsedTimer m_clock;
+  QElapsedTimer m_reportClock;
+  QElapsedTimer m_sinceQuiet;
+  qint64 m_reportCpuMs = -1;
+#if defined(__linux__)
+  std::map<qint64, qint64> m_threadMs; // each thread's processor time at the last report
+#endif
+  qint64 m_askedAt = -1;   // the call asked for, on m_clock; -1: none
+  qint64 m_regularAt = -1; // the regular call
+  qint64 m_armedAt = -1;
+  int m_interval = kLoopFastMs;
+  std::uint64_t m_covered = 0; // g_asked when the last call began
+  std::uint64_t m_callsSinceQuiet = 0;
+  LoopCounts m_counts;
+  bool m_active = false;
   bool m_working = false;
+  bool m_nested = false;
   bool m_stopped = false;
 };
 
@@ -163,6 +595,18 @@ public:
     }
     commandLine->AppendSwitch("no-first-run");
     commandLine->AppendSwitch("no-default-browser-check");
+    // None of the engine's own background requests to the internet
+    // (component, variation and other updates of a desktop browser's
+    // services): the browser shows the pages the user opens, and MitCad
+    // sends nothing to anyone besides them. Their replies also kept a
+    // closed window's hidden browser busy (0.94.0's release check: its loop
+    // called 183 times in 3 s on a machine that reaches the internet, against
+    // a few times a second at rest, mitcad#5745). The pages' own requests,
+    // downloads and sign-ins are not affected.
+    commandLine->AppendSwitch("disable-background-networking");
+    commandLine->AppendSwitch("disable-component-update");
+    qInfo().noquote() << QStringLiteral(
+        "Component browser: no background networking (engine updates and services off)");
 #if defined(__APPLE__)
     // Chrome's updater clones its application and starts a cleanup helper
     // at shutdown without CEF's external-framework arguments. MitCad and
@@ -195,14 +639,17 @@ public:
   }
 
   void OnScheduleMessagePumpWork(std::int64_t delayMs) override {
-    // From any thread: onto Qt's main thread.
+    // From any thread: onto Qt's main thread, numbered as it was made
+    // (mitcad#5745: one made before a call began was done by that call).
     if (g_pump == nullptr) {
       return;
     }
+    const std::uint64_t number = ++g_asked;
+    const bool otherThread = QThread::currentThread() != g_pump->thread();
     QMetaObject::invokeMethod(
-        g_pump, [delayMs] {
+        g_pump, [delayMs, number, otherThread] {
           if (g_pump != nullptr) {
-            g_pump->schedule(delayMs);
+            g_pump->ask(delayMs, number, otherThread);
           }
         },
         Qt::QueuedConnection);
@@ -417,6 +864,20 @@ void shutDown() {
   if (!state.running) {
     return;
   }
+  // What is left to end, and the loop's last report (mitcad#5745). The
+  // pump stops first: from here on the loop runs only below, so that no
+  // call of its own comes in between.
+  int views = 0;
+  for (const QPointer<CefView>& view : std::as_const(state.views)) {
+    views += view.isNull() ? 0 : 1;
+  }
+  qInfo().noquote() << QStringLiteral("Component browser: CEF shuts down with %1 view(s), %2 browser(s) open "
+                                      "and %3 being made")
+                           .arg(views)
+                           .arg(state.browsers.size())
+                           .arg(state.creating);
+  qDebug().noquote() << g_pump->report(QStringLiteral("at the shutdown"));
+  g_pump->halt();
   if (state.logTimer != nullptr) {
     state.logTimer->stop();
   }
@@ -453,7 +914,6 @@ void shutDown() {
   }
   state.context = nullptr;
   CefDoMessageLoopWork();
-  g_pump->halt();
   CefShutdown();
   state.running = false;
 #if defined(__APPLE__)
@@ -563,10 +1023,15 @@ bool startEngine(const QString& componentFolder, const QString& profileFolder, E
   } else {
     qInfo().noquote() << QStringLiteral("Component browser: WebGL on the GPU where Chromium accepts it, else in software");
   }
+  // CEF's log read 2 s after the loop last had work, not on a timer of its
+  // own while it is quiet (mitcad#5745): what a process of CEF writes there
+  // comes with work for the loop (a failed GPU process ends its channel).
   state.logTimer = new QTimer(QCoreApplication::instance());
+  state.logTimer->setSingleShot(true);
   state.logTimer->setInterval(2000);
   QObject::connect(state.logTimer, &QTimer::timeout, state.logTimer, [] { readLog(); });
   state.logTimer->start();
+  g_pump->setLogTimer(state.logTimer);
   return true;
 }
 
@@ -692,7 +1157,28 @@ CefRefPtr<CefRequestContext> tutorialRequestContext() {
 
 void pumpSoon() {
   if (g_pump != nullptr) {
-    g_pump->schedule(0);
+    g_pump->soon();
+  }
+}
+
+void noteFrame() {
+  if (g_pump != nullptr) {
+    g_pump->frame();
+  }
+}
+
+QString loopReport(const QString& period) {
+  if (g_pump == nullptr) {
+    return QStringLiteral("Component browser loop (%1): not started").arg(period);
+  }
+  return g_pump->report(period);
+}
+
+void browserShown(bool shown) {
+  // What the loop did while a browser's window was open, or closed
+  // (mitcad#5745): reported once the state changes, then counted afresh.
+  if (engine().running) {
+    qDebug().noquote() << loopReport(shown ? QStringLiteral("window closed") : QStringLiteral("window open"));
   }
 }
 
@@ -739,6 +1225,8 @@ void browserClosed(CefRefPtr<CefBrowser> browser, bool tutorial) {
   browsers.erase(std::remove_if(browsers.begin(), browsers.end(),
                                 [&browser](const CefRefPtr<CefBrowser>& known) { return known->IsSame(browser); }),
                  browsers.end());
+  // Its close ended (mitcad#5745: a view closed while another browser works).
+  qDebug().noquote() << QStringLiteral("Component browser: a browser closed, %1 left open").arg(browsers.size());
 }
 
 } // namespace mitcad::cef

@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-ucs.mitcad-ui (mitcad#4902): Drawing1 (D1) with one A3 sheet and, in its model space, a line from 0,-50 to 100,-50, its grid on."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1",
+   "entities": [{"type": "LINE", "start": [0, -50], "end": [100, -50]}]},
+  {"comment": "Its grid on, every 10 (mitcad#5015): the Model tab draws it in the current UCS."},
+  {"cmd": "edit_drawing", "drawing": "D1", "grid": 10, "snap_grid": true}
+]

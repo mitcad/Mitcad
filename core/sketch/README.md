@@ -57,3 +57,29 @@ recompiles the model and what is above it.
 The crate's own tests (`cargo test -p mitcad-sketch`) run as the ctest
 `core.sketch`; tests through the JSON api are in
 `core/model-tests/sketch` and the other `core/model-tests/sketch-*` crates.
+
+## A text's joined edges as profile curves (mitcad#5497)
+
+A text laid out from a file's own letters has each of the file's edges
+as one curve of its Bézier pieces (`text::join_runs`). Its profile curve
+(`TextOutline::region_curves`) takes such an edge as those pieces again,
+each a line or Bézier curve on [0, 1] as the composite curve needs, and
+keeps it one edge (`RegionCurve::edges`). Whole, the edge is one curve
+of its pieces; cut by another curve, the part within the cut is one piece
+of that curve (`RegionCurve::geometry`). A text contour's piece shorter
+than the resolution at a cut goes into the piece beside it.
+
+## A text's width scale, frame margin and fit to its frame (mitcad#5708)
+
+`text::layout` lays a text out at its em (`Em`: `h` up the glyphs, `hx`
+along the baseline, the em times `width_scale`), so the advances, the
+wrap, the alignment and a path's Fit on Path take the scaled widths. A
+text in a frame wraps and aligns inside the frame less `frame_margin`
+(`Inner`). With `fit_frame`, `fit_factor` finds by bisection the largest
+part of the height (and of `line_spacing`) at which the block is no
+taller than the inside and no line wider (as the wrap measures it); the
+text is then laid out at that height, which `TextOutline::fitted` gives
+the `sketch` query as `height_used`. `SketchEdit::free_text_frame_turn`
+lets an angle dimension turn a text's frame: the frame's Horizontal and
+Vertical become three Perpendicular constraints. Tests:
+`text_layout_5708_tests`.

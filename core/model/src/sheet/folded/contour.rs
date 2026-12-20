@@ -23,6 +23,15 @@
 //! touching none of the chain before it starts one) are sheet bodies of
 //! their own: chain `k` is body `b<k>`, its panels and bends from slot
 //! `1000k` ([`CHAIN_SLOTS`]).
+//!
+//! mitcad#5489: an arc of the chain between two lines, tangent to both, is
+//! the bend at their corner: the corner is the lines' virtual sharp and the
+//! bend's surface on the chain is the arc, so its inside radius is the
+//! arc's (the chain inside the bend) or the arc's less the thickness (the
+//! chain outside it), and the lines' panels are the lines as drawn. The
+//! rules' or the feature's radius shapes the corners where two lines meet.
+//! Panels and bends are numbered by the lines and corners as before (an
+//! arc takes no slot of its own).
 
 use super::bends::{BendMetrics, add_bend_strip, construction, port_frame, side};
 use super::*;
@@ -39,72 +48,269 @@ fn world(frame: &SketchFrame, v: [f64; 2]) -> [f64; 3] {
     std::array::from_fn(|i| v[0] * frame.x_axis[i] + v[1] * frame.y_axis[i])
 }
 
-/// The section's chains, each its corner points in sketch coordinates in
-/// the order it runs. Lines join end to end in the order given; a line
-/// touching none of the chain before it starts a further chain; one that
-/// touches that chain elsewhere than at its end is refused, and so are two
-/// chains that meet.
+/// One chain of the section: its corner points in sketch coordinates in
+/// the order it runs, and for each corner (between line `i` and line
+/// `i+1`) the radius of the arc drawn there on the chain (mitcad#5489),
+/// none at a corner where two lines meet.
+#[derive(Debug, Clone, PartialEq)]
+struct ChainPath {
+    points: Vec<[f64; 2]>,
+    arcs: Vec<Option<f64>>,
+}
+
+/// The section's chains (see [`chains_of`]).
 fn chains(
     solved: &crate::sketch::solve::Solved,
     curves: &[crate::ids::EntityUid],
-) -> Result<Vec<Vec<[f64; 2]>>, String> {
-    let mut lines = Vec::new();
+) -> Result<Vec<ChainPath>, String> {
+    let mut drawn = Vec::with_capacity(curves.len());
     for id in curves {
         match crate::features::sketch::curve_of(solved, *id) {
-            Some(g2::Curve2::Line { a, b }) => lines.push((*a, *b)),
+            Some(c @ (g2::Curve2::Line { .. } | g2::Curve2::Arc { .. })) => drawn.push(c.clone()),
             Some(_) => {
                 return Err(format!(
-                    "{} is not a line: a contour flange's chain is made of lines (its \
-                     corners become the bends)",
+                    "{} is not a line or an arc: a contour flange's chain is made of lines (its \
+                     corners become the bends) and arcs between them (each the bend there)",
                     id.curve_name()
                 ));
             }
             None => return Err(format!("sketch curve {} is unavailable", id.curve_name())),
         }
     }
+    let names: Vec<String> = curves.iter().map(|c| c.curve_name()).collect();
+    chains_of(&drawn, &names)
+}
+
+/// The chains of the section's curves (lines and arcs, `names` theirs).
+/// The curves join end to end in the order given; a curve touching none of
+/// the chain before it starts a further chain; one that touches that chain
+/// elsewhere than at its end is refused, and so are two chains that meet.
+/// An arc (mitcad#5489) lies between two lines of its chain, tangent to
+/// both at its ends and turning as they do: it is the bend at their corner,
+/// the lines' virtual sharp, of the arc's radius on the chain. An arc at a
+/// chain's end, two arcs in a row and an arc that is not tangent are
+/// refused.
+fn chains_of(curves: &[g2::Curve2], names: &[String]) -> Result<Vec<ChainPath>, String> {
+    #[derive(Clone, Copy)]
+    enum Piece {
+        Line,
+        /// Counter-clockwise from its first point to its second by `sweep`.
+        Arc {
+            center: [f64; 2],
+            radius: f64,
+            sweep: f64,
+        },
+    }
+    let mut pieces = Vec::with_capacity(curves.len());
+    for curve in curves {
+        match *curve {
+            g2::Curve2::Line { a, b } => pieces.push((a, b, Piece::Line)),
+            g2::Curve2::Arc {
+                center,
+                radius,
+                start,
+                end,
+            } => {
+                let at =
+                    |angle: f64| g2::add(center, g2::scale([angle.cos(), angle.sin()], radius));
+                let mut sweep = end - start;
+                if sweep <= 0.0 {
+                    sweep += std::f64::consts::TAU;
+                }
+                pieces.push((
+                    at(start),
+                    at(end),
+                    Piece::Arc {
+                        center,
+                        radius,
+                        sweep,
+                    },
+                ));
+            }
+            _ => return Err("a contour flange's chain is made of lines and arcs".into()),
+        }
+    }
     let near = |p: [f64; 2], q: [f64; 2]| g2::dist(p, q) <= 1e-6;
-    let mut chains: Vec<Vec<[f64; 2]>> = Vec::new();
+    // Each chain's curves, each turned to run on from the one before it:
+    // where it starts and ends along the chain, what it is, its place in
+    // the list.
+    type Run = Vec<([f64; 2], [f64; 2], Piece, usize)>;
+    let mut runs: Vec<Run> = Vec::new();
     let mut i = 0;
-    while i < lines.len() {
-        let (a, b) = lines[i];
-        // The first line runs away from the second.
-        let first = match lines.get(i + 1) {
-            Some(&(c, d)) if near(a, c) || near(a, d) => (b, a),
+    while i < pieces.len() {
+        let (a, b, kind) = pieces[i];
+        // The first curve runs away from the second.
+        let first = match pieces.get(i + 1) {
+            Some(&(c, d, _)) if near(a, c) || near(a, d) => (b, a),
             _ => (a, b),
         };
-        let mut points = vec![first.0, first.1];
+        let mut run = vec![(first.0, first.1, kind, i)];
         i += 1;
-        while let Some(&(c, d)) = lines.get(i) {
-            let end = *points.last().expect("two points");
+        while let Some(&(c, d, kind)) = pieces.get(i) {
+            let end = run.last().expect("one curve").1;
             let next = if near(c, end) {
-                d
+                (c, d)
             } else if near(d, end) {
-                c
-            } else if points.iter().any(|&p| near(p, c) || near(p, d)) {
+                (d, c)
+            } else if run
+                .iter()
+                .any(|r| [r.0, r.1].iter().any(|&p| near(p, c) || near(p, d)))
+            {
                 return Err(format!(
-                    "the contour's lines are not joined end to end at {}",
-                    curves[i].curve_name()
+                    "the contour's curves are not joined end to end at {}",
+                    names[i]
                 ));
             } else {
-                // Touching none of this chain: the next chain's first line.
+                // Touching none of this chain: the next chain's first curve.
                 break;
             };
-            points.push(next);
+            run.push((next.0, next.1, kind, i));
             i += 1;
         }
-        if chains
-            .iter()
-            .any(|other| other.iter().any(|&p| points.iter().any(|&q| near(p, q))))
-        {
+        if runs.iter().any(|other| {
+            other.iter().any(|o| {
+                [o.0, o.1]
+                    .iter()
+                    .any(|&p| run.iter().any(|r| near(p, r.0) || near(p, r.1)))
+            })
+        }) {
             return Err(
-                "two chains of the contour flange meet: pick the lines of one chain one after \
+                "two chains of the contour flange meet: pick the curves of one chain one after \
                  another, in the order they run"
                     .into(),
             );
         }
-        chains.push(points);
+        runs.push(run);
     }
-    Ok(chains)
+    let mut out = Vec::with_capacity(runs.len());
+    for run in runs {
+        let line = |k: usize| matches!(run.get(k), Some((_, _, Piece::Line, _)));
+        if !line(0) || !line(run.len() - 1) {
+            let at = if line(0) { run.len() - 1 } else { 0 };
+            return Err(format!(
+                "the arc {} ends the contour's chain: an arc of the chain lies between two lines \
+                 and is the bend between them",
+                names[run[at].3]
+            ));
+        }
+        let mut points = vec![run[0].0];
+        let mut arcs = Vec::new();
+        let mut k = 0;
+        while k < run.len() {
+            let (a, b, kind, index) = run[k];
+            match kind {
+                Piece::Line => {
+                    // A corner of two lines: where they meet.
+                    if k > 0 && line(k - 1) {
+                        points.push(a);
+                        arcs.push(None);
+                    }
+                    k += 1;
+                }
+                Piece::Arc {
+                    center,
+                    radius,
+                    sweep,
+                } => {
+                    if !line(k + 1) {
+                        return Err(format!(
+                            "the arcs {} and {} follow each other in the contour's chain: each \
+                             arc lies between two lines",
+                            names[index],
+                            names[run[k + 1].3]
+                        ));
+                    }
+                    let (p, q) = (run[k - 1].0, run[k - 1].1);
+                    let (r, s) = (run[k + 1].0, run[k + 1].1);
+                    // The chain runs along it counter-clockwise where it
+                    // enters at the arc's own start.
+                    let ccw = near(a, pieces[index].0);
+                    let arc = ChainArc {
+                        ends: (a, b),
+                        center,
+                        radius,
+                        sweep,
+                        ccw,
+                    };
+                    let corner = arc_corner([p, q], [r, s], &arc)
+                        .map_err(|why| format!("the arc {}: {why}", names[index]))?;
+                    points.push(corner);
+                    arcs.push(Some(radius));
+                    k += 1;
+                }
+            }
+        }
+        points.push(run[run.len() - 1].1);
+        out.push(ChainPath { points, arcs });
+    }
+    Ok(out)
+}
+
+/// An arc of a chain as the chain runs along it.
+struct ChainArc {
+    /// Where the chain enters it and leaves it.
+    ends: ([f64; 2], [f64; 2]),
+    center: [f64; 2],
+    radius: f64,
+    /// Its angle (more than 0).
+    sweep: f64,
+    /// The chain runs along it counter-clockwise.
+    ccw: bool,
+}
+
+/// The corner (the lines' virtual sharp) of an arc between the line
+/// `before` (running into it) and the line `after` (running away from it),
+/// each from its start to its end: refused where the arc is not tangent to
+/// both lines at its ends, the chain running on along it, or does not turn
+/// as they do.
+fn arc_corner(
+    before: [[f64; 2]; 2],
+    after: [[f64; 2]; 2],
+    arc: &ChainArc,
+) -> Result<[f64; 2], String> {
+    const TANGENT: f64 = 1e-6;
+    let (from, to) = arc.ends;
+    let (center, radius) = (arc.center, arc.radius);
+    let u = g2::unit(g2::sub(before[1], before[0]));
+    let v = g2::unit(g2::sub(after[1], after[0]));
+    // The arc's direction where the chain runs along it.
+    let along = |at: [f64; 2]| {
+        let d = g2::perp(g2::unit(g2::sub(at, center)));
+        if arc.ccw { d } else { g2::scale(d, -1.0) }
+    };
+    let tangent = |dir: [f64; 2], at: [f64; 2]| {
+        let a = along(at);
+        g2::dot(dir, a) > 0.0 && g2::cross(dir, a).abs() <= TANGENT
+    };
+    if radius <= TOLERANCE || !tangent(u, from) || !tangent(v, to) {
+        return Err("it does not run on tangent to the lines beside it".into());
+    }
+    let turn = g2::dot(u, v).clamp(-1.0, 1.0).acos();
+    if (arc.sweep - turn).abs() > TANGENT {
+        return Err("it does not turn as the lines beside it do".into());
+    }
+    if turn <= 1e-9 {
+        return Err("the lines beside it run on in one line: there is no bend".into());
+    }
+    if turn >= std::f64::consts::PI - 1e-9 {
+        return Err(
+            "the lines beside it turn back onto each other: their corner has no virtual sharp"
+                .into(),
+        );
+    }
+    // The lines' crossing: ahead of the arc's start along the line before
+    // it, behind its end along the line after it, both the arc's setback
+    // `radius tan(turn/2)` away.
+    let denom = g2::cross(u, v);
+    let t = g2::cross(g2::sub(to, from), v) / denom;
+    let corner = g2::add(from, g2::scale(u, t));
+    let setback = radius * (turn / 2.0).tan();
+    let back = g2::dot(g2::sub(to, corner), v);
+    let fit = 10.0 * TANGENT * setback.max(1.0);
+    if (t - setback).abs() > fit || (back - setback).abs() > fit {
+        return Err("it does not turn as the lines beside it do".into());
+    }
+    Ok(corner)
 }
 
 /// The chain moved `offset` to the left of travel (seen from the sketch's
@@ -182,7 +388,8 @@ pub(crate) fn contour<K: Kernel>(
         return Err("the contour flange's second width must not be negative".into());
     }
     let chains = chains(&sketch.solved, &d.curves)?;
-    if chains.len() > CHAIN_SLOTS as usize || chains.iter().any(|c| c.len() > CHAIN_SLOTS as usize)
+    if chains.len() > CHAIN_SLOTS as usize
+        || chains.iter().any(|c| c.points.len() > CHAIN_SLOTS as usize)
     {
         // The numbers are CHAIN_SLOTS's.
         return Err(
@@ -191,10 +398,11 @@ pub(crate) fn contour<K: Kernel>(
     }
     let frame = sketch.frame;
     let mut output = FeatureOutput::default();
-    for (k, points) in chains.into_iter().enumerate() {
+    for (k, path) in chains.into_iter().enumerate() {
         let chain = Chain {
             index: k as u32,
-            points,
+            points: path.points,
+            arcs: path.arcs,
             frame,
             width: ahead + behind,
             behind,
@@ -214,6 +422,9 @@ struct Chain {
     /// `index * CHAIN_SLOTS`.
     index: u32,
     points: Vec<[f64; 2]>,
+    /// Each corner's arc radius on the chain, where an arc makes its bend
+    /// (mitcad#5489).
+    arcs: Vec<Option<f64>>,
     frame: SketchFrame,
     /// The whole width across the sketch plane.
     width: f64,
@@ -267,7 +478,33 @@ fn chain_sheet<K: Kernel>(
         let up = g2::cross(a, b) * hand < 0.0;
         let towards_back = up == front_on_chain;
         let angle = if towards_back { turn } else { -turn };
-        let m = BendMetrics::new(angle, d.radius, rules)?;
+        // An arc drawn at the corner (mitcad#5489) is the bend's surface on
+        // the chain: its inside radius is the arc's less the thickness
+        // where the chain is the outside, the arc's where it is the inside.
+        // A centred wall's arc is the middle: its left surface, which the
+        // bend is built from, is half the thickness further from the
+        // centre where the chain turns right, nearer where it turns left.
+        let radius = match chain.arcs.get(i).copied().flatten() {
+            None => d.radius,
+            Some(arc) => {
+                let surface = match d.side {
+                    ContourSide::Center if g2::cross(a, b) > 0.0 => arc - t / 2.0,
+                    ContourSide::Center => arc + t / 2.0,
+                    _ => arc,
+                };
+                let inside = if up { surface - t } else { surface };
+                if inside <= TOLERANCE {
+                    return Err(format!(
+                        "the arc at corner {} of the contour ({surface:.4} mm on the sheet's \
+                         surface) is not larger than the sheet's thickness on its inside: its \
+                         bend has no inside radius",
+                        i + 1
+                    ));
+                }
+                Some(inside)
+            }
+        };
+        let m = BendMetrics::new(angle, radius, rules)?;
         let setback = if up {
             m.setback(m.outer, "outer")?
         } else {
@@ -427,3 +664,7 @@ fn chain_sheet<K: Kernel>(
     }
     Ok(state)
 }
+
+#[cfg(test)]
+#[path = "contour_tests.rs"]
+mod tests;

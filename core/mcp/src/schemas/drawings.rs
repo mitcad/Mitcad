@@ -49,6 +49,9 @@ pub(super) const COMMANDS: &[&str] = &[
     "paste_drawing_items",
     // Hidden and tangent edges per body in a view (mitcad#5158).
     "edit_drawing_body_edges",
+    // Tables' formats kept in a sheet's template (mitcad#5676).
+    "save_drawing_table_format",
+    "apply_drawing_table_format",
 ];
 
 /// The named sheet sizes (`SheetSize`).
@@ -290,8 +293,8 @@ fn camera() -> Value {
 fn subject() -> Value {
     json!({
         "type": "object",
-        "description": "What a base view shows: {\"type\": \"design\"} (the bodies shown now), {\"type\": \"occurrence\", \"occurrence\": \"O1/O4\"} or {\"type\": \"bodies\", \"bodies\": [{\"body\": \"F2.b0\", \"occurrence\": \"O1\"}]} or a sheet-metal body's Flat Pattern {\"type\": \"flat_pattern\", \"body\": \"F3.b0\", \"occurrence\": \"O1\", \"bend_notes\": false, \"flipped\": true} (its developed blank seen square on with its bend lines; occurrence, bend_notes and flipped optional; flipped shows the other side of the body's Seen From)",
-        "properties": {"type": {"type": "string", "enum": ["design", "occurrence", "bodies", "flat_pattern"]}},
+        "description": "What a base view shows: {\"type\": \"design\"} (the bodies shown now), {\"type\": \"occurrence\", \"occurrence\": \"O1/O4\"} or {\"type\": \"bodies\", \"bodies\": [{\"body\": \"F2.b0\", \"occurrence\": \"O1\"}]} or a sheet-metal body's Flat Pattern {\"type\": \"flat_pattern\", \"body\": \"F3.b0\", \"occurrence\": \"O1\", \"bend_notes\": false, \"flipped\": true} (its developed blank seen square on with its bend lines; occurrence, bend_notes and flipped optional; flipped shows the other side of the body's Seen From) or a model space viewport {\"type\": \"model_space\", \"window\": {\"min\": [0, 0], \"max\": [4000, 3000]}, \"scale\": 0.02, \"frozen_layers\": [\"1A\"]} (a window of the drawing's 2D model space, model mm, drawn at scale without the layers of those handles; give the view no scale of its own) or the bodies a display state shows {\"type\": \"display_state\", \"name\": \"Review\"} (worked out each time the view is drawn, without applying the state; it follows the state's renames)",
+        "properties": {"type": {"type": "string", "enum": ["design", "occurrence", "bodies", "flat_pattern", "model_space", "display_state"]}},
         "required": ["type"]
     })
 }
@@ -644,7 +647,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "drawing": drawing(),
                 "view": json!({"type": "integer", "description": "The view it is on (every type but a sheet's text note, line and arc)"}),
                 "sheet": sheet("A text note's, a sheet finish symbol's, a line's or an arc's sheet, from 0 (default 0)"),
-                "type": json!({"type": "string", "description": format!("Its type: {}, dimension (its picks choose the type), text, line, arc or hatch (a closed area of a view)", ANNOTATIONS.join(", "))}),
+                "type": json!({"type": "string", "description": format!("Its type: {}, dimension (its picks choose the type), text, line, arc, hatch (a closed area of a view) or custom_table (a table filled by hand on a sheet)", ANNOTATIONS.join(", "))}),
                 "picks": picks(),
                 "along": along(),
                 "at": p2("Where its dimension line or text goes; a text note's place"),
@@ -657,7 +660,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "weld": described("A weld symbol's welds, sizes and tail; a fillet on the arrow side when left out", "Weld symbols on drawing views"),
                 "height": number("Its letters' height, mm"),
                 "series": choice(&["baseline", "chain"], "Linear dimensions made at once: from the first pick to each other one (baseline) or from each to the next (chain)"),
-                "table": described("A hole table's, a parts list's or a bend table's settings (at: its place)", "Tables on drawing views"),
+                "table": described("A hole table's, a parts list's or a bend table's settings (at: its place); split_rows, repeat_header, split_side and split_gap split a long table into blocks side by side", "Tables on drawing views"),
                 "balloons": flag(false, "A parts list's balloons, one on each row's bodies the view shows"),
                 "points": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "A line's two ends, an arc's centre, start and end, sheet mm"},
                 "pen": choice(PEN_NAMES, "A line's or an arc's pen by its older name"),
@@ -672,11 +675,16 @@ fn drawings(name: &str) -> Option<Value> {
                 "on_grid": json!({"type": "boolean", "description": "While the drawing's Snap to Grid is on, a linear dimension's line through its view's grid point nearest at and its text, left in the middle, on the grid's line across the dimension line nearest the middle between its extension lines; as placed when left out"}),
                 "reverse_a": json!({"type": "boolean", "description": "An angle's sector: its first line's ray from the corner away from the pick's far end (along the line's extension). Left out with reverse_b too: the sector at is in (none: towards both far ends)"}),
                 "reverse_b": json!({"type": "boolean", "description": "An angle's sector: its second line's ray from the corner away from the pick's far end"}),
-                "reference": reference(false)
+                "style": described("A text's or a note's Bold, Italic and Underline (bold, italic, underline: true; Normal when left out)", "Text styles and custom tables on drawings"),
+                "custom_table": described("With type custom_table (on a sheet, at its upper left corner): its columns (width mm, align), rows (height mm) and cells (text, align, style); 2 x 2 empty cells, 40 mm by 8 mm, when left out", "Text styles and custom tables on drawings"),
+                "reference": reference(false),
+                "hide_end": json!({"type": "string", "enum": ["first", "second"], "description": "One end hidden, its arrow and extension line: a linear's, a diameter's or a radius's seen from the side, by the picks' order (a radius: the centre's end first; a diameter seen end on: the end away from its value first); the line runs from the other arrow to the value and 2 mm past it. Both shown when left out"})
             },
             "required": ["drawing", "type"],
             "examples": [
                 {"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text", "text": "Break sharp edges", "at": [20, 30]},
+                {"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text", "text": "NOTES", "at": [20, 60], "style": {"bold": true, "underline": true}},
+                {"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0, "type": "custom_table", "at": [30, 120]},
                 {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "picks": [[100, 150], [140, 150]], "along": "horizontal", "at": [120, 170]},
                 {"cmd": "add_drawing_annotation", "drawing": "D1", "type": "line", "points": [[10, 10], [60, 10]], "width": "thick"}
             ]
@@ -701,7 +709,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "line_offset": nullable("Its dimension line's offset, mm", "number"),
                 "text_offset": json!({"type": ["array", "null"], "items": {"type": "number"}, "description": "Its text's offset [x, y], mm; null sets it back"}),
                 "height": nullable("Its letters' height, mm (null: the drawing's)", "number"),
-                "table": described("A hole table's, a parts list's or a bend table's settings", "Tables on drawing views"),
+                "table": described("A hole table's, a parts list's or a bend table's settings; split_rows, repeat_header, split_side and split_gap split a long table into blocks side by side", "Tables on drawing views"),
                 "points": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "A line's or an arc's points, as when it was added"},
                 "pen": choice(PEN_NAMES, "A line's or an arc's pen by its older name"),
                 "width": choice(PEN_WIDTHS, "A line's or an arc's width"),
@@ -709,7 +717,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "reach": json!({"type": ["object", "null"], "properties": {"start": {"type": "number"}, "end": {"type": "number"}, "left": {"type": "number"}, "right": {"type": "number"}, "top": {"type": "number"}, "bottom": {"type": "number"}, "linked": {"type": "boolean"}}, "description": "A center mark's or a centerline's ends, paper mm, signed (positive runs on, negative stops short, 0 where it always ended): a line's or an arc's start and end, a cross's left, right, top and bottom arms; each given changes; with linked (Link Ends) an end given moves its opposite by as much; null: all 0, not linked"}),
                 "terminator": json!({"type": ["string", "null"], "enum": ["triangle", "dot", null], "description": "A datum label's terminator; null: by its pick"}),
                 "hidden": json!({"type": "boolean", "description": "An annotation on a view hidden on the sheet (kept, not drawn, exported or printed), or shown again"}),
-                "color": json!({"type": ["string", "null"], "enum": ["red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "A dimension's, a hole callout's, a center mark's or a centerline's own color on the sheet and in the exported files; null: Auto, the sheet's ink"}),
+                "color": json!({"type": ["string", "null"], "enum": ["red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "An annotation's, a text's, a surface finish symbol's or a table's own color on the sheet and in the exported files (its lines, arrows and grid; its texts too while text_color is left out); null: Auto, the sheet's ink. A line, an arc, a hatch or a text drawn in a view takes none"}),
+                "text_color": json!({"type": ["string", "null"], "enum": ["auto", "red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "Its texts' color apart from its lines (a table's cells' texts): auto for the sheet's ink or a color; null: Same as Color. Not on a center mark, a centerline or an edge extension, which write no text"}),
                 "refs": {"type": "array", "items": {"type": ["object", "null"]}, "description": "With points: what a line's or an arc's points refer to, one per point (a pick or null); without it a point left where it was keeps its reference and one moved drops it"},
                 "angle": {"type": "integer", "enum": [45, 135], "description": "A hatch's angle, degrees"},
                 "spacing": number("A hatch's spacing, paper mm, 0.5 to 20"),
@@ -722,7 +731,10 @@ fn drawings(name: &str) -> Option<Value> {
                 "type": choice(&["dimension", "linear", "angle", "radius", "diameter"], "With picks, re-attached: a linear, angle, radius or diameter dimension's new type; dimension lets its picks choose it as a new one's (one circle its diameter, one arc its radius, one straight edge its length, two edges not parallel an angle, any other two a linear one); the settings the new type has stay"),
                 "view": json!({"type": "integer", "description": "With picks, re-attached: the view of its sheet the picks are on; another than its own moves the annotation to it in the same step (its id and settings kept)"}),
                 "rectangle": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "Given on any side of a rectangle drawn with type rectangle: its first and third corner on the sheet, mm; all four sides drawn anew along the sheet's axes in one step, each keeping its id and pen; with refs alone (four, one per corner, in a view)"},
-                "reference": reference(true)
+                "style": json!({"type": ["object", "null"], "description": "A text's or a note's Bold, Italic and Underline as a whole (bold, italic, underline: true); null: Normal (model_reference {\"section\": \"Text styles and custom tables on drawings\"})"}),
+                "custom_table_edit": described("A custom table's change in one undo step: insert_row, insert_column, remove_row or remove_column (one, by index), then columns [{index, width, align}], rows [{index, height}] and cells [{row, column, text, align (null: the column's), style (null: Normal)}]", "Text styles and custom tables on drawings"),
+                "reference": reference(true),
+                "hide_end": json!({"type": ["string", "null"], "enum": ["first", "second", null], "description": "One end hidden, its arrow and extension line: a linear's, a diameter's or a radius's seen from the side, by the picks' order (the drawing query's end_names names them as the sheet shows them); null: both shown again"})
             },
             "required": ["drawing", "annotation"],
             "examples": [
@@ -857,7 +869,7 @@ fn drawings(name: &str) -> Option<Value> {
                         "width": {"type": "number"},
                         "height": {"type": "number"},
                         "lines": {"type": "array", "items": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}}, "description": "Thin lines [x0, y0, x1, y1]"},
-                        "fields": {"type": "array", "items": {"type": "object"}, "description": "Its fields: a label and the value shown"},
+                        "fields": {"type": "array", "items": {"type": "object"}, "description": "Its fields: a label and the value shown, each with its own style and label_style (bold, italic, underline; Normal when left out)"},
                         "projection_symbol": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "Where the projection symbol starts"},
                         "images": {"type": "array", "items": {"type": "object"}, "description": "Images such as a logo"}
                     },
@@ -900,6 +912,16 @@ fn drawings(name: &str) -> Option<Value> {
                         "required": ["name"],
                         "additionalProperties": false
                     }
+                },
+                "table_formats": {
+                    "type": "object",
+                    "description": "The template's tables' formats by kind (mitcad#5676), replacing them ({} for none); as they are when left out. Each is a table's settings as the drawing query lists them, without place, with height (its letters', mm). A new table of that kind on the sheet starts with it",
+                    "properties": {
+                        "parts_list": {"type": "object"},
+                        "hole_table": {"type": "object"},
+                        "bend_table": {"type": "object"}
+                    },
+                    "additionalProperties": false
                 }
             },
             "required": ["drawing", "title_block"],
@@ -968,6 +990,24 @@ fn drawings(name: &str) -> Option<Value> {
                 {"cmd": "edit_drawing_body_edges", "drawing": "D1", "view": 1, "body": "F6.b0", "occurrence": "O2", "hidden": true},
                 {"cmd": "edit_drawing_body_edges", "drawing": "D1", "view": 1, "occurrence": "O3", "tangent": false}
             ]
+        }),
+        "save_drawing_table_format" => json!({
+            "description": "Save Format to Template (mitcad#5676): a Bill of Materials', a Hole Table's or a Bend Table's format (every setting but its place, its dock when docked, its letters' height) kept for its kind in its sheet's copy of its template (a sheet with the simple title block takes a copy of the ISO template first). A new table of that kind on the sheet then starts with it; save_drawing_template keeps it in the library. One undo step. Result: drawing, sheet, type, format.",
+            "properties": {
+                "drawing": drawing(),
+                "annotation": {"type": "integer", "minimum": 1, "description": "The table, by its annotation id"}
+            },
+            "required": ["drawing", "annotation"],
+            "examples": [{"cmd": "save_drawing_table_format", "drawing": "D1", "annotation": 3}]
+        }),
+        "apply_drawing_table_format" => json!({
+            "description": "Apply Template Format (mitcad#5676): a table placed before takes its sheet template's format for its kind, every setting and its letters' height, its rows from its own view; it stays where it is unless the format is docked. Refused when the template keeps no format for its kind. One undo step. Result: drawing, annotation.",
+            "properties": {
+                "drawing": drawing(),
+                "annotation": {"type": "integer", "minimum": 1, "description": "The table, by its annotation id"}
+            },
+            "required": ["drawing", "annotation"],
+            "examples": [{"cmd": "apply_drawing_table_format", "drawing": "D1", "annotation": 3}]
         }),
         _ => return None,
     };

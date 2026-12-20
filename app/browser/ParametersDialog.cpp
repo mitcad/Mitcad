@@ -50,6 +50,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QResizeEvent>
 #include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -99,6 +100,7 @@
 #include "DecimalAlignDelegate.hpp"
 #include "DocumentHost.hpp"
 #include "FavoriteParameterRows.hpp"
+#include "ParameterColumns.hpp"
 #include "ParameterDraftMessage.hpp"
 #include "ParameterSort.hpp"
 #include "ParametersSearch.hpp"
@@ -376,8 +378,15 @@ public:
   ExpressionDelegate(QTreeWidget* tree, std::vector<int> columns, int expressionColumn)
       : TableCellDelegate<DecimalAlignDelegate>(tree, std::move(columns)), m_expressionColumn(expressionColumn) {
     // The Parameters cells' own look (mitcad#4540: the delegate serves any
-    // view, this one keeps it).
-    setCellStyle(mac::styleParameterCell);
+    // view, this one keeps it). A cut expression loses its middle
+    // (mitcad#5632): its start and its end, the name a lookup or a sum
+    // ends with, stay in sight, the whole one in its tooltip.
+    setCellStyle([expressionColumn](QStyleOptionViewItem* option, const QModelIndex& index) {
+      mac::styleParameterCell(option, index);
+      if (index.column() == expressionColumn) {
+        option->textElideMode = Qt::ElideMiddle;
+      }
+    });
   }
 
   void updateEditorGeometry(QWidget* editor, const QStyleOptionViewItem& option,
@@ -603,6 +612,10 @@ public:
   // that may be renamed now.
   void setSlowRename(std::function<bool(const QTreeWidgetItem*)> renames) { m_renames = std::move(renames); }
 
+  // Called when the rows' room changes width (mitcad#5572): a vertical
+  // scroll bar that comes or goes, not only the window's resize.
+  void setRoomChanged(std::function<void()> changed) { m_roomChanged = std::move(changed); }
+
   // The dialog's callbacks forgotten, as the dialog goes before the table.
   void detach() {
     cancelSlowClick();
@@ -612,6 +625,7 @@ public:
     m_takesKey = nullptr;
     m_pressKey = nullptr;
     m_renames = nullptr;
+    m_roomChanged = nullptr;
   }
 
   // Forgets a slow second click that has not yet opened the editor (the
@@ -678,6 +692,14 @@ protected:
   // the style's square highlight.
   void drawRow(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
     QTreeWidget::drawRow(painter, paintTableRowBand(painter, this, option, index), index);
+  }
+
+  // The viewport's resizes come here too (QAbstractScrollArea).
+  void resizeEvent(QResizeEvent* event) override {
+    QTreeWidget::resizeEvent(event);
+    if (m_roomChanged) {
+      m_roomChanged();
+    }
   }
 
   bool event(QEvent* event) override {
@@ -991,6 +1013,7 @@ private:
   // that may be one and where it was, and the Name it renames when the
   // timer fires.
   std::function<bool(const QTreeWidgetItem*)> m_renames;
+  std::function<void()> m_roomChanged; // mitcad#5572
   bool m_renamePress = false;
   QPoint m_pressAt;
   QTimer m_renameTimer;
@@ -1023,6 +1046,36 @@ public:
       line->setPlaceholderText(newRowPlaceholder());
     }
     return editor;
+  }
+
+  // A driven dimension of a linked projection (mitcad#5756): after its
+  // local name, the linked design's parameter it measures, read-only, in
+  // TextSecondary and cut with "…" where the cell ends (whole in the
+  // tooltip); nothing when the name alone fills the cell.
+  void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    TableCellDelegate<QStyledItemDelegate>::paint(painter, option, index);
+    const QString source = index.data(kParameterSourceRole).toString();
+    if (source.isEmpty()) {
+      return;
+    }
+    QStyleOptionViewItem item(option);
+    initStyleOption(&item, index);
+    const QWidget* widget = item.widget;
+    const QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
+    const QRect textRect = style->subElementRect(QStyle::SE_ItemViewItemText, &item, widget);
+    const int margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, widget) + 1;
+    const QFontMetrics metrics(item.font);
+    const int left = textRect.left() + margin + metrics.horizontalAdvance(item.text) + parameterSourceGap(metrics);
+    const int right = textRect.right() - margin;
+    if (left >= right) {
+      return;
+    }
+    painter->save();
+    painter->setFont(item.font);
+    painter->setPen(themeColor(ColorRole::TextSecondary));
+    painter->drawText(QRect(left, textRect.top(), right - left, textRect.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                      metrics.elidedText(source, Qt::ElideRight, right - left));
+    painter->restore();
   }
 
 protected:
@@ -1202,6 +1255,46 @@ public:
   }
 };
 
+// The tab bar of Edit Parameters: its tabs at least as high as the search
+// at the row's end needs. A tab widget gives its corner widget no more height
+// than its tab bar's hint less the bar's base, and the Windows style's tabs
+// are lower than a line edit: the search stood 24 px high, below its
+// minimum of 26, cut (0.94.0's Windows UI test parameter-tabs).
+class SearchCornerTabBar : public QTabBar {
+public:
+  using QTabBar::QTabBar;
+  void setCorner(QWidget* corner) {
+    m_corner = corner;
+    updateGeometry();
+  }
+
+protected:
+  QSize tabSizeHint(int index) const override {
+    QSize size = QTabBar::tabSizeHint(index);
+    const bool horizontal = shape() == QTabBar::RoundedNorth || shape() == QTabBar::RoundedSouth ||
+                            shape() == QTabBar::TriangularNorth || shape() == QTabBar::TriangularSouth;
+    if (m_corner != nullptr && horizontal) {
+      QWidget* tabs = parentWidget();
+      const int base = (tabs != nullptr ? tabs->style() : style())->pixelMetric(QStyle::PM_TabBarBaseHeight, nullptr, tabs);
+      size.setHeight(std::max(size.height(), m_corner->sizeHint().height() + base));
+    }
+    return size;
+  }
+
+private:
+  QPointer<QWidget> m_corner;
+};
+
+// QTabWidget::setTabBar is protected.
+class SearchCornerTabWidget : public QTabWidget {
+public:
+  SearchCornerTabWidget() : m_bar(new SearchCornerTabBar) { setTabBar(m_bar); }
+  SearchCornerTabBar* searchTabBar() const { return m_bar; }
+
+private:
+  SearchCornerTabBar* m_bar;
+};
+
 } // namespace
 
 ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
@@ -1213,11 +1306,11 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   setWindowIcon(themeIcon(QStringLiteral("parameters")));
   // Room for the limits' columns (mitcad#665), and for the tabs and the
   // OK row of mitcad#667 above and below the rows.
-  resize(1200, 530);
+  resize(kParametersDialogWidth, 530);
   auto* dialogLayout = new QVBoxLayout(this);
   // User Parameters and Model Parameters (mitcad#4492), Form and Tables
   // (mitcad#667); the user drags them into an order of their own.
-  m_tabs = new QTabWidget;
+  m_tabs = new SearchCornerTabWidget;
   m_tabs->setObjectName(QStringLiteral("parametersTabs"));
   m_tabs->setDocumentMode(true);
   m_tabs->setMovable(true);
@@ -1300,9 +1393,18 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   m_table->setColumnCount(12);
   m_table->setHeaderLabels({tr("Name"), tr("Unit"), tr("Expression"), tr("Value"), tr("Comment"), QStringLiteral("★"),
                             tr("Min"), tr("Max"), tr("Step"), tr("Strict"), tr("Slider"), QString()});
-  m_table->headerItem()->setToolTip(kDelete, tr("Delete a user parameter (when nothing uses it)"));
+  // The delete buttons' column named by their icon (mitcad#5632), its
+  // tooltip saying why some buttons are dimmed.
+  m_table->headerItem()->setIcon(kDelete, themeIcon(QStringLiteral("delete")));
+  m_table->headerItem()->setData(kDelete, Qt::AccessibleTextRole, tr("Delete"));
+  m_table->headerItem()->setToolTip(
+      kDelete, tr("Delete a user parameter; dimmed while something uses it (its tooltip says what)"));
   m_table->headerItem()->setToolTip(kUnit, tr("Number for a number without a unit; Text for a text"));
-  m_table->headerItem()->setToolTip(kFavorite, tr("Published: on the design's form and listed first"));
+  // Says that publishing stays in the design (mitcad#5678): the word alone
+  // read as shared with the project's other designs. The input tooltip
+  // limit (100 characters) leaves out the row's Form tab and card here.
+  m_table->headerItem()->setToolTip(
+      kFavorite, tr("Published: on the design's form and listed first. Other designs do not see it."));
   // Published right after Name (mitcad#2691), in sight in a narrow window
   // too; its header the yellow star with its word as the tooltip.
   m_table->header()->moveSection(m_table->header()->visualIndex(kFavorite), 1);
@@ -1312,7 +1414,9 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   m_table->headerItem()->setToolTip(kMin, tr("The smallest value: an expression, may use other parameters"));
   m_table->headerItem()->setToolTip(kMax, tr("The largest value: an expression, may use other parameters"));
   m_table->headerItem()->setToolTip(kStep, tr("Values are rounded to steps counted from the minimum"));
-  m_table->headerItem()->setToolTip(kStrict, tr("Refuse a value outside the limits instead of limiting it"));
+  // Both states in words (mitcad#5678): off, a value is clamped.
+  m_table->headerItem()->setToolTip(
+      kStrict, tr("Refuse a value below Min or above Max. Off: such a value is set to Min or Max."));
   m_table->headerItem()->setToolTip(kSlider, tr("Between the minimum and the maximum"));
   m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
   // Several user parameters at once for Move to Group and a drag
@@ -1328,17 +1432,25 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   m_table->setExpandsOnDoubleClick(false);
   m_table->setAlternatingRowColors(true);
   m_table->setUniformRowHeights(true);
-  m_table->header()->setStretchLastSection(false);
-  m_table->header()->setSectionResizeMode(kComment, QHeaderView::Stretch);
-  // A user parameter's delete button (mitcad#2202): an icon's width.
-  m_table->header()->setSectionResizeMode(kDelete, QHeaderView::Fixed);
+  // The columns (mitcad#5572): each keeps its header's room, a cut label
+  // ends in "…", Comment takes the free width (ParameterColumns).
+  static_assert(static_cast<int>(kName) == parameter_columns::Name &&
+                    static_cast<int>(kComment) == parameter_columns::Comment &&
+                    static_cast<int>(kMin) == parameter_columns::Min &&
+                    static_cast<int>(kSlider) == parameter_columns::Slider &&
+                    static_cast<int>(kDelete) + 1 == parameter_columns::Count,
+                "the fitted columns are the table's");
+  setUpParameterHeader(m_table);
   fitColumns(); // the wanted widths, narrowed only in a narrow window
   // A width the user drags is kept (Comment follows the others).
   connect(m_table->header(), &QHeaderView::sectionResized, this, [this](int column, int, int) {
     if (!m_fittingColumns && column != kComment && isVisible()) {
       m_columnsByUser = true;
+      fitColumns();
     }
   });
+  // A vertical scroll bar that comes or goes changes the rows' room too.
+  static_cast<ParameterTable*>(m_table)->setRoomChanged([this] { fitColumns(); });
   // Sorting (mitcad#1866): a header's click sorts by its column, the next
   // one in the reverse order, the third back to the creation order (Qt's
   // clearable sort indicator); the last choice comes from the settings.
@@ -1471,6 +1583,8 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   searchLayout->setContentsMargins(0, 0, 0, 0);
   searchLayout->addWidget(m_filter);
   m_tabs->setCornerWidget(searchCorner, Qt::TopRightCorner);
+  // The tabs as high as the search needs (SearchCornerTabBar).
+  static_cast<SearchCornerTabWidget*>(m_tabs)->searchTabBar()->setCorner(searchCorner);
   dialogLayout->addWidget(m_tabs, 1);
   // One row at the bottom of the window (mitcad#2202): the Parameters
   // tab's Import…, Export… and Edit Formula… on the left, OK on the right,
@@ -1680,6 +1794,8 @@ QTreeWidgetItem* ParametersDialog::addRow(QTreeWidgetItem* parent, const QJsonOb
   row->setData(kExpression, kSavedExpressionRole, expression);
   row->setText(kValue, numberText(parameter));
   row->setText(kComment, parameter.value(QStringLiteral("comment")).toString());
+  // An elided comment shows whole in its tooltip (mitcad#5572).
+  row->setToolTip(kComment, row->text(kComment));
   row->setData(kName, kNameRole, name);
   row->setFlags(row->flags() | Qt::ItemIsEditable | Qt::ItemIsUserCheckable);
   // Its group (mitcad#2180): a user parameter's row under User Parameters
@@ -1706,11 +1822,23 @@ QTreeWidgetItem* ParametersDialog::addRow(QTreeWidgetItem* parent, const QJsonOb
   if (reference) {
     row->setToolTip(kExpression, tr("Measured by a driven dimension; make it driving to set it"));
   }
+  // The linked design's parameter a driven dimension of a linked projection
+  // measures (mitcad#5756): shown beside the local name, which alone is
+  // renamed; the whole text in the tooltip.
+  const QString source = parameter.value(QStringLiteral("source_parameter")).toString();
+  if (!source.isEmpty()) {
+    const QString component = parameter.value(QStringLiteral("source_component")).toString();
+    row->setData(kName, kParameterSourceRole, tr("from %1").arg(source));
+    row->setToolTip(kName, tr("%1 measures %2 of the linked component %3").arg(name, source, component));
+  }
   // Published on the design's form (mitcad#2691; `favorite` before it):
   // only a user parameter is, so a dimension's row has no star.
   if (user) {
     row->setCheckState(kFavorite, isPublished(parameter) ? Qt::Checked : Qt::Unchecked);
-    row->setToolTip(kFavorite, tr("Published: on the design's form"));
+    // One literal, so the translation lookups find the whole text.
+    row->setToolTip(
+        kFavorite,
+        tr("Published: on the design's form (Form tab, Published Parameters card). Other designs do not see it."));
   } else if (!reference) {
     // Why a model parameter's row has no star, and the way to one
     // (mitcad#4788, GitHub mitcad/Mitcad#1640): its context menu's Move to
@@ -1720,8 +1848,19 @@ QTreeWidgetItem* ParametersDialog::addRow(QTreeWidgetItem* parent, const QJsonOb
   } else {
     row->setToolTip(kFavorite, tr("Only user parameters are published"));
   }
+  // A cut expression is whole in its tooltip (mitcad#5632), with the
+  // parameters it uses.
   const QStringList uses = parameter.value(QStringLiteral("dependencies")).toVariant().toStringList();
-  if (!uses.isEmpty()) {
+  if (!reference) {
+    QStringList tip;
+    if (!row->text(kExpression).isEmpty()) {
+      tip << row->text(kExpression);
+    }
+    if (!uses.isEmpty()) {
+      tip << tr("Uses %1").arg(uses.join(QStringLiteral(", ")));
+    }
+    row->setToolTip(kExpression, tip.join(QLatin1Char('\n')));
+  } else if (!uses.isEmpty()) {
     row->setToolTip(kExpression, tr("Uses %1").arg(uses.join(QStringLiteral(", "))));
   }
   // Limits (mitcad#665): its own in Min, Max and Step, else a feature's
@@ -1753,7 +1892,8 @@ QTreeWidgetItem* ParametersDialog::addRow(QTreeWidgetItem* parent, const QJsonOb
   }
   if (!reference && !text) {
     row->setCheckState(kStrict, limits.value(QStringLiteral("strict")).toBool() ? Qt::Checked : Qt::Unchecked);
-    row->setToolTip(kStrict, tr("Strict: refuse a value outside the limits instead of limiting it"));
+    row->setToolTip(kStrict,
+                    tr("Strict: refuse a value below Min or above Max. Off: such a value is set to Min or Max."));
   }
   if (text) {
     row->setToolTip(kValue, tr("A text: %1").arg(parameter.value(QStringLiteral("text")).toString()));
@@ -2330,6 +2470,7 @@ void ParametersDialog::refresh() {
   m_tablesPage->refresh(); // the tables, with the parameters that use them (mitcad#667)
   refreshForm();           // the design's form (mitcad#2691)
   searchTabs(false);       // the search's marks on the tabs as they are now (mitcad#4492)
+  fitColumns();            // the limits' values and the sort's column as they are now (mitcad#5572)
   QTimer::singleShot(0, this, &ParametersDialog::logLayout);
 }
 
@@ -2614,6 +2755,7 @@ QTreeWidgetItem* ParametersDialog::makeDraftRow(NewRow& draft) {
   row->setText(kUnit, unitDisplayText(draft.unit));
   row->setText(kExpression, draft.expression);
   row->setText(kComment, draft.comment);
+  row->setToolTip(kComment, draft.comment); // whole when elided (mitcad#5572)
   row->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable);
   row->setToolTip(kName, draft.group.isEmpty()
                              ? tr("A new user parameter: its name, Tab, its expression, Enter")
@@ -3687,44 +3829,19 @@ bool ParametersDialog::event(QEvent* event) {
 }
 
 void ParametersDialog::fitColumns() {
-  if (m_columnsByUser) {
+  if (m_fittingColumns || m_table == nullptr) {
     return;
   }
-  struct Width {
-    int column;
-    int wanted;
-    int least;
-  };
-  // Unit, the check boxes and the delete button keep theirs; Comment
-  // stretches over what is left, at least kCommentLeast.
-  static constexpr Width kWidths[] = {
-      {kName, 170, 110},
-      {kUnit, 60, 60},
-      {kExpression, 190, 120},
-      {kValue, 130, 100}, // room for an aligned number with its unit (mitcad#566)
-      {kFavorite, 32, 32},
-      {kMin, 90, 60},
-      {kMax, 90, 60},
-      {kStep, 70, 50},
-      {kStrict, 50, 50},
-      {kSlider, 120, 70},
-      {kDelete, 30, 30},
-  };
-  constexpr int kCommentLeast = 80;
-  int wanted = kCommentLeast;
-  int slack = 0;
-  for (const Width& width : kWidths) {
-    wanted += width.wanted;
-    slack += width.wanted - width.least;
-  }
-  // Before the first show the viewport has no width of its own yet.
-  const int room = m_table->isVisible() ? m_table->viewport()->width() : wanted;
-  const int missing = std::clamp(wanted - room, 0, slack);
+  // Every column keeps its header's room; Name, Expression, Value, the
+  // limits' and the slider's narrow towards their least in a narrow
+  // window, and Comment takes the free width, never less than its header
+  // (ParameterColumns, mitcad#5572). Widths the user dragged stay, and
+  // Comment follows them. Before the first show the viewport has no width
+  // of its own yet.
+  const int room =
+      m_table->isVisible() ? m_table->viewport()->width() : wantedParameterColumnsWidth(m_table, m_sortColumn);
   m_fittingColumns = true;
-  for (const Width& width : kWidths) {
-    const int give = slack > 0 ? (width.wanted - width.least) * missing / slack : 0;
-    m_table->header()->resizeSection(width.column, width.wanted - give);
-  }
+  fitParameterColumns(m_table, room, m_sortColumn, m_columnsByUser);
   m_fittingColumns = false;
 }
 

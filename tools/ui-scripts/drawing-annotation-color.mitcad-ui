@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: MIT
+# Color and Text Color of a dimension, a leader note, a text and a table
+# (mitcad#5680) on drawing-annotation-color.json: a block's front view at
+# 1:1, a horizontal dimension below it (annotation 1), a leader note on its
+# top (2), a text on the sheet (3) and a custom table on the sheet (4).
+#   1. The dimension's panel: Color Auto and Text Color Same as Color; Red
+#      and then Text Color Auto: its lines red, its text black, one edit
+#      each.
+#   2. The leader note the same: red leader and arrow, black text.
+#   3. The table: Color Blue (its grid), Text Color Green (its cells).
+#   4. The text on the sheet: Color Magenta, its letters in it.
+#   5. The dimension and the note selected together: their shared Text
+#      Color Auto; Same as Color for both as one step (their texts red
+#      again), undone by one Ctrl+Z.
+# Each step is checked by what the sheet draws ("Drawing annotation
+# colors: <id> <color> [text <text color>], …").
+# Run by tools/ui-drawing-annotation-color-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing annotation 4 at '
+wait-log '^Drawing annotation colors: none$'
+wait-idle
+
+# 1. The dimension: red lines, black text.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-log '^Drawing panel Color: auto$'
+wait-log '^Drawing panel Text Color: same$'
+wait-idle
+mark
+qt-choice drawingAnnotationColor 'Red'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"color":"red")'
+wait-log '^Drawing panel Color: red$'
+wait-log '^Drawing annotation colors: 1 #ff0000$'
+expect-no-log '^Drawing command refused'
+wait-idle
+capture-undo-depth start
+mark
+qt-choice drawingAnnotationTextColor 'Auto'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"text_color":"auto")'
+wait-log '^Drawing panel Text Color: auto$'
+wait-log '^Drawing annotation colors: 1 #ff0000 text #000000$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+
+# 2. The leader note: red leader and arrow, black text.
+mark
+click-logged '^Drawing annotation 2 at '
+wait-log '^Drawing annotation 2 selected'
+wait-log '^Drawing panel Color: auto$'
+wait-log '^Drawing panel Text Color: same$'
+wait-idle
+mark
+qt-choice drawingAnnotationColor 'Red'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":2[,}])(?=.*"color":"red")'
+wait-log '^Drawing panel Color: red$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+qt-choice drawingAnnotationTextColor 'Auto'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":2[,}])(?=.*"text_color":"auto")'
+wait-log '^Drawing panel Text Color: auto$'
+wait-log '^Drawing annotation colors:(?=.* 1 #ff0000 text #000000(,|$))(?=.* 2 #ff0000 text #000000(,|$))'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. The table: a blue grid, green cells.
+mark
+click-logged '^Drawing annotation 4 at '
+wait-log '^Drawing annotation 4 selected'
+wait-log '^Drawing panel Color: auto$'
+wait-log '^Drawing panel Text Color: same$'
+wait-idle
+mark
+qt-choice drawingAnnotationColor 'Blue'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":4[,}])(?=.*"color":"blue")'
+wait-log '^Drawing panel Color: blue$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+qt-choice drawingAnnotationTextColor 'Green'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":4[,}])(?=.*"text_color":"green")'
+wait-log '^Drawing panel Text Color: green$'
+wait-log '^Drawing annotation colors:(?=.* 4 #0000ff text #00ff00(,|$))'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. The text on the sheet: magenta letters.
+mark
+click-logged '^Drawing annotation 3 at '
+wait-log '^Drawing annotation 3 selected'
+wait-log '^Drawing panel Color: auto$'
+wait-log '^Drawing panel Text Color: same$'
+wait-idle
+mark
+qt-choice drawingAnnotationColor 'Magenta'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":3[,}])(?=.*"color":"magenta")'
+wait-log '^Drawing panel Color: magenta$'
+wait-log '^Drawing annotation colors:(?=.* 3 #ff00ff(,|$))'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 5. The dimension and the note together: Same as Color as one step.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-idle
+mark
+click-logged '^Drawing annotation 2 at ' ctrl
+wait-log '^Drawing selection: annotation [12], annotation [12]$'
+wait-log '^Drawing panel selection Color: red$'
+wait-log '^Drawing panel selection Text Color: auto$'
+wait-idle
+capture-undo-depth together
+mark
+qt-choice drawingSelectionTextColor 'Same as Color'
+wait-log '^Drawing command: (?=.*"annotation":1[,}])(?=.*"annotation":2[,}])(?=.*"text_color":null)'
+wait-log '^Drawing annotation colors:(?=.* 1 #ff0000(,|$))(?=.* 2 #ff0000(,|$))'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${together} 1
+mark
+key ctrl+z
+wait-log '^Drawing annotation colors:(?=.* 1 #ff0000 text #000000(,|$))(?=.* 2 #ff0000 text #000000(,|$))'
+wait-idle
+expect-never 'TestDriver: FAIL'

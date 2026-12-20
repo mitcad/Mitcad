@@ -95,6 +95,18 @@ public:
   // (the bridge's preview; `name` is the command's for the progress); throws
   // as modelCommand does. The previewed bodies are then previewBodyShape's.
   virtual QJsonObject modelPreview(const QByteArray& command, const QString& name) = 0;
+  // As modelPreview and modelPreviewAsync, the previewed bodies meshed for
+  // display in the final tier at once instead of through the interactive
+  // tier's stand-ins that a refinement replaces (mitcad#5492): an edit's
+  // first preview, whose bodies the view would otherwise draw twice. A
+  // host without the tiers previews as before.
+  virtual QJsonObject modelFinalPreview(const QByteArray& command, const QString& name) {
+    return modelPreview(command, name);
+  }
+  virtual bool modelFinalPreviewAsync(const QByteArray& request, const QString& name, QObject* context,
+                                      AsyncCompletion completion) {
+    return modelPreviewAsync(request, name, context, std::move(completion));
+  }
   virtual void clearModelPreview() = 0;
   // A body after the previewed command, or null; the previewed feature's
   // tool body, or null.
@@ -112,6 +124,9 @@ public:
   // A job computes the model now (the caller waits for it in a nested event
   // loop): what a timer or a queued signal starts then must wait.
   virtual bool modelBusy() const = 0;
+  // The job that computes the model now, by its log name; empty when none
+  // does or the host does not say (for the log, mitcad#5649).
+  virtual QString modelJobName() const { return QString(); }
   // Calls `call` once no job computes the model (soon when none does now),
   // unless `context` is gone by then.
   virtual void whenIdle(QObject* context, std::function<void()> call) = 0;
@@ -876,7 +891,8 @@ private:
   bool previewReady(QString& message, bool& error) const;
   bool previewReady(const CommandState& state, QString& message, bool& error) const;
   // What the active input asks for, in the status line's words: the
-  // input's own (InputDef::missingText), else "<command>: select <row>."
+  // input's own (InputDef::missingText), else "<command>: select <Row>."
+  // with the row's label as the panel shows it (mitcad#5568).
   QString inputPrompt(const InputDef* input) const;
   // The input's own words (InputDef::missingText), empty without them.
   QString inputRequest(const InputDef* input) const;
@@ -1159,7 +1175,14 @@ private:
   bool typeAtHandle(const QString& key, const QString& text);
   QString m_dragFocusKey;
   QPointer<QWidget> m_dragFocusFrom; // what had the keyboard at the release
-  // Tab in the field: the next handle's value box (`back`: the previous).
+  // Tab in the field (`back`: Shift+Tab): what was typed kept as Enter
+  // keeps it, then the next field in the panel's own order
+  // (CommandPresenter::tabStops, mitcad#5623): the editor at its value
+  // box when its input has one shown in the view, else its panel field
+  // with the keyboard, given (focusTabStop). Logged "Value box <command>
+  // <Tab|Shift+Tab>: <key> -> <key> (its box in the view)" or "… (its
+  // panel field)". A frontend without that order: the next value box
+  // shown in the view.
   void stepValueBox(bool back);
   // Up, Down or the wheel in the field (mitcad#2327): its plain value
   // stepped by `by` in the unit it shows, as the panel's field steps
@@ -1225,6 +1248,7 @@ private:
   QPointer<ManipulatorOverlay> m_manipulators;
   QString m_active; // the key of the active selection input
   QSet<QString> m_shownSelections; // the selection inputs shown at the last change
+  quint64 m_drawnInputColorRevision = 0; // the swatches used for the last highlights
   bool m_selectionsComplete = false;
   // Keyboard hand-over to the first value once the picks are done (mitcad#338).
   bool selectionsSatisfied() const;
@@ -1239,7 +1263,13 @@ private:
   QTimer m_refineTimer;
   void scheduleRefinement();
   void refinePreview();
+  // Whether the preview shown has bodies drawn through stand-ins that a
+  // refinement would replace (refinableShapes).
+  bool previewRefinable() const;
   bool m_refining = false; // a refinement job runs
+  // A preview was shown in this session (showPreview): an edit's previews
+  // until then are meshed in the final tier at once (mitcad#5492).
+  bool m_previewShown = false;
   bool m_previewOk = false;
   // What the rows the shown preview leaves out need (mitcad#1813): its
   // hint, shown in place of the preview's message; empty when it shows
@@ -1308,6 +1338,9 @@ private:
   // its colour over the other inputs' while it stays; empty: none.
   QString m_hoveredField;
   QString m_loggedHoveredField; // logged "<command> field <key> highlighted in <colour>: <picks>"
+  // Logged "<command> picks added by the inputs highlighted: <input> <pick>; ..."
+  // (InputDef::addedPicks, mitcad#5639).
+  QString m_loggedAddedPicks;
   void hoverField(const QString& key, bool on);
   // The row of a choice shown as rows the pointer is over, "<key>=<value>",
   // that paints what its option is about (InputDef::choicePlaces,

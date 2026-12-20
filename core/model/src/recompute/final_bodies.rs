@@ -279,6 +279,7 @@ pub(crate) fn writes(
         D::Cylinder(p) => by_operation(p.operation, &p.participants),
         D::Sphere(p) => by_operation(p.operation, &p.participants),
         D::Torus(p) => by_operation(p.operation, &p.participants),
+        D::Tube(p) => by_operation(p.operation, &p.participants),
         D::Form(f) => by_operation(f.operation, &f.participants),
         D::Base(b) => by_operation(b.operation, &b.participants)
             .union(Writes::bodies(b.replaces.iter().copied())),

@@ -146,6 +146,10 @@
     QT_TRANSLATE_NOOP("Choice", "Two Points"),
     // Measure's Points on Faces (mitcad#4114).
     QT_TRANSLATE_NOOP("Choice", "Points on Faces"),
+    // Measure's Main Distance (mitcad#5531).
+    QT_TRANSLATE_NOOP("Choice", "Minimum"),
+    QT_TRANSLATE_NOOP("Choice", "Axis"),
+    QT_TRANSLATE_NOOP("Choice", "Maximum"),
 };
 
 namespace mitcad {
@@ -680,7 +684,44 @@ bool fixedPoint(const QJsonObject& item) {
 // The name of a measure query's main distance between two picks: a plane
 // gap's and two fixed points' is their Distance (mitcad#3611); every other
 // pair's is the closest one, its Minimum distance (mitcad#1979).
-QString mainDistanceName(const QJsonObject& answer) {
+// Measure's Main Distance (mitcad#5531, GitHub mitcad/Mitcad#1761): which
+// distance of a round pair is the main one: the closest (Minimum, as
+// before), the axes' (Axis) or the farthest across the axes (Maximum).
+const QString kMainDistance = QStringLiteral("main_distance");
+const QString kMainMinimum = QStringLiteral("minimum");
+const QString kMainAxis = QStringLiteral("axis");
+const QString kMainMaximum = QStringLiteral("maximum");
+
+// The main distance a measure query's answer shows for the option chosen:
+// Axis where the pair has an axis distance, Maximum where it has a maximum
+// distance, else Minimum (today's main distance: also when the panel's
+// choice was made for other picks).
+QString mainDistanceShown(const QJsonObject& answer, const QString& chosen) {
+  const QJsonObject between = answer.value(QStringLiteral("between")).toObject();
+  const auto has = [&between](const char* value, const char* points) {
+    return between.value(QLatin1String(value)).isDouble() && between.value(QLatin1String(points)).toArray().size() == 2;
+  };
+  if (chosen == kMainAxis && has("axis_distance", "axis_points")) {
+    return kMainAxis;
+  }
+  if (chosen == kMainMaximum && has("max_distance", "max_points")) {
+    return kMainMaximum;
+  }
+  return kMainMinimum;
+}
+
+// The name of a measure query's main distance between two picks: a plane
+// gap's and two fixed points' is their Distance (mitcad#3611); every other
+// pair's is the closest one, its Minimum distance (mitcad#1979); the Axis
+// distance or the Maximum distance where Main Distance chose it
+// (mitcad#5531).
+QString mainDistanceName(const QJsonObject& answer, const QString& main = kMainMinimum) {
+  if (main == kMainAxis) {
+    return QObject::tr("Axis distance");
+  }
+  if (main == kMainMaximum) {
+    return QObject::tr("Maximum distance");
+  }
   const QJsonObject between = answer.value(QStringLiteral("between")).toObject();
   const bool planeGap = between.value(QStringLiteral("main")).toString() == QStringLiteral("offset");
   const bool points = fixedPoint(answer.value(QStringLiteral("a")).toObject()) &&
@@ -693,8 +734,10 @@ QString mainDistanceName(const QJsonObject& answer) {
 // radius and diameter; between two picks the main distance (a plane gap's
 // or two points' Distance, else the Minimum distance, mitcad#1979,
 // mitcad#3611), a plane gap's distinct minimum, the angle and the axis and
-// centre distances.
-QStringList recordValues(const QJsonObject& answer, const LengthFormat& unit) {
+// centre distances. With Main Distance's Axis or Maximum (mitcad#5531,
+// `main`) that distance first, then the Minimum distance, the Axis
+// distance not twice.
+QStringList recordValues(const QJsonObject& answer, const LengthFormat& unit, const QString& main = kMainMinimum) {
   QStringList values;
   const bool pair = answer.contains(QStringLiteral("b"));
   const auto millimetres = [&unit](const QString& label, double value) {
@@ -737,11 +780,16 @@ QStringList recordValues(const QJsonObject& answer, const LengthFormat& unit) {
   }
   const QJsonObject between = answer.value(QStringLiteral("between")).toObject();
   const bool planeGap = between.value(QStringLiteral("main")).toString() == QStringLiteral("offset");
-  const double distance = between.value(planeGap ? QStringLiteral("offset") : QStringLiteral("distance")).toDouble();
+  const bool byMinimum = main == kMainMinimum;
+  const QString mainKey = main == kMainAxis      ? QStringLiteral("axis_distance")
+                          : main == kMainMaximum ? QStringLiteral("max_distance")
+                          : planeGap             ? QStringLiteral("offset")
+                                                 : QStringLiteral("distance");
+  const double distance = between.value(mainKey).toDouble();
   if (between.value(QStringLiteral("distance")).isDouble()) {
-    values << millimetres(mainDistanceName(answer), distance);
+    values << millimetres(mainDistanceName(answer, main), distance);
     const double minimum = between.value(QStringLiteral("distance")).toDouble();
-    if (planeGap && std::abs(minimum - distance) > 1e-6) {
+    if (!byMinimum || (planeGap && std::abs(minimum - distance) > 1e-6)) {
       values << millimetres(QObject::tr("Minimum distance"), minimum);
     }
   }
@@ -753,6 +801,9 @@ QStringList recordValues(const QJsonObject& answer, const LengthFormat& unit) {
       {"axis_distance", QObject::tr("Axis distance")},
       {"center_distance", QObject::tr("Center distance")}};
   for (const auto& [key, label] : distances) {
+    if (main == kMainAxis && QLatin1String(key) == QLatin1String("axis_distance")) {
+      continue; // the main value already
+    }
     if (between.value(QLatin1String(key)).isDouble()) {
       values << millimetres(label, between.value(QLatin1String(key)).toDouble());
     }
@@ -906,7 +957,8 @@ void offerPickParameters(std::vector<Inspection::Value>& rows, const SelectionIt
 
 // The offers of the rows between two picks: the main Distance (across two
 // parallel planes, or between two points) or Minimum distance, the
-// Minimum distance beside a plane gap, the Angle, and two edges' Total
+// Minimum distance beside a plane gap, the Axis distance and the Maximum
+// distance (main or not, mitcad#5597), the Angle, and two edges' Total
 // length or two faces' Total area, from the measure query's `answer`.
 void offerPairParameters(std::vector<Inspection::Value>& rows, const SelectionItem& first,
                          const SelectionItem& second, const QJsonObject& answer) {
@@ -927,6 +979,18 @@ void offerPairParameters(std::vector<Inspection::Value>& rows, const SelectionIt
       row.parameter = parameterOffer(QStringLiteral("distance"), measuredText(main, "mm"), {*a}, {*b});
     } else if (name == QObject::tr("Minimum distance")) {
       row.parameter = parameterOffer(QStringLiteral("minimum_distance"), measuredText(minimum, "mm"), {*a}, {*b});
+    } else if (name == QObject::tr("Axis distance") && between.value(QStringLiteral("axis_distance")).isDouble()) {
+      // The axes' distance (mitcad#5597), its own row or the main one
+      // while Main Distance is Axis: the parameter follows the axes.
+      row.parameter = parameterOffer(QStringLiteral("axis_distance"),
+                                     measuredText(between.value(QStringLiteral("axis_distance")).toDouble(), "mm"),
+                                     {*a}, {*b});
+    } else if (name == QObject::tr("Maximum distance") && between.value(QStringLiteral("max_distance")).isDouble()) {
+      // The farthest points across the axes (mitcad#5597), the main row
+      // while Main Distance is Maximum.
+      row.parameter = parameterOffer(QStringLiteral("maximum_distance"),
+                                     measuredText(between.value(QStringLiteral("max_distance")).toDouble(), "mm"),
+                                     {*a}, {*b});
     } else if (name == QObject::tr("Angle") && between.value(QStringLiteral("angle")).isDouble()) {
       const double angle = qRadiansToDegrees(between.value(QStringLiteral("angle")).toDouble());
       row.parameter = parameterOffer(QStringLiteral("angle"), measuredText(angle, "deg"), {*a}, {*b});
@@ -2395,15 +2459,23 @@ Inspection measureFaceSet(const Selection& picks, const CommandContext& context)
   QJsonArray edgePlaces;
   QStringList owners;
   for (const PlacedFaceSet& set : sets) {
-    try {
-      for (const int face : set.faces) {
-        GProp_GProps props;
-        BRepGProp::SurfaceProperties(set.body->face(face), props);
-        area += props.Mass();
+    // Each face's area as the `measure` query gives it, the model's own
+    // integral: the value a Total area parameter of these faces keeps
+    // (mitcad#5629), as one face's Area and two faces' Total area are.
+    for (const SelectionItem& item : std::as_const(set.picks)) {
+      const QJsonObject request{{QStringLiteral("query"), QStringLiteral("measure")},
+                                {QStringLiteral("a"), measureRef(item)}};
+      QJsonValue faceArea;
+      try {
+        faceArea = context.queryObject(request).value(QStringLiteral("a")).toObject().value(QStringLiteral("area"));
+      } catch (const std::exception&) {
+        faceArea = QJsonValue(); // said below
       }
-    } catch (const Standard_Failure&) {
-      result.error = QObject::tr("The area of a picked face could not be measured.");
-      return result;
+      if (!faceArea.isDouble()) {
+        result.error = QObject::tr("The area of a picked face could not be measured.");
+        return result;
+      }
+      area += faceArea.toDouble();
     }
     boundary += set.boundary.total;
     outer += set.boundary.outerLength;
@@ -2431,23 +2503,44 @@ Inspection measureFaceSet(const Selection& picks, const CommandContext& context)
   const int count = static_cast<int>(picks.size());
   const QString areaText = areaInUnit(area, unit);
   const QString boundaryText = lengthInUnit(boundary, unit);
+  // The rows as parameters (mitcad#5629): the faces as Selection 1 holds
+  // them (after Tangent Chain), each a pick of the Measured Parameter.
+  QJsonArray faces;
+  for (const SelectionItem& item : picks) {
+    if (const std::optional<QJsonObject> pick = parameterPick(item)) {
+      faces.append(*pick);
+    }
+  }
+  const bool offers = faces.size() == picks.size();
   Inspection::Group group;
   group.title = QObject::tr("Selection 1: %1 faces").arg(count);
   group.places = facePlaces;
   Inspection::Value areaRow = valueRow(QObject::tr("Total area"), areaText);
   areaRow.tip = QObject::tr("The areas of the picked faces added together, each face once");
   areaRow.places = facePlaces;
+  if (offers) {
+    areaRow.parameter = parameterOffer(QStringLiteral("total_area"), measuredText(area, "mm^2"), faces);
+  }
   group.values.push_back(areaRow);
   Inspection::Value boundaryRow = valueRow(QObject::tr("Boundary length"), boundaryText);
   boundaryRow.tip = QObject::tr("The faces' boundary without the edges they share; on a sheet, not the Flat Pattern");
   boundaryRow.places = edgePlaces;
+  if (offers) {
+    boundaryRow.parameter = parameterOffer(QStringLiteral("boundary_length"), measuredText(boundary, "mm"), faces);
+  }
   group.values.push_back(boundaryRow);
   if (holes) {
     Inspection::Value outerRow = valueRow(QObject::tr("Outer"), lengthInUnit(outer, unit));
     outerRow.tip = QObject::tr("The length of the outer loop of the picked faces' boundary alone");
+    if (offers) {
+      outerRow.parameter = parameterOffer(QStringLiteral("outer_boundary"), measuredText(outer, "mm"), faces);
+    }
     group.values.push_back(outerRow);
     Inspection::Value innerRow = valueRow(QObject::tr("Inner"), lengthInUnit(inner, unit));
     innerRow.tip = QObject::tr("The loops of the holes in the picked faces added together");
+    if (offers) {
+      innerRow.parameter = parameterOffer(QStringLiteral("inner_boundary"), measuredText(inner, "mm"), faces);
+    }
     group.values.push_back(innerRow);
   }
   result.groups.push_back(std::move(group));
@@ -2549,17 +2642,38 @@ std::optional<Selection> boundaryLoopEdges(const QString& key, const SelectionIt
 // A sheet body's Flat Pattern group under Bodies (mitcad#5421): "Body 1:
 // Flat Pattern" with its Total boundary length, Outer and Inner, or one row
 // saying why it cannot be developed; none for a body that is no sheet.
-std::optional<Inspection::Group> flatPatternGroup(int number, const QJsonObject& measured, const LengthFormat& unit) {
+// Its three lengths offer Make Parameter… (mitcad#5629) with the body
+// `picked` as the pick; the row of a sheet that cannot be developed offers
+// nothing.
+std::optional<Inspection::Group> flatPatternGroup(int number, const QJsonObject& measured, const LengthFormat& unit,
+                                                  const SelectionItem& picked) {
   const std::vector<MeasureRow> rows =
       flatPatternRows(measured, unit, [](const QString& text) { return modelMessage(text); });
   if (rows.empty()) {
     return std::nullopt;
   }
+  const QJsonObject flat = measured.value(QStringLiteral("flat_pattern")).toObject();
+  const QJsonValue outer = flat.value(QStringLiteral("outer_boundary_length"));
+  const QJsonValue inner = flat.value(QStringLiteral("inner_boundary_length"));
+  const std::optional<QJsonObject> pick =
+      outer.isDouble() && inner.isDouble() ? parameterPick(picked) : std::nullopt;
   Inspection::Group group;
   group.title = QObject::tr("Body %1: Flat Pattern").arg(number);
   for (const MeasureRow& row : rows) {
     Inspection::Value value = valueRow(row.name, row.value);
     value.tip = row.tip;
+    if (pick) {
+      const QJsonArray picks{*pick};
+      if (row.name == QObject::tr("Total boundary length")) {
+        const double total =
+            flat.value(QStringLiteral("boundary_length")).toDouble(outer.toDouble() + inner.toDouble());
+        value.parameter = parameterOffer(QStringLiteral("flat_total"), measuredText(total, "mm"), picks);
+      } else if (row.name == QObject::tr("Outer")) {
+        value.parameter = parameterOffer(QStringLiteral("flat_outer"), measuredText(outer.toDouble(), "mm"), picks);
+      } else if (row.name == QObject::tr("Inner")) {
+        value.parameter = parameterOffer(QStringLiteral("flat_inner"), measuredText(inner.toDouble(), "mm"), picks);
+      }
+    }
     group.values.push_back(value);
   }
   return group;
@@ -2567,6 +2681,98 @@ std::optional<Inspection::Group> flatPatternGroup(int number, const QJsonObject&
 
 // ---------------------------------------------------------------------------
 // Measure
+
+// What Main Distance offers for the picks (mitcad#5531), kept in the state
+// by the picks' change: "<the picks>|axis maximum" (each pick's log
+// description and occurrence, then the options the pair has besides
+// Minimum); empty while there are none.
+const QString kMainDistanceOffers = QStringLiteral("main_distance_offers");
+
+QString mainDistancePicks(const CommandState& state) {
+  QStringList picks;
+  for (const QString& input : {QStringLiteral("a"), QStringLiteral("b")}) {
+    for (const SelectionItem& item : state.items(input)) {
+      picks << item.logDescription() + QLatin1Char('@') + item.occurrence;
+    }
+    picks << QStringLiteral("/");
+  }
+  return picks.join(QLatin1Char(' '));
+}
+
+// Whether Main Distance offers `option` for the picks now: Minimum always;
+// Axis and Maximum where the measure query gave the pair an axis distance
+// or a maximum distance (a choice kept from other picks offers neither).
+bool mainDistanceOffered(const CommandState& state, const QString& option) {
+  if (option == kMainMinimum) {
+    return true;
+  }
+  const QString offers = state.text(kMainDistanceOffers);
+  const qsizetype bar = offers.lastIndexOf(QLatin1Char('|'));
+  if (bar < 0 || offers.left(bar) != mainDistancePicks(state)) {
+    return false;
+  }
+  return offers.mid(bar + 1).split(QLatin1Char(' '), Qt::SkipEmptyParts).contains(option);
+}
+
+// A pick that may have an axis (a cylindrical, conical or toroidal face, a
+// circle or an arc, an axis), or whose kind of geometry the view did not
+// say.
+bool mayHaveAxis(const SelectionItem& item) {
+  static const QStringList kRound = {QStringLiteral("cylinder"), QStringLiteral("cone"), QStringLiteral("torus"),
+                                     QStringLiteral("circle"), QStringLiteral("arc")};
+  return item.kind == SelectKind::Axis || item.geometry.isEmpty() || kRound.contains(item.geometry);
+}
+
+// After a change of the picks or the model (mitcad#5531): asks the measure
+// query whether the pair of Selection 1 and Selection 2 has an axis
+// distance and a maximum distance, and keeps what Main Distance offers
+// then. Only for one model pick in each (sketch items, several picks and
+// pairs without a round pick or an axis offer Minimum only).
+void updateMainDistanceOffers(CommandState& state, const CommandContext& context) {
+  const Selection& a = state.items(QStringLiteral("a"));
+  const Selection& b = state.items(QStringLiteral("b"));
+  QStringList offers;
+  if (a.size() == 1 && b.size() == 1 && !isSketchItem(a.first()) && !isSketchItem(b.first()) &&
+      (mayHaveAxis(a.first()) || mayHaveAxis(b.first()))) {
+    QJsonObject request{{QStringLiteral("query"), QStringLiteral("measure")},
+                        {QStringLiteral("a"), measureRef(a.first())},
+                        {QStringLiteral("b"), measureRef(b.first())}};
+    if (const QJsonObject exploded = context.shownExplode(); !exploded.isEmpty()) {
+      request.insert(QStringLiteral("explode"), exploded);
+    }
+    QJsonObject between;
+    try {
+      between = context.queryObject(request).value(QStringLiteral("between")).toObject();
+    } catch (const std::exception&) {
+      between = QJsonObject(); // Measure's own answer says why; Minimum only
+    }
+    if (between.value(QStringLiteral("axis_distance")).isDouble()) {
+      offers << kMainAxis;
+    }
+    if (between.value(QStringLiteral("max_distance")).isDouble()) {
+      offers << kMainMaximum;
+    }
+  }
+  const QString kept = offers.isEmpty() ? QString()
+                                        : mainDistancePicks(state) + QLatin1Char('|') + offers.join(QLatin1Char(' '));
+  if (kept == state.text(kMainDistanceOffers)) {
+    return;
+  }
+  state.setText(kMainDistanceOffers, kept);
+  qDebug().noquote() << QStringLiteral("Measure Main Distance offers: %1")
+                            .arg(offers.isEmpty() ? QStringLiteral("minimum only")
+                                                  : QStringLiteral("minimum, ") + offers.join(QStringLiteral(", ")));
+  // A chosen option the shown row no longer offers goes back to the first
+  // one, Minimum (docs/ui-conventions.md, "A choice as a row of icon
+  // buttons"); while the row is hidden the choice stays for the next
+  // round pair, and the readout shows the Minimum distance meanwhile
+  // (mainDistanceShown).
+  const QString chosen = state.choice(kMainDistance);
+  if (!offers.isEmpty() && chosen != kMainMinimum && !offers.contains(chosen)) {
+    state.setChoice(kMainDistance, kMainMinimum);
+    qDebug().noquote() << QStringLiteral("Measure Main Distance: %1 not offered, back to minimum").arg(chosen);
+  }
+}
 
 // Selection 1's change (mitcad#4419): once it holds several items,
 // Selection 2, hidden then, is emptied, so that it measures nothing with
@@ -2651,7 +2857,10 @@ CommandDef measureCommand() {
                 addTangentChain(QStringLiteral("a"), item, s, context);
               },
               false)
-          .withOnChange(onePickBeside(QStringLiteral("a"), QStringLiteral("b"))),
+          .withOnChange([](CommandState& s, const CommandContext& context) {
+            onePickBeside(QStringLiteral("a"), QStringLiteral("b"))(s, context);
+            updateMainDistanceOffers(s, context); // mitcad#5531
+          }),
       // After an item selected before the command, the next click is the
       // second (mitcad#3168).
       selectionInput(QStringLiteral("b"), QObject::tr("Selection 2"), kinds, 0, 1)
@@ -2660,11 +2869,34 @@ CommandDef measureCommand() {
             return geometry(s) && s.items(QStringLiteral("a")).size() <= 1;
           })
           .withSketchesBehind()
-          .withActiveAfterPreselection(),
+          .withActiveAfterPreselection()
+          .withOnChange(updateMainDistanceOffers), // mitcad#5531
       // Off by default: Measure measures the item clicked (mitcad#5421).
       checkInput(kMeasureTangentChain, QObject::tr("Tangent Chain"), false)
           .withTooltip(QObject::tr("A face picked takes the faces that continue it smoothly, up to sharp edges"))
           .withVisible(geometry),
+      // Main Distance (mitcad#5531, GitHub mitcad/Mitcad#1761): which
+      // distance of two round picks is the main row, the dimension line,
+      // Δx, Δy, Δz and the main callout; shown only while the pair has an
+      // Axis distance, Maximum only where it has a Maximum distance.
+      // Minimum, today's readout, stays the default (Right-click › Make
+      // Default chooses another).
+      choiceInput(kMainDistance, QObject::tr("Main Distance"),
+                  {{kMainMinimum, QStringLiteral("Minimum")},
+                   {kMainAxis, QStringLiteral("Axis")},
+                   {kMainMaximum, QStringLiteral("Maximum")}},
+                  kMainMinimum)
+          .withTooltip(QObject::tr("The distance shown first: between the closest points, the axes or the "
+                                   "farthest points"))
+          .withChoiceIcons({{kMainMinimum, QStringLiteral("measure-main-minimum")},
+                            {kMainAxis, QStringLiteral("measure-main-axis")},
+                            {kMainMaximum, QStringLiteral("measure-main-maximum")}})
+          .withChoiceOffered([](const CommandState& s, const QString& option) {
+            return mainDistanceOffered(s, option);
+          })
+          .withVisible([geometry](const CommandState& s) {
+            return geometry(s) && mainDistanceOffered(s, kMainAxis);
+          }),
       selectionInput(QStringLiteral("body_a"), QObject::tr("Body 1"), SelectKind::Body, 1, 1)
           .withTooltip(
               QObject::tr("The body measured: its volume and surface area, a sheet's Flat Pattern outline too"))
@@ -2736,6 +2968,11 @@ CommandDef measureCommand() {
       }
     }
   };
+  // What Main Distance offers (mitcad#5531) for picks made before the
+  // command and after a change of the model; the picks' own changes ask
+  // again by themselves.
+  def.init = updateMainDistanceOffers;
+  def.modelChanged = updateMainDistanceOffers;
   // The filter's choices on a line of their own under its label, whole at
   // the panel's default width (mitcad#1010).
   def.inputs.front().fieldBelow = true;
@@ -2847,24 +3084,39 @@ CommandDef measureCommand() {
       }
     }
     const QJsonObject between = answer.value(QStringLiteral("between")).toObject();
+    // Main Distance (mitcad#5531): Minimum unless the pair has the Axis or
+    // the Maximum distance chosen.
+    const QString main = mainDistanceShown(answer, state.choice(kMainDistance));
     if (!between.isEmpty()) {
       QStringList lines;
       const bool planeGap = between.value(QStringLiteral("main")).toString() == QStringLiteral("offset");
+      const bool byMinimum = main == kMainMinimum;
       const double minimum = between.value(QStringLiteral("distance")).toDouble();
-      const double distance = between.value(planeGap ? QStringLiteral("offset") : QStringLiteral("distance")).toDouble();
+      const QString mainKey = main == kMainAxis      ? QStringLiteral("axis_distance")
+                              : main == kMainMaximum ? QStringLiteral("max_distance")
+                              : planeGap             ? QStringLiteral("offset")
+                                                     : QStringLiteral("distance");
+      const double distance = between.value(mainKey).toDouble();
       // A plane gap's and two fixed points' main value is their Distance
       // (mitcad#3611); every other pair's is the closest one, its Minimum
-      // distance (mitcad#1979), as the idle card names it.
-      const QString distanceName = mainDistanceName(answer);
+      // distance (mitcad#1979), as the idle card names it; or the Axis or
+      // Maximum distance Main Distance chose (mitcad#5531).
+      const QString distanceName = mainDistanceName(answer, main);
       lines << QStringLiteral("<b>%1: %2</b>").arg(distanceName, lengthInUnit(distance, unit));
       log << QStringLiteral("distance %1").arg(n(distance));
+      if (!byMinimum) {
+        log << QStringLiteral("main %1").arg(main);
+      }
       // The panel's rows (mitcad#1010): the distance first, larger, the
       // points it is measured between in its tooltip, Δx, Δy and Δz as
       // rows under it (mitcad#1167).
       Inspection::Value distanceRow = valueRow(distanceName, lengthInUnit(distance, unit));
       distanceRow.main = true;
       result.values.push_back(distanceRow);
-      if (planeGap && std::abs(minimum - distance) > 1e-6) {
+      // The closest distance beside another main one: a plane gap's
+      // distinct minimum, or Axis's and Maximum's Minimum distance
+      // (mitcad#5531), each an ordinary row with its own points.
+      if (!byMinimum || (planeGap && std::abs(minimum - distance) > 1e-6)) {
         lines << QObject::tr("<b>Minimum distance: %1</b>").arg(lengthInUnit(minimum, unit));
         log << QStringLiteral("minimum distance %1").arg(n(minimum));
         Inspection::Value minimumRow = valueRow(QObject::tr("Minimum distance"), lengthInUnit(minimum, unit));
@@ -2886,8 +3138,13 @@ CommandDef measureCommand() {
         result.values.push_back(valueRow(QObject::tr("Angle"), QStringLiteral("%1°").arg(angle)));
       }
       // The query chooses the main dimension's points: a perpendicular
-      // plane gap, including faces with no common projection (mitcad#1161).
-      const QJsonArray mainPoints = between.value(QStringLiteral("main_points")).toArray();
+      // plane gap, including faces with no common projection (mitcad#1161);
+      // Main Distance's Axis or Maximum their own (mitcad#5531).
+      const QJsonArray mainPoints = between
+                                        .value(main == kMainAxis      ? QStringLiteral("axis_points")
+                                               : main == kMainMaximum ? QStringLiteral("max_points")
+                                                                      : QStringLiteral("main_points"))
+                                        .toArray();
       const QJsonArray a = mainPoints.size() == 2 ? mainPoints.at(0).toArray()
                                                 : between.value(QStringLiteral("on_a")).toArray();
       const QJsonArray c = mainPoints.size() == 2 ? mainPoints.at(1).toArray()
@@ -2900,7 +3157,13 @@ CommandDef measureCommand() {
                                         unit.unit.isEmpty() ? QStringLiteral("mm") : unit.unit);
         lines << deltas;
         lines << QObject::tr("From %1 to %2").arg(xyzIn(a, unit), xyzIn(c, unit));
-        result.values.front().tip = QObject::tr("From %1 to %2").arg(xyzIn(a, unit), xyzIn(c, unit));
+        // The Maximum distance says what it is (mitcad#5531): not the idle
+        // card's Maximum distance between faces.
+        result.values.front().tip =
+            main == kMainMaximum
+                ? QObject::tr("The farthest points of the two picks across their axes, from %1 to %2")
+                      .arg(xyzIn(a, unit), xyzIn(c, unit))
+                : QObject::tr("From %1 to %2").arg(xyzIn(a, unit), xyzIn(c, unit));
         result.values.front().places = segmentPlaces(p, q);
         // The same components in the rows and the view (mitcad#3551).
         const std::array<MeasureComponent, 3> components = measureComponents(p, q, unit);
@@ -2917,7 +3180,11 @@ CommandDef measureCommand() {
       // With an axis (mitcad#647): the axes' distance beside the closest
       // one (parallel, skew or meeting axes, an axis and a point or a
       // parallel plane), where it is measured, and two circles' centres.
-      if (between.value(QStringLiteral("axis_distance")).isDouble()) {
+      // The main distance already where Main Distance chose it
+      // (mitcad#5531): no second row, dashed segment or callout then.
+      if (between.value(QStringLiteral("axis_distance")).isDouble() && main == kMainAxis) {
+        log << QStringLiteral("axis distance %1").arg(n(between.value(QStringLiteral("axis_distance")).toDouble()));
+      } else if (between.value(QStringLiteral("axis_distance")).isDouble()) {
         const double axisDistance = between.value(QStringLiteral("axis_distance")).toDouble();
         lines << QObject::tr("<b>Axis distance: %1</b>").arg(lengthInUnit(axisDistance, unit));
         log << QStringLiteral("axis distance %1").arg(n(axisDistance));
@@ -2947,6 +3214,9 @@ CommandDef measureCommand() {
         lines << QObject::tr("<b>Center distance: %1</b>").arg(lengthInUnit(centres, unit));
         log << QStringLiteral("center distance %1").arg(n(centres));
         result.values.push_back(valueRow(QObject::tr("Center distance"), lengthInUnit(centres, unit)));
+      }
+      if (main == kMainMaximum) {
+        log << QStringLiteral("maximum distance %1").arg(n(between.value(QStringLiteral("max_distance")).toDouble()));
       }
       // Two faces' Total area, two edges' Total length (mitcad#3551): the
       // picks' own values added; other pairs have none.
@@ -3028,7 +3298,8 @@ CommandDef measureCommand() {
     if (pickBodies) {
       for (int number = 1; number <= (pair ? 2 : 1); ++number) {
         const QJsonObject item = answer.value(number == 2 ? QStringLiteral("b") : QStringLiteral("a")).toObject();
-        if (std::optional<Inspection::Group> group = flatPatternGroup(number, item, unit)) {
+        if (std::optional<Inspection::Group> group =
+                flatPatternGroup(number, item, unit, number == 2 ? second.first() : first.first())) {
           result.groups.push_back(std::move(*group));
         }
         const QJsonObject flat = item.value(QStringLiteral("flat_pattern")).toObject();
@@ -3059,7 +3330,7 @@ CommandDef measureCommand() {
     result.text = parts.join(QStringLiteral("<br><br>"));
     result.log = log.join(QStringLiteral(", "));
     result.record.picked = pickedNames(first.first(), second.isEmpty() ? nullptr : &second.first(), context);
-    result.record.values = recordValues(answer, unit);
+    result.record.values = recordValues(answer, unit, main);
     if (!pair) {
       result.record.values << flatRecord;
     }
@@ -5427,7 +5698,8 @@ QComboBox* propertiesDecimalsChoice(std::optional<int> decimals) {
     choice->addItem(QString::number(d), d);
   }
   choice->setCurrentIndex(decimals ? std::clamp(*decimals, 0, kPropertiesMaxDecimals) + 1 : 0);
-  choice->setToolTip(QObject::tr("Decimals of masses, volumes and areas, saved with the design for its title blocks too"));
+  choice->setToolTip(
+      QObject::tr("Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design"));
   choice->setAccessibleName(QObject::tr("Decimals"));
   return choice;
 }

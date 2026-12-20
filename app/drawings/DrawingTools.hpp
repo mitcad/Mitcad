@@ -19,6 +19,7 @@
 #include <QList>
 #include <QPair>
 #include <QPointF>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -207,6 +208,17 @@ QString toolGroupId(int group);
 // every tool has.
 QStringList toolKeywords(const QString& id);
 
+// What a sheet tool types on the command line while the Model tab is
+// shown (mitcad#5346): the drafting command first, then the inputs after
+// it (an empty one is Enter). Line, Arc, Circle, Rectangle, Hatch, Text
+// and Note draw into the model space as line, arc, circle, rectangle,
+// hatch, text and mleader do; Dimension is Linear (dim_linear) asking for
+// the object to dimension, as the sheet's Dimension picks an edge;
+// Ordinate and Baseline are dim_ordinate and dim_baseline. Empty for a
+// tool that works on a sheet only (the views, the tables, the symbols,
+// …), which the Model tab disables.
+QStringList modelSpaceInputs(const QString& id);
+
 // What a base view shows (mitcad#725): its Shows list for a drawing of
 // `component` ("C0" the root's), named `name` (the design's or the
 // component's name), from the `components` query (its occurrence tree)
@@ -295,6 +307,14 @@ bool subjectShows(const QJsonObject& subject, const QString& body, const QString
 // Chosen bodies, each a (body, occurrence path) pair, as the model's
 // `subject` (`bodies`; no `occurrence` for the component's own bodies).
 QJsonObject chosenSubject(const QVector<QPair<QString, QString>>& chosen);
+// The rows of a drawing of `component` ("C0" or empty: the root) that a
+// Display State shows (mitcad#5547), each "body@occurrence" with the
+// occurrence path as subjectRows gives it (from the component; empty for
+// its own bodies): `state` the `instances` query's answer with
+// `display_state`, `all` its answer with `hidden` (which says where the
+// component is placed: its first placement, as the model's drawing takes
+// it). The paths in either answer as "O1/O4" or as a list of uids.
+QSet<QString> displayStateRows(const QString& component, const QJsonArray& state, const QJsonArray& all);
 
 // What a drawing made from the selection shows (mitcad#2399: File › Create
 // Drawing with bodies or occurrences selected): its first Base View's
@@ -335,6 +355,11 @@ QString drawingNameFor(const QString& shows, const QStringList& taken);
 // An option's value: the chosen one (`options`: the tool's own, by option
 // id), else its default.
 QString optionValue(const DrawingToolDef& tool, const QHash<QString, QString>& options, const QString& id);
+
+// The Dimension tool's Type Tangent Near or Tangent Far (mitcad#5674),
+// also Re-attach's: the tangent side its round pick takes against the
+// other pick ("near", "far"); empty for every other Type.
+QString dimensionTangentSide(const QString& type);
 
 // The standard scales the panels offer (ISO 5455), largest first, with
 // "auto" (Its Parent's: the parent's, twice it for a detail) first; with
@@ -388,6 +413,18 @@ QJsonObject viewEdit(const QString& drawing, int view, const QString& field, con
 // in degrees, sent within its `finish` (empty: Auto, square to its edge).
 QJsonObject annotationEdit(const QString& drawing, int annotation, const QString& field, const QString& value,
                            const QJsonObject& finish = QJsonObject());
+
+// A text's Bold, Italic and Underline (mitcad#5430) as the model takes it:
+// `{"bold": true, …}`, null when Normal (all off).
+QJsonValue textStyleValue(bool bold, bool italic, bool underline);
+// A style's words for the log: "bold italic underline", "normal".
+QString textStyleWords(const QJsonObject& style);
+// The style a Text or a Note tool's Bold, Italic and Underline options
+// give (mitcad#5430), as textStyleValue.
+QJsonValue toolTextStyle(const QString& tool, const QHash<QString, QString>& options);
+// `edit_drawing_annotation` of a custom table (mitcad#5430) with its
+// `custom_table_edit`.
+QJsonObject customTableEdit(const QString& drawing, int annotation, const QJsonObject& edit);
 
 // The angles a Hatch takes, as the model names them (degrees), with their
 // labels (mitcad#3323).
@@ -613,5 +650,24 @@ QJsonObject bodyEdgesEdit(const QString& drawing, int view, const QString& body,
 // body (where `occurrence` places it), or for an occurrence row (`body`
 // empty) one of the occurrence or of anything within it.
 bool bodyEdgesChosen(const QJsonArray& choices, const QString& body, const QString& occurrence);
+
+// --- Several selected items' shared rows (mitcad#5471) ---------------------
+// The Drawing panel of several selected items (besides Color and Delete)
+// shows the rows of the single panels that every selected item takes, by
+// the selected views' types (the `drawing` query's view `type`) and the
+// selected annotations' types, in the single panels' order. A view's rows
+// only when only views are selected: "scale", "rotation" (not a detail's:
+// it turns with its parent), "hidden_lines", "tangent_edges", "shaded",
+// "center_marks"; a view of a linked drawing takes none. An annotation's
+// rows only when only annotations are selected: "prefix" (a linear, radius
+// or diameter dimension), "tolerance" (every dimension, all of them angles
+// or none), "decimals" (a dimension), "before" and "after" (a dimension or
+// a hole callout), "terminator" (a datum), "process", "finish_text" and
+// "finish_rotation" (a surface finish), "weld" (a weld symbol's fields),
+// "arrows" (a linear, diameter or angle dimension) and "height" (whatever
+// writes letters). None for a selection of views and annotations.
+QStringList selectionRows(const QStringList& viewTypes, const QStringList& annotationTypes);
+// Whether an item of `type` (a view's when `view`) takes the row `row`.
+bool selectionRowTakes(const QString& row, const QString& type, bool view);
 
 } // namespace mitcad::drawings

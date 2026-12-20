@@ -14,9 +14,11 @@
 #include <QIcon>
 #include <QImage>
 #include <QJsonObject>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLayout>
 #include <QList>
+#include <QLocale>
 #include <QMenu>
 #include <QPainter>
 #include <QPixmap>
@@ -53,6 +55,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/Diagnostics.hpp"
+#include "../framework/Language.hpp"
 #include "../framework/PreferenceLinks.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -61,6 +64,7 @@
 #include "AutoConstraint.hpp"
 #include "PaletteCreateTools.hpp"
 #include "PaletteFamilyButton.hpp"
+#include "PaletteSections.hpp"
 #include "PaletteWarnings.hpp"
 #include "SketchController.hpp"
 #include "SketchPreferences.hpp"
@@ -101,32 +105,30 @@ private:
 };
 
 // A titled section of the palette: a group box; in a floating card a flat
-// caption (semibold, small, subdued) over the widgets, without a frame.
-// `host` is the widget that takes the section's layout.
+// folding heading (mitcad#5526, PaletteSections) over the widgets, without
+// a frame: folded, the section's rows hide and the card gets shorter.
+// `host` is the widget that takes the section's layout; `section` names
+// the folded state's setting.
 struct Section {
   QWidget* box = nullptr;
   QWidget* host = nullptr;
+  QToolButton* heading = nullptr; // the Floating layout's only
 };
 
-Section makeSection(const QString& title) {
+Section makeSection(const QString& title, const QString& section) {
   if (chromeStyle() != ChromeStyle::Floating) {
     auto* box = new QGroupBox(title);
-    return {box, box};
+    return {box, box, nullptr};
   }
   auto* box = new QWidget;
   auto* column = new QVBoxLayout(box);
   column->setContentsMargins(0, 4, 0, 0);
   column->setSpacing(4);
-  auto* caption = new QLabel(title);
-  QFont font = caption->font();
-  font.setWeight(QFont::DemiBold);
-  font.setPointSizeF(font.pointSizeF() * 0.92);
-  caption->setFont(font);
-  caption->setForegroundRole(QPalette::PlaceholderText);
   auto* host = new QWidget;
-  column->addWidget(caption);
   column->addWidget(host);
-  return {box, host};
+  QToolButton* heading = makeFoldingHeading(title, section, host);
+  column->insertWidget(0, heading, 0, Qt::AlignLeft);
+  return {box, host, heading};
 }
 
 QString autoConstraintTip(const QString& type) {
@@ -340,7 +342,8 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     auto* row = new QHBoxLayout;
     row->setContentsMargins(0, 0, 0, 0);
     row->addWidget(m_status, 1);
-    row->addWidget(m_showUnconstrained, 0, Qt::AlignTop);
+    // At the right also while the status is hidden (mitcad#5568).
+    row->addWidget(m_showUnconstrained, 0, Qt::AlignTop | Qt::AlignRight);
     layout->addLayout(row);
   }
   connect(m_showUnconstrained, &QAbstractButton::clicked, this, [this] {
@@ -458,8 +461,26 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     }
   });
 
-  const Section options = makeSection(tr("Settings"));
+  // The Floating layout's folding headings (mitcad#5526): a fold changes
+  // the palette's height, which the Command card follows at once
+  // (sectionFolded); the places are logged again for UI tests.
+  const auto foldable = [this](const Section& made) {
+    if (made.heading == nullptr) {
+      return;
+    }
+    m_sectionHeadings.append(made.heading);
+    connect(made.heading, &QToolButton::toggled, this, [this] {
+      emit sectionFolded();
+      // Once the card has been laid out again (FloatingLayout's pass).
+      TestSync::singleShot(100, this, [this] { logLayout(); });
+    });
+  };
+  const Section options = makeSection(tr("Settings"), QStringLiteral("settings"));
   options.box->setObjectName(QStringLiteral("paletteSettings"));
+  foldable(options);
+  if (options.heading != nullptr) {
+    m_settingsBody = options.host;
+  }
   auto* optionLayout = new QVBoxLayout(options.host);
   if (chromeStyle() == ChromeStyle::Floating) {
     optionLayout->setContentsMargins(0, 0, 0, 0);
@@ -503,13 +524,17 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   m_grid = check(tr("Grid"), QStringLiteral("paletteGrid"),
                  tr("Points that snap to nothing else snap to a grid that follows the zoom"));
   // Lines acquired by resting the pointer on them (mitcad#2035).
+  // The two tooltips say how the two differ (mitcad#5755, GitHub
+  // mitcad/Mitcad#1808): a line continued along its slope, a point
+  // followed horizontally or vertically; each box stays on its own.
   m_extensions = check(tr("Line extensions"), QStringLiteral("paletteExtensions"),
-                       tr("Rest the pointer on a line to snap onto its extension and to where two such "
-                          "extensions meet"));
+                       tr("Rest the pointer on a line to continue it along its slope beyond its ends"));
   // Points acquired by resting the pointer on them (mitcad#4282, GitHub
-  // mitcad/Mitcad#1438), off by default and kept per user.
+  // mitcad/Mitcad#1438), off by default and kept per user; the midpoints of
+  // lines and arcs too (mitcad#5755).
   m_alignment = check(tr("Point alignment"), QStringLiteral("paletteAlignment"),
-                      tr("Hover over a point, then place a point on its guide to add a Horizontal or Vertical constraint"));
+                      tr("Rest the pointer on a point or a line's or arc's midpoint to follow it horizontally or "
+                         "vertically"));
   // The snaps on one row after "Snap to" (mitcad#2035): the settings take
   // no taller a section for Line extensions, so that the Create buttons
   // below stay in sight in a 1024x768 window (as Look At's row,
@@ -750,21 +775,25 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     made->setVerticalSpacing(2);
     return made;
   };
-  const Section createBox = makeSection(tr("Create"));
+  const Section createBox = makeSection(tr("Create"), QStringLiteral("create"));
   createBox.box->setObjectName(QStringLiteral("paletteCreate"));
   m_createSection = createBox.box;
+  foldable(createBox);
   m_createGrid = buttonGrid(createBox.host);
   layout->addWidget(createBox.box);
-  const Section modifyBox = makeSection(tr("Modify"));
+  const Section modifyBox = makeSection(tr("Modify"), QStringLiteral("modify"));
   modifyBox.box->setObjectName(QStringLiteral("paletteModify"));
   m_modifySection = modifyBox.box;
+  foldable(modifyBox);
   m_modifyGrid = buttonGrid(modifyBox.host);
   layout->addWidget(modifyBox.box);
 
-  const Section constraintBox = makeSection(tr("Constraints"));
+  const Section constraintBox = makeSection(tr("Constraints"), QStringLiteral("constraints"));
   constraintBox.box->setObjectName(QStringLiteral("paletteConstraintSection"));
   m_constraintSection = constraintBox.box;
+  foldable(constraintBox);
   QGridLayout* grid = buttonGrid(constraintBox.host);
+  m_constraintGrid = grid;
   int index = 0;
   for (const QString& id : constraints) {
     QToolButton* button = commandButton(id, QStringLiteral("palette_") + id);
@@ -774,6 +803,7 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     // Seven to a row: the 13 constraints on two rows (mitcad#1027).
     grid->addWidget(button, index / kPaletteCreateColumns, index % kPaletteCreateColumns);
     m_constraintButtons.append(button);
+    m_constraintIds.append(id);
     ++index;
   }
   layout->addWidget(constraintBox.box);
@@ -800,10 +830,11 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   // Auto constraints while drawing (mitcad#189): shown once the drawing
   // tool has drawn an entity; the choices hold for the tool's next ones.
   const QString autoTitle = tr("Auto constraint");
-  const Section autoBox = makeSection(autoTitle);
+  const Section autoBox = makeSection(autoTitle, QStringLiteral("autoConstraint"));
   m_autoSection = autoBox.box;
   m_autoSection->setObjectName(QStringLiteral("paletteAutoConstraint"));
   m_autoSection->setAccessibleName(autoTitle);
+  foldable(autoBox);
   auto* autoLayout = new QVBoxLayout(autoBox.host);
   if (chromeStyle() == ChromeStyle::Floating) {
     autoLayout->setContentsMargins(0, 0, 0, 0);
@@ -1309,6 +1340,9 @@ void SketchPalette::chooseCreateTools(const QStringList& pinned) {
   }
   qDebug().noquote() << QStringLiteral("Palette sections: %1").arg(sections.join(QStringLiteral(" | ")));
   if (ids == m_createIds && !m_createButtons.isEmpty()) {
+    // The buttons stay; the "…" menus follow the user's layout as it is
+    // now (mitcad#5482).
+    makeMoreButtons(plan.sections);
     return;
   }
   for (QToolButton* button : std::as_const(m_createButtons)) {
@@ -1355,8 +1389,189 @@ void SketchPalette::chooseCreateTools(const QStringList& pinned) {
       ++index;
     }
   }
-  m_createSection->setVisible(m_createButtons.size() > m_modifyButtons.size());
-  m_modifySection->setVisible(!m_modifyButtons.isEmpty());
+  // The "…" buttons after the buttons (mitcad#5482); they show the sections.
+  makeMoreButtons(plan.sections);
+}
+
+void SketchPalette::makeMoreButtons(const QList<PaletteSectionPlan>& sections) {
+  PaletteSectionPlan createPlan;
+  PaletteSectionPlan modifyPlan;
+  for (const PaletteSectionPlan& section : sections) {
+    if (section.group == QStringLiteral("MODIFY")) {
+      modifyPlan = section;
+    } else if (section.group == QStringLiteral("CREATE")) {
+      createPlan = section;
+    }
+  }
+  // The constraints' section: its buttons, each a command of its own.
+  PaletteSectionPlan constraintPlan;
+  constraintPlan.group = QStringLiteral("CONSTRAINTS");
+  for (const QString& id : std::as_const(m_constraintIds)) {
+    constraintPlan.buttons.append(PaletteButtonPlan{QString(), id, {}});
+  }
+  const int modifyCount = static_cast<int>(m_modifyButtons.size());
+  const int createCount = static_cast<int>(m_createButtons.size()) - modifyCount;
+  makeMoreButton(QStringLiteral("Create"), QStringLiteral("CREATE"), m_createGrid, createPlan, createCount);
+  makeMoreButton(QStringLiteral("Modify"), QStringLiteral("MODIFY"), m_modifyGrid, modifyPlan, modifyCount);
+  makeMoreButton(QStringLiteral("Constraints"), QStringLiteral("CONSTRAINTS"), m_constraintGrid, constraintPlan,
+                 static_cast<int>(m_constraintButtons.size()));
+  m_createSection->setVisible(createCount > 0 || m_more.contains(QStringLiteral("Create")));
+  m_modifySection->setVisible(modifyCount > 0 || m_more.contains(QStringLiteral("Modify")));
+  // "Palette more buttons: Create 15, Modify 21, Constraints 4" (each
+  // menu's commands; none: no button), for UI tests.
+  QStringList counts;
+  for (const QString& title :
+       {QStringLiteral("Create"), QStringLiteral("Modify"), QStringLiteral("Constraints")}) {
+    counts << QStringLiteral("%1 %2").arg(title).arg(m_more.value(title).ids.size());
+  }
+  qDebug().noquote() << QStringLiteral("Palette more buttons: %1").arg(counts.join(QStringLiteral(", ")));
+}
+
+void SketchPalette::makeMoreButton(const QString& title, const QString& group, QGridLayout* grid,
+                                   const PaletteSectionPlan& section, int buttons) {
+  if (grid == nullptr) {
+    return;
+  }
+  const auto old = m_more.find(title);
+  if (old != m_more.end()) {
+    // A new button may come at the same address: its place is logged
+    // afresh.
+    m_loggedPlaces.remove(old->button);
+    delete old->button; // out of the grid with it, its menu too
+    qDeleteAll(old->gaps);
+    m_more.erase(old);
+  }
+  // The user's layout's toolbar group, its submenus' commands in one flat
+  // list, as its menu shows them (a command that is not there for this run
+  // left out).
+  QList<PaletteMoreEntry> entries;
+  if (const LayoutGroup* toolbarGroup = CommandLayoutStore::instance().layout().group(QStringLiteral("SKETCH"), group)) {
+    QStringList placed;
+    appendCommands(toolbarGroup->entries, &placed);
+    for (const QString& id : std::as_const(placed)) {
+      const QAction* action = m_registry.action(id);
+      if (action != nullptr && !commandUnavailable(action)) {
+        entries.append(PaletteMoreEntry{id, action->text()});
+      }
+    }
+  }
+  const QStringList ids = paletteMoreCommands(entries, section, QLocale(interfaceLanguage()));
+  // The empty columns of a short last row keep a button's width, so that
+  // the "…" sits at the row's right end, under the rows above.
+  int cell = 0;
+  for (int i = 0; i < grid->count(); ++i) {
+    if (const QWidget* widget = grid->itemAt(i)->widget()) {
+      cell = std::max({cell, widget->sizeHint().width(), widget->minimumWidth()});
+    }
+  }
+  if (ids.isEmpty()) {
+    for (int column = 0; column < kPaletteCreateColumns; ++column) {
+      grid->setColumnMinimumWidth(column, 0);
+    }
+    return;
+  }
+  auto* button = new PaletteMoreButton;
+  button->setObjectName(QStringLiteral("paletteMore_") + title);
+  // The tooltips as words, one per section (translated each).
+  QString tip;
+  if (title == QStringLiteral("Modify")) {
+    tip = tr("More Modify commands");
+  } else if (title == QStringLiteral("Constraints")) {
+    tip = tr("More constraints");
+  } else {
+    tip = tr("More Create commands");
+  }
+  button->setToolTip(tip);
+  button->setAccessibleName(tip);
+  auto* menu = new QMenu(tip, button);
+  menu->setObjectName(QStringLiteral("paletteMoreMenu_") + title);
+  menu->setToolTipsVisible(true);
+  connect(menu, &QMenu::aboutToShow, menu, [this, title, menu, button] {
+    qDebug().noquote() << QStringLiteral("Palette more %1 opened (%2)").arg(title, button->openedBy());
+    fillMoreMenu(title, menu);
+  });
+  connect(menu, &QMenu::aboutToHide, menu,
+          [title] { qDebug().noquote() << QStringLiteral("Palette more %1 closed").arg(title); });
+  button->setMenu(menu);
+  setUpButton(button);
+  // Its click place logged again whenever it moves, as the Create buttons'
+  // (logCreatePlaces).
+  new PlaceWatcher(button, [this] { logCreatePlaces(); });
+  const PaletteGridCell at = paletteMoreCell(buttons);
+  grid->addWidget(button, at.row, at.column);
+  // The empty cells between the row's last button and the "…" filled with
+  // an empty widget each (not drawn, no clicks): a grid column with no
+  // widget gets no spacing and none of a wider palette's room (Docked), so
+  // a short row's "…" would sit left of the last column of the rows above.
+  QList<QWidget*> gaps;
+  for (int column = buttons % kPaletteCreateColumns; column < at.column; ++column) {
+    auto* gap = new QWidget;
+    gap->setObjectName(QStringLiteral("paletteMoreGap_") + title);
+    gap->setAttribute(Qt::WA_TransparentForMouseEvents);
+    gap->setSizePolicy(button->sizePolicy());
+    grid->addWidget(gap, at.row, column);
+    gap->show();
+    gaps.append(gap);
+  }
+  cell = std::max({cell, button->sizeHint().width(), button->minimumWidth()});
+  for (int column = 0; column < kPaletteCreateColumns; ++column) {
+    grid->setColumnMinimumWidth(column, cell);
+  }
+  m_more.insert(title, More{button, ids, gaps});
+}
+
+void SketchPalette::fillMoreMenu(const QString& title, QMenu* menu) {
+  // The entries made again, so that they are the commands as they are now
+  // and in the UI language's order of their names now.
+  menu->clear();
+  QList<PaletteMoreEntry> entries;
+  const QStringList ids = m_more.value(title).ids;
+  for (const QString& id : ids) {
+    if (const QAction* command = m_registry.action(id)) {
+      entries.append(PaletteMoreEntry{id, command->text()});
+    }
+  }
+  QStringList shown;
+  QStringList disabled;
+  for (const QString& id : paletteMoreCommands(entries, PaletteSectionPlan{}, QLocale(interfaceLanguage()))) {
+    const QAction* command = m_registry.action(id);
+    if (command == nullptr || !command->isVisible()) {
+      continue;
+    }
+    // An entry of the menu's own with the command's text, icon, state and
+    // tooltip (with its shortcut), as a family menu's; its shortcut shown
+    // at the right as the toolbar's menus show it, not a second shortcut.
+    QString text = command->text();
+    if (!command->shortcut().isEmpty()) {
+      text += QLatin1Char('\t') + command->shortcut().toString(QKeySequence::NativeText);
+    }
+    QAction* entry = menu->addAction(command->icon(), text);
+    entry->setData(id);
+    entry->setToolTip(command->toolTip());
+    entry->setEnabled(command->isEnabled());
+    entry->setCheckable(command->isCheckable());
+    entry->setChecked(command->isChecked());
+    connect(entry, &QAction::triggered, this, [this, title, id] {
+      QAction* chosen = m_registry.action(id);
+      if (chosen == nullptr || !chosen->isEnabled()) {
+        return;
+      }
+      qDebug().noquote() << QStringLiteral("Palette more %1 chosen: %2").arg(title, id);
+      // As its toolbar entry: the command's own action, counted as any start
+      // in a sketch.
+      chosen->trigger();
+    });
+    shown << id;
+    if (!command->isEnabled()) {
+      disabled << id;
+    }
+  }
+  // "Palette more Create: sketch.add_code, sketch.circular_pattern, …" in
+  // the menu's order, and those disabled now, for UI tests.
+  qDebug().noquote() << QStringLiteral("Palette more %1: %2").arg(title, shown.join(QStringLiteral(", ")));
+  qDebug().noquote() << QStringLiteral("Palette more %1 disabled: %2")
+                            .arg(title, disabled.isEmpty() ? QStringLiteral("none")
+                                                           : disabled.join(QStringLiteral(", ")));
 }
 
 void SketchPalette::logButtons() const {
@@ -1376,9 +1591,11 @@ void SketchPalette::logButtons() const {
       m_loggedPlaces.insert(button, place);
       qDebug().noquote() << place;
       const QPoint corner = button->mapTo(view, QPoint(0, 0));
-      // Beyond the view's width, or smaller than its icon (mitcad#1846).
-      if (corner.x() < 0 || corner.x() + button->width() > view->width() ||
-          button->width() < button->iconSize().width() || button->height() < button->iconSize().height()) {
+      // Beyond the view's width, or smaller than its icon (mitcad#1846);
+      // a button under a folded heading (mitcad#5526) is not laid out.
+      if (button->isVisibleTo(this) &&
+          (corner.x() < 0 || corner.x() + button->width() > view->width() ||
+           button->width() < button->iconSize().width() || button->height() < button->iconSize().height())) {
         clipped.append(button->objectName());
       }
       const int top = button->mapTo(this, QPoint(0, 0)).y();
@@ -1404,6 +1621,34 @@ void SketchPalette::logButtons() const {
   section(QStringLiteral("Create"), create);
   section(QStringLiteral("Modify"), m_modifyButtons);
   section(QStringLiteral("Constraints"), m_constraintButtons);
+  // The sections' "…" buttons (mitcad#5482), not counted as the sections'
+  // buttons: "Palette paletteMore_Create at x,y" (or out of sight), and
+  // whether one is clipped.
+  for (const QString& title :
+       {QStringLiteral("Create"), QStringLiteral("Modify"), QStringLiteral("Constraints")}) {
+    const QToolButton* button = m_more.value(title).button;
+    if (button == nullptr || button->isHidden()) {
+      continue;
+    }
+    const QString place = buttonPlaceLine(button);
+    m_loggedPlaces.insert(button, place);
+    qDebug().noquote() << place;
+    const QPoint corner = button->mapTo(view, QPoint(0, 0));
+    if (corner.x() < 0 || corner.x() + button->width() > view->width() || button->width() < button->sizeHint().width() ||
+        button->height() < button->sizeHint().height()) {
+      clipped.append(button->objectName());
+      // Why (mitcad#5568): "Palette paletteMore_Create clipped: at 236 of
+      // 274, 30x25, hint 32x32".
+      qDebug().noquote() << QStringLiteral("Palette %1 clipped: at %2 of %3, %4x%5, hint %6x%7")
+                                .arg(button->objectName())
+                                .arg(corner.x())
+                                .arg(view->width())
+                                .arg(button->width())
+                                .arg(button->height())
+                                .arg(button->sizeHint().width())
+                                .arg(button->sizeHint().height());
+    }
+  }
   // The sections' tops and the variants' options' in the palette, whether
   // scrolled into sight or not (mitcad#3202): "Palette section places:
   // Create 380, Modify 466, Constraints 520, Remember variants 600".
@@ -1482,6 +1727,12 @@ void SketchPalette::logCreatePlaces() const {
     }
     logButtonPlace(button);
   }
+  // The "…" buttons' places too (mitcad#5482).
+  for (const More& more : m_more) {
+    if (more.button != nullptr && more.button->isVisible()) {
+      logButtonPlace(more.button);
+    }
+  }
   for (auto it = m_families.cbegin(); it != m_families.cend(); ++it) {
     if (it.value().button != nullptr && it.value().button->isVisible()) {
       logFamilyCorner(it.value().button);
@@ -1501,6 +1752,9 @@ void SketchPalette::changeEvent(QEvent* event) {
     }
     for (QToolButton* button : std::as_const(m_constraintButtons)) {
       styleButton(button);
+    }
+    for (const More& more : std::as_const(m_more)) {
+      styleButton(more.button);
     }
     for (QToolButton* button : {m_symbolFilter, m_symbolFilterClear}) {
       styleButton(button);
@@ -1568,7 +1822,22 @@ void SketchPalette::refresh() {
   } else {
     status = tr("%n degree(s) of freedom", nullptr, model.dof);
   }
-  m_status->setText(status);
+  m_statusHtml = status;
+  // The degrees of freedom and Fully constrained are the view's badge's
+  // ("Sketch1: 3 degrees of freedom", SketchOverlay::badgeLayout), always
+  // shown while the sketch is edited: not a second text for them here
+  // (mitcad#5568). The conflicts' link and a solve that failed, with its
+  // reason, stay: what they say and do the badge does not. statusText()
+  // still reads every state. The label stays in the layout, empty (the
+  // palette keeps its height at its size hint itself: minimumSizeHint).
+  m_status->setText(conflicting || !model.error.isEmpty() ? status : QString());
+  // What the label shows, for UI tests (mitcad#5724: none while the badge
+  // says the degrees of freedom).
+  const QString statusLine = m_status->text().isEmpty() ? QStringLiteral("none") : m_status->text();
+  if (statusLine != m_loggedStatus) {
+    m_loggedStatus = statusLine;
+    qDebug().noquote() << QStringLiteral("Sketch Palette status: %1").arg(statusLine);
+  }
   // Nothing to show once everything is fixed (mitcad#2026).
   m_showUnconstrained->setEnabled(!model.fullyConstrained());
   // Redundant constraints a warning, unmet inactive ones information, as
@@ -1857,11 +2126,36 @@ void SketchPalette::logLayout() const {
       qDebug().noquote() << QStringLiteral("Palette %1 out of sight").arg(box->objectName());
       continue;
     }
+    // Under the folded Settings heading (mitcad#5526): not a place to click.
+    if (m_settingsBody != nullptr && m_settingsBody->isHidden() && m_settingsBody->isAncestorOf(box)) {
+      qDebug().noquote() << QStringLiteral("Palette %1 out of sight").arg(box->objectName());
+      continue;
+    }
     const QPoint center = GlassCard::mapToHost(box, indicator.center());
     qDebug().noquote() << QStringLiteral("Palette %1 at %2,%3").arg(box->objectName()).arg(center.x()).arg(center.y());
   }
   const QPoint combo = GlassCard::mapToHost(m_dimensionText, m_dimensionText->rect().center());
   qDebug().noquote() << QStringLiteral("Palette %1 at %2,%3").arg(m_dimensionText->objectName()).arg(combo.x()).arg(combo.y());
+  // The Floating layout's folding headings (mitcad#5526), for UI tests that
+  // click them: "Palette heading Settings at x,y (shown)", or "(folded)";
+  // out of sight when the palette has scrolled one away. A section not
+  // shown now (Auto constraint without a drawing tool) is left out.
+  for (const QToolButton* heading : m_sectionHeadings) {
+    if (!heading->isVisibleTo(this)) {
+      continue;
+    }
+    const QRect shown = heading->visibleRegion().boundingRect();
+    if (shown.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Palette heading %1 out of sight").arg(heading->text());
+      continue;
+    }
+    const QPoint center = GlassCard::mapToHost(heading, shown.center());
+    qDebug().noquote() << QStringLiteral("Palette heading %1 at %2,%3 (%4)")
+                              .arg(heading->text())
+                              .arg(center.x())
+                              .arg(center.y())
+                              .arg(heading->isChecked() ? QStringLiteral("shown") : QStringLiteral("folded"));
+  }
   // The symbol filter and, while it is on, Remove Filter (mitcad#3239).
   for (const QToolButton* button : {m_symbolFilter, m_symbolFilterClear}) {
     if (button != nullptr && button->isVisible()) {
@@ -1935,6 +2229,39 @@ void SketchPalette::logLayout() const {
                             .arg(sizeHint().height())
                             .arg(minimumSizeHint().width())
                             .arg(minimumSizeHint().height());
+  // Whether its column has a height for its width (the scroll area lays it
+  // out at least that high, else at its minimum hint), and the column's
+  // items laid out lower than they ask for (mitcad#5568: the Docked
+  // palette's "…" buttons clipped): "Palette height for width 833;
+  // squeezed: none".
+  if (QLayout* column = layout(); column != nullptr) {
+    QStringList squeezed;
+    for (int i = 0; i < column->count(); ++i) {
+      QLayoutItem* item = column->itemAt(i);
+      if (item == nullptr || item->isEmpty()) {
+        continue;
+      }
+      const QRect box = item->geometry();
+      const QSize hint = item->sizeHint();
+      if (box.height() < hint.height()) {
+        QString name = QStringLiteral("item %1").arg(i);
+        if (const QWidget* widget = item->widget(); widget != nullptr && !widget->objectName().isEmpty()) {
+          name = widget->objectName();
+        } else if (const QLayout* inner = item->layout(); inner != nullptr) {
+          for (int j = 0; j < inner->count(); ++j) {
+            if (const QWidget* widget = inner->itemAt(j)->widget(); widget != nullptr) {
+              name = QStringLiteral("row of %1").arg(widget->objectName());
+              break;
+            }
+          }
+        }
+        squeezed << QStringLiteral("%1 %2 high, hint %3").arg(name).arg(box.height()).arg(hint.height());
+      }
+    }
+    qDebug().noquote() << QStringLiteral("Palette height for width %1; squeezed: %2")
+                              .arg(column->hasHeightForWidth() ? column->totalHeightForWidth(width()) : -1)
+                              .arg(squeezed.isEmpty() ? QStringLiteral("none") : squeezed.join(QStringLiteral(", ")));
+  }
   logButtons();
   logRows();
   m_warnings->logLayout();
@@ -2079,9 +2406,20 @@ void SketchPalette::logCleanUp() const {
   }
 }
 
+QSize SketchPalette::minimumSizeHint() const {
+  // The scroll area (resizable, no height for width) lays the palette out
+  // at max(its viewport, this): at the minimum alone, the sections' rows
+  // of buttons were 1 to 2 px below their hint each in the Docked panel and
+  // the "…" buttons clipped (mitcad#5568), which an earlier word-wrapped
+  // status line had hidden by asking for more.
+  QSize least = QWidget::minimumSizeHint();
+  least.setHeight(std::max(least.height(), sizeHint().height()));
+  return least;
+}
+
 QString SketchPalette::statusText() const {
   // (Without the level's icon, mitcad#1040.)
-  return QTextDocumentFragment::fromHtml(m_status->text()).toPlainText().remove(QChar(0xFFFC)).trimmed();
+  return QTextDocumentFragment::fromHtml(m_statusHtml).toPlainText().remove(QChar(0xFFFC)).trimmed();
 }
 
 } // namespace mitcad::sketch

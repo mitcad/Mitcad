@@ -238,6 +238,20 @@ const Allowed kAllowed[] = {
     {"blend.cpp", "trace_line(\"conic re-cut: edge \"",
      "trace_invalid_recut(): an edge of a re-cut that did not check valid in the dressups' developer trace "
      "(MITCAD_DRESSUP_TRACE, mitcad#5074, collected for tests mitcad#5148), not a user text"},
+    {"cutouts.cpp", "\" (near point (%.4g, %.4g, %.4g) of its edge)\"",
+     "overflow_failure(): the place of the edge where the rounding reaches past the far edge, for the "
+     "detail of the narrow face's words, placed_error() below (mitcad#5447)"},
+    {"dressup.cpp", "sizeof point, \"(%.4g, %.4g, %.4g)\", sharp_point",
+     "kernel_text_worded(): the place where the rounding's faces meet at a sharp angle, for the detail of "
+     "the kernel's failure in words, placed_error() below (mitcad#5447)"},
+    {"dressup.cpp", "chain_jogs_trace(\"the selected edge \"",
+     "over_chain_jogs(): a selected edge not found once on the body without the jogs, in the dressups' developer "
+     "trace (MITCAD_DRESSUP_TRACE, mitcad#5169), not a user text"},
+    {"chain_jogs.cpp", "\"face \" + std::to_string(face)",
+     "face_label(): a face in the jogs' developer trace (MITCAD_DRESSUP_TRACE, mitcad#5169), not a user text"},
+    {"chain_jogs.cpp", "trace_line(\"chain jogs: the short edge \"",
+     "trace_jog(): a short edge and its point in the jogs' developer trace (MITCAD_DRESSUP_TRACE, mitcad#5169), "
+     "not a user text"},
 };
 
 bool allowed(const std::string& file, const std::string& text) {

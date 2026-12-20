@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "mitcad/geometry/cancel.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressScope.hxx>
@@ -21,10 +26,13 @@ thread_local const CancelSource* t_source = nullptr;
 // source (CancelSource::progressed).
 // With a watch (detail::BreakWatch, mitcad#5376), each question and the
 // progress then are noted there.
+// With a step watch (detail::StepWatch, mitcad#5517), each progress report
+// goes there too.
 class Breaker final : public Message_ProgressIndicator {
 public:
-  explicit Breaker(const CancelSource& source, detail::BreakWatch* watch = nullptr)
-      : m_source(source), m_watch(watch) {}
+  explicit Breaker(const CancelSource& source, detail::BreakWatch* watch = nullptr,
+                   detail::StepWatch* steps = nullptr)
+      : m_source(source), m_watch(watch), m_steps(steps) {}
 
 protected:
   bool UserBreak() override {
@@ -34,10 +42,13 @@ protected:
     }
     return broken;
   }
-  void Show(const Message_ProgressScope&, const bool) override {
+  void Show(const Message_ProgressScope& scope, const bool) override {
     // (Called under the indicator's lock, never at once.)
     const double position = GetPosition();
     m_position.store(position);
+    if (m_steps != nullptr) {
+      m_steps->shown(scope, position);
+    }
     if (position >= m_shown + kStep) {
       m_shown = position;
       m_source.progressed();
@@ -48,6 +59,7 @@ private:
   static constexpr double kStep = 1e-4;
   const CancelSource& m_source;
   detail::BreakWatch* m_watch;
+  detail::StepWatch* m_steps;
   double m_shown = 0.0;
   // (The last position shown, for the watch: UserBreak is asked from other
   // threads too.)
@@ -112,9 +124,100 @@ double BreakWatch::elapsed() const noexcept {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - m_start).count();
 }
 
-Interrupt::Interrupt(BreakWatch* watch) {
+Interrupt::Interrupt(BreakWatch* watch, StepWatch* steps) {
   if (t_source != nullptr) {
-    m_indicator = new Breaker(*t_source, watch);
+    m_indicator = new Breaker(*t_source, watch, steps);
+  } else if (steps != nullptr) {
+    // (A source that never asks to stop, for the steps' reports alone.)
+    static CancelFlag never;
+    m_indicator = new Breaker(never, watch, steps);
+  }
+}
+
+StepWatch::StepWatch(std::function<void(const std::string&)> line, double slow_piece, std::size_t max_lines)
+    : m_line(std::move(line)), m_slow_piece(slow_piece), m_max_lines(max_lines),
+      m_start(std::chrono::steady_clock::now()) {}
+
+double StepWatch::elapsed() const noexcept {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() - m_start).count();
+}
+
+void StepWatch::write(const std::string& text) noexcept {
+  try {
+    if (m_line) {
+      m_line(text);
+    }
+  } catch (...) {
+    // (A trace line that could not be written is left out.)
+  }
+}
+
+void StepWatch::shown(const Message_ProgressScope& scope, double position) noexcept {
+  try {
+    const double now = elapsed();
+    const double piece = now - m_last_shown;
+    m_last_shown = now;
+    // The step: its scopes outermost first, by identity and in words.
+    std::string key;
+    std::string step;
+    for (const Message_ProgressScope* s = &scope; s != nullptr; s = s->Parent()) {
+      char identity[64];
+      std::snprintf(identity, sizeof identity, "%p/%g;", static_cast<const void*>(s), s->MaxValue());
+      key.insert(0, identity);
+      const char* name = s->Name();
+      step.insert(0, std::string(name != nullptr && *name != '\0' ? name : "-") + (s == &scope ? "" : " > "));
+    }
+    char item[64];
+    std::snprintf(item, sizeof item, "item %g of %g", scope.Value(), scope.MaxValue());
+    const auto at = std::find_if(m_totals.begin(), m_totals.end(),
+                                 [&step](const auto& total) { return total.first == step; });
+    if (at == m_totals.end()) {
+      m_totals.emplace_back(step, piece);
+    } else {
+      at->second += piece;
+    }
+    // A step entered (not one the reports return to, enclosing the last).
+    const bool entered = key != m_key && m_key.compare(0, key.size(), key) != 0;
+    m_key = key;
+    m_step = step;
+    m_last_item = item;
+    if ((!entered && piece < m_slow_piece) || m_lines > m_max_lines) {
+      return;
+    }
+    ++m_lines;
+    if (m_lines > m_max_lines) {
+      write("further progress left out (" + std::to_string(m_max_lines) + " lines written)");
+      return;
+    }
+    char text[160];
+    std::snprintf(text, sizeof text, "at %.3f s (%.1f %% of its range): ", now, 100.0 * position);
+    char took[80];
+    std::snprintf(took, sizeof took, ", %.3f s since the progress before", piece);
+    write(std::string(text) + step + ", " + item + took);
+  } catch (...) {
+    // (The watch never stops the algorithm.)
+  }
+}
+
+void StepWatch::finish(const std::string& outcome) noexcept {
+  try {
+    char text[120];
+    std::snprintf(text, sizeof text, " after %.3f s", elapsed());
+    std::vector<std::pair<std::string, double>> longest = m_totals;
+    std::stable_sort(longest.begin(), longest.end(),
+                     [](const auto& a, const auto& b) { return a.second > b.second; });
+    std::string steps;
+    for (std::size_t i = 0; i < longest.size() && i < 6; ++i) {
+      char seconds[40];
+      std::snprintf(seconds, sizeof seconds, " %.3f s", longest[i].second);
+      steps += (steps.empty() ? "" : "; ") + longest[i].first + seconds;
+    }
+    char last[80];
+    std::snprintf(last, sizeof last, " at %.3f s", m_last_shown);
+    write(outcome + text + "; its steps by time (to their progress): " + (steps.empty() ? "none reported" : steps) +
+          "; the last progress" + (m_step.empty() ? std::string(": none") : last + (": " + m_step + ", " + m_last_item)));
+  } catch (...) {
+    // (A trace line that could not be written is left out.)
   }
 }
 

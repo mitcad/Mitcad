@@ -99,6 +99,14 @@ cause and ticket in the comments, so that a new one fails the test
   together, and whether every face of both had one; mitcad#4992). With the
   key, such a body counts as measured only when every face of both bodies
   had a point measured.
+- `surface deviation at least: <mm>` (with a `surface deviation:` it does
+  not exceed): the comparison finds the known difference. Every stored
+  body is measured completely (every point of both sides, no
+  `deviation_in_part`) and the largest distance is at least this. The
+  test's output notes each body's reading and each side's points and time
+  (the report's `deviation_sides`, mitcad#4992). No row gives
+  it now: 916fb62a's corner faces, which it was for, are the file's since
+  port patch 4991.
 
 The comparison (`compare` in `geometry/analysis/src/compare.cpp`) measures
 both sides' points in turns, the side with the smaller share of its points
@@ -120,6 +128,19 @@ on 916fb62a's mount (31 faces) the replay's 561 points took the whole ten
 seconds and the file's got none, and the four corner faces of the rounding
 #7, 0.067 mm off the file's, read as within 0.00001 mm.
 
+Each side reports where its time went (`deviation_sides`, mitcad#4992):
+the points not found within that resolution at a vertex or by the quick
+search (mitcad#5494), searched through every face and edge near them, the
+time of those full searches and of the free-form faces' among them, and
+the time of the questions whether points lie in a face; the import's trace
+and the designs test's notes give them. Those questions go to each face's
+polygon classifier, built once, which asks OCCT's exact classifier only of
+points near the face's boundary. With the exact classifier for every
+question, the mount's replay side took 9.0 s for 325 points in
+bundle-dev-971, of which the searches 0.2 s; with the polygons, all 1918
+points of both sides took 1.5 s in bundle-dev-977, so each check reads
+the whole body.
+
 The rows of 14.12.2026 take the largest of the two bundle checks of that
 day (bundle-dev-882 and bundle-dev-884); they differed in one design
 (49ccc315, 58 and 71 faces).
@@ -138,7 +159,7 @@ loosely by volume; its faces stay off the file's to the end.
 | Design | Faces (replay / file) | Largest distance | First departure | Where |
 |---|---|---|---|---|
 | 3a5fe9db | 78 / 76 | about 0.1 mm (0.95 mm before mitcad#4866: the measure, a point of the file's torus whose foot on the replay's spline was not found), from the end below; port patch 4930 makes that end the file's (mitcad#4930) | #21 rounding, 6.3e-5 (0.5 mm3), by volume only | its end at a chamfered corner: a plane and a cylinder of other sizes than the file's (now the file's, port patch 4930), a spline where the file has a torus |
-| 547b68ad | 286 / 282 and 74 / 74 | 0.026 mm (0.18 mm before mitcad#4931) | #56 rounding, 2.0e-5 | the base's body: #56's two top corners, where its edges' top arcs are tighter than its ball |
+| 547b68ad | 286 / 282 and 74 / 74 | within the tolerance since mitcad#4997 (0.0005 mm at #56 on the file's state; 0.026 mm before, 0.18 mm before mitcad#4931) | #56 rounding, 2.0e-5 | the base's body: #56's two top corners, where its edges' top arcs are tighter than its ball, now the arcs' own ball rolled between the roundings as the file's |
 | 648b0272 | 148 / 140 | 0.18 mm | #3 rounding, 1.9e-5; then #5 (1.4e-4) and #11 (1.1e-4) | cones a little smaller than the file's, spline corners where the file has spheres |
 | 916fb62a (and its copy outside) | 31 / 31 since bundle-dev-908 (231 / 31 before) | 0.067 mm, within 0.001 mm with port patch 4991 (mitcad#4991; the final comparison, one way only, read 0.00001 mm before mitcad#4992) | #7 rounding, 4.1e-5 (its faces checked: "only corner faces differ") | four corner faces, [below](#916fb62a-the-rounding-7s-corners-mitcad4941) |
 | 49ccc315 | 283 (296) / 228 and 230 / 227 | 0.045 mm | #35 rounding, 1.0e-4 (its faces checked) | 61 new faces against the file's 49 |
@@ -156,7 +177,7 @@ cause is the rounding.
 | Design | Item | Cause | Ticket |
 |---|---|---|---|
 | 3a5fe9db | #21 | The rounding itself (the same result on the file's state). The chain's end at a vertex of two chamfers and two sides was closed by a filled B-spline patch (reversed, 0.126 mm², 0.19 mm past the side). The file ends the rounding at z = 0, cut by the side face, with no patch. Fixed by port patch 4930: on the file's state the end's faces are now the file's (cylinder 1.1403 mm², side faces 102.1670 and 48.6634 mm²), the file's faces at both ends within 0.00004 mm of the result (0.05 mm before). What is left of #21 is the torus as two spline pieces (mitcad#4834, 0.002 mm). | mitcad#4930 |
-| 547b68ad | #56 | The rounding itself (the bodies before it agree there). It ended at the narrow plane z = −3 where its edges end; the file rolls it on down over the steps to z = −5. Since port patches 4024 (the walk past the end goes on twice the radius) and 4931 (that end taken as a roll past the narrow step, ended on the faces beyond) its faces there lie on the file's (0.0000 mm sampled) in the kernel's build; the fillet ended that roll-on on the step's plane again, both ends of the rounding at z = −3 and the wall left standing 0.13 mm off, as a run past a chain's end into the material beyond (GitHub #722), until it took a ledge whose face beyond leaves it away from the rounding as an end the ball rolls past (mitcad#5102). Left: 0.026 mm at its two top corners, where the end face's top arcs (radius 0.5) are tighter than the ball (radius 1): no ball rolls along them, and both sides close the corner with a spline patch of their own (mitcad#4997). | mitcad#4931 |
+| 547b68ad | #56 | The rounding itself (the bodies before it agree there). It ended at the narrow plane z = −3 where its edges end; the file rolls it on down over the steps to z = −5. Since port patches 4024 (the walk past the end goes on twice the radius) and 4931 (that end taken as a roll past the narrow step, ended on the faces beyond) its faces there lie on the file's (0.0000 mm sampled) in the kernel's build; the fillet ended that roll-on on the step's plane again, both ends of the rounding at z = −3 and the wall left standing 0.13 mm off, as a run past a chain's end into the material beyond (GitHub #722), until it took a ledge whose face beyond leaves it away from the rounding as an end the ball rolls past (mitcad#5102). Its two top corners, where the end face's top arcs (radius 0.5) are tighter than the ball (radius 1), were walked round the arcs (a spline patch 0.026 mm off the file's); since port patch 4997 they are the arcs' own ball rolled between the wall's and the groove's roundings, as the file's (within 0.0005 mm both ways, the file's 69 faces). | mitcad#4931, mitcad#4997 |
 | 648b0272 | #5 | Upstream. The body before #5 already differs at the corners #5 rounds: #4's corners (port patch 4585) are split and sized otherwise than the file's (1.264 against 1.128 mm² at each notch, extra pieces at the bar's end). | mitcad#4932 |
 | 648b0272 | #4 and #5 at the bar's end | The notch corners are the file's since mitcad#4932. At the bar's end #4 failed in OCCT (its chain's end past the vertex where the notch's chamfer cone meets the top, 1.1 short of the end face) and a retry built a broken end of two faces; port patch 5010 rolls the ball on over the side's and the cone's surfaces, cut by the top and the end face as the file has it. On the file's own state #4 now lies within 0.0003 mm of the file's state after it (98 faces, as the file's), and #5 on that result within 0.0016 mm of the file's state after #5 (108 faces, as the file's). | mitcad#5010 |
 | 648b0272 | #6 | The rounding itself: it failed on the file's state as on the replay's, from port patch 4702 on. It rounds an arm's end face's outline with 3 past a chamfer's foot rounded with 2, tighter than the ball; 4702 splits the chain there, and the ride check took the chamfer's piece, whose contact crosses the top rounding's 0.2 from its end, as riding on it. Port patch 5271 has the check sample the contact's ends too: on the file's state the rounding builds valid with 114 faces, as the file's state after it, the result of the chain before 4702 face for face. | mitcad#5271 |
@@ -283,7 +304,7 @@ The pieces lie on one surface and their areas add up to the file's face.
 | 5ef2dbd5 | 51 / 50, 88 / 88, 229 / 229 (15.12.2026) | #74 rounding | a full round's two quarter cylinders (0.603 mm2 each) where the file has one half cylinder of 1.206 mm2 |
 | 547b68ad | see above | #23 rounding | a spline rounding face in two halves (18.70 mm2 each against the file's 37.41), each on a B-spline surface of its own (degrees 13 and 14 along v) |
 | de8a0396 | 96 / 94 (15.12.2026; 97 before mitcad#4936) | #11 rounding (the knob's first departure), then #25 | spline rounding faces in two and three pieces, each on a B-spline surface of its own; the two faces more a rounding along an edge cut in two by a seam, joined since mitcad#5070 (below) |
-| f9d6d78a | five faces more in four bodies | #24 rounding | a torus face in two (31.36 and 1.29 mm2 against the file's 32.64), kept apart by the rule of mitcad#4542: at an end of the edge between them the plate's face and an earlier corner rounding's cylinder meet; joined since mitcad#5070 (below). The other three: closed bands on one cylinder at #48 and #51, mitcad#5098 |
+| f9d6d78a | five faces more in four bodies | #24 rounding | a torus face in two (31.36 and 1.29 mm2 against the file's 32.64), kept apart by the rule of mitcad#4542: at an end of the edge between them the plate's face and an earlier corner rounding's cylinder meet; joined since mitcad#5070 (below). The other three: closed bands on one cylinder at #48 and #51 (an extrusion's side above a frame piece's imported face), joined since mitcad#5098 (below) |
 | 6dfd7329 | see above | #18 rounding | cylindrical faces in pieces |
 | 4365a039 | 31 / 30 | #19 rounding (inputs inferred) | one face more |
 | 9c3751cd | 41 / 39 | #65, #66 roundings | two rounding faces in two pieces each (16.478 and 0.222 mm2 where the file has 16.689); their corner patches splines where the file has spheres |
@@ -461,6 +482,26 @@ here):
   rounding whose ranges of u differ): 152 faces against 152 (table
   above).
 
+What mitcad#5098 found and changed (the traced import of the bundle
+check of 15.12.2026, before mitcad#5044 and mitcad#5070):
+
+- f9d6d78a #48 and #51: the two pieces reach OCCT's merge on one surface
+  already: both on the imported face's cylinder, u from pi to 3 pi, the
+  extrusion's side above the face (v 171.6 to 188.4 against 159.6 to
+  171.6), both seams at u = pi and 3 pi along one line, the circle between
+  them with one curve for both. The pieces are not a period apart, so
+  `periods_aligned` (mitcad#5044) moves nothing. The merge still left each
+  pair apart when joined alone, and with all the body's groups it made a
+  face of wires of one edge and one of four, which did not check valid (an
+  edge without its curve on the surface, the face unorientable). Such a
+  group of faces each closed round one cylinder is now made one face from
+  its outer rims as a coil's band is (`band_joined`, mitcad#4611): on the
+  first piece's surface, the rims' edges as they were, the seam put in by
+  the healing (test `geometry.join_closed_bands`). The row's
+  `face difference:` goes to 0. Under the trace, an edge of a refused
+  joined face without its curve on the surface is now named (its length,
+  kind and whether it was a piece's seam), for the next case of this kind.
+
 ### The file's splits and slivers (mitcad#4832)
 
 The file keeps faces split along lines, or slivers of almost no area, that
@@ -605,7 +646,7 @@ file's, with the file's face counts:
   slightly in area from #24 on), 1839b739 (0.16 mm3 of 3.2e5 mm3, nothing found by the
   cut).
 
-### Causes not yet traced
+### db73863f: each body traced (mitcad#5255)
 
 db73863f (145 items, six components) left the corpus folder's lab queue
 with mitcad#5252, every item parametric or skipped with its reason. While
@@ -615,46 +656,96 @@ whose import did not compare the surfaces) were 25 faces more than the
 file's in all: the plug's body 48 against 35, the ring's 10 against 9, and
 the nut's 445 against 434 (too many faces for the comparison to measure
 then; since mitcad#5240 a row's surface deviation has it measured by its
-points). The row gives those as its `face difference: 25` and `surface
-deviation: 0.49`. mitcad#5255 traces where each difference starts and lowers the row
-to the bundle check's measured values (the check names the largest
-distance measured).
+points). The row gave those as its `face difference: 25` and `surface
+deviation: 0.49`. The bundle checks that imported it whole with #93
+parametric measured the values the row now gives (their reports and import
+traces kept in the checks' work folders): bundle-dev-991 the bodies' faces
+and distances, bundle-dev-1064 the ring joined by mitcad#5255's band join,
+bundle-dev-1070 the nut by its points. In all, the bodies have 17 faces
+more than the file's (`face difference: 17`). Every body but the nut lies
+within 0.0074 mm of the stored one, inside the import's geometric
+tolerance. The nut lies 0.4212 mm off (`surface deviation: 0.43`).
 
-What the import reports of 16.12.2026 show (#93 still fell back then, the
-file's stored body taking the core's place; the other bodies the
-replay's):
+| Body | Faces (replay / file) | Volume difference | Largest distance | First departure |
+|---|---|---|---|---|
+| plug | 41 / 35 | 5.1e-6 | 0.0057 mm | the roundings #106 (+2) and #107 (+4) |
+| ring | 9 / 9 since mitcad#5255 (10 / 9 before) | -8.9e-14 | 0.0000066 mm | the full round #139, joined since mitcad#5255 |
+| nut | 445 / 434 | -8.7e-6 | 0.4212 mm (its points) | the circular pattern #138 (+11), mitcad#3375 |
+| housing | 51 / 51 | 4.5e-4 (11.2 mm³ more) | 0.0073 mm | the rounding #27, within the tolerance |
+| core, sixth body | the file's | within 1e-5 | 0.0006 mm or less | — |
 
-| Body | Faces (replay / file) | Volume difference | Where to look |
-|---|---|---|---|
-| ring | 10 / 9 | 9e-14 | its only rounding, #139 |
-| plug | 48 / 35 | 5.1e-6 | faces in pieces; not yet traced |
-| nut | 445 / 434 | -8.7e-6 | faces in pieces; not yet traced |
-| housing | 51 / 51 | 4.5e-4 (11.2 mm³ more) | the rounding #27 |
-| core, sixth body | the file's | within 1e-5 | — |
+The items below are numbered as the report and the row number them (the
+trace's own item numbers are one or two higher).
 
-- The ring is a revolution of three regions of one sketch (#5) and one
-  rounding (#139) of radius 0.5 along both edges of a lip 1 mm tall: a full
-  round. The revolution should have the file's nine faces: the regions
-  are made one face before they turn, the pieces of one line are joined
-  after it, and the import names the lip's top as one face. The full round takes the lip's outer
-  cylinder away; the file keeps its rounding as one half torus, nine faces
-  again. The replay's tenth face is most likely the round's two quarter
-  tori left apart. Both close round the revolution's axis and meet along a
-  circle round it. The join does not keep such pieces apart by its
-  rounding rule (the edge runs along the rounding, mitcad#4762). That
-  leaves OCCT's merge of two faces closed round their surface, which left a
-  cylinder's two closed bands apart in 916fb62a above. The body trace
-  (below) tells which.
-- The housing's faces are the file's, but its volume is 11.2 mm³ more.
-  Its rounding #27 changes the body 22 % differently from the file's
-  state, by volume, while the geometric check finds its new faces on the
-  file's within 0.01 mm; #143 (6 %) and #30 (1 %) also differ. The trace's
-  `measures` lines of these items give where the material differs.
+- The ring: its revolution keeps the file's nine faces up to its only
+  rounding, #139, radius 0.5 along both edges of a lip 1 mm thick: a full
+  round. The kernel builds two quarter tori of 105.20 mm² each, both closed
+  round the revolution's axis (their seams), meeting along the circle in
+  the middle of the lip's end, where the file keeps one half torus of
+  210.40 mm². That circle is the torus's outer equator, where its
+  parameter round the tube starts again; the join placed the two pieces
+  side by side in the torus's parameters (v 4.71 to 6.28 and 6.28 to
+  7.85), and OCCT's merge still left them apart ("faces on one surface left
+  in pieces by the merge (2 faces on one torus)"), as it did with the
+  closed faces cut in two first. The band join, which builds one face from
+  such pieces' two rims with the healing putting the seam in, took only
+  cylinders; since mitcad#5255 it takes pieces on one torus that each close
+  round its axis (`band_groups`, `closed_round` in
+  `geometry/src/face_join.cpp`). The healing takes the torus's side from
+  the rims' directions, and the joined face must have the pieces' area.
+  Test: `geometry.join_full_round_ring`. In bundle-dev-1064 the join's
+  trace has "a band of 2 faces on a torus of radii 21 and 0.5 joined into
+  one face" at #139, and the ring has the file's 9 faces.
+- The plug leaves its state at the rounding #106, of two edges between a
+  side and an end. Each rounding is a torus face and a walked B-spline
+  piece of 57.10 mm² beside it, which the conversion of walked faces leaves
+  a spline: it lies on no surface about the two axes and one direction
+  beside it within 0.0001 mm, none within 0.01 mm. The file's state has one
+  torus face of 651.86 mm² there (594.75 + 57.10). +2. The rounding #107
+  along a chain of eight edges across that end then makes, on each side,
+  three B-spline pieces on surfaces of their own whose ends meet within
+  1.2e-7 mm (25.85, 43.96 and 43.96 mm²), where the file has one B-spline
+  face of 113.72 mm², and cuts #106's spline piece to 19.13 mm² beside its
+  torus (479.99 mm², the file's 499.13 mm²). +4. The join joins pieces of
+  one surface or of copies of one; consecutive pieces of a walk on surfaces
+  of their own it leaves apart ("two pieces of one B-spline surface left
+  apart (other surfaces …)"). Two fixes would bring the plug to the file's
+  faces: the conversion of #106's walked piece onto the torus of its own
+  rounding beside it, and a join of a walk's consecutive pieces into one
+  surface. Neither is made yet; the row keeps their 6 faces.
+- The nut's thread is cut into other pieces than the file's from its sweep
+  on (#9: 146 faces against the state's 720; #24: 439 against 391, the
+  file's states holding many pieces of less than 0.05 mm²), so its face
+  counts compare different splits of the same surfaces until the circular
+  pattern #138. The pattern is first tried on the replay's nut of 450
+  faces against the file's 428. Neither of its definitions is the file's:
+  the copies of the cut #136 alone come 2.4 % off the file's change by
+  volume, with #137's rounding 2.8 %, a copy's face up to 0.36 mm from the
+  file's in both (the copies' rounding needs an edge the original lacks;
+  mitcad#3375 has it). The import then takes the file's state before the
+  pattern (the base feature "brings the bodies to the file's state before"
+  it) and patterns that. The result has the body's volume within 5.2e-4
+  and 445 faces against 434, and no later item changes the nut. So the nut's
+  0.4212 mm comes from the pattern's copies: the replay's samples at most
+  0.4212 mm from the file's body, at the nut's top rim, and the file's at
+  most 0.2689 mm from the replay's. The faces only in the replay's result are
+  the copies' unrounded ends and sides (4 cylinders of 106.43 mm², planes
+  of 1.86, 0.36 and 0.35 mm²), ten cylinder slivers of less than
+  0.0005 mm² and their neighbours, where the file's copies have the
+  rounding's B-spline pieces (4.84, 4.17, 6.51, 3.92, 3.48 mm² and less).
+  The row keeps the 11 faces until mitcad#3375 builds the copies.
+- The housing leaves its state at the rounding #27, along the thread's
+  crest up to the groove's floor: its change takes 34.73 mm³ away where the
+  file's takes 46.87 mm³, while its 7 new faces (8945.3 mm²) lie on the
+  file's 13 (8943.0 mm²) within 0.01 mm. The 12.1 mm³ are an average of
+  1.4 µm over those faces, the thread's flanks rebuilt by the rounding; the
+  body keeps the difference to the end (11.2 mm³), its surfaces within
+  0.0073 mm of the stored ones. Within the import's geometric tolerance:
+  no fix.
 
-The row's `body trace:` (mitcad#5255, `f3d_design_body_trace` in
+A row's `body trace:` (mitcad#5255, `f3d_design_body_trace` in
 `tools/cli/f3d-design-rows.cmake`) prints, in the bundle check's log, each
 body's measures and the trace's lines telling where it leaves its history
 state: the items' face counts and measures against their states', the faces
 only in the replay or the state, and the faces on one surface the join left
-apart. The row's values are lowered to that check's measures, and each cause
-is named here from its lines.
+apart. db73863f's row no longer has it, its causes named above.

@@ -337,6 +337,10 @@ fn a_finish_of_the_sheet_has_no_leader() {
             text: Some("Ra 6.3".to_owned()),
             ..SurfaceFinish::default()
         }),
+        style: Default::default(),
+        table: None,
+        color: None,
+        text_color: None,
     };
     note.check().unwrap();
     let laid = lay_out_note(&note, H);

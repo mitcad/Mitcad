@@ -826,3 +826,105 @@ fn a_wall_on_a_joined_cap_of_coplanar_panels_is_its_panels_boundary() {
     .unwrap();
     assert!(answer.get("boundary").is_none(), "{answer}");
 }
+
+/// A Lofted Flange's front and back faces (mitcad#5356), one for each
+/// region of the transition, are its one panel's surface (Sheet Cut's Face,
+/// the Flat Pattern's Fixed Face); its walls name no domain.
+#[test]
+fn a_lofted_flanges_faces_are_its_panels_surface() {
+    let panel = SheetDomainRef::Panel(PanelId {
+        feature: uid("F5"),
+        slot: 0,
+    });
+    for name in [
+        "F5:lofted_front(0)",
+        "F5:lofted_back(7)",
+        "F5:lofted_front(3)#1",
+        "F9:inst1(F5:lofted_back(2))",
+    ] {
+        assert_eq!(parse_face(name), Some(PickedFace::Surface(panel)), "{name}");
+    }
+    for name in [
+        "F5:lofted_start(0)",
+        "F5:lofted_first(1)",
+        "F5:lofted_front(x)",
+    ] {
+        assert_eq!(parse_face(name), None, "{name}");
+    }
+}
+
+/// [`panel_beside_bend`]'s panel as a Contour Roll's of F3 (mitcad#5356):
+/// a line along the axis at 50 from it, then a quarter arc, rolled a
+/// quarter turn about the z axis. Its section's curves are c1 and c2 (the
+/// front), c3 (across the profile's end), c4 and c5 (the back) and c6
+/// (across its start).
+fn rolled_state() -> SheetState {
+    let mut state = panel_beside_bend();
+    state.joins.clear();
+    let arc = std::f64::consts::FRAC_PI_2 * 9.0;
+    state.charts[0].embedding = SheetEmbedding::Rolled(RolledEmbedding {
+        centre: [0.0, 0.0, 0.0],
+        axis: [0.0, 0.0, 1.0],
+        radial_start: [1.0, 0.0, 0.0],
+        angular_direction: [0.0, 1.0, 0.0],
+        angle_extent: std::f64::consts::FRAC_PI_2,
+        neutral_radius: 51.0,
+        pieces: vec![
+            RolledPiece {
+                start: [50.0, 0.0],
+                end: [50.0, 40.0],
+                centre: None,
+                sweep: 0.0,
+                from: 0.0,
+                to: 40.0,
+            },
+            RolledPiece {
+                start: [50.0, 40.0],
+                end: [60.0, 50.0],
+                centre: Some([60.0, 40.0]),
+                sweep: -std::f64::consts::FRAC_PI_2,
+                from: 40.0,
+                to: 40.0 + arc,
+            },
+        ],
+        material_left: false,
+        k_factor: 0.5,
+        path: Vec::new(),
+    });
+    state
+}
+
+/// The faces a Contour Roll's revolve names after the front's and the
+/// back's curves of its section are its panel's surface (mitcad#5356);
+/// the section's ends, the roll's start and end and another feature's
+/// faces are not.
+#[test]
+fn a_contour_rolls_front_and_back_faces_are_its_panels_surface() {
+    let state = rolled_state();
+    let panel = json!(SheetDomainRef::Panel(beside_panel()));
+    for face in [
+        "F3:side(c1)",
+        "F3:side(c2)",
+        "F3:side(c4)#1",
+        "F3:side(c5)",
+        "F8:inst1(F3:side(c2))",
+    ] {
+        let answer = reference(&state, 2.0, Some(face), None, None).unwrap();
+        assert_eq!(answer["domain"], panel, "{face}: {answer}");
+        assert!(answer.get("boundary").is_none(), "{face}: {answer}");
+    }
+    for face in [
+        "F3:side(c3)",
+        "F3:side(c6)",
+        "F3:side(c7)",
+        "F3:start(r{c1,c2,c3,c4,c5,c6})",
+        "F4:side(c1)",
+    ] {
+        assert!(
+            reference(&state, 2.0, Some(face), None, None).is_err(),
+            "{face}"
+        );
+    }
+    // A flat sheet's faces named so are no sheet picks.
+    assert!(reference(&panel_beside_bend(), 2.0, Some("F3:side(c1)"), None, None).is_err());
+}

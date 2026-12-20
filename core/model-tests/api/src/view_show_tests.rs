@@ -25,6 +25,14 @@ fn display(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "document"}))["display"].clone()
 }
 
+/// The `show` of the three kinds View › Show had before mitcad#5530 (the
+/// finer kinds: `view_show_5530_tests.rs`).
+fn three_kinds(doc: &Document<MockKernel>) -> Value {
+    let show = display(doc)["show"].clone();
+    json!({"origins": show["origins"], "construction": show["construction"],
+           "sketches": show["sketches"]})
+}
+
 fn undo_label(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "document"}))["undo"].clone()
 }
@@ -73,7 +81,7 @@ fn view_show_hides_kinds_without_changing_light_bulbs() {
     );
     assert_eq!(undo_label(&doc), "Hide All Construction");
     assert_eq!(
-        display(&doc)["show"],
+        three_kinds(&doc),
         json!({"origins": true, "construction": false, "sketches": true})
     );
     assert_eq!(light_bulbs(&doc), bulbs, "no light bulb changes");
@@ -84,7 +92,7 @@ fn view_show_hides_kinds_without_changing_light_bulbs() {
     );
     assert_eq!(undo_label(&doc), "Hide All Origins, Hide All Sketches");
     assert_eq!(
-        display(&doc)["show"],
+        three_kinds(&doc),
         json!({"origins": false, "construction": false, "sketches": false})
     );
     assert_eq!(light_bulbs(&doc), bulbs);
@@ -96,7 +104,7 @@ fn view_show_hides_kinds_without_changing_light_bulbs() {
     // Undo takes the steps back one at a time.
     doc.undo();
     assert_eq!(
-        display(&doc)["show"],
+        three_kinds(&doc),
         json!({"origins": true, "construction": false, "sketches": true})
     );
     doc.undo();

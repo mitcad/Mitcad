@@ -3,7 +3,10 @@
 // mitcad#539): a block's side turned a quarter about the edge it has on the
 // X axis, to two sides and a full turn; a ring's top turned about a line
 // in its plane outside it, its hole kept; faces that are not planar, not
-// there, crossed by the axis or pierced by it refused.
+// there, crossed by the axis or pierced by it refused. Up to an object
+// (mitcad#5751): the reported split tube's face turned up to the other
+// piece's turned end, a block's side up to a plane, a face and a body, and
+// targets the turn never reaches refused.
 
 #include <cmath>
 #include <string>
@@ -16,11 +19,13 @@
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 
 #include "check.hpp"
 #include "mitcad/geometry/face_revolve.hpp"
 #include "mitcad/geometry/naming.hpp"
+#include "mitcad/geometry/transform.hpp"
 
 namespace test {
 namespace {
@@ -155,12 +160,139 @@ void test_refusals() {
                     "must be greater than zero"));
 }
 
+// Up to an object (mitcad#5751).
+
+// The upper piece of a split tube turned by `angle` about the line through
+// (0, 0, 70) along X (Move's rotation of the reported design).
+ShapePtr turned_about_split_edge(const Shape& shape, double angle) {
+  Affine map;
+  const double c = std::cos(angle);
+  const double s = std::sin(angle);
+  map.linear = {{{1.0, 0.0, 0.0}, {0.0, c, -s}, {0.0, s, c}}};
+  map.translation = {0.0, 70.0 * s, 70.0 * (1.0 - c)};
+  return move_shape(shape, map);
+}
+
+// The reported case (MitCad Cloud report #2202): a hollow rectangular tube
+// (60 x 64 outside, 36 x 42 inside from (12, 12)) split at z = 70, its
+// upper piece turned by 37 degrees about the split face's edge on the X
+// axis line at z = 70, the lower piece's split face (which touches the
+// axis along that edge) turned up to the upper piece's facing end: the
+// wedge between them, the same solid as the face turned by the angle
+// itself (Pappus: the angle times the face's first moment about the
+// axis), its far cap on the upper piece's end. The same at 30 degrees, up
+// to the end's plane continued past its edges and up to the upper piece as
+// a body. The bodies stay as they were.
+void test_split_tube_up_to_the_turned_end() {
+  Region ring = rectangle(1, 0, 0, 60, 64);
+  ring.loops.push_back(rectangle(5, 12, 12, 36, 42).loops.front());
+  const ShapePtr lower = extrude("F2", {ring}, 0, 70);
+  const ShapePtr upright = extrude("F4", {ring}, 70, 130);
+  const std::string face = end_cap("F2", 1);
+  const std::string end = face_name("F3", "end", face);
+  const gp_Ax1 axis(gp_Pnt(0.0, 0.0, 70.0), gp_Dir(1.0, 0.0, 0.0));
+  // The face's first moment about the axis (its distance from it is y).
+  const double moment = 60.0 * 64.0 * 32.0 - 36.0 * 42.0 * 33.0;
+  const double centre = moment / (60.0 * 64.0 - 36.0 * 42.0);
+  for (const double degrees : {37.0, 30.0}) {
+    const double angle = degrees * kPi / 180.0;
+    const ShapePtr upper = turned_about_split_edge(*upright, angle);
+    FaceRevolveSpec spec = spec_of(face, axis, 0.0);
+    Target facing;
+    facing.kind = Target::Kind::Face;
+    facing.body = upper;
+    facing.face = start_cap("F4", 1);
+    spec.target = facing;
+    const ShapePtr bend = revolve_face(*lower, spec);
+    CHECK(BRepCheck_Analyzer(bend->occt()).IsValid());
+    CHECK_NEAR(volume_of(*bend), angle * moment);
+    CHECK(faces_named(*bend, face_name("F3", "start", face)) == 1);
+    CHECK(faces_named(*bend, end) == 1);
+    CHECK(face_middle(*bend, end).Distance(gp_Pnt(30.0, centre * std::cos(angle),
+                                                   70.0 + centre * std::sin(angle))) < 1e-6);
+    CHECK(faces_named(*bend, face_name("F3", "unreached", face)) == 0);
+    // The angle control: the same solid.
+    const ShapePtr by_angle = revolve_face(*lower, spec_of(face, axis, angle));
+    CHECK_NEAR(volume_of(*by_angle), volume_of(*bend));
+    // Up to the upper piece as a body: its first face reached is that end.
+    Target body;
+    body.kind = Target::Kind::Body;
+    body.body = upper;
+    spec.target = body;
+    CHECK_NEAR(volume_of(*revolve_face(*lower, spec)), angle * moment);
+  }
+  CHECK_NEAR(volume_of(*lower), (60.0 * 64.0 - 36.0 * 42.0) * 70.0);
+}
+
+// The block's side at y = 0 (touching the X axis along its edge) turned
+// about the X axis (from +z towards -y) up to the plane through the axis at
+// 60 degrees: a sixth of the cylinder of radius 20. About the line at
+// z = -5 up to a block below z = -5, as a body, as its top face and as the
+// top's plane: a quarter of the ring of radii 5 and 25 each time. Up to a
+// plane the turn never reaches and a block beside it: refused in words, as
+// are a second angle and an offset with a target.
+void test_up_to_plane_face_and_body() {
+  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, 0, 20);
+  const std::string face = side("F2", 1, 0);
+  const double a = kPi / 3.0;
+  FaceRevolveSpec spec = spec_of(face, kXAxis, 0.0);
+  Target plane;
+  plane.plane = gp_Pln(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, -std::cos(a), -std::sin(a)));
+  spec.target = plane;
+  const ShapePtr sixth = revolve_face(*block, spec);
+  CHECK(BRepCheck_Analyzer(sixth->occt()).IsValid());
+  CHECK_NEAR(volume_of(*sixth), kPi / 6.0 * 20.0 * 20.0 * 60.0);
+  CHECK(face_middle(*sixth, face_name("F3", "end", face))
+            .Distance(gp_Pnt(30.0, -10.0 * std::sin(a), 10.0 * std::cos(a))) < 1e-6);
+
+  const gp_Ax1 lower(gp_Pnt(0.0, 0.0, -5.0), gp_Dir(1.0, 0.0, 0.0));
+  const ShapePtr below = extrude("F5", {rectangle(1, -10, -40, 80, 38)}, -30, -5);
+  const double quarter = kPi / 4.0 * (25.0 * 25.0 - 5.0 * 5.0) * 60.0;
+  FaceRevolveSpec down = spec_of(face, lower, 0.0);
+  Target body;
+  body.kind = Target::Kind::Body;
+  body.body = below;
+  down.target = body;
+  CHECK_NEAR(volume_of(*revolve_face(*block, down)), quarter);
+  Target top;
+  top.kind = Target::Kind::Face;
+  top.body = below;
+  top.face = end_cap("F5", 1);
+  down.target = top;
+  CHECK_NEAR(volume_of(*revolve_face(*block, down)), quarter);
+  Target top_plane;
+  top_plane.plane = gp_Pln(gp_Pnt(0.0, 0.0, -5.0), gp_Dir(0.0, 0.0, 1.0));
+  down.target = top_plane;
+  CHECK_NEAR(volume_of(*revolve_face(*block, down)), quarter);
+
+  // Never reached: a plane far above, a block far beside the turn.
+  Target far_plane;
+  far_plane.plane = gp_Pln(gp_Pnt(0.0, 0.0, 100.0), gp_Dir(0.0, 0.0, 1.0));
+  down.target = far_plane;
+  CHECK(throws_with([&] { revolve_face(*block, down); }, "does not cut across the whole profile"));
+  Target beside;
+  beside.kind = Target::Kind::Body;
+  beside.body = extrude("F6", {rectangle(1, 200, 0, 20, 20)}, 0, 20);
+  down.target = beside;
+  CHECK(throws_with([&] { revolve_face(*block, down); }, "does not cut across the whole profile"));
+
+  down.target = top;
+  down.target->offset = 1.0;
+  CHECK(throws_with([&] { revolve_face(*block, down); }, "one side and no offset"));
+  down.target->offset = 0.0;
+  down.angle2 = 0.5;
+  CHECK(throws_with([&] { revolve_face(*block, down); }, "one side and no offset"));
+  CHECK(block->face_count() == 6);
+}
+
 } // namespace
 
 void face_revolve_tests() {
   guarded("test_block_side_turned", test_block_side_turned);
   guarded("test_annular_face_keeps_its_hole", test_annular_face_keeps_its_hole);
   guarded("test_refusals", test_refusals);
+  guarded("test_split_tube_up_to_the_turned_end", test_split_tube_up_to_the_turned_end);
+  guarded("test_up_to_plane_face_and_body", test_up_to_plane_face_and_body);
 }
 
 } // namespace test

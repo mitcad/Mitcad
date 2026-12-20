@@ -39,9 +39,20 @@
 # place); it stayed a B-spline. A walked piece of a rounding exactly on the
 # torus of the kernel's piece beside it now goes on that torus through the
 # walked faces' conversion, for the join to make one face of the rounding
-# as the file has (mitcad#4927); the row stays until the designs test
-# reads it lower.
-face difference: 1
+# as the file has (mitcad#4927). In the check that brought it (16.12.2026)
+# the piece went on that torus, and was then left as a piece apart from the
+# torus beside it: the piece lies under a slot cut through the wall down to
+# the rounding's contact circle, and at the ends of the edges between the
+# pieces the wall, the slot's floor and the slot's rounded side meet, not on
+# one surface, which the conversion and the join take for the rounding's
+# contact passing onto another face (mitcad#4542). The contact runs on
+# along the wall's circle there (the floor meets the wall on it), and such
+# pieces now go on one torus and are joined (contact_runs_on, mitcad#4927).
+# In the check of 18.12.2026 (dev with mitcad#4927's last round) #31's
+# piece is on its torus and joined with the kernel's pieces into one face
+# of the rounding: the final body has the file's 147 faces, and the row
+# reads no face difference (mitcad#5545).
+face difference: 0
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38
 volume tolerance: 1e-4
 check time: 6

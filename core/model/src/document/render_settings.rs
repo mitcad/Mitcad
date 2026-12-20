@@ -174,6 +174,7 @@ impl<K: Kernel> Document<K> {
         if render.shots.iter().any(|other| other.name == shot.name) {
             return Err(invalid(format!("a shot is named {} already", shot.name)));
         }
+        self.check_shot_display_state(&shot, None)?;
         let label = format!("Add Shot {}", shot.name);
         let id = shot.id.clone();
         self.apply_with(|state| {
@@ -207,6 +208,7 @@ impl<K: Kernel> Document<K> {
         {
             return Err(invalid(format!("a shot is named {} already", next.name)));
         }
+        self.check_shot_display_state(&next, Some(shot))?;
         let label = if next.name != shot.name {
             format!("Rename Shot {} to {}", shot.name, next.name)
         } else {
@@ -228,6 +230,25 @@ impl<K: Kernel> Document<K> {
             Ok((label, (), false))
         })?;
         Ok(())
+    }
+
+    /// A shot's Display State (mitcad#5538) is one the design has; a shot
+    /// whose state was deleted keeps its name while it is edited otherwise
+    /// (`before`), so that moving its camera is not refused.
+    fn check_shot_display_state(
+        &self,
+        shot: &Shot,
+        before: Option<&Shot>,
+    ) -> Result<(), ModelError> {
+        match &shot.display_state {
+            Some(name)
+                if self.display_state(name).is_none()
+                    && before.is_none_or(|b| b.display_state.as_ref() != Some(name)) =>
+            {
+                Err(invalid(format!("there is no display state {name}")))
+            }
+            _ => Ok(()),
+        }
     }
 
     fn shot_index(&self, id: &str) -> Result<usize, ModelError> {

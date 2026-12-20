@@ -479,6 +479,7 @@ vcpkg_from_github(
         3983-chfi3d-consumed-short-edge-whose-neighbours-traces-cross-outside-the-face.patch
         3972-chfi3d-chamfer-free-end-at-a-cut-breaking-its-loop.patch
         3818-bopalgo-removefeatures-trims-and-retry-stopped-by-a-user-break.patch
+        3818-intpatch-singular-boundary-sampling.patch
         3739-chfi3d-seam-and-notch-edge-as-one-boundary-at-a-pieces-end.patch
         3991-brepoffset-thick-solid-faces-put-aside.patch
         3898-geomfill-gordon-rational-network-with-polynomial-curves-and-unequal-contact-weights.patch
@@ -598,6 +599,26 @@ vcpkg_from_github(
         4895-chfi3d-rolled-cut-pieces-past-the-lips-generated-by-the-rounded-edge.patch
         4991-chfi3d-rounding-over-a-convex-face-narrower-than-its-radius.patch
         5276-chfi3d-roundings-of-a-narrow-face-meet-on-its-middle-line.patch
+        5449-chfi3d-run-on-piece-wholly-past-the-end-cut-before-its-singular-section.patch
+        5452-chfi3d-contact-onto-a-tangent-face-looks-at-the-edges-near-it-first.patch
+        5580-chfi3d-consumed-stripe-corner-curves-meet-within-their-tolerances.patch
+        5400-chfi3d-fin-full-round-ends-at-its-root.patch
+        4997-chfi3d-tight-corner-beside-a-cylinder-along-it.patch
+        4956-bopalgo-removefeatures-rounding-between-kept-faces-not-grown-round.patch
+        5583-projlib-cone-apex-u-and-bopalgo-section-curves-on-shared-edges.patch
+        5461-chfi3d-fillet-build-speed.patch
+        4974-brepoffset-thickening-wall-between-an-edge-and-its-offset-of-another-range.patch
+        5549-chfi3d-piece-past-a-seam-takes-the-quasi-angular-sections-of-the-piece-before.patch
+        5541-chfi3d-run-across-a-tangent-edge-not-walked-past-the-end-of-the-narrow-face-s-surface.patch
+        5635-extrema-inttools-intpatch-thread-faces-in-a-parallel-boolean.patch
+        5266-breplib-extendface-periodic-face-grown-below-its-start-where-it-borders-the-gap.patch
+        5650-chfi3d-ride-search-skips-contacts-whose-lines-lie-apart.patch
+        chfi3d-arc-point-index-kind.patch
+        5517-brepoffset-crease-corner-searched-near-its-vertex-first.patch
+        5169-chfi3d-corner-plate-curves-past-twice-the-stripes-at-the-vertex.patch
+        5660-brepfilletapi-slot-mouth-pieces-on-the-blend-s-own-surface.patch
+        5700-hlr-hidden-part-not-kept-seen-for-its-middle-point-alone.patch
+        5367-brepoffset-face-rebuilt-after-its-edge-and-degenerated-edge-without-a-root.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

@@ -741,7 +741,7 @@ QJsonObject MainWindow::mcpImport(const QJsonObject& arguments) {
   return answer;
 }
 
-QJsonObject MainWindow::mcpRender(const QJsonObject& arguments) const {
+QJsonObject MainWindow::mcpRender(const QJsonObject& arguments) {
   Q_ASSERT(QThread::currentThread() == thread());
   // A read of the design at the marker (mitcad#1487), as model_query: also
   // with a sketch or command open; the window's view plays no part.
@@ -758,14 +758,38 @@ QJsonObject MainWindow::mcpRender(const QJsonObject& arguments) const {
       refuse(reason);
     }
   }
-  // The headless server's picture (core/ffi/src/mcp/render.rs).
-  QJsonObject result;
+  // The headless server's picture (core/ffi/src/mcp/render.rs), drawn as
+  // a model job (mitcad#5519), as a long model_query is (mitcad#2540): a
+  // large design, a large size or several views drew for long on the UI
+  // thread, and the window stopped drawing until the picture was done. The
+  // window draws meanwhile and shows the progress (the body being drawn)
+  // with its Cancel; the client's notifications/cancelled cancels it too
+  // (LiveServer), and the call then answers "the computation was canceled"
+  // (ComputationCancelled); the picture stops before its next body or
+  // drawing. Other model requests to the design are answered busy while it
+  // runs (mcpRefuseBusy). A short picture's job ends before the progress
+  // is due and logs nothing.
+  const QByteArray request = compactJson(arguments);
+  const QByteArray id = m_mcpDocumentId.toUtf8();
+  const QByteArray file = path.toUtf8();
+  Document& document = *m_document;
+  rust::String drawn;
+  bool done = false;
   try {
-    result = parseObject(idleDocument().mcp_render(rustStr(compactJson(arguments)), rustStr(m_mcpDocumentId.toUtf8()),
-                                                   rustStr(path.toUtf8())));
+    done = runJob(
+        QStringLiteral("model_render"), tr("Drawing a picture of the design"),
+        [&document, &request, &id, &file, &drawn](ModelJob& job) {
+          const AttachedJob attached(document, job);
+          drawn = document.mcp_render(rustStr(request), rustStr(id), rustStr(file));
+        },
+        JobLog::WhenSlow);
   } catch (const std::exception& error) {
     refuse(modelText(error));
   }
+  if (!done) {
+    throw ComputationCancelled();
+  }
+  QJsonObject result = parseObject(drawn);
   if (result.contains(QStringLiteral("error"))) {
     const QString error = result.take(QStringLiteral("error")).toString();
     refuseWith(error, result);

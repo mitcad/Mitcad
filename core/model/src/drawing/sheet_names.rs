@@ -59,6 +59,7 @@ mod tests {
             exported: 0,
             defaults: Default::default(),
             cut_sheet: None,
+            drafting: Default::default(),
         }
     }
 

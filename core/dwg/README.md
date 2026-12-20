@@ -69,6 +69,85 @@ as the specification reads: the BLL width, entity colours with RGB
 or colour book flags, `MESH` entities, polyface and polygon meshes,
 surfaces, and the text form of R2004-R2010 drawings.
 
+
+The 2D sample drawings of `mitcad_testfiles/dwg/samples/` (R2007, R2010
+and R2018; mitcad#4752, mitcad#5130), read byte by byte, checked the 2D
+annotation objects' layouts and corrected these:
+
+- **Multileader styles of R2007** have the text angle type (175) and the
+  always-left-align bit (297) already; the attachment directions (271 to
+  273) come with R2010. Multileaders of R2007 read as the decoder had them
+  (36 of them); none of R2010 or later was in the samples.
+- **Tables of R2007** store each cell's text as a typed value after the
+  cell's overrides (a BL before it, then the value's flags, type, data,
+  unit type, format and the text shown; a field's cell stores no data and
+  no text), with no text of its own; a cell's override of its alignment
+  is a BS; each text cell has one handle after the table's block and
+  style, its field object's. All four tables read to their data's end.
+  Their proxy graphics are a transform, texts and polylines.
+- **Table styles of R2010 on** are cell styles: a version byte, the
+  description, flags, a template, the table's own cell style (its margins
+  the style's), then the title's, header's and data's, each with its
+  background (the color method 0xC8 for none), content format (text
+  style, height, alignment, color), margins and borders by edge. All 16
+  read to their data's end; those of R2007 read as the specification has
+  them.
+- No sample has a table of R2010 or later: that layout (a table content)
+  is read as the specification gives it, not yet checked against a
+  drawing. Read and written so since mitcad#4877: a cell's own overrides
+  of its style (a cell style, before its style's id) and the formatted
+  table data's (before the merged ranges), the short of 38 after the
+  content, and at least one row range (the table at its place, from its
+  first row to its last); R2010's bit after the unknown long is true.
+- **Multileader styles of R2010 on** hold the top attachment before the
+  bottom one, as the specification orders them; a style of R2007 is laid
+  out in the new format (its text angle type and always-left alignment)
+  only with the extended data of the application `ACAD_MLEADERVER`
+  (1070: 2), which the writer gives it, making the application when the
+  drawing has none (mitcad#4877).
+- **Leaders** end with the fields the specification gives after the hook
+  line and the arrowhead (from R2000 a short and two bits; up to R14 the
+  arrow's type and size and more); the writer wrote none of them before
+  mitcad#4877, and the reader reads past them where they read.
+- **Fields (`FIELD`) and the field list (`FIELDLIST`)** of R2007 and
+  R2013 (mitcad#5155) were read byte by byte from `dwg/samples/a/`'s
+  `blocks_and_tables_-_imperial.dwg` (142 fields), `-_metric.dwg` (162)
+  and `architectural_-_annotation_scaling_and_multileaders.dwg` (66), all
+  R2007, and `dwg/eurotruss/BLK-31.dwg` (3, R2013): every one reads to
+  its data's end with no string left and less than a byte of handles. A
+  field: its evaluator (TV), code (TV), child fields (BL, a hard owner
+  handle each), objects (BL, a handle each), no format string (from
+  R2007), its evaluation option, filing option, state and evaluation
+  status flags and evaluation error code (BL each; 63, 0 in every
+  sample), error message (TV, always empty), its value, its value's text
+  (TV) and that text's length (BL), its data sets (BL, each a key, TV,
+  and a value). A typed value: flags and type (BL each), its data unless
+  the flags' first bit is set (types 0 and 1 a BL, 2 a BD, 4 a byte
+  count, BL, and UTF-16 bytes ending in a zero in the data stream, not a
+  TV; 8 the same count and bytes; 64 a handle from the handle stream
+  where it stands), unit type (BL), format (TV) and the text shown (TV).
+  The samples' values are of the types 0, 1, 2, 4, 8 and 64 only; 16, 32,
+  128 and 512 are read as the specification gives them, unchecked, and a
+  result buffer (256), whose layout the specification does not give, as
+  a buffer: its byte count and bytes (mitcad#4877). A field list: its count (BL), a bit
+  (clear in all four) and a soft pointer per field. The evaluators were
+  `_text`, `AcExpr`, `AcObjProp`, `AcObjProp.16.2`, `AcSm` and `AcVar`.
+  No sample of R2004 has a field: fields of R2004 are read in the
+  specification's layout (mitcad#4877), unchecked against a drawing: a
+  format string (TV, DXF 4) after the objects, and typed values of their
+  data type (BL) and data only (a string as a TV); a field or list that
+  does not read so is kept as stored.
+- **What a field shows:** a text field (`_text`) holds no value: its code
+  (`%<\_FldIdx 0>%`, `%<\_FldIdx 0>%-%<\_FldIdx 1>%`) names its
+  children, and its text is the code with each child's value text put
+  in. The R2007 tables' field cells (the last column of the four tables,
+  7 or 8 rows each: `AcExpr` fields such as `\AcExpr (G3*H3)` shown as
+  `$378.00`) store no text; their fields are also the cells' MTEXT's in
+  the table's block (its extension dictionary's `ACAD_FIELD`). Texts,
+  multiline texts and attributes whose fields have a value (155 in the
+  three R2007 samples) already store that value's text as their own; only
+  attribute definitions whose fields have none keep their default.
+
 ## Versions and containers
 
 | Version | Id | Container |
@@ -81,7 +160,62 @@ Releases before R13 and drawings saved with a password (encrypted data)
 are refused with a message.
 
 - **Reed-Solomon (R2007):** the code is systematic, so the reader takes
-  the data bytes and ignores the parity (it corrects no errors).
+  the data bytes and ignores the parity (it corrects no errors). Found on
+  the format's own drawings (`r2007::Code`): byte i of a code word is the
+  coefficient of x^i, the data first and the parity after it, the word
+  vanishing at α^1 to α^(255 - k), α = x; the file header and the system
+  pages over GF(256) of 0x169 (16 parity bytes), the data pages over
+  GF(256) of 0x11d (4 parity bytes).
+- **The R2007 file** as the format's own drawings have it: the file
+  header's data (0x110 bytes, compressed) after 0x20 bytes (a CRC, a
+  key, the compressed data's CRC, its size), the whole repeated as many
+  times as three code words hold, the rest of the 0x400 bytes and of the
+  pages' unused room filled with bytes that differ from file to file; a
+  copy of those 0x400 bytes at the end. The page map and its copy at the
+  pages' start, the section map and its copy after the data pages; a
+  system page has room for twice its data uncompressed (at least four
+  code words) and its compressed data repeated as many times as that
+  holds (the header's repetition fields). Data pages are numbered from 3;
+  a compressed section's page holds its data's size, not the page size,
+  coded and interleaved; a plain section's page (encoding 1) holds its
+  data as it is, the page sized as if coded. The checksums and CRCs read
+  their data in an order of their own (`r2007::crc_order`: each 8 bytes
+  as bytes 6, 7, 4, 5, 2, 3, 0, 1, then 4 left as 2, 3, 0, 1, the rest as
+  it is). Their seed of n bytes is n * 0x343fd + 0x269ec3 and that once
+  more, the second in the high half over the first. A page's checksum is
+  the page checksum of its data uncompressed seeded with the seed's low
+  half; its CRC (the entry's last field), and the maps' (the file
+  header's 0x10 and 0x80 for the page map compressed and not, 0xd0 and
+  0xa8 for the section map), is the 64-bit CRC of 0xAD93D23594C935A9
+  reflected, of the bytes as stored, its register starting at the seed's
+  complement, not complemented at the end. The file header's CRC (0x108)
+  is ECMA-182's (not reflected) of its data with that field zero, from a
+  register the same in every file (0x686a5c74bb328be4); the CRC of its
+  data compressed (0x10 before it) too, from a register that depends on
+  the compressed size only. Checked on every page of
+  the format's own R2007 drawings in `dwg/samples/a` and one more
+  (`r2007::check`). The sections' name hash codes are taken as the files
+  have them.
+- **The R2007 file header's checks** (the specification's 5.2.1, 5.11
+  and 5.12, checked on the format's own R2007 drawings, mitcad#4877):
+  those registers are the specification's second seed of the size
+  (`update_seed2`, the normal CRC complemented at the end), so the CRC
+  of the data as stored is known for every size. The random seed (0x100)
+  makes a table of 0x270 values whose first 0x80 are the padding bytes
+  (the header page's room after its data's copies and after its code
+  words starts with them); each random value taken is two entries, the
+  high half first. In the specification's order the files take the
+  section map's and the page map's CRC seeds (0xe0, 0x20), the check
+  data's two random values and its encoded CRC seed, the encoded CRC
+  seed (0xf8) and the checking sequence's key (0x08 before the data); an
+  encoded seed is a random value with ten bits of the seed (0, at 0xf0)
+  spread in it. The checking sequence's CRC (0x00 before the data) is
+  the normal CRC of the key and the key rotated by its low five bits,
+  from the first seed of 16; the check data (the page's last 0x28
+  bytes) holds the normal and the mirrored CRC of eight values made of
+  the two random values by rotation, the random values and the encoded
+  seed. Where in the table a file's values start differs from file to
+  file (the writer starts after the padding).
 - **R2004 compression:** a copy's offset counts back from the last byte
   written, plus one (offset 0 is the byte just written).
 - **R2007 compression:** literal runs are stored in the byte order of the
@@ -141,7 +275,12 @@ surfaces.
 `datastore`: the segment index, the data index and the data segments'
 records with their objects' handles; a record larger than a segment is a
 blob of pages. The B-rep record of a solid or region is the record whose
-bytes are the binary ASM form.
+bytes are the binary ASM form. The section starts with the signature
+`jard` and a file header of 0x80 bytes, as in every R2013 and R2018
+drawing of the format's own program in `mitcad_testfiles`
+(`datastore::SIGNATURE`; the specification names the field without its
+value). The writer's `Acsd` was reported by a strict reader as a
+signature mismatch (mitcad#4877).
 
 ## 3D content
 
@@ -201,6 +340,62 @@ the bytes its data gives (the section's bytes are zeros past them); an
 R2004 page decompresses into at most 0x7400 bytes or what its section
 still takes; lists counted by a field of the file grow with the data
 read rather than being allocated for the count.
+
+### Recover
+
+`recover::recover` (mitcad#5229) reads what `to_dxf::convert` refuses,
+as far as it can be read, and counts what was damaged (`Damage`, where
+each fault is in its `details`): R13 to R2000, a section past the end of
+the file is read up to it (one that starts past it is missing); R2004
+on, a page whose data checksum fails, or whose data ends early or stops
+decoding (`lz::decompress_partial`), is read as far as it decodes, a
+page not found as a data page is skipped, and when the page or section
+map cannot be read (a file cut short loses them: they come last) the
+data pages are found by a scan of the file and the sections told apart
+by their content (the header's and the classes' sentinels, the objects'
+first word, the object map the section that decodes to the most
+entries). The object map's runs are read up to their faults, the entries
+after one skipped and counted; objects whose own CRC fails are left out,
+unless none passes (a writer that fills the CRC otherwise); and when
+anything was damaged the objects' bytes are walked object by object
+(each one's size and CRC, past a fault the next object whose size and
+CRC hold, and its next one's too), so that the objects the map lost are
+found again. A panic inside is caught and
+said as a file whose data could not be read past its damage. The
+content is then converted as a whole file's (`to_dxf::convert_sections`).
+Tests: `recover_tests.rs` (the test drawing of R2000, R2004 and R2018
+cut at a byte, a page's or the object map's bytes changed; a file
+beyond recovery).
+
+R2007's own container (mitcad#5325, `recover_r2007.rs`) has no page
+headers: where each page belongs is in the section map only, which comes
+last. The file header is read from its first copy (0x80) or its copy in
+the file's last 0x400 bytes, whichever's CRC holds (one with no CRC
+written and its size field 0x70 next); the page map and the section map
+from the first repetition of their data, or of their copy page's (the
+page map's right after it, 0x28 bytes of the file header further on; the
+section map's by its page number, 0xb8), whose CRC holds. With the
+section map, each page of the four sections read is decoded as far as
+it goes (`r2007::decompress_partial`: a literal run the data ends in
+gives its whole 32-byte pieces) and its checksum and CRC are judged when
+written (the test writer `r2007::write` writes zeros: not judged); a
+page the end of the file cuts is read up to it (of interleaved code
+words, the data bytes up to the first missing one), one not in the page
+map or past the end skipped. Without it, the data pages of the page map
+(the maps' own pages left out) are decoded one by one: a page's data
+ends where its zero padding starts (the shortest length from there that
+decodes whole), a page that does not decode is taken as stored as it is,
+and the sections are told apart by their first page's content (the
+header variables' and the classes' sentinels, the objects' first word
+0x0dca or a whole object, the object map's first run with its CRC, or
+cut short by the file's end). A section's later pages follow its first,
+each a page size on: the first page's data rounded up to 0x400 (every
+page size of the format's files and of MitCad's writers, 0x400 to
+0xf800, is a multiple of it). Without the section map only a page the
+file ends in counts as read in part. Tests: `recover_tests.rs` (the test
+writer's R2007 drawing cut in the objects' last page; MitCad's writer's
+cut in the object map's page and in the section map, two bytes of an
+objects page changed, the file header's first copy garbled).
 
 ## Writer
 
@@ -292,6 +487,244 @@ the model space's, and counts the entities of that space it leaves out
 drawing's warnings as `skipped <count> <type> entities`, as the DXF reader
 words them.
 
+## 2D content as DXF's groups
+
+`to_dxf::convert` (mitcad#4752) reads every object of a drawing of any
+version into the groups DXF gives it, as a DXF file's sections
+(`HEADER`, `CLASSES`, `TABLES`, `BLOCKS`, `ENTITIES`, `OBJECTS`), for the
+drafting crate's DXF reader (`mitcad_drafting::dwg`). DXF is the same
+database written as text: the specification lists each field's group
+beside it, and each field goes to that group. Each group's `line` is its
+object's handle.
+
+- `frame.rs`: an object's frame in full (data, string and handle
+  streams, extended data as 1000 groups, proxy graphics) and the common
+  data of entities and objects with every handle.
+- `tables.rs`: block records (with their blocks' own data), layers, text
+  styles, line types (with their texts), named UCSs, applications,
+  dimension styles; the viewport entity headers' records give only
+  their names.
+- `views.rs`: the view table's entries (named views of the model and the
+  paper space: their view, clipping, mode, render mode, coordinate
+  system, lighting and camera) and the viewport table's (the active
+  viewport, each tile of a tiled configuration, every named
+  configuration: their window, view, grid, snap, coordinate system icon,
+  coordinate system, lighting) as DXF's `VIEW` and `VPORT` records
+  (mitcad#4877). A drawing without any has neither table.
+- `entities.rs`, `annotation.rs`, `hatch.rs`: the 2D entities. A 3D
+  entity is left to the 3D import and counted; a 3D polyline and
+  entities at an elevation are written flat and counted; an entity it
+  does not decode is written as `ACAD_PROXY_ENTITY` with its proxy
+  graphics (one without them is counted in `not_drawn`). `plane_entities`
+  counts the 2D content: entities in the plane or parallel to it, not
+  block references, viewports, vertices or lines rising off the plane
+  (File › Open adds no drawing for a file with none).
+- `annotation.rs` also reads arc length dimensions (`ARC_DIMENSION`, on
+  the dimensions' common data); `mleader.rs` multileaders (`MULTILEADER`:
+  the context data, its leaders and leader lines between DXF's
+  `CONTEXT_DATA{`, `LEADER{` and `LEADER_LINE{` markers, the text or
+  block) and their styles (`MLEADERSTYLE`), and a multileader's
+  annotative context data (`ACDB_MLEADEROBJECTCONTEXTDATA_CLASS`: its
+  version, default flag and scale, then the context data at that scale
+  without its markers; one not decoded stays kept as stored, under its
+  own type, mitcad#4877); `table.rs` tables
+  (`ACAD_TABLE`: the block reference's part, rows, columns and their
+  sizes, each cell's text or block; to R2004 as cells, in R2007 with
+  typed values, from R2010 as a table content) and table styles
+  (`TABLESTYLE`: the rows' text styles, heights, alignments, colors and
+  borders; from R2010 read from cell styles). Each of these checks that the layout read ends
+  where the object's data ends (`Obj::at_data_end`): one with fields left
+  is kept as stored with the reason, rather than decoded wrong.
+- `objects.rs`: dictionaries, dictionary variables, layouts with their
+  plot settings, groups, multiline styles (their line types by the line
+  type table's order before R2018), image definitions, multileader and
+  table styles, image definition reactors (`AcDbRasterImageDefReactor`:
+  its class version 90, its image 330); `context.rs` the annotative
+  context data (mitcad#4877) of texts, multiline texts without columns,
+  aligned and radial dimensions, block references and hatches
+  (`AcDbObjectContextData` 70 and 290, `AcDbAnnotScaleObjectContextData`
+  340, then each kind's part: a text's alignment 70, rotation 50 and
+  points 10 and 11; a multiline text's attachment 70, direction 10,
+  place 11 and 12, sizes 40 to 43; a dimension's block 2, text place 10,
+  flags 293 to 298, 70, 71, 280, rotation 140, point 11; a block
+  reference's rotation 50, place 10, scales 41 to 43; a hatch's pattern
+  lines 78, 53, 43 to 46, 79 and 49); `region.rs` regions with their
+  modeler data in the text form (`AcDbModelerGeometry`, 70 1, the record's
+  lines in groups 1 and 3, masked as DXF masks them: c → 0x9F - c, the
+  space kept); `field.rs` fields (`FIELD`, `AcDbField`: evaluator 1,
+  code 2 and 3, children 90 and 360, objects 97 and 331, flags 91, 92,
+  94, 95, error 96 and 300, data sets 93 with a key 6 each, the value
+  after 7 `ACFD_FIELD_VALUE`, its text 301 and 9, its length 98; a
+  value's flags 93, type 90, data 91, 140, 1, 92 and 310, 10 or 330,
+  unit 94, format 300, text 302 and 304 `ACVALUE_END`) and field lists
+  (`FIELDLIST`: `AcDbIdSet` with 90 and a 330 per field, then
+  `AcDbFieldList`) from R2004 (R2004's format 4), and a table's field cell given its field's
+  text (the text a field shows, put together from its children). Every
+  other object is kept as stored; a proxy object of the drawing with its
+  class (91) read from its own fields.
+- Kept as stored: an application group `{MITCAD_DWG` with the type (70),
+  the handle stream's size (90, from R2010) and the object's bytes from
+  its type on (310), so that a writer can put it back.
+- `mod.rs`: ownership and order (a block record's owned list from R2004,
+  its first and last entity and the entities' links before), the
+  viewports numbered (DWG keeps no number: the first of a layout by
+  handle is its paper's own, DXF 69 1), the names of the handles, texts
+  before R2007 in code page 1252 with the file's code page as
+  `$DWGCODEPAGE`.
+
+`fixture.rs` writes an object's streams and the container of every
+version for tests without the feature `solids`; `sample2d.rs` is the 2D
+test drawing of every version written with it (the drafting crate's and
+the model API's tests read it too).
+
+Table overrides (mitcad#4877, as the specification gives them, no
+sample has one): before R2010 a cell's overrides in R2007's layout in
+every version (alignment, fill, colors, text style, text height, each
+border's color 69/65/66/68, line weight 279/275/276/278 and visibility
+289/285/286/288; the text style's handle after the cell's own), the
+whole table's overrides of its style after the cells (93 and its
+values: 280, 281 whatever the flags, 70, 40, 41, the rows' colors 64,
+fills 283 and 63, alignments 170, text styles 7, heights 140; their
+handles after the cells') and of its borders' colors (94), line weights
+(95, 274 to 279) and visibility (96, 284 to 289); from R2010 a cell's
+content format's overrides of its alignment, color, text style and
+height, as the cell's overrides.
+
+Not decoded yet (kept as stored, the reason in the warnings): a region
+whose record is in the binary form (in the entity, or from R2013 on in
+the data storage: left to the 3D import), the context data of other
+kinds (a hatch's per view, a multiline text's with columns, leaders',
+the other dimensions'); a cell's value of an object; a field with a
+value of a type that is none of the specification's or a field list
+with its bit set (kept as proxy objects); `XRECORD`s; of the header,
+only the units, extents and handle seed.
+
+## 2D drawings from DXF's groups
+
+`from_dxf::write` (mitcad#4877) is `to_dxf`'s inverse: it writes a
+drawing's DXF groups (what the drafting crate's DXF writer writes) as a
+`.dwg` file, each object in the layout the reader reads, so that the
+reader reads the same groups back. Its tests are that round trip: the
+2D test drawing of every version written is converted, written and
+converted again, every record of its tables, blocks, entities and
+objects compared by handle.
+
+- **Versions:** R2000 (`COMPLETE`, the version a drawing without one of
+  its own is written in) is written whole, its header variables from the
+  drawing's (`write::header_r2000`, `write::assemble_r2000`, as the
+  drawing export writes them); R2004, R2010, R2013 and R2018 whole too
+  (`write::header_vars`, `write::assemble_r2004`, below) and R2007 in its
+  own container (below). R13 and R14 are refused.
+- **R2007's own container** (`r2007::assemble`): the sections of R2010
+  but the data storage, the header variables in full; the file header,
+  the maps and the data pages coded as the format's own drawings code
+  them, the maps' and the file header's copies, the sections' hash codes,
+  the pages' checksums and CRCs, the maps' and the file header's CRCs;
+  the file header's seeds, checking sequence, padding and check data made
+  from the CRC random encoding of the drawing's seed (`r2007::Random`,
+  mitcad#4877); the system pages' room after their code words zero. The
+  writer checks the file as written (`r2007::check`, in debug builds),
+  the check data and the checking sequence too.
+- **The R2004 to R2018 file** (but R2007's): the file header with the
+  version, maintenance release (0, 2 for R2010, 4 for R2018) and the
+  pages of the preview, summary and application information; the masked
+  header data with its CRC and its copy at the end of the file; the data
+  pages from 0x100 with their masked headers and checksums; the section
+  map and the page map (stored without its padding, then an empty system
+  page header). Every page of a compressed section holds its whole page
+  size (0x7400 bytes, the end zeros), plain pages are rounded to 0x80
+  bytes. The sections, in the page order of the format's own drawings:
+  the summary and application information (from R2007; R2004 leaves them
+  out, as other writers' R2004 drawings do), an empty preview, no file
+  dependencies, an empty data storage (R2013 on), the revision history,
+  the objects, the object free space record (32-bit fields to R2007,
+  64-bit from R2010), the template record, the object map, the classes
+  (eight zero bytes after their end sentinel), the auxiliary header (0x7b
+  bytes, 0x87 in R2018) and the header variables. Section ids follow one
+  another: the header variables 1 to the revision history 8, the others
+  after them in page order, the file dependencies last but the data
+  storage.
+- **The header variables of R2004 on** are those of R2000 with each
+  version's additions: the R2004 color form (`CECOLOR` and the
+  dimension colors by their index), the R2007 string and handle streams
+  (`MENUNAME` `.` there, as drawings have it), the R2013
+  `$REQUIREDVERSIONS` and the dictionaries of materials, colors and
+  visual styles from the named objects (none: null); the four shorts of
+  R14 end them up to R2004.
+- **Written:** the table controls and entries (block records, layers,
+  text styles, line types, UCSs, applications, dimension styles, named
+  views and every viewport table entry: the active viewport, the tiles of
+  a tiled configuration and the named configurations, in every version),
+  each block with its entities linked in
+  order (R2000) or listed by its record (R2004 on), the model space and
+  every layout's paper space with its viewports, the entities the reader
+  decodes (lines to images, polylines with their vertices, references
+  with their attributes, dimensions of every kind, hatches with their
+  gradients, viewports, multilines), the dictionaries, layouts, groups,
+  multiline styles, image definitions, scales, dictionary variables and
+  `XRECORD`s (MitCad's constraint records among them); multileader
+  styles in every version, and from R2007 on multileaders and their
+  annotative context data (`from_dxf::mleader`: each part of the context
+  data found by its markers, a group missing taking the format's
+  default); image definition reactors and the annotative context data of
+  the other kinds the reader decodes (`from_dxf/context.rs`), regions
+  with their modeler data's lines (`from_dxf/region.rs`: the text form in
+  the entity in every version); colours, line
+  weights, plot styles, reactors, extension dictionaries and other
+  applications' extended data (by their `APPID`). A table control's
+  reactors and extension dictionary are those its `TABLE` head names
+  (mitcad#5323), and the reader names them in the head again: the LAYER
+  table's extension dictionary holds the saved layer states
+  (`ACAD_LAYERSTATES`, one `XRECORD` per state), which so come through a
+  `.dwg` in every version written.
+- **Tables, table styles, fields and the field list** (mitcad#4877,
+  `from_dxf/table.rs`, `from_dxf/field.rs`; tables and table styles laid
+  out but left out of a file, below): a table in each version's
+  layout (to R2004 its cells' texts, in R2007 a text cell's text as a
+  typed value, a string, and a field cell's text shown with no data and
+  its field's handle, from R2010 a table content: columns, rows, each
+  cell's value, field or block with its attribute values, the merged
+  ranges from the cells' spans), a cell's overrides of its alignment,
+  fill, colors, text style, text height and borders, the whole table's
+  overrides of its style and borders (before R2010; from R2010 a cell's
+  alignment, color, text style and height in its content's format, and
+  the warnings say what R2010's layout has no place for: a cell's fill
+  and borders, the whole table's overrides); a table style's rows (to R2007) or its
+  cell styles (from R2010, the table's own with the margins); fields and
+  the field list from R2004 (R2004's format string and typed values of
+  their type and data only), each field's evaluated text written as it
+  was: MitCad does not evaluate fields; values of every type of the
+  specification's, a result buffer as a buffer.
+- **Kept objects** (`{MITCAD_DWG`: proxies, the format's associative
+  objects and the rest the reader keeps as stored) go back as they were,
+  under their class's number in the file written, when it is written in
+  the version they came in (`Options::kept_version`); in another one
+  each is left out as `<type> (stored in <version>)`. The layout of an
+  object there as a proxy object (`ACAD_PROXY_OBJECT`, type 499) of its
+  class with its common data and no data of its own (`from_dxf/proxy.rs`)
+  is refused by DWG TrueView as written, so only its test writes it.
+- **Left out of every version** (`from_dxf::refused`, mitcad#4877): the
+  kinds DWG TrueView refuses as their layouts are written here, so that
+  a drawing that opened before they were written still opens: tables and
+  table styles, multileaders, their styles and context data (the drafting
+  crate's `.dwg` has no multileaders, not as leaders either; its `.dxf`
+  keeps them), and regions written from their modeler data's lines (DWG
+  TrueView's modeler stops on them, error 58000). Their layouts stay, written only by their tests
+  (`write_refused_too`); kept as stored, in the version they came in,
+  they go back as they were.
+- **Left out and named** in `Written::left_out`: fields and the field
+  list in R2000 (which has none), tables, table styles and multileader
+  styles in R2000 (which has none: written there, DWG TrueView refuses
+  the file as damaged), a table without a row or a column, a
+  region without its modeler data's lines (its record in the binary
+  form), the context data of other kinds, an entity kept as stored of
+  another version, the 3D entities and objects the writer has no layout
+  for; in R2000 and R2004, which have no multileaders, a multileader's
+  groups and its context data (the drafting crate's writer never gives
+  them there: its `.dxf` of those versions has each multileader as the
+  older equivalent, leaders with its multiline text or block reference,
+  linked to each other, and its `.dwg` none); a layout's plot view and its viewport list (none).
+
 ## Tests
 
 - `write` in `core.dwg`: a drawing of every entity kind written and read
@@ -310,6 +743,77 @@ words them.
   records parsed and converted, the scene and the plan.
 - `asm::text` in `core.f3d`: MitCad's ASM test bodies written in the text
   form convert exactly as their binary form.
+- `to_dxf` in `core.dwg`: the 2D test drawing (`sample2d`) of every
+  version as DXF's groups: the header, the tables, every entity with its
+  groups, a reference with its attribute, the block, the layout, the
+  numbered viewports, the group, what is kept as stored, shown by proxy
+  graphics, flattened and left to the 3D import; the dimension style
+  table; the arc length dimension, the multileader and its style, the
+  table and its style in each version's layout (a typed value's text and
+  a cell's overrides as R2007 stores them); fields from R2007 (a text's
+  field of a variable under its extension dictionary, a table cell's
+  field of an expression, the field list) with their groups and the
+  cell's text; the 2D content counted, none in the 3D test drawing and
+  in the writer's empty drawing. The drafting crate's
+  `the_sample_drawings_field_cells_show_their_text` reads both
+  `blocks_and_tables` samples (`MITCAD_DWG_SAMPLES`): their tables' field
+  cells' texts, the fields and the list kept, and the same after writing
+  each DXF version with tables and reading it again.
+- `r2007` in `core.dwg`: the codes' words vanishing at their roots, page
+  checksums and CRCs of drawings of the format's own program, the file
+  header's data compressed to a size of a known register, and with
+  `MITCAD_DWG_SAMPLES` the R2007 sample drawings' file headers, maps and
+  data pages coded as `r2007::Code` codes them, every page's checksum and
+  every CRC (`r2007::check`).
+- `from_dxf` in `core.dwg`: the 2D test drawing of every version
+  written read back the same, record by record (the R2000 file's header
+  too), the kinds `refused` left out of every version, counted and said;
+  the tables' and multileaders' tests write their layouts all the same
+  (`write_refused_too`); the R2004 to R2018 files whole (the header data's CRC and copy,
+  the page map, each page's checksums, compressed pages of their whole
+  size, the sections with ids one after another, the auxiliary header,
+  the header variables read back); the R2007 file whole (its code words,
+  the maps' and the file header's copies, every page in the page map,
+  each page's checksum, every CRC, the sections with their hash codes,
+  the drawing read back; with `MITCAD_DXF_PROBE_DIR` kept as
+  `4877/sample2d-R2007-own.dwg`, beside it the same with the file
+  header's CRCs zero (`-no-header-crcs`) and with the maps' CRCs zero
+  (`-no-map-crcs`), to tell which a strict reader's refusal is about); the
+  table, table style, fields and field list of every version read back
+  with the same groups, R2007's fields written in R2004 and read in its
+  layout, merged and block cells in each table layout, a cell's and the
+  whole table's overrides in every version and a field's values of the
+  types 16, 32, 128, 256 and 512 from R2004 (`from_dxf/table_tests.rs`,
+  with `MITCAD_DXF_PROBE_DIR` kept as `4877/layout-table-overrides-<version>`
+  and `4877/layout-field-<type>-<version>`); a kept constraint group written
+  back as stored, in another version left out (with its layout tested:
+  a proxy object of its class); a
+  region, an image definition reactor and the context data of each kind
+  decoded, in every version, and a dimension's context data from the
+  drafting crate's fewer groups (`kinds_tests.rs`; the file a drawing
+  gives, its region left out, kept as `4877/kinds-k-<version>.dwg`); MitCad's constraint records in every
+  version; a stored object retyped to its class's number; R14 refused.
+  Its `mleader_tests`: a multileader with its style and its context data at
+  1:2 written from R2007 on and read back (its text, style, the style's
+  colors by block, true and by index, the context data object's scale,
+  flags and layout), the same groups when written again, kept as
+  `4877/layout-mleader-<version>.dwg`; in R2000 and R2004 the multileader and
+  its context data left out and counted, the style written in R2004
+  and left out of R2000, kept as
+  `4877/layout-mleader-groups-<version>.dwg`; with
+  `MITCAD_DWG_SAMPLES` the annotation scaling sample's multileaders,
+  styles and context data all decoded and back in number in each
+  version, kept as `4877/layout-annotation-multileaders-<version>.dwg`.
+- `to_dxf::view_tests` and `from_dxf::view_tests` in `core.dwg`
+  (mitcad#4877): the views' test drawing (`sample_views.rs`: three named
+  views, the model space tiled in two and a named configuration) of
+  every version read as its `VIEW` and `VPORT` records, group by group;
+  written in its own version and read back the same, written from R2018
+  into every version with what that version stores, and with groups left
+  out given the new drawing's defaults. The drafting crate's
+  `dwg::view_tests` keep them through `.dwg` and `.dxf` (with
+  `MITCAD_DXF_PROBE_DIR`: `4877/views-<version>.dwg` and
+  `4877/views-dxf-<version>.dwg`, each with its `.dxf`).
 - `cli.import_dwg_<version>`: the test drawing imported through OCCT.
 - `tools/ui-dwg-import-test.sh`: the test drawing opened in the
   application: Cancel while the import process reads it and while the

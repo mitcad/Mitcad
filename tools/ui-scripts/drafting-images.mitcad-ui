@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: MIT
+# 2D drafting images and PDF underlays (mitcad#5219) on drafting-images.json:
+# Drawing1 with one A3 sheet whose model space viewport shows the model
+# space's 0,0 to 200,130 at 1:1 (model x,y on the sheet at 110+x, 83.5+y),
+# saved beside site.png (black, 50.8 by 25.4 mm by its resolution) and
+# plan.pdf (an A4 page with a line from 40,120 to 160,120). Everything is
+# typed at the command line on the Model tab.
+#   1. Attach Image (IAT): site.png at 10,60; Image Clip (ICL) keeps its
+#      left part, 10,60 to 35,85: ink inside the clip, none outside it.
+#   2. Attach PDF: plan.pdf, page 1, at 0,0; PDF Clip keeps 0,0 to 100,200
+#      of it: the page's line drawn up to x 100, not after.
+#   3. The sheet: its viewport shows the clipped image and the clipped
+#      page's line.
+#   4. Image Adjust fades the image by 80: no ink left where it is.
+#   5. Plot: the sheet to a PDF file.
+# Run by tools/ui-windows-drafting-images-test.ps1 (Windows),
+# tools/ui-drafting-images-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-images-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+wait-idle
+
+# 1. The image attached at 10,60 and clipped to its left part.
+mark
+type iat
+key Return
+wait-log '^Drafting command line: (?=.*"command":"imageattach")(?=.*"prompt":"Image file to attach")'
+type site.png
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Insertion point")'
+type 10,60
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Scale")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation")'
+look-picture images-image-attach-rotation
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Attach Image in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=image.found' '^true$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[10,70],"tolerance":0.2}' 'entity.type' '^IMAGE$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+type icl
+key Return
+wait-log '^Drafting command line: (?=.*"command":"imageclip")(?=.*"prompt":"Select an image to clip")'
+type 10,70
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Clipping option")'
+look-picture images-image-clip-options
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Clipping type \(inside mode\)")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"First corner")'
+type 10,60
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Opposite corner")'
+type 35,85
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Image Clip in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=image.placed.0.clip' '^on$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. The PDF page attached at 0,0 and clipped to x 0 to 100.
+mark
+type pdfattach
+key Return
+wait-log '^Drafting command line: (?=.*"command":"pdfattach")(?=.*"prompt":"PDF file to attach")'
+type plan.pdf
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Page number")'
+look-picture images-pdf-attach-page
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Insertion point")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Scale")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Attach PDF in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=pdf.page' '^1$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+type pdfclip
+key Return
+wait-log '^Drafting command line: (?=.*"command":"pdfclip")(?=.*"prompt":"Select a PDF underlay to clip")'
+type 0,100
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Clipping option")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Clipping type \(inside mode\)")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"First corner")'
+type 0,0
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Opposite corner")'
+type 100,200
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"PDF Clip in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=pdf.placed.0.clip' '^on$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# The Model tab's picture: the image inside its clip and not outside it,
+# the page's line up to x 100 and not after.
+mark
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")(?=.*"prompt":"First corner of the window")'
+type 0,40
+key Return
+type 200,140
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"view":\{"change":"window")'
+wait-log '^Drafting view change: window on the model space'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/images-model.png'
+look-picture images-model
+wait-log '^Drafting frame: '
+wait-log '^Drafting view origin '
+wait-idle
+expect-drafting-ink '${MITCAD_TEST_WORK}/images-model.png' 85 100 13,72 32,72
+expect-drafting-ink '${MITCAD_TEST_WORK}/images-model.png' 0 10 40,72 58,72
+expect-drafting-ink '${MITCAD_TEST_WORK}/images-model.png' 85 100 45,120 95,120
+expect-drafting-ink '${MITCAD_TEST_WORK}/images-model.png' 0 10 105,120 155,120
+expect-no-log '^Drafting view refused'
+wait-idle
+
+# 3. The sheet's viewport shows both, clipped.
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drawing sheet tab pressed: 1$'
+wait-log '^Drawing model space left for sheet 1$'
+# (The sheet's viewport was drafted again with each change of the model
+# space, the Model tab shown: nothing is left to draft now.)
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/images-sheet.png'
+look-picture images-sheet
+wait-idle
+expect-sheet-ink '${MITCAD_TEST_WORK}/images-sheet.png' 85 100 123,155.5 142,155.5
+expect-sheet-ink '${MITCAD_TEST_WORK}/images-sheet.png' 0 10 150,155.5 168,155.5
+expect-sheet-ink '${MITCAD_TEST_WORK}/images-sheet.png' 70 100 155,203.5 205,203.5
+expect-sheet-ink '${MITCAD_TEST_WORK}/images-sheet.png' 0 10 215,203.5 265,203.5
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+
+# 4. The image faded by 80: lighter than ink.
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+type imageadjust
+key Return
+wait-log '^Drafting command line: (?=.*"command":"imageadjust")(?=.*"prompt":"Select images to adjust")'
+type all
+key Return
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Brightness")'
+look-picture images-image-adjust-brightness
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Contrast")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Fade")'
+look-picture images-image-adjust-fade
+type 80
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Image Adjust in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=image.placed.0.fade' '^80$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")(?=.*"prompt":"First corner of the window")'
+type 0,40
+key Return
+type 200,140
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"view":\{"change":"window")'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/images-faded.png'
+look-picture images-faded
+wait-log '^Drafting frame: '
+wait-log '^Drafting view origin '
+wait-idle
+# (Right of the PDF's vertical line at x 20, which the fade leaves black.)
+expect-drafting-ink '${MITCAD_TEST_WORK}/images-faded.png' 0 10 23,72 32,72
+expect-drafting-ink '${MITCAD_TEST_WORK}/images-faded.png' 85 100 45,120 95,120
+wait-idle
+
+# 5. The sheet plotted to a PDF file.
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drawing sheet tab pressed: 1$'
+wait-idle
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+set-env MITCAD_TEST_PRINT_PDF "${MITCAD_TEST_WORK}/images-plot.pdf"
+type plot
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plot")(?=.*"prompt":"Sheets to plot")'
+key Return
+wait-log '^Drafting plot asked: current, sheets 1$'
+wait-log '^Plotted drawing Drawing1: 1 page[(]s[)], sheet 1 .* to .*images-plot[.]pdf$' 30
+expect-file "${MITCAD_TEST_WORK}/images-plot.pdf"
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

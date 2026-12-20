@@ -68,6 +68,9 @@ pub use document::KeptSlotParameter;
 pub use document::BlockEdit;
 // What Explode Text did (mitcad#2163).
 pub use document::TextExploded;
+// The linked parameter a driven dimension of a linked projection measures
+// (mitcad#5756).
+pub use document::SourceParameter;
 pub use exchange::{BaseInput, BodyKind, ImportBody, Imported};
 pub use features::{FeatureDef, FeatureEntry, ValueInput};
 pub use file::FileError;
@@ -671,6 +674,9 @@ pub use document::{
 pub use document::SketchAgain;
 // Move to User Parameters of any model parameter (mitcad#4788).
 pub use document::MovedParameter;
+// 2D drafting (mitcad#4729): a drawing's model space and its sheets' paper
+// spaces (mitcad#4734).
+pub use mitcad_drafting as drafting;
 // Why a copy that shares the components below it copies one of them
 // (mitcad#4979).
 pub use document::SharingBlocker;
@@ -679,3 +685,11 @@ pub use document::SharingBlocker;
 pub mod project_policy;
 // Optimize Design: unused resources and their removal (mitcad#5143).
 pub use document::{RemovedResources, ResourceKind, ResourceRef, UnusedResource};
+// Measure's axes, axis distances and farthest points of round picks,
+// shared by the measure query and the measured parameter (mitcad#5597).
+pub mod measure_axes;
+// Profile hashes kept per sketch evaluation (mitcad#5714).
+pub use document::ProfileHashKind;
+
+// View › Show's kinds and Display States (mitcad#5530).
+pub use document::{DisplayStateUsers, HiddenFolders, HiddenKinds, SavedDisplay, ShowKind};

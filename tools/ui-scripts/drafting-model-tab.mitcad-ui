@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: MIT
+# The 2D drafting Model tab and drafting view (mitcad#4737) on
+# drafting-model-tab.json (Drawing1, one empty A3 sheet) and the DXF file
+# the wrapper writes (MITCAD_DRAFTING_DXF): 100 000 lines, 8 long, in 250
+# rows 10 apart of 400 columns 10 apart, read as the drawing Plan.
+#   1. The Model tab shows Plan's model space whole: every tile asked once.
+#   2. Wheel zooms and a middle-button pan: each frame (the tiles the
+#      window needs asked for and painted) under 500 ms, the limit of this
+#      test for "no visible stall".
+#   3. The command line in the model space: Zoom typed (Z) shows a window
+#      of it, where the lines are drawn where they lie; Line typed draws a
+#      line in the model space, with 'Z (Zoom during Line) on the way.
+#   4. An edit repaints only its tiles: a line added asks for one tile.
+#   5. The Model tab is the sheet tab bar's first tab (owner's decisions of
+#      14.12.2026): the sheet's tab shows the sheet, the Model tab the
+#      model space again.
+# Windows' session 0 paints a widget only when it is grabbed: each frame
+# is painted by a screenshot of the drawing area (screenshot-widget).
+# Run by tools/ui-windows-drafting-model-tab-test.ps1 (Windows),
+# tools/ui-drafting-model-tab-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-model-tab-test.sh (macOS).
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_DRAFTING_DXF}","name":"Plan"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+dblclick-logged '^Browser Root/Drawings/Plan at '
+wait-log '^Drawing opened: D2 Plan, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+
+# 1. The model space whole.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D2'
+wait-log '^Drafting view: [0-9]+ tiles, [0-9]+ new, 100000 entities, pixel '
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/model-whole.png'
+wait-log '^Drafting frame: [0-9]+ ms, [0-9]+ tiles, 100000 entities'
+wait-log '^Drafting view origin '
+wait-idle
+
+# 2. Zoom and pan without a stall.
+mark
+wheel-widget draftingCanvas 3
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/model-zoom-1.png'
+wheel-widget draftingCanvas 3
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/model-zoom-2.png'
+wheel-widget draftingCanvas -2
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/model-zoom-3.png'
+drag 45 55 35 60 middle
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/model-pan.png'
+wheel-widget draftingCanvas -4
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/model-zoom-4.png'
+wait-log '^Drafting frame: '
+expect-no-log '^Drafting frame: ([5-9][0-9]{2}|[0-9]{4,}) ms'
+expect-no-log '^Drafting view refused'
+wait-idle
+
+# 3. The command line in the model space. Its field takes the keys as in
+#    drafting-command-line.mitcad-ui (session 0 activates no window).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")(?=.*"prompt":"First corner of the window")'
+type 0,-10
+key Return
+type 100,40
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"view":\{"change":"window")'
+wait-log '^Drafting view change: window on the model space'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/model-window.png'
+wait-log '^Drafting frame: '
+# Along the first line of row 0 (x 0 to 8), and between the rows (y 5).
+expect-drafting-ink '${MITCAD_TEST_WORK}/model-window.png' 85 100 1,0 7,0
+expect-drafting-ink '${MITCAD_TEST_WORK}/model-window.png' 0 10 1,5 7,5
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 20,25
+key Return
+wait-log '^Drafting command line: (?=.*"base":.20,25.)(?=.*"prompt":"Next point")'
+type "'z"
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")(?=.*"prompt":"First corner of the window")'
+type 0,0
+key Return
+type 60,50
+key Return
+wait-log '^Drafting command line: (?=.*"view":\{"change":"window")(?=.*"prompt":"Next point")'
+type 28,25
+key Return
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of Plan")'
+expect-model-text '{"query":"drafting_pick","drawing":"D2","at":[24,25],"tolerance":0.2}' 'entity.type' '^LINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D2","at":[24,25],"tolerance":0.2}' 'entity.start' '^\[20,25\]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. An edit repaints only its tiles.
+mark
+model-command '{"cmd":"drafting_add","drawing":"D2","entities":[{"type":"LINE","start":[2,2],"end":[6,2]}]}'
+wait-log '^TestDriver model command: drafting_add'
+wait-log '^Drafting view: [0-9]+ tiles, 1 new, [0-9]+ entities'
+expect-no-log '^Drafting view: [0-9]+ tiles, ([02-9]|[1-9][0-9]+) new'
+wait-idle
+
+# 5. The Model tab among the sheets' tabs.
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drawing sheet tab pressed: 1$'
+wait-log '^Drawing model space left for sheet 1$'
+expect-no-log '^Drawing sheet menu'
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing Model tab pressed$'
+wait-log '^Drawing model space shown: D2$'
+expect-no-log '^Drawing sheet tab pressed'
+wait-idle
+expect-never 'TestDriver: FAIL'

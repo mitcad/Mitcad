@@ -4,7 +4,8 @@
 //! it (revolve, circular pattern). Mitcad's directions (K68): through a
 //! cylinder, cone or torus: the surface's axis; two planes: n1 × n2; two
 //! points: from the first to the second; an edge: along the edge's curve;
-//! perpendicular or normal to a face at a point: the outward normal.
+//! perpendicular or normal to a face at a point: the outward normal;
+//! parallel to a line through a point: the line's direction.
 
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
@@ -69,6 +70,10 @@ pub enum AxisDefinition {
     /// A fixed axis (the non-parametric `setByLine` of .f3d designs, the importer's
     /// fallback); the direction is normalized.
     Fixed { origin: Vec3, direction: Vec3 },
+    /// Axis Parallel Through Point (mitcad#5563): through a point, along a
+    /// line's direction (a construction or origin axis, a straight edge, a
+    /// sketch line). A point on the line gives the line itself.
+    ParallelThroughPoint { line: GeomRef, point: GeomRef },
 }
 
 impl<P> ConstructionAxisDef<P> {
@@ -109,6 +114,9 @@ impl<P> ConstructionAxisDef<P> {
             D::TwoPoints { point1, point2 } => vec![(point1, Want::Point), (point2, Want::Point)],
             D::Edge { edge } => vec![(edge, Want::Line)],
             D::Fixed { .. } => Vec::new(),
+            D::ParallelThroughPoint { line, point } => {
+                vec![(line, Want::Line), (point, Want::Point)]
+            }
         }
     }
 }
@@ -186,6 +194,13 @@ impl<K: Kernel> Evaluate<K> for ConstructionAxisDef {
             }
             D::Edge { edge } => ctx.axis(edge)?,
             D::Fixed { origin, direction } => fixed(*origin, *direction)?,
+            D::ParallelThroughPoint { line, point } => {
+                let direction = ctx.axis(line)?.direction;
+                DatumAxis {
+                    origin: ctx.point(point)?,
+                    direction: unit(direction).ok_or("the line has no direction")?,
+                }
+            }
         };
         let axis = if self.flip {
             DatumAxis {
@@ -224,6 +239,7 @@ impl ConstructionAxisDef {
             D::TwoPoints { point1, point2 } => (vec![point1, point2], vec![point1, point2]),
             D::Edge { edge } => (vec![edge], vec![edge]),
             D::Fixed { .. } => return None,
+            D::ParallelThroughPoint { line, point } => (vec![point], vec![line, point]),
         };
         super::drawn::axis_extent(ctx, axis, &geometry, &bodies)
     }

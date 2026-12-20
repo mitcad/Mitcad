@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-plot-to-sheet-5584.mitcad-ui (mitcad#5584): Drawing1 (D1) with one A3 sheet and nothing in its model space; the script draws a 200 x 100 rectangle there."},
+  {"cmd": "add_drawing", "size": "A3"}
+]

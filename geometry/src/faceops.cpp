@@ -53,6 +53,7 @@
 #include <Geom2d_Curve.hxx>
 #include <Geom2d_Line.hxx>
 #include <BRepTools.hxx>
+#include <BinTools.hxx>
 #include <BRepTools_History.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
@@ -64,6 +65,7 @@
 #include <Geom_BezierSurface.hxx>
 #include <Geom_SurfaceOfLinearExtrusion.hxx>
 #include <Geom_SurfaceOfRevolution.hxx>
+#include <GeomAdaptor_Curve.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Line.hxx>
@@ -2425,6 +2427,9 @@ detail::InvalidCause shell_invalid_cause(const detail::CheckFinding& finding) {
   return cause;
 }
 
+// The volume check of check_result: a result with no volume is refused.
+void require_volume(const ShapePtr& shape, const char* operation);
+
 void check_result(const ShapePtr& shape, const char* operation) {
   if (std::string(operation) == "the shell") {
     if (const std::optional<detail::CheckFinding> finding = detail::check_finding(shape->occt())) {
@@ -2433,6 +2438,310 @@ void check_result(const ShapePtr& shape, const char* operation) {
   } else {
     detail::require_valid(shape->occt(), operation);
   }
+  require_volume(shape, operation);
+}
+
+// (mitcad#5367) The kept faces of `body` (not `removed`, named) whose
+// offsets by an inside wall of `inside` reach `at`, a face, wire, edge or
+// vertex of the wall: those no farther from it than the wall (and a
+// hundredth of it). Every point of the inside of the wall lies the wall's
+// thickness from the faces whose offsets make it and farther from the
+// others, so these are the faces whose offsets meet there. Empty where
+// `at` is a shell or a solid, or every kept face is that near (nothing
+// told apart).
+std::vector<int> faces_offset_to(const Shape& body, const std::set<int>& removed, double inside,
+                                 const TopoDS_Shape& at, gp_Pnt* point) {
+  std::vector<int> found;
+  if (at.IsNull() || !(inside > 0.0)) {
+    return found;
+  }
+  const TopAbs_ShapeEnum type = at.ShapeType();
+  if (type != TopAbs_FACE && type != TopAbs_WIRE && type != TopAbs_EDGE && type != TopAbs_VERTEX &&
+      type != TopAbs_COMPOUND) {
+    return found;
+  }
+  const double reach = 1.01 * inside + kTolerance;
+  Bnd_Box near;
+  BRepBndLib::Add(at, near);
+  if (near.IsVoid()) {
+    return found;
+  }
+  near.Enlarge(reach);
+  int kept = 0;
+  bool located = false;
+  for (int f = 0; f < body.face_count(); ++f) {
+    throw_if_cancelled();
+    if (removed.count(f) > 0) {
+      continue;
+    }
+    ++kept;
+    if (detail::primary_name(body, f).empty()) {
+      continue;
+    }
+    Bnd_Box box;
+    BRepBndLib::Add(body.face(f), box);
+    if (box.IsVoid() || box.IsOut(near)) {
+      continue;
+    }
+    BRepExtrema_DistShapeShape distance(at, body.face(f));
+    if (!distance.IsDone() || distance.NbSolution() < 1 || distance.Value() > reach) {
+      continue;
+    }
+    found.push_back(f);
+    if (point != nullptr && !located) {
+      *point = distance.PointOnShape1(1);
+      located = true;
+    }
+  }
+  if (static_cast<int>(found.size()) >= kept) {
+    found.clear();
+  }
+  return found;
+}
+
+// (mitcad#5367) Where the checker's finding on a wall lies, for
+// faces_offset_to: the sub-shape it found (a wire's face, as a wire's
+// status is about its face), or for a shell or solid the face that caused
+// it, else the shell's free edges (where the wall does not close up); null
+// where none of these is found.
+TopoDS_Shape broken_place(const detail::CheckFinding& finding) {
+  if (finding.shape.IsNull()) {
+    return {};
+  }
+  const TopAbs_ShapeEnum type = finding.shape.ShapeType();
+  if (type == TopAbs_WIRE) {
+    return finding.context.IsNull() ? finding.shape : finding.context;
+  }
+  if (type != TopAbs_SHELL && type != TopAbs_SOLID) {
+    return finding.shape;
+  }
+  if (!finding.cause_shape.IsNull()) {
+    return finding.cause_shape;
+  }
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of_edge;
+  TopExp::MapShapesAndAncestors(finding.shape, TopAbs_EDGE, TopAbs_FACE, faces_of_edge);
+  BRep_Builder builder;
+  TopoDS_Compound free_edges;
+  builder.MakeCompound(free_edges);
+  bool any = false;
+  for (int i = 1; i <= faces_of_edge.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(faces_of_edge.FindKey(i));
+    if (faces_of_edge(i).Extent() == 1 && !BRep_Tool::Degenerated(edge)) {
+      builder.Add(free_edges, edge);
+      any = true;
+    }
+  }
+  return any ? TopoDS_Shape(free_edges) : TopoDS_Shape();
+}
+
+// (mitcad#5367) Why a shell's inside wall built inside `body` by `inside`
+// is invalid, where shell_invalid_cause cannot tell: the checker's finding
+// placed on the wall, and the kept faces whose offsets meet there painted
+// (faces_offset_to), so that a refusal of the Rounded wall the kernel built
+// broken shows where (the reporter's body of a plate, a loft and a ball
+// joined, its 1 mm Rounded wall refused with no place).
+detail::InvalidCause wall_invalid_cause(const Shape& body, const std::set<int>& removed, double inside,
+                                        const detail::CheckFinding& finding) {
+  detail::InvalidCause cause = shell_invalid_cause(finding);
+  if (!cause.words.empty() || !cause.places.empty()) {
+    return cause;
+  }
+  const TopoDS_Shape at = broken_place(finding);
+  if (at.IsNull()) {
+    return cause;
+  }
+  gp_Pnt point;
+  const std::vector<int> faces = faces_offset_to(body, removed, inside, at, &point);
+  if (faces.empty()) {
+    return cause;
+  }
+  std::string names;
+  for (const int f : faces) {
+    const std::string name = detail::primary_name(body, f);
+    cause.places.push_back(face_place(name));
+    names += (names.empty() ? "" : ", ") + name;
+  }
+  cause.places.push_back(point_place(point));
+  cause.words = faces.size() == 1 ? "the geometry kernel built the wall of the painted face broken"
+                                  : "the geometry kernel built the wall broken where the walls of the painted faces "
+                                    "meet";
+  cause.detail = "the broken place lies within the wall of " + names;
+  return cause;
+}
+
+// check_result of a shell's inside wall built inside `body` by `inside`
+// (`removed` open), an invalid wall placed as wall_invalid_cause says.
+void check_wall(const ShapePtr& wall, const Shape& body, const std::set<int>& removed, double inside) {
+  if (const std::optional<detail::CheckFinding> finding = detail::check_finding(wall->occt())) {
+    throw std::runtime_error(
+        detail::invalid_error("the shell", *finding, [&](const detail::CheckFinding& found) {
+          return wall_invalid_cause(body, removed, inside, found);
+        }));
+  }
+  require_volume(wall, "the shell");
+}
+
+// Whether an error's text paints a face or an edge (placed_error's places).
+bool places_faces_or_edges(const std::string& text) {
+  const std::size_t at = text.find(kPlacedTail);
+  if (at == std::string::npos) {
+    return false;
+  }
+  return text.find("{\"kind\":\"face\"", at) != std::string::npos ||
+         text.find("{\"kind\":\"edge\"", at) != std::string::npos;
+}
+
+// Whether an error's message is one of the geometry kernel's wall failing
+// (offset_failure's words, the wall built invalid, shell_refusal's words
+// without a place), not one of the shell's own refusals or out of memory.
+bool kernel_wall_failure(const std::string& message) {
+  static const char* const kernel[] = {
+      "the shell produced an invalid shape",
+      "shell failed; the geometry kernel cannot join the offsets of the faces into the inside of the wall",
+      "shell failed; the offset faces",
+      "shell failed; the thickness may be too large for the body",
+  };
+  for (const char* said : kernel) {
+    if (message.rfind(said, 0) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// (mitcad#5367) Why an inside wall with Rounded joins of `inside` failed
+// (`failure`, an error that paints no face or edge) where no face vanishes
+// in the wall (vanishing_faces_refusal) but the cavity's inward offset of
+// the same thickness came out broken (detail::CavityStop::invalid_offset):
+// the checker's finding on it placed (broken_place), and the kept faces
+// whose offsets reach that place painted with it (faces_offset_to), the
+// failure and the finding in the detail. Empty where the cavity kept no
+// broken offset, or its finding cannot be placed. (The reporter's body at
+// 1 mm: the kernel's wall "does not close up", the cavity's closed offset
+// built but invalid, no face narrower or tighter than the wall.)
+std::string broken_offset_refusal(const Shape& body, const std::set<int>& removed, double inside,
+                                  const std::string& failure) {
+  const TopoDS_Shape offset = detail::cavity_stop().invalid_offset;
+  if (offset.IsNull()) {
+    detail::shell_trace("the cavity kept no broken inward offset to place");
+    return {};
+  }
+  const std::optional<detail::CheckFinding> finding = detail::check_finding(offset);
+  if (!finding) {
+    detail::shell_trace("the cavity's broken inward offset: the checker finds nothing to place");
+    return {};
+  }
+  gp_Pnt point;
+  const std::vector<int> faces = faces_offset_to(body, removed, inside, broken_place(*finding), &point);
+  std::vector<ErrorPlace> places;
+  std::string names;
+  for (const int f : faces) {
+    const std::string name = detail::primary_name(body, f);
+    if (name.empty()) {
+      continue;
+    }
+    places.push_back(face_place(name));
+    names += (names.empty() ? "" : ", ") + name;
+  }
+  detail::shell_trace("the cavity's broken inward offset" + finding->text + ": within the wall of " +
+                      (names.empty() ? std::string("no face or every face") : names));
+  if (places.empty()) {
+    return {};
+  }
+  places.push_back(point_place(point));
+  const std::string words =
+      places.size() == 2
+          ? "shell failed; the geometry kernel cannot close up the inside of the wall at the painted place: the "
+            "offset of the painted face comes out broken there"
+          : "shell failed; the geometry kernel cannot close up the inside of the wall at the painted place: the "
+            "offsets of the painted faces come out broken where they meet";
+  return placed_error(words,
+                      words + " (the broken place lies within the wall of " + names +
+                          "); the geometry kernel's failure: " + error_message(failure),
+                      places);
+}
+
+// (mitcad#5367) Why an inside wall with Rounded joins of `inside` failed
+// (`failure`, an error that paints no face or edge) where no narrow face
+// meets an inside edge (narrow_faces_refusal) but kept faces vanish in the
+// wall (detail::vanishing_in_wall: narrower than the wall, or a convex
+// rounding tighter than it): those faces painted, the failure in the
+// detail. The kernel's offset keeps every face and cannot drop one whose
+// offset vanishes, so its offsets do not close up there. Where there are
+// none, the place where the cavity's offset came out broken
+// (broken_offset_refusal); empty where neither is found.
+std::string vanishing_faces_refusal(const Shape& body, const std::set<int>& removed, double inside,
+                                    const std::string& failure) {
+  const std::vector<int> faces = detail::vanishing_in_wall(body, removed, inside);
+  std::vector<ErrorPlace> places;
+  std::string names;
+  for (const int f : faces) {
+    const std::string name = detail::primary_name(body, f);
+    if (name.empty()) {
+      continue;
+    }
+    places.push_back(face_place(name));
+    names += (names.empty() ? "" : ", ") + name;
+  }
+  detail::shell_trace("the faces that vanish in a wall of " + std::to_string(inside) + ": " +
+                      (names.empty() ? std::string("none") : names));
+  if (places.empty()) {
+    return broken_offset_refusal(body, removed, inside, failure);
+  }
+  const std::string words =
+      "shell failed; the geometry kernel cannot close up the inside of the wall at the painted faces: each is "
+      "narrower than the wall or curves more tightly than it, so its offset vanishes in the wall; a thinner wall, "
+      "or those faces made wider or less tightly curved, builds it";
+  return placed_error(words,
+                      words + " (vanishing in the wall: " + names + "); the geometry kernel's failure: " +
+                          error_message(failure),
+                      places);
+}
+
+// (mitcad#5367) Why an inside wall with Rounded joins of `inside` failed
+// (`failure`, an error that paints no face or edge: the kernel's wall built
+// invalid without a place, its offset raising a text of its own, or not
+// closing up) where kept faces narrower than the wall meet another kept
+// face along a concave edge (detail::narrow_beside_concave_edges): those
+// faces painted, the failure in the detail. Their offsets vanish in the
+// wall's rounding there, which the kernel cannot drop. Where there are none,
+// the faces that vanish in the wall elsewhere (vanishing_faces_refusal);
+// empty where neither are. (The reporter's body of a plate, a loft, a ball and a cylinder
+// joined, whose 2 mm Rounded wall was refused "the geometry kernel cannot
+// join the offsets of the faces into the inside of the wall" with nothing
+// painted, while a strip of the ball's side and the plate's sides beside
+// the loft's foot are narrower than the wall.)
+std::string narrow_faces_refusal(const Shape& body, const std::set<int>& removed, double inside,
+                                 const std::string& failure) {
+  const std::vector<int> faces = detail::narrow_beside_concave_edges(body, removed, inside);
+  if (faces.empty()) {
+    detail::shell_trace("the failure painted no face; no face narrower than the wall meets an inside edge");
+    return vanishing_faces_refusal(body, removed, inside, failure);
+  }
+  std::vector<ErrorPlace> places;
+  std::string names;
+  for (const int f : faces) {
+    const std::string name = detail::primary_name(body, f);
+    if (name.empty()) {
+      continue;
+    }
+    places.push_back(face_place(name));
+    names += (names.empty() ? "" : ", ") + name;
+  }
+  if (places.empty()) {
+    return {};
+  }
+  const std::string words =
+      "shell failed; with Rounded joins the geometry kernel cannot build the wall beside the painted faces: they "
+      "are narrower than the wall where they meet an inside edge, so the wall's rounding there reaches past them "
+      "and they vanish in it (such narrow strips are often left where joined bodies do not quite line up)";
+  return placed_error(words,
+                      words + " (narrower than the wall: " + names + "); the geometry kernel's failure: " +
+                          error_message(failure),
+                      places);
+}
+
+void require_volume(const ShapePtr& shape, const char* operation) {
   GProp_GProps props;
   BRepGProp::VolumeProperties(shape->occt(), props);
   // Measured again with its faces split where the first measure says empty
@@ -3985,7 +4294,13 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
                   return primary();
                 });
                 traced("the result's check", [&] {
-                  check_result(wall, "the shell");
+                  // (mitcad#5367) An inside wall alone (no outward offset
+                  // round it) refused where it is invalid is placed there.
+                  if (outer == nullptr) {
+                    check_wall(wall, body, removed, spec.inside);
+                  } else {
+                    check_result(wall, "the shell");
+                  }
                   return true;
                 });
                 traced("the walls' notes", [&] {
@@ -4021,6 +4336,27 @@ ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellS
           }
           if (!at_point.empty()) {
             throw std::runtime_error(at_point);
+          }
+          // (mitcad#5367) A Rounded wall refused with no face or edge painted,
+          // where faces narrower than the wall meet an inside edge, or faces
+          // vanish in the wall: those faces painted (narrow_faces_refusal).
+          if (join == GeomAbs_Arc && spec.inside > 0.0 && kernel_wall_failure(error_message(error.what())) &&
+              !places_faces_or_edges(error.what())) {
+            std::string narrow;
+            try {
+              narrow = narrow_faces_refusal(body, removed, spec.inside, error.what());
+            } catch (const Cancelled&) {
+              throw;
+            } catch (const Standard_OutOfMemory&) {
+              throw;
+            } catch (const Standard_Failure&) {
+              narrow.clear();
+            }
+            if (!narrow.empty()) {
+              detail::shell_trace("the failure painted no face; the faces that vanish in the wall are painted "
+                                  "instead");
+              throw std::runtime_error(narrow);
+            }
           }
           // A sharp wall that fails where a corner of the body has no corner
           // of the inside of the wall to meet in: said so in words
@@ -5487,6 +5823,22 @@ bool offset_creases_only(const Shape& body) {
 void offset_trace(const std::string& line);
 bool offset_trace_on();
 void dump_offset_input(const TopoDS_Shape& solid, const std::vector<std::pair<int, double>>& moves);
+void trace_kernel_face_order(const Shape& body, const TopoDS_Shape& solid,
+                             const std::vector<std::pair<int, double>>& moves);
+
+// An error's words for the trace; one without words by its kind (an
+// exception of the geometry kernel by its type, mitcad#5517: the offset of
+// the body failed "after 1.6 s: " and said nothing more).
+std::string failure_words(const std::exception& error) {
+  const std::string words = error.what() != nullptr ? error.what() : "";
+  if (!words.empty()) {
+    return words;
+  }
+  if (const auto* failure = dynamic_cast<const Standard_Failure*>(&error)) {
+    return std::string("the kernel threw ") + failure->ExceptionType() + " without words";
+  }
+  return "an error without words";
+}
 
 // Moves each face by its own offset; the other faces stay on their surfaces.
 // `except` are faces not to carry the names of.
@@ -5541,7 +5893,30 @@ detail::FaceNamer move_faces(const Shape& input, const std::vector<std::pair<int
   for (const auto& [face, distance] : moves) {
     maker.SetOffsetOnFace(body.face(face), distance);
   }
-  detail::interruptible([&](const Message_ProgressRange& range) { maker.MakeOffsetShape(range); });
+  // (mitcad#5517) With the import's trace, where the kernel's offset spends
+  // its time: its faces in the order it offsets them, each step it reports
+  // its progress from as it enters it, each piece of its work of a quarter
+  // of a second or more, and at its end (built, not done, or stopped) the
+  // steps that took longest and its last progress. A run that never ends
+  // within its definition's time still shows the step it went into.
+  std::optional<detail::StepWatch> steps;
+  if (offset_trace_on()) {
+    trace_kernel_face_order(body, offset_input(body.occt()), moves);
+    steps.emplace([](const std::string& line) { offset_trace("the kernel's offset: " + line); });
+  }
+  try {
+    detail::interruptible([&](const Message_ProgressRange& range) { maker.MakeOffsetShape(range); }, nullptr,
+                          steps ? &*steps : nullptr);
+  } catch (const std::exception& error) {
+    if (steps) {
+      steps->finish("stopped (" + failure_words(error) + ")");
+    }
+    throw;
+  }
+  if (steps) {
+    steps->finish(maker.IsDone() ? std::string("built")
+                                 : "not done (BRepOffset_Error " + std::to_string(static_cast<int>(maker.Error())) + ")");
+  }
   // The kernel's offset rebuilds every face of the body, also those far from
   // the moved ones. Where its rebuilt faces leave gaps anywhere on the body,
   // its last step drops the shell that does not close up: OCCT port patch
@@ -5576,6 +5951,24 @@ detail::FaceNamer move_faces(const Shape& input, const std::vector<std::pair<int
     offset_trace("the kernel's offset of the body is not done: BRepOffset_Error " +
                  std::to_string(static_cast<int>(maker.Error())) + (pieces ? " (faces split at creases)" : ""));
     throw std::runtime_error("the neighbouring faces cannot follow the moved faces");
+  }
+  // (mitcad#5411) Where the kernel's offset of the body gives no single
+  // solid (its rebuilt faces far from the moved ones left open, as on a
+  // reported plate's foot corner of B-spline patches), how many solids and
+  // shells it gave, in the trace.
+  if (offset_trace_on()) {
+    int solids = 0;
+    int shells = 0;
+    for (TopExp_Explorer it(maker.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
+      ++solids;
+    }
+    for (TopExp_Explorer it(maker.Shape(), TopAbs_SHELL); it.More(); it.Next()) {
+      ++shells;
+    }
+    if (solids != 1) {
+      offset_trace("the kernel's offset of the body gave " + std::to_string(solids) + " solids and " +
+                   std::to_string(shells) + " shells" + (pieces ? " (faces split at creases)" : ""));
+    }
   }
   const TopoDS_Shape result = single_solid(maker.Shape(), "the offset");
   NCollection_List<TopoDS_Shape> arguments;
@@ -6018,8 +6411,17 @@ TopoDS_Shape cell_of(const Shape& body, const detail::InputCopy& copy, const std
   for (int f : group) {
     builder.Add(shell, copy.of(body.face(f)));
   }
+  // (mitcad#4974) The thickening widens the tolerances of the faces'
+  // edges and vertices it is given where it closes the offsets at a vertex
+  // (on a reported rib, where the faces' free edges meet the new crease at
+  // a few degrees, to 0.49 mm for an offset of 0.1 mm), and those are the
+  // copy's that the cells are cut from: the cut then took the cells for
+  // lying on the body and changed nothing. The thickening gets the faces
+  // with edges and vertices of their own (on the same surfaces and curves),
+  // so the body keeps its tolerances.
+  BRepBuilderAPI_Copy apart(shell, false);
   BRepOffset_MakeOffset maker;
-  maker.Initialize(shell, distance, kTolerance, BRepOffset_Skin, false, false, GeomAbs_Intersection,
+  maker.Initialize(apart.Shape(), distance, kTolerance, BRepOffset_Skin, false, false, GeomAbs_Intersection,
                    true, false);
   detail::interruptible([&](const Message_ProgressRange& range) { maker.MakeOffsetShape(range); });
   TopoDS_Shape solid;
@@ -6050,10 +6452,10 @@ TopoDS_Shape cell_of(const Shape& body, const detail::InputCopy& copy, const std
     solid.Reverse();
   }
   NCollection_List<TopoDS_Shape> arguments;
-  arguments.Append(shell);
+  arguments.Append(apart.Shape());
   const BRepTools_History history(arguments, maker);
   for (int f : group) {
-    const TopoDS_Shape face = copy.of(body.face(f));
+    const TopoDS_Shape face = apart.ModifiedShape(copy.of(body.face(f)));
     for (const TopoDS_Shape& image : history.Modified(face)) {
       if (image.ShapeType() == TopAbs_FACE && !image.IsSame(face)) {
         offsets.push_back({image, body.face_names(f)});
@@ -6171,6 +6573,108 @@ std::string cell_placement(const Shape& body, const detail::InputCopy& copy, con
   return line;
 }
 
+// (mitcad#4974) For the trace: the cell's faces that are neither a moved
+// face nor an offset of one, that is the walls the thickening builds along
+// the moved faces' free edges, where one of their edges has a tolerance of
+// a tenth of the distance or more (on the reported rib the moved faces'
+// boundaries came out of the thickening with 0.9 mm and 69 mm, the cells
+// invalid, and the cut then saw the cells' 0.1 mm as nothing). Each such
+// wall with its surface type and each edge's curve type, the 3D curve's
+// range, length, tolerance, the SameParameter and SameRange flags, and
+// whether it is a moved face's edge (with its range on that face) or an
+// offset's.
+std::string wide_walls(const Shape& body, const detail::InputCopy& copy, const std::vector<int>& group,
+                       const TopoDS_Shape& cell, const std::vector<Shape::NamedFace>& offsets,
+                       std::size_t first_offset, double distance) {
+  // The moved faces in the cell: the thickening is given them with edges
+  // and vertices of their own but on the copy's surfaces (cell_of).
+  std::vector<std::pair<const Geom_Surface*, int>> surfaces;
+  for (int f : group) {
+    surfaces.emplace_back(BRep_Tool::Surface(TopoDS::Face(copy.of(body.face(f)))).get(), f);
+  }
+  ShapeMap moved_faces;
+  ShapeMap moved_edges;
+  std::vector<std::pair<TopoDS_Face, int>> moved_of;
+  for (TopExp_Explorer it(cell, TopAbs_FACE); it.More(); it.Next()) {
+    const Geom_Surface* surface = BRep_Tool::Surface(TopoDS::Face(it.Current())).get();
+    for (const auto& [s, f] : surfaces) {
+      if (s == surface) {
+        moved_faces.Add(it.Current());
+        TopExp::MapShapes(it.Current(), TopAbs_EDGE, moved_edges);
+        moved_of.emplace_back(TopoDS::Face(it.Current()), f);
+      }
+    }
+  }
+  ShapeMap offset_faces;
+  ShapeMap offset_edges;
+  for (std::size_t i = first_offset; i < offsets.size(); ++i) {
+    offset_faces.Add(offsets[i].face);
+    TopExp::MapShapes(offsets[i].face, TopAbs_EDGE, offset_edges);
+  }
+  const double wide = std::abs(distance) / 10.0;
+  std::ostringstream out;
+  out << std::setprecision(6);
+  int walls = 0;
+  int shown = 0;
+  for (TopExp_Explorer it(cell, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face& wall = TopoDS::Face(it.Current());
+    if (moved_faces.Contains(wall) || offset_faces.Contains(wall)) {
+      continue;
+    }
+    ++walls;
+    double widest = 0.0;
+    for (TopExp_Explorer e(wall, TopAbs_EDGE); e.More(); e.Next()) {
+      widest = std::max(widest, BRep_Tool::Tolerance(TopoDS::Edge(e.Current())));
+    }
+    if (widest < wide || shown >= 8) {
+      continue;
+    }
+    ++shown;
+    GProp_GProps area;
+    BRepGProp::SurfaceProperties(wall, area);
+    out << "; wall " << walls << ": surface type "
+        << static_cast<int>(BRepAdaptor_Surface(wall, false).GetType()) << ", area " << area.Mass()
+        << ", valid " << (BRepCheck_Analyzer(wall).IsValid() ? "yes" : "no") << ", edges";
+    for (TopExp_Explorer e(wall, TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      GProp_GProps length;
+      BRepGProp::LinearProperties(edge, length);
+      double first = 0.0;
+      double last = 0.0;
+      const Handle(Geom_Curve) curve = BRep_Tool::Curve(edge, first, last);
+      out << " [";
+      if (moved_edges.Contains(edge)) {
+        out << "the moved face's";
+      } else if (offset_edges.Contains(edge)) {
+        out << "the offset's";
+      } else {
+        out << "the wall's";
+      }
+      out << ", curve type "
+          << (curve.IsNull() ? std::string("none")
+                             : std::to_string(static_cast<int>(GeomAdaptor_Curve(curve).GetType())))
+          << ", range " << first << " to " << last << ", length " << length.Mass() << ", tolerance "
+          << BRep_Tool::Tolerance(edge) << ", same parameter " << (BRep_Tool::SameParameter(edge) ? "yes" : "no")
+          << ", same range " << (BRep_Tool::SameRange(edge) ? "yes" : "no");
+      if (moved_edges.Contains(edge)) {
+        for (const auto& [moved, f] : moved_of) {
+          ShapeMap edges;
+          TopExp::MapShapes(moved, TopAbs_EDGE, edges);
+          if (edges.Contains(edge)) {
+            double u0 = 0.0;
+            double u1 = 0.0;
+            BRep_Tool::Range(edge, moved, u0, u1);
+            out << ", on " << detail::primary_name(body, f) << " " << u0 << " to " << u1;
+          }
+        }
+      }
+      out << "]";
+    }
+  }
+  return std::to_string(walls) + " walls, " + std::to_string(shown) + " with an edge's tolerance of " +
+         std::to_string(wide) + " or more" + out.str();
+}
+
 // (mitcad#4913) For the trace, where the cut (inward) or the join
 // (outward) of the cells changed the body by less than it should: the
 // boolean's warnings, each cell's validity and faces, and the change made
@@ -6204,11 +6708,25 @@ std::string cut_diagnosis(const TopoDS_Shape& body, const std::vector<TopoDS_Sha
     }
     return std::to_string(detail::volume_of(operation.Shape()) - before);
   };
+  // (mitcad#4974) The largest tolerance of a shape's edges and vertices: a
+  // cell's two sides lie the distance apart, and a boolean takes sub-shapes
+  // whose tolerances reach each other as one.
+  const auto largest = [](const TopoDS_Shape& shape) {
+    double tolerance = 0.0;
+    for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next()) {
+      tolerance = std::max(tolerance, BRep_Tool::Tolerance(TopoDS::Edge(it.Current())));
+    }
+    for (TopExp_Explorer it(shape, TopAbs_VERTEX); it.More(); it.Next()) {
+      tolerance = std::max(tolerance, BRep_Tool::Tolerance(TopoDS::Vertex(it.Current())));
+    }
+    return tolerance;
+  };
   std::ostringstream warnings;
   done.DumpWarnings(warnings);
   std::string text = warnings.str();
   std::replace(text.begin(), text.end(), '\n', ' ');
-  std::string line = "the boolean's warnings: " + (text.empty() ? std::string("none") : text);
+  std::string line = "the boolean's warnings: " + (text.empty() ? std::string("none") : text) +
+                     "; the body's largest tolerance " + std::to_string(largest(body));
   std::vector<TopoDS_Shape> copies;
   for (std::size_t i = 0; i < cells.size(); ++i) {
     int faces = 0;
@@ -6216,8 +6734,8 @@ std::string cut_diagnosis(const TopoDS_Shape& body, const std::vector<TopoDS_Sha
       ++faces;
     }
     line += "; cell " + std::to_string(i + 1) + ": " + std::to_string(faces) + " faces, valid " +
-            (BRepCheck_Analyzer(cells[i]).IsValid() ? "yes" : "no") + ", alone changes the body by " +
-            change({cells[i]}, 0.0);
+            (BRepCheck_Analyzer(cells[i]).IsValid() ? "yes" : "no") + ", largest tolerance " +
+            std::to_string(largest(cells[i])) + ", alone changes the body by " + change({cells[i]}, 0.0);
     copies.push_back(BRepBuilderAPI_Copy(cells[i]).Shape());
   }
   line += "; the cells copied change it by " + change(copies, 0.0);
@@ -6233,6 +6751,7 @@ ShapePtr offset_across_seams(const std::string& feature, const Shape& body,
   std::vector<Shape::NamedFace> offsets;
   for (const std::vector<int>& group : sharing_edges(body, chosen)) {
     const double tolerance_before = offset_trace_on() ? largest_tolerance(body, copy, group) : 0.0;
+    const std::size_t first_offset = offsets.size();
     cells.push_back(cell_of(body, copy, group, distance, offsets));
     // (mitcad#4498) Each step's volume in the trace (MITCAD_IMPORT_TRACE).
     offset_trace("across seams: the cell of " + names_of(body, group) + " has the volume " +
@@ -6245,6 +6764,8 @@ ShapePtr offset_across_seams(const std::string& feature, const Shape& body,
                    cell_placement(body, copy, group, cells.back(), distance) +
                    "; the largest tolerance on the faces' boundaries: " + std::to_string(tolerance_before) +
                    " before the thickening, " + std::to_string(largest_tolerance(body, copy, group)) + " after");
+      offset_trace("across seams: the cell's walls: " +
+                   wide_walls(body, copy, group, cells.back(), offsets, first_offset, distance));
     }
   }
   double cells_volume = 0.0;
@@ -6260,7 +6781,8 @@ ShapePtr offset_across_seams(const std::string& feature, const Shape& body,
   }
   const Shape offset(together, offsets);
   // The body with the cells removed (inward) or added (outward), on the copy
-  // whose faces the cells share.
+  // whose faces' surfaces the cells' moved faces lie on (mitcad#4974: with
+  // edges and vertices of their own).
   const bool inward = distance < 0.0;
   BRepAlgoAPI_Cut cut;
   BRepAlgoAPI_Fuse fuse;
@@ -6903,7 +7425,58 @@ void dump_offset_input(const TopoDS_Shape& solid, const std::vector<std::pair<in
   }
   std::fprintf(stderr, "offset faces trace: %s %s, moved faces (explode f, distance): %s\n",
                written ? "wrote" : "could not write", path.c_str(), numbers.c_str());
+  // (mitcad#5517) The same input in the binary format too: the text format
+  // writes the edges' and their curves' ranges and the tolerances with 15
+  // digits, and an offset of the body read back from it failed in its
+  // first steps where the offset in MitCad went on (DRAW's binrestore reads
+  // this one, every number as it was).
+  const std::string exact = folder + "/offset-" + stamp + "-" + std::to_string(count) + "-input.bin";
+  const bool exact_written = BinTools::Write(solid, exact.c_str());
+  std::fprintf(stderr, "offset faces trace: %s %s (the same input, every number exact: DRAW's binrestore)\n",
+               exact_written ? "wrote" : "could not write", exact.c_str());
   std::fflush(stderr);
+}
+
+// (mitcad#5517) The faces of the kernel offset's input `solid` (its faces
+// those of `body`) in the order its step "Making offset faces" takes them
+// (BRepLib::SortFaces, as BRepOffset_MakeOffset::MakeOffsetFaces sorts
+// them), so that an item of that step in the trace names its face: each
+// with its number here, its surface (a B-spline's degrees and poles, and
+// whether it is rational) and its offset where it moves.
+void trace_kernel_face_order(const Shape& body, const TopoDS_Shape& solid,
+                             const std::vector<std::pair<int, double>>& moves) {
+  NCollection_List<TopoDS_Shape> sorted;
+  BRepLib::SortFaces(solid, sorted);
+  std::string order;
+  int item = 0;
+  for (const TopoDS_Shape& shape : sorted) {
+    const TopoDS_Face& face = TopoDS::Face(shape);
+    const int index = body.face_index(face);
+    TopLoc_Location location;
+    occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
+    if (const occ::handle<Geom_RectangularTrimmedSurface> trimmed =
+            occ::down_cast<Geom_RectangularTrimmedSurface>(surface)) {
+      surface = trimmed->BasisSurface();
+    }
+    std::string words;
+    if (const occ::handle<Geom_BSplineSurface> spline = occ::down_cast<Geom_BSplineSurface>(surface)) {
+      char text[120];
+      std::snprintf(text, sizeof text, "B-spline %d/%d, poles %dx%d%s", spline->UDegree(), spline->VDegree(),
+                    spline->NbUPoles(), spline->NbVPoles(),
+                    spline->IsURational() || spline->IsVRational() ? ", rational" : "");
+      words = text;
+    } else {
+      words = traced_surface(face);
+    }
+    const auto moved = std::find_if(moves.begin(), moves.end(), [index](const auto& move) { return move.first == index; });
+    if (moved != moves.end()) {
+      words += ", moved " + std::to_string(moved->second) + " mm";
+    }
+    order += (order.empty() ? "" : "; ") + std::to_string(++item) + ": #" + std::to_string(index) + " " + words;
+  }
+  offset_trace("the kernel's offset takes the faces in this order (its item of Making offset faces: #the face's "
+               "number in the offset faces trace, its surface): " +
+               order);
 }
 
 // Traces an offset of faces (offset_trace_on, mitcad#4443): the distance,
@@ -7023,7 +7596,7 @@ ShapePtr offset_chosen(const std::string& feature, const Shape& body, const std:
         throw;
       } catch (const std::exception& error) {
         detail::shell_trace(std::string("offset faces: ") + way + " failed: " + error.what());
-        offset_trace(std::string(way) + " failed after " + seconds() + " s: " + error.what());
+        offset_trace(std::string(way) + " failed after " + seconds() + " s: " + failure_words(error));
         throw;
       }
     };

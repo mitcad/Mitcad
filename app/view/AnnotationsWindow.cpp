@@ -24,12 +24,14 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/BandTable.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/UserText.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../platform/MacDialogs.hpp"
+#include "AnnotationColourCell.hpp"
 #include "AnnotationDialogs.hpp"
 #include "MeasurementDrawing.hpp"
 
@@ -150,7 +152,9 @@ AnnotationsWindow::AnnotationsWindow(QWidget* parent) : QDialog(parent) {
   }
   layout->addLayout(filters);
 
-  m_table = new QTableWidget(0, kColumns, this);
+  // A selected row is the accent's band, not the style's square highlight
+  // (mitcad#5620).
+  m_table = new BandTableWidget(0, kColumns, this);
   m_table->setObjectName(QStringLiteral("annotationsTable"));
   m_table->setHorizontalHeaderLabels(
       {tr("Name"), tr("Kind"), tr("Value"), tr("Tolerance"), tr("Text"), tr("Color"), tr("Group"), tr("Shown")});
@@ -406,9 +410,10 @@ void AnnotationsWindow::fill() {
     m_table->setItem(row, kValue, valueItem);
     m_table->setItem(row, kTolerance, cell(tolerance));
     m_table->setItem(row, kText, cell(text));
-    // Auto (mitcad#894): no colour of its own.
-    QTableWidgetItem* colourItem = cell(colour.isValid() ? colour.name() : tr("Auto"));
-    colourItem->setIcon(measurementSwatch(colour));
+    // Auto (mitcad#894): no colour of its own. A swatch of the colour, not
+    // the dimension's mark the name has (mitcad#5575).
+    QTableWidgetItem* colourItem = cell(QString());
+    setAnnotationColourCell(*colourItem, a, m_table->palette());
     m_table->setItem(row, kColour, colourItem);
     m_table->setItem(row, kGroup, cell(ownGroup));
     auto* shownItem = new QTableWidgetItem;
@@ -630,6 +635,14 @@ void AnnotationsWindow::showGroup(bool shown) {
                                  names.join(QStringLiteral(", ")));
   if (!names.isEmpty()) {
     m_actions.change(names, {{QStringLiteral("visible"), shown}});
+  }
+}
+
+void AnnotationsWindow::changeEvent(QEvent* event) {
+  QDialog::changeEvent(event);
+  // Not while it is being built (Text Height… is its last button).
+  if (event->type() == QEvent::PaletteChange && m_textHeight != nullptr && !m_filling) {
+    fill();
   }
 }
 

@@ -58,6 +58,7 @@ use mitcad_model_drawing::def::{
     LocalSection, SectionPath, SectionPathKind, SectionPlacement, SectionType, Side, StandardView,
     Subject, ViewBreak, ViewDirection, ViewFrame, ViewKind, ViewStyle, section_plane,
 };
+use mitcad_model_drawing::drafting_def::viewport_projection;
 use mitcad_model_drawing::internal::{LinkedDrawn, Shading};
 use mitcad_model_drawing::local_boundary::{
     BoundaryShape, SKETCH_JOIN, linked_loop, sketched_loop_linked,
@@ -767,6 +768,10 @@ named_enum! {
         // Hidden and tangent edges per body in a view (mitcad#5158,
         // `drawing_body_edges.rs`).
         "edit_drawing_body_edges" => EditBodyEdges(Box<super::drawing_body_edges::EditBodyEdgesCommand>),
+        // Tables' formats kept in a sheet's template (mitcad#5676,
+        // `drawing_table_formats.rs`).
+        "save_drawing_table_format" => SaveTableFormat(Box<super::drawing_table_formats::TableFormatCommand>),
+        "apply_drawing_table_format" => ApplyTableFormat(Box<super::drawing_table_formats::TableFormatCommand>),
     }
 }
 
@@ -823,12 +828,8 @@ pub(super) fn copy_items_json<K: Kernel>(
             drawing.name
         )));
     }
-    let sheet = drawing
-        .sheets
-        .get(query.sheet)
-        .ok_or_else(|| ApiError(format!("{} has no sheet {}", drawing.name, query.sheet)))?;
-    let items = sheet
-        .items(&query.views, &query.annotations)
+    let items = drawing
+        .sheet_items(query.sheet, &query.views, &query.annotations)
         .map_err(ApiError)?;
     Ok(json!({"drawing": drawing.uid, "sheet": query.sheet, "items": items}))
 }
@@ -868,6 +869,12 @@ pub(super) struct DrawingQuery {
     /// application draws it in a job of its own.
     #[serde(default)]
     shade_limit: Option<usize>,
+    /// The asker draws the drafting content itself (mitcad#4737, the
+    /// `drafting_view` query): a model space viewport's group comes without
+    /// its lines (`drafting`: true), so that an edit of the model space
+    /// leaves the sheet's answer as it was.
+    #[serde(default)]
+    drafting_drawn: bool,
 }
 
 fn yes() -> bool {
@@ -2625,7 +2632,10 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 sheet.views.clear();
                 sheet.linked.clear();
                 sheet.notes.clear();
-                sheet.sketch.clear();
+                sheet.legacy_sketch.clear();
+                // A paper space of its own (mitcad#4734), given when
+                // something is drawn on it.
+                sheet.paper = None;
                 sheet.name = (1..)
                     .map(|n| format!("Sheet{n}"))
                     .find(|n| !old.sheets.iter().any(|s| s.name == *n))
@@ -2694,6 +2704,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     ));
                 }
                 let mut changed = old.clone();
+                // Its paper space goes with it (mitcad#4734).
+                changed.clear_sheet_sketch(sheet).map_err(ApiError)?;
                 let gone = changed.sheets.remove(sheet);
                 self.set_drawing(
                     old.uid,
@@ -2992,6 +3004,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 super::drawing_templates::import_drawing_template(*c)
             }
             DrawingCommand::EditBodyEdges(c) => self.edit_drawing_body_edges(*c),
+            DrawingCommand::SaveTableFormat(c) => self.save_drawing_table_format(*c),
+            DrawingCommand::ApplyTableFormat(c) => self.apply_drawing_table_format(*c),
         }
     }
 
@@ -3025,6 +3039,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
         let mut out: Vec<Shown> = Vec::new();
         let mut gone: Vec<String> = Vec::new();
         match subject {
+            // A model space viewport (mitcad#4734) shows no body: its curves
+            // come from the drawing's model space.
+            Subject::ModelSpace { .. } => {}
             // A body's Flat Pattern (mitcad#2280): the body where its
             // occurrence places it, as a chosen body's; its developed blank
             // in its place. A body whose pattern cannot be made keeps the
@@ -3071,6 +3088,38 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             Subject::Design => {
                 out.extend(all.iter().filter(|(_, s)| *s).map(|(p, _)| shown(p)));
             }
+            // What a Display State shows (mitcad#5538), worked out without
+            // applying it; one that is gone leaves what the 3D view shows,
+            // said in words.
+            Subject::DisplayState { name } => match self.display_state_instances(name) {
+                Ok(state) => {
+                    let prefix = assembly
+                        .paths_to(component)
+                        .into_iter()
+                        .next()
+                        .unwrap_or_default();
+                    let by_state: std::collections::HashSet<(BodyUid, Vec<OccurrenceUid>)> = state
+                        .into_iter()
+                        .filter(|i| i.path.starts_with(&prefix))
+                        .map(|i| (i.body, i.path[prefix.len()..].to_vec()))
+                        .collect();
+                    out.extend(
+                        all.iter()
+                            .filter(|(p, _)| by_state.contains(&(p.body, p.path.clone())))
+                            .map(|(p, _)| shown(p)),
+                    );
+                }
+                Err(_) => {
+                    gone.push(
+                        notice::FeatureError::new(
+                            "its display state is gone: the view shows what the 3D view shows",
+                        )
+                        .with_detail(format!("the display state {name} is gone"))
+                        .text(),
+                    );
+                    out.extend(all.iter().filter(|(_, s)| *s).map(|(p, _)| shown(p)));
+                }
+            },
             // Visibility in the 3D view decides nothing here (mitcad#1293).
             Subject::Occurrence { occurrence } => {
                 let path = &occurrence.0;
@@ -3193,6 +3242,16 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
         subject: &Subject,
         refuse_empty: bool,
     ) -> Result<Subject, ApiError> {
+        // A Display State's (mitcad#5538): one the design has.
+        if let Subject::DisplayState { name } = subject {
+            let name = name.trim();
+            if self.display_state(name).is_none() {
+                return Err(ApiError(format!("there is no display state {name}")));
+            }
+            return Ok(Subject::DisplayState {
+                name: name.to_owned(),
+            });
+        }
         if *subject != Subject::Design {
             return Ok(subject.clone());
         }
@@ -3507,6 +3566,14 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     });
                 }
                 let mut projection = projection?;
+                // A model space viewport (mitcad#4734): the curves of the
+                // drawing's model space in its window, straight from the
+                // store (its window's query), not projected.
+                if let Some((window, scale, frozen)) =
+                    view.subject.as_ref().and_then(Subject::model_space)
+                {
+                    projection = Arc::new(viewport_projection(drawing, window, scale, frozen));
+                }
                 if tracing_strokes() {
                     trace_strokes(view.id, "kernel", &projection.edges);
                 }
@@ -4220,8 +4287,24 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         "views": cut.parts.len(),
                     })],
                     None => d.sheets.iter().map(|s| {
-                        let mut contents: Vec<Value> =
-                            s.views.iter().map(|v| sheet_view_row(s, v)).collect();
+                        let mut contents: Vec<Value> = s
+                            .views
+                            .iter()
+                            .map(|v| {
+                                let mut row = sheet_view_row(s, v);
+                                // A base view of a Display State
+                                // (mitcad#5547): its name, and whether
+                                // the design no longer has it, for the
+                                // Drawings card's mark.
+                                if let Some(Subject::DisplayState { name }) = &v.subject {
+                                    row["display_state"] = json!(name);
+                                    if self.display_state(name).is_none() {
+                                        row["display_state_gone"] = json!(true);
+                                    }
+                                }
+                                row
+                            })
+                            .collect();
                         drawing_review::add_review(&mut contents, s, &reviews);
                         contents.extend(s.linked.iter().map(|l| json!({
                             // A linked drawing view (mitcad#3661).
@@ -4338,6 +4421,10 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         // Its revision table, null for none (mitcad#5159:
                         // Add Revision… says when it draws none).
                         "revision_table": t.revision_table,
+                        // Its tables' formats by kind (mitcad#5676): a
+                        // table's Apply Template Format is offered where
+                        // its kind has one.
+                        "table_formats": t.table_formats,
                     })),
                     "units": sheet.units,
                     "annotations": sheet.annotations,
@@ -4552,12 +4639,15 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         };
                         value["pens"] = pens_json(&drawn.composed.sheet.widths);
                         value["annotation_colors"] = annotation_colors_json();
+                        if query.drafting_drawn {
+                            drafting_groups_left_empty(&mut value);
+                        }
                     }
                 }
                 value
             })
             .collect();
-        let answer = json!({
+        let mut answer = json!({
             "drawing": drawing.uid,
             "name": drawing.name,
             "component": drawing.component,
@@ -4605,9 +4695,30 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             "length_display": drawing.defaults.length_display.name(),
             "fraction_precision": drawing.defaults.fraction_precision(),
             "widths": drawing.defaults.line_widths(),
+            // Its 2D drafting's unit and formats (mitcad#4900): the unit
+            // the `drafting_*` commands and queries take and give lengths
+            // of its model space in.
+            "drafting_units": drawing.drafting.units(),
         });
+        // Its 2D drafting snaps and guides (`drafting_snap_settings`), read
+        // or not: the state of the toggles F3, F8, F10 and F11 and their
+        // buttons (owner's decisions of 14.12.2026).
+        let drafting_snaps = match (drawing.drafting.get(), drawing.drafting.referring()) {
+            (Some(d), _) => d.header.snaps.clone(),
+            (None, Some(saved)) => saved.header.snaps.clone(),
+            (None, None) => Default::default(),
+        };
+        answer["drafting_snaps"] = json!(drafting_snaps);
+        // The DXF version its 2D drafting is written in by default
+        // (mitcad#5131): its own `$ACADVER` (AC1027 for a new drawing);
+        // null while it is not read.
+        answer["drafting_dxf_version"] = json!(
+            drawing
+                .drafting
+                .get()
+                .map(mitcad_model::drafting::dxf::version)
+        );
         if missed {
-            let mut answer = answer;
             answer["uncached"] = json!(true);
             // Drawn from the cache but too much shading to send now
             // (mitcad#4558): how many shaded areas, for the log.
@@ -4763,6 +4874,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 exported: 0,
                 defaults: DrawingDefaults::default(),
                 cut_sheet: None,
+                drafting: Default::default(),
             },
         };
         drawing.component = component;
@@ -4861,6 +4973,18 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         if asked == ScaleInput::Fit && c.kind != ViewType::Base {
             return Err(ApiError(
                 "only a base view's scale fits the sheet: give a scale or \"parent\"".to_owned(),
+            ));
+        }
+        // A model space viewport (mitcad#4734) is drawn at its subject's
+        // scale.
+        let viewport = c
+            .subject
+            .as_ref()
+            .is_some_and(|s| s.model_space().is_some());
+        if viewport && c.scale.is_some() {
+            return Err(ApiError(
+                "a model space viewport is drawn at its subject's `scale`: give no other"
+                    .to_owned(),
             ));
         }
         let scale = match asked {
@@ -5194,7 +5318,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             // boxes first (mitcad#1997): it is then projected once, at the
             // scale it keeps.
             let mut fit_later = false;
-            if scale.is_none() && c.kind == ViewType::Base {
+            if scale.is_none() && c.kind == ViewType::Base && !viewport {
                 match self.box_fitting_scale(&changed, si, id) {
                     Some(fit) => {
                         changed.sheets[si].views.last_mut().expect("added").scale = Some(fit);
@@ -6779,6 +6903,30 @@ pub(super) fn pens_json(widths: &mitcad_model_drawing::sheet::LineWidths) -> Val
 
 /// A sheet's groups for the application to draw: each item with its pen,
 /// points in sheet millimetres.
+/// A sheet's model space viewports' groups without their lines, marked
+/// `drafting` (mitcad#4737): the asker draws them from `drafting_view`.
+fn drafting_groups_left_empty(sheet: &mut Value) {
+    let ids: Vec<Value> = sheet["views"]
+        .as_array()
+        .map(|views| {
+            views
+                .iter()
+                .filter(|v| v["subject"]["type"] == "model_space")
+                .filter_map(|v| v.get("group").cloned())
+                .collect()
+        })
+        .unwrap_or_default();
+    if ids.is_empty() {
+        return;
+    }
+    if let Some(groups) = sheet["groups"].as_array_mut() {
+        for group in groups.iter_mut().filter(|g| ids.contains(&g["id"])) {
+            group["items"] = json!([]);
+            group["drafting"] = json!(true);
+        }
+    }
+}
+
 pub(super) fn groups_json(sheet: &Sheet) -> Value {
     Value::Array(sheet.groups.iter().map(group_json).collect())
 }
@@ -6964,6 +7112,11 @@ fn group_json_from(group: &Group, skip: usize) -> Value {
     // drawn in it, `#rrggbb`.
     if let Some(color) = group.color {
         out["color"] = json!(color.hex());
+    }
+    // Its texts' ink apart from its lines (mitcad#5680), `#rrggbb`, the
+    // sheet's black for Auto; left out while its texts are in `color`.
+    if group.text_color != group.color {
+        out["text_color"] = json!(group.text_color.map_or("#000000", |c| c.hex()));
     }
     out
 }

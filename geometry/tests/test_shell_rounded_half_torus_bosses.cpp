@@ -33,8 +33,9 @@
 //
 // (mitcad#4982) A cavity cut that takes nothing out of the body is no shell,
 // whatever the volumes of the body with its faces split say; in a closed
-// shell it must enclose a void: the large item, shelled three times in the
-// process, gets two shells each time.
+// shell it must enclose a void, and the result holds no point inside the
+// cavity: the large item, shelled three times in the process, gets two
+// shells each time (the log line gives the count).
 
 #include <cmath>
 #include <cstdio>
@@ -169,8 +170,8 @@ void check_item(const Item& item) {
   CHECK(count_of(shelled, TopAbs_SOLID) == 1);
   CHECK(count_of(shelled, TopAbs_SHELL) == 2);
   const double measured = volume_of(body->occt()) - volume_of(shelled);
-  std::printf("%s: cavity %.6f mm3, without the bosses %.6f, exact %.6f\n", item.name, measured, item.cavity,
-              item.exact);
+  std::printf("%s: cavity %.6f mm3, without the bosses %.6f, exact %.6f; %d shells\n", item.name, measured,
+              item.cavity, item.exact, count_of(shelled, TopAbs_SHELL));
   std::fflush(stdout);
   // The cavity without the bosses (or, where measured, the exact one),
   // within 1.5e-5 of it; a wall that left a hole's crossing walls apart or
@@ -198,7 +199,7 @@ void test_rounded_shell_of_a_small_half_torus_with_a_boss_past_its_rim() {
 // (mitcad#4982) Three times in the process: the geometry kernel's maps are
 // keyed by the shapes' addresses, so its steps can differ from one shelling
 // to the next; in some runs a cavity cut that took nothing out passed as
-// the shell (one shell of the body's volume).
+// the shell (the body's volume, the cavity left in).
 void test_rounded_shell_of_a_half_torus_with_two_bosses_near_its_rim() {
   for (int run = 0; run < 3; ++run) {
     check_item({"half torus 60 / 16, bosses 1.9", 30.0, 8.0, {{36.4, -0.95005}, {36.4, 0.95005}}, 0.95, 1.9, 9.6,

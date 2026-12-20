@@ -13,7 +13,7 @@ and degree Fahrenheit). The materials were named after their file, material
 and grade; the ultimate strength was kept as the tensile strength, except
 the one value below its material's own yield strength (ASTM A533 Class 3,
 10000 psi against a yield strength of 83000 psi), which was left out; the
-elongation was left out; the
+elongation was kept as the elongation at break, as a share of 1; the
 minimum and maximum extruder and bed temperatures of the printing
 materials were kept as the extruder temperature range and the midpoints of
 the ranges as the extruder and the bed temperature. The values themselves

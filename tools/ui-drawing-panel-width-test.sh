@@ -5,7 +5,8 @@
 # through the real UI, on Plate (a 40 x 30 x 5 body) placed twice, with a
 # drawing whose base view draws both, that mitcad-cli makes (as
 # tools/ui-windows-drawing-panel-width-test.ps1 does on Windows):
-#   - Floating, a fresh configuration: the panel is 230 px wide; the base
+#   - Floating, a fresh configuration: the panel is 280 px wide (its first width,
+#      mitcad#5543); the base
 #     view's Shows spans it under its heading, and Update from Model's whole
 #     text fits its button.
 #   - The panel's edge dragged toward the sheet: the panel and Shows are
@@ -147,18 +148,31 @@ open_drawing() {
 
 ui_start_display
 
-echo "--- Floating: the panel at its narrowest"
+echo "--- Floating: the panel at its first width"
 ui_start_app --chrome=floating --open "$FILE" --no-native-dialogs
 ui_expect_log "plates.mitcad" "the design opened"
 drawings_in_sight
 open_drawing
 select_view
-wait_width "Drawing panel" 230 "the panel at its narrowest at first"
+wait_width "Drawing panel" 280 "the panel at its first width"
 shows=$(last_width "Drawing panel drawingViewShows")
 [ -n "$shows" ] || ui_fail "the Shows list's width was not logged"
-[ "$shows" -ge 200 ] || ui_fail "Shows is $shows px wide in a 230 px panel: not across the panel"
+# The 2D drafting command line and its snap toggles under the sheet and
+# the panel (mitcad#4735) leave the panel's page a little higher than its
+# part in sight at the hidden display's size, so it scrolls (mitcad#2498)
+# and its scroll bar with the gap before it takes their width from the
+# page: Shows then spans what is left, as wide as Update from Model, which
+# spans it too (as the Windows test has it).
+across=250
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Drawing panel page bar at "; then
+  across=230
+  update=$(last_width "Drawing panel drawingViewUpdate")
+  [ -z "$update" ] || [ "$shows" = "$update" ] ||
+    ui_fail "Shows is $shows px wide, Update from Model $update px: not across the scrolled page"
+fi
+[ "$shows" -ge "$across" ] || ui_fail "Shows is $shows px wide in a 280 px panel: not across the panel"
 echo "ok   Shows spans the panel ($shows px)"
-button_fits "at the narrowest panel"
+button_fits "at the panel's first width"
 
 echo "--- The panel's edge dragged toward the sheet"
 ui_mark
@@ -167,7 +181,7 @@ wide=$(remembered)
 [ -n "$wide" ] && [ "$wide" -ge 340 ] || ui_fail "the panel is ${wide:-?} px wide after the drag"
 echo "ok   the panel is $wide px wide"
 wait_width "Drawing panel" "$wide" "the panel laid out at its new width"
-wait_width "Drawing panel drawingViewShows" $((shows + wide - 230)) "Shows wider by the same amount"
+wait_width "Drawing panel drawingViewShows" $((shows + wide - 280)) "Shows wider by the same amount"
 button_fits "in the wider panel"
 
 echo "--- The drawing opened again: the width kept"
@@ -175,7 +189,7 @@ close_drawing
 open_drawing
 select_view
 wait_width "Drawing panel" "$wide" "the panel keeps its width"
-wait_width "Drawing panel drawingViewShows" $((shows + wide - 230)) "Shows keeps its width"
+wait_width "Drawing panel drawingViewShows" $((shows + wide - 280)) "Shows keeps its width"
 
 echo "--- Docked, at the next start: the width again, and wider still"
 ui_stop_app
@@ -187,13 +201,13 @@ open_drawing
 ui_expect_log "Drawing panel width $wide (remembered)" "the width read from the settings"
 select_view
 wait_width "Drawing panel" "$wide" "the panel has its width again"
-wait_width "Drawing panel drawingViewShows" $((shows + wide - 230)) "Shows has its width again"
+wait_width "Drawing panel drawingViewShows" $((shows + wide - 280)) "Shows has its width again"
 ui_mark
 ui_step "drag the panel's edge to the left" ui_drag_from "Drawing panel edge" $((-60 * UI_SCALE)) 0
 wider=$(remembered)
 [ -n "$wider" ] && [ "$wider" -ge $((wide + 40)) ] || ui_fail "the docked panel is ${wider:-?} px wide (was $wide)"
 echo "ok   the docked panel is $wider px wide (was $wide)"
-wait_width "Drawing panel drawingViewShows" $((shows + wider - 230)) "Shows wider by the same amount, docked"
+wait_width "Drawing panel drawingViewShows" $((shows + wider - 280)) "Shows wider by the same amount, docked"
 
 grep -q "Drawing command refused" "$UI_LOG" && ui_fail "a drawing command was refused"
 ui_finish "UI drawing panel width test"

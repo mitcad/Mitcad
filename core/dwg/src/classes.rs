@@ -227,7 +227,7 @@ pub fn write(classes: &[Class], v: Version) -> Vec<u8> {
     body.align();
     let mut out = CLASSES_SENTINEL.to_vec();
     out.extend_from_slice(&(body.data.len() as u32).to_le_bytes());
-    if (matches!(v, Version::R2010 | Version::R2013) && crate::header::MAINTENANCE > 3)
+    if (matches!(v, Version::R2010 | Version::R2013) && crate::header::maintenance_of(v) > 3)
         || v >= Version::R2018
     {
         out.extend_from_slice(&0u32.to_le_bytes());
@@ -236,6 +236,11 @@ pub fn write(classes: &[Class], v: Version) -> Vec<u8> {
     let crc = crate::crc::crc16(0xC0C1, &out[16..]);
     out.extend_from_slice(&crc.to_le_bytes());
     out.extend_from_slice(&crate::container::CLASSES_END_SENTINEL);
+    if v >= Version::R2004 {
+        // Eight zero bytes end the section; a strict reader takes the
+        // file as damaged without them.
+        out.extend_from_slice(&[0; 8]);
+    }
     out
 }
 

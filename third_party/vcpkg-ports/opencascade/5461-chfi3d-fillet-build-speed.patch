@@ -1,0 +1,333 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a stripe's ride over another stripe's blend at a corner finds its
+furthest section by walking alone, and only the ride that ends on the fold's
+exact section is approximated (mitcad#5461).
+
+PerformRideOnStripeAtEnd (patch 1728) walks the smaller rounding B over the
+larger one's blend A towards the vertex, the last of A's pieces up to the
+furthest section the walk reaches, found by bisecting the walk's end (to
+Precision::PConfusion, some 33 tries). Where the walk stops short of A's
+contact with the face at the end (its contact on A coming down to it like a
+square root), the ride then ends on that exact section (rideFoldEnd), walked
+again from its start: the bisection's ride is thrown away. Every try of the
+bisection approximated its walked surface (CompleteData), and a try counted
+as reached only where that approximation could be stored. Near the fold the
+approximation ran to its 5000 pieces (65 000 poles, 22-36 mm off) and failed
+("Geom_BSplineSurface: Weights values too small"), 2 s a try; the others took
+0.06-0.15 s each, and success and failure alternated near the fold. Two such
+corners of a reported design's rounding (48 and 56 edges, radii 0.5 to 5)
+took 95 % of a 12-18 s build there, the walks themselves some 30 ms.
+
+- RideOnCornerWalk: with WalkedEnd, the walk alone: its section at the end it
+  got to, no surface approximated and nothing stored in the data structure.
+- PerformRideOnStripeAtEnd: the bisection's tries walk only; where the walk's
+  end is a fold, the exact section there is found from the walk's own end
+  section (its point and parameters on A's blend, in place of the end of the
+  approximated contact curve) and the ride to it is walked and approximated
+  once. Where the walk's end is not a fold or that section or the ride to it
+  is not found, the search runs as before (every try's surface approximated,
+  the fold's end from the furthest one's surface).
+
+On the reported design's two builds (the lab's case
+5461-reported-rounding-48-and-56-edges): 0.45-0.7 s instead of 12.5-18 s,
+the same faces, edges, volume and area (to 1e-6), valid; the fold's sections
+the same to 1e-13 in the guide's parameter.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5461.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 9d86686f..941ae3d2 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -6421,7 +6421,8 @@ bool ChFi3d_Builder::RideOnCornerWalk(occ::handle<ChFiDS_SurfData>&      Data,
+                                       const gp_Pnt&                      POnOther,
+                                       bool                               StopOnSupport,
+                                       double&                            Last,
+-                                      const Blend_Point*                 End)
++                                      const Blend_Point*                 End,
++                                      Blend_Point*                       WalkedEnd)
+ {
+   const occ::handle<ChFiDS_FilSpine> aFs = occ::down_cast<ChFiDS_FilSpine>(B->Spine());
+   if (aFs.IsNull() || !aFs->IsConstant())
+@@ -6603,7 +6604,20 @@ bool ChFi3d_Builder::RideOnCornerWalk(occ::handle<ChFiDS_SurfData>&      Data,
+         }
+       }
+     }
+-    if (aDone && !aAcross)
++    // (The walk alone: its section at its end, where it got to, for a
++    // search of the furthest section the walk reaches, mitcad#5461.)
++    if (aDone && !aAcross && WalkedEnd != nullptr)
++    {
++      if (aLin->NbPoints() < 1)
++      {
++        aDone = false;
++      }
++      else
++      {
++        *WalkedEnd = aForward ? aLin->Point(aLin->NbPoints()) : aLin->Point(1);
++      }
++    }
++    else if (aDone && !aAcross)
+     {
+       aDone = CompleteData(Data, func, aLin, S1, S2, o1, Gd1, Gd2, Gf1, Gf2);
+     }
+@@ -7484,80 +7498,168 @@ bool ChFi3d_Builder::PerformRideOnStripeAtEnd(const int Index)
+         aOk = false;
+         break;
+       }
+-      occ::handle<ChFiDS_SurfData> RL;
+-      double                       Wn = 0., aWOk = Wc, aWNo = WFar;
+-      for (int it = 0; it < 40 && std::abs(aWNo - aWOk) > Precision::PConfusion(); it++)
+-      {
+-        const double                 aW = it == 0 ? WFar : 0.5 * (aWOk + aWNo);
++      occ::handle<ChFiDS_SurfData>   RL;
++      double                         Wn = 0., aWOk = Wc, aWNo = WFar;
++      const ChFiDS_FaceInterference& FCe = D->Interference(3 - aSideA.Value(n));
++      // (Where the walk stopped short of A's contact with the face at the
++      // end, its contact on A coming down to it like a square root, the
++      // ball just above that face: the exact last section added,
++      // rideFoldEnd. Over a blend approximated a little below the face
++      // there, the walk reaches the contact itself.) From the walk's end:
++      // its point on A's blend, theFoot0, at theUVEnd there, reached at
++      // theReached of a walk to theWEnd. Returns the ride walked from Wc to
++      // that exact section (and its end in theEndW), or null where the
++      // walk's end is on that contact already or the section or the walk
++      // to it is not found.
++      const auto aFoldEnd = [&](const gp_Pnt2d& theUVEnd,
++                                const gp_Pnt&   theFoot0,
++                                const double    theReached,
++                                const double    theWEnd,
++                                double&         theEndW) -> occ::handle<ChFiDS_SurfData> {
++        if (FCe.LineIndex() <= 0 || FCe.PCurveOnSurf().IsNull())
++        {
++          return occ::handle<ChFiDS_SurfData>();
++        }
++        const double                    clo = std::min(FCe.FirstParameter(), FCe.LastParameter());
++        const double                    chi = std::max(FCe.FirstParameter(), FCe.LastParameter());
++        Geom2dAPI_ProjectPointOnCurve   aPrE(theUVEnd, FCe.PCurveOnSurf(), clo, chi);
++        const occ::handle<Geom_Curve>&  CO  = DStr.Curve(FCe.LineIndex()).Curve();
++        const occ::handle<Geom_Surface> SPe = BRep_Tool::Surface(TopoDS::Face(DStr.Shape(Ip)));
++        GeomAPI_ProjectPointOnSurf      aPrP(theFoot0, SPe);
++        GeomAPI_ProjectPointOnCurve     aPrC(theFoot0, CO, clo, chi);
++        gp_Dir                          aNP;
++        if ((aPrE.NbPoints() != 0 && aPrE.LowerDistance() <= 10. * tol2d) || aPrP.NbPoints() == 0
++            || aPrP.LowerDistance() > 1.e-3 * aFsB->Radius() || aPrC.NbPoints() == 0
++            || !outwardNormalAt(TopoDS::Face(DStr.Shape(Ip)), theFoot0, aNP))
++        {
++          return occ::handle<ChFiDS_SurfData>();
++        }
++        // (The walk's ball: its centre R from the foot along Fp's normal,
++        // on the side where it is R from the top.)
++        const gp_Pnt aCp = theFoot0.Translated(gp_Vec(aNP) * aFsB->Radius());
++        const gp_Pnt aCm = theFoot0.Translated(gp_Vec(aNP) * -aFsB->Radius());
++        GeomAPI_ProjectPointOnSurf aPrTp(aCp, BRep_Tool::Surface(aTopF)), aPrTm(aCm, BRep_Tool::Surface(aTopF));
++        const double aDp = aPrTp.NbPoints() > 0 ? std::abs(aPrTp.LowerDistance() - aFsB->Radius()) : RealLast();
++        const double aDm = aPrTm.NbPoints() > 0 ? std::abs(aPrTm.LowerDistance() - aFsB->Radius()) : RealLast();
++        const gp_Pnt aC0 = aDp <= aDm ? aCp : aCm;
++        double       aT = 0., aWE = 0.;
++        gp_Pnt       aFoot, aOnTop;
++        gp_Pnt2d     aUVTop;
++        if (!rideFoldEnd(CO, clo, chi, aPrC.LowerDistanceParameter(), TopoDS::Face(DStr.Shape(Ip)),
++                         BRep_Tool::Surface(aTopF), aC0, theFoot0, aFsB->Radius(), aGuide, theReached,
++                         0.2 * aFsB->Radius(), aT, aFoot, aOnTop, aUVTop, aWE))
++        {
++          return occ::handle<ChFiDS_SurfData>();
++        }
++        const gp_Pnt2d    aUVFoot = FCe.PCurveOnSurf()->Value(aT);
++        const Blend_Point aEnd    = onB == 1 ? Blend_Point(aFoot, aOnTop, aWE, aUVFoot.X(), aUVFoot.Y(), aUVTop.X(),
++                                                        aUVTop.Y())
++                                             : Blend_Point(aOnTop, aFoot, aWE, aUVTop.X(), aUVTop.Y(), aUVFoot.X(),
++                                                        aUVFoot.Y());
+         occ::handle<ChFiDS_SurfData> aTry = new ChFiDS_SurfData();
+-        if (RideOnCornerWalk(aTry, B, aGuide, Sup, Top, onB, Wc, aW, Pc, Pct, false, Wn))
++        if (!RideOnCornerWalk(aTry, B, aGuide, Sup, Top, onB, Wc, theWEnd, Pc, Pct, false, theEndW, &aEnd))
+         {
+-          RL       = aTry;
+-          aWOk     = aW;
+-          aReached = Wn;
+-          if (it == 0)
++          return occ::handle<ChFiDS_SurfData>();
++        }
++        return aTry;
++      };
++      // The furthest section the walk reaches, by bisection, its tries
++      // walked only (WalkedEnd): where its end is a fold, the ride ends on
++      // the exact section there (aFoldEnd), and of all the tries only that
++      // ride's surface is approximated. (Each try's surface approximated
++      // took nearly all of a large rounding's time: near the fold the
++      // approximation ran to 5000 pieces and failed, 2 s a try, and of the
++      // others, 0.1 s each, every one was thrown away for the fold's ride,
++      // mitcad#5461.)
++      bool aWalked = false;
++      {
++        double      aReachedW = WFar;
++        Blend_Point aEndW;
++        for (int it = 0; it < 40 && std::abs(aWNo - aWOk) > Precision::PConfusion(); it++)
++        {
++          const double                 aW = it == 0 ? WFar : 0.5 * (aWOk + aWNo);
++          occ::handle<ChFiDS_SurfData> aTry = new ChFiDS_SurfData();
++          Blend_Point                  aE;
++          if (RideOnCornerWalk(aTry, B, aGuide, Sup, Top, onB, Wc, aW, Pc, Pct, false, Wn, nullptr, &aE))
++          {
++            aWalked   = true;
++            aWOk      = aW;
++            aReachedW = Wn;
++            aEndW     = aE;
++            if (it == 0)
++            {
++              break;
++            }
++          }
++          else
+           {
+-            break;
++            aWNo = aW;
+           }
+         }
+-        else
++        if (aWalked && std::abs(aReachedW - WFar) > Precision::PConfusion())
+         {
+-          aWNo = aW;
++          double u = 0., v = 0.;
++          if (onB == 1)
++          {
++            aEndW.ParametersOnS1(u, v);
++          }
++          else
++          {
++            aEndW.ParametersOnS2(u, v);
++          }
++          double aEndWn = 0.;
++          RL = aFoldEnd(gp_Pnt2d(u, v), onB == 1 ? aEndW.PointOnS1() : aEndW.PointOnS2(), aReachedW, aReachedW,
++                        aEndWn);
++          if (!RL.IsNull())
++          {
++            aReached = aEndWn;
++          }
+         }
+       }
+-      aOk = !RL.IsNull() && std::abs(aReached - WFar) > Precision::PConfusion();
+-      // (Where the walk stopped short of A's contact with the face at the
+-      // end, its contact on A coming down to it like a square root, the
+-      // ball just above that face: the exact last section added,
+-      // rideFoldEnd. Over a blend approximated a little below the face
+-      // there, the walk reaches the contact itself.)
+-      const ChFiDS_FaceInterference& FCe = D->Interference(3 - aSideA.Value(n));
+-      if (aOk && FCe.LineIndex() > 0 && !FCe.PCurveOnSurf().IsNull() && RL->Interference(onB).LineIndex() > 0
+-          && !RL->Interference(onB).PCurveOnFace().IsNull())
+-      {
+-        const ChFiDS_FaceInterference& FSe = RL->Interference(onB);
+-        const bool aEndFirst = RL->Vertex(true, onB).Point().Distance(Pc) > RL->Vertex(false, onB).Point().Distance(Pc);
+-        const double                   tE = aEndFirst ? FSe.FirstParameter() : FSe.LastParameter();
+-        const double                   clo = std::min(FCe.FirstParameter(), FCe.LastParameter());
+-        const double                   chi = std::max(FCe.FirstParameter(), FCe.LastParameter());
+-        Geom2dAPI_ProjectPointOnCurve  aPrE(FSe.PCurveOnFace()->Value(tE), FCe.PCurveOnSurf(), clo, chi);
+-        const occ::handle<Geom_Curve>& CO = DStr.Curve(FCe.LineIndex()).Curve();
+-        const gp_Pnt                   aFoot0 = DStr.Curve(FSe.LineIndex()).Curve()->Value(tE);
+-        const occ::handle<Geom_Surface> SPe = BRep_Tool::Surface(TopoDS::Face(DStr.Shape(Ip)));
+-        GeomAPI_ProjectPointOnSurf      aPrP(aFoot0, SPe);
+-        GeomAPI_ProjectPointOnCurve     aPrC(aFoot0, CO, clo, chi);
+-        gp_Dir                          aNP;
+-        if ((aPrE.NbPoints() == 0 || aPrE.LowerDistance() > 10. * tol2d) && aPrP.NbPoints() > 0
+-            && aPrP.LowerDistance() <= 1.e-3 * aFsB->Radius() && aPrC.NbPoints() > 0
+-            && outwardNormalAt(TopoDS::Face(DStr.Shape(Ip)), aFoot0, aNP))
+-        {
+-          // (The walk's ball: its centre R from the foot along Fp's normal,
+-          // on the side where it is R from the top.)
+-          const gp_Pnt aCp = aFoot0.Translated(gp_Vec(aNP) * aFsB->Radius());
+-          const gp_Pnt aCm = aFoot0.Translated(gp_Vec(aNP) * -aFsB->Radius());
+-          GeomAPI_ProjectPointOnSurf aPrTp(aCp, BRep_Tool::Surface(aTopF)), aPrTm(aCm, BRep_Tool::Surface(aTopF));
+-          const double aDp = aPrTp.NbPoints() > 0 ? std::abs(aPrTp.LowerDistance() - aFsB->Radius()) : RealLast();
+-          const double aDm = aPrTm.NbPoints() > 0 ? std::abs(aPrTm.LowerDistance() - aFsB->Radius()) : RealLast();
+-          const gp_Pnt aC0 = aDp <= aDm ? aCp : aCm;
+-          double       aT = 0., aWE = 0.;
+-          gp_Pnt       aFoot, aOnTop;
+-          gp_Pnt2d     aUVTop;
+-          if (rideFoldEnd(CO, clo, chi, aPrC.LowerDistanceParameter(), TopoDS::Face(DStr.Shape(Ip)),
+-                          BRep_Tool::Surface(aTopF), aC0, aFoot0, aFsB->Radius(), aGuide, aReached,
+-                          0.2 * aFsB->Radius(), aT, aFoot, aOnTop, aUVTop, aWE))
+-          {
+-            const gp_Pnt2d aUVFoot = FCe.PCurveOnSurf()->Value(aT);
+-            const Blend_Point aEnd = onB == 1 ? Blend_Point(aFoot, aOnTop, aWE, aUVFoot.X(), aUVFoot.Y(), aUVTop.X(),
+-                                                            aUVTop.Y())
+-                                              : Blend_Point(aOnTop, aFoot, aWE, aUVTop.X(), aUVTop.Y(), aUVFoot.X(),
+-                                                            aUVFoot.Y());
+-            occ::handle<ChFiDS_SurfData> aTry = new ChFiDS_SurfData();
+-            if (RideOnCornerWalk(aTry, B, aGuide, Sup, Top, onB, Wc, aWOk, Pc, Pct, false, Wn, &aEnd))
++      aOk = !RL.IsNull();
++      // (Otherwise as before: each try's surface approximated, a try that
++      // fails there a section not reached, and the fold's end from the
++      // furthest one's surface.)
++      if (!aOk)
++      {
++        aWOk     = Wc;
++        aWNo     = WFar;
++        aReached = WFar;
++        for (int it = 0; it < 40 && std::abs(aWNo - aWOk) > Precision::PConfusion(); it++)
++        {
++          const double                 aW = it == 0 ? WFar : 0.5 * (aWOk + aWNo);
++          occ::handle<ChFiDS_SurfData> aTry = new ChFiDS_SurfData();
++          if (RideOnCornerWalk(aTry, B, aGuide, Sup, Top, onB, Wc, aW, Pc, Pct, false, Wn))
++          {
++            RL       = aTry;
++            aWOk     = aW;
++            aReached = Wn;
++            if (it == 0)
+             {
+-              RL       = aTry;
+-              aReached = Wn;
++              break;
+             }
+           }
++          else
++          {
++            aWNo = aW;
++          }
++        }
++        aOk = !RL.IsNull() && std::abs(aReached - WFar) > Precision::PConfusion();
++        if (aOk && RL->Interference(onB).LineIndex() > 0 && !RL->Interference(onB).PCurveOnFace().IsNull())
++        {
++          const ChFiDS_FaceInterference& FSe = RL->Interference(onB);
++          const bool                     aEndFirst =
++            RL->Vertex(true, onB).Point().Distance(Pc) > RL->Vertex(false, onB).Point().Distance(Pc);
++          const double                       tE = aEndFirst ? FSe.FirstParameter() : FSe.LastParameter();
++          double                             aEndWn = 0.;
++          const occ::handle<ChFiDS_SurfData> aFold =
++            aFoldEnd(FSe.PCurveOnFace()->Value(tE), DStr.Curve(FSe.LineIndex()).Curve()->Value(tE), aReached, aWOk,
++                     aEndWn);
++          if (!aFold.IsNull())
++          {
++            RL       = aFold;
++            aReached = aEndWn;
++          }
+         }
+       }
+       if (aOk)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 90197ed1..c602549b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -383,7 +383,9 @@ public:
+   //! the ball touching them at POnSupport and POnOther; stopped where it
+   //! leaves Support where StopOnSupport. Last: the parameter reached.
+   //! With End, the walked line ends in that section past WEnd (an end the
+-  //! walk cannot reach, rideFoldEnd, patch 1728).
++  //! walk cannot reach, rideFoldEnd, patch 1728). With WalkedEnd, the walk
++  //! alone: its section at Last there, no surface approximated and nothing
++  //! stored (Data is not complete; mitcad#5461).
+   Standard_EXPORT bool RideOnCornerWalk(occ::handle<ChFiDS_SurfData>&      Data,
+                                         const occ::handle<ChFiDS_Stripe>&  B,
+                                         const occ::handle<ChFiDS_ElSpine>& Guide,
+@@ -396,7 +398,8 @@ public:
+                                         const gp_Pnt&                      POnOther,
+                                         bool                               StopOnSupport,
+                                         double&                            Last,
+-                                        const Blend_Point*                 End = nullptr);
++                                        const Blend_Point*                 End       = nullptr,
++                                        Blend_Point*                       WalkedEnd = nullptr);
+ 
+ protected:
+   //! Whether a ball of spine Sp rolling on the edges of face F before the

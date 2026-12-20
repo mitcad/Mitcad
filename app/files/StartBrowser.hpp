@@ -115,6 +115,10 @@ struct Card {
   bool missing = false;   // a recent design whose file is gone
   bool inProject = false; // a listed project's design
   QString preview;        // the preview's file, empty when none was found (yet)
+  // A project design's project folder and its path in it ("parts/gear.mitcad",
+  // '/'), empty for a recent design (mitcad#5673: its Rename… and Delete).
+  QString projectRoot;
+  QString projectPath;
 };
 
 // A recent design's card (the recent list as before).
@@ -148,5 +152,20 @@ QVector<Card> searchCards(const QVector<ProjectRow>& projects, const QHash<QStri
 QString projectsLine(const QVector<ProjectRow>& projects);
 QString placeLine(const QString& placeKey, const QVector<BrowserEntry>& entries);
 QString searchLine(const QVector<Card>& cards);
+
+// A project design card's Rename… and Delete (mitcad#5673): offered on the
+// card of a design of a Local or git project among `projects` (the kinds
+// the Projects panel renames and deletes in); not on a recent design's
+// outside them, a MitCad Cloud working copy's or a project's without
+// versions.
+bool designEditable(const Card& card, const QVector<ProjectRow>& projects);
+// The name Rename… starts with: the design's file name without ".mitcad".
+QString designBaseName(const Card& card);
+// The design's new path in its project for the name typed: in the same
+// folder, with ".mitcad" (a typed one taken off, spaces around it too);
+// empty when the name cannot be a design's (the Projects panel's rules:
+// empty, starts or ends with a dot, or holds / \ < > : " | ? * or a control
+// character).
+QString renamedDesignPath(const Card& card, const QString& typed);
 
 } // namespace mitcad::start

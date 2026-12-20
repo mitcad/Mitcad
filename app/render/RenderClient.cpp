@@ -40,6 +40,20 @@ WorkerChoice RenderClient::workerChoice() {
   return choice;
 }
 
+RenderDeviceList RenderClient::deviceList(bool listNow) {
+  const WorkerChoice worker = workerChoice();
+  RenderDeviceList list = renderDeviceList(worker.path, listNow);
+  if (list.devices.isEmpty() && worker.picked) {
+    // A picked worker that does not list its devices (mitcad#1332): the
+    // shipped one's, which renders instead.
+    if (listNow) {
+      qWarning().noquote() << QStringLiteral("Render devices of %1 not listed: %2").arg(worker.path, list.error);
+    }
+    list = renderDeviceList(shippedWorkerExecutable(), listNow);
+  }
+  return list;
+}
+
 bool RenderClient::fallBack(const QString& reason) {
   if (!m_picked || m_greeted || m_stopping) {
     return false;
@@ -468,6 +482,7 @@ void RenderClient::handle(const QJsonObject& event) {
   } else if (name == QLatin1String("ready")) {
     const RenderDevice device = RenderDevice::fromJson(event.value(QStringLiteral("device")).toObject());
     m_deviceLabel = device.label();
+    m_deviceChoiceText = device.choiceText();
     QStringList devices;
     for (const QJsonValue& value : event.value(QStringLiteral("devices")).toArray()) {
       devices << RenderDevice::fromJson(value.toObject()).label();
@@ -475,6 +490,7 @@ void RenderClient::handle(const QJsonObject& event) {
     qInfo().noquote() << QStringLiteral("Render device: %1 (asked for %2); devices: %3")
                              .arg(m_deviceLabel, m_device, devices.join(QStringLiteral(", ")));
     qInfo().noquote() << QStringLiteral("Render diagnostics: %1").arg(device.diagnostics());
+    emit deviceInUseChanged();
     emit ready(event.value(QStringLiteral("renderer")).toString());
   } else if (name == QLatin1String("denoiser")) {
     const RenderDevice device = RenderDevice::fromJson(event.value(QStringLiteral("device")).toObject());
@@ -484,9 +500,11 @@ void RenderClient::handle(const QJsonObject& event) {
     // failed.
     const RenderDevice device = RenderDevice::fromJson(event.value(QStringLiteral("device")).toObject());
     m_deviceLabel = device.label();
+    m_deviceChoiceText = device.choiceText();
     qInfo().noquote() << QStringLiteral("Render diagnostics after fallback: %1").arg(device.diagnostics());
     const QString text = event.value(QStringLiteral("message")).toString();
     qWarning().noquote() << QStringLiteral("Render device fallback: %1").arg(text);
+    emit deviceInUseChanged();
     emit deviceFallback(text);
   } else if (name == QLatin1String("done")) {
     emit finished(static_cast<std::uint64_t>(event.value(QStringLiteral("view")).toInteger()),

@@ -14,7 +14,7 @@ use super::construction::datum_kind;
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::pattern::none;
-use super::point_pattern::{axis_in, direction_in, placement, plane_in, point_in};
+use super::point_pattern::{axis_in, direction_in, move_point_in, placement, plane_in};
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureEntry, FeatureInfo, FeatureOutput,
     OccurrencePath, References, is_false,
@@ -107,9 +107,13 @@ pub enum MoveSpec<P = ParamId> {
         axis_occurrence: Option<OccurrencePath>,
     },
     /// Takes `from` onto `to`; with `along` an axis, only along that axis
-    /// (mitcad#2339).
+    /// (mitcad#2339). A point may be a planar face, its middle
+    /// (mitcad#5474). `origin` (mitcad#5474, `point` when left out): with
+    /// `middle` the motion starts from the middle of what moves
+    /// ([`MoveOrigin::Middle`]) and `from` is left out.
     PointToPoint {
-        from: GeomRef,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<GeomRef>,
         to: GeomRef,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from_occurrence: Option<OccurrencePath>,
@@ -117,6 +121,8 @@ pub enum MoveSpec<P = ParamId> {
         to_occurrence: Option<OccurrencePath>,
         #[serde(default, skip_serializing_if = "MoveAlong::is_all")]
         along: MoveAlong,
+        #[serde(default, skip_serializing_if = "MoveOrigin::is_point")]
+        origin: MoveOrigin,
     },
     /// Takes `point` to the position.
     PointToPosition {
@@ -156,6 +162,36 @@ impl FreePivot {
     pub fn is_middle(&self) -> bool {
         *self == FreePivot::Middle
     }
+}
+
+/// Where Point to Point's motion starts (mitcad#5474), as the panel's
+/// Origin chose it: the picked point `from`, or the middle of what moves:
+/// the middle of the box around the moved bodies, or around the moved
+/// components with what is placed in them and every component a rigid
+/// group in effect moves with them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MoveOrigin {
+    #[default]
+    Point,
+    Middle,
+}
+
+impl MoveOrigin {
+    /// Whether it is the default, [`MoveOrigin::Point`].
+    pub fn is_point(&self) -> bool {
+        *self == MoveOrigin::Point
+    }
+}
+
+/// What a motion moves, for Point to Point's Middle (mitcad#5474): the
+/// bodies of a Move/Copy, the occurrences of a move of components, or the
+/// faces of Move Face, which have no Middle.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Moving<'a> {
+    Bodies(&'a [BodyUid]),
+    Occurrences(&'a [OccurrenceUid]),
+    Faces,
 }
 
 /// A frame of Coordinate System to Coordinate System (mitcad#3223): an
@@ -654,12 +690,14 @@ impl<P> MoveSpec<P> {
                 from_occurrence,
                 to_occurrence,
                 along,
+                origin,
             } => MoveSpec::PointToPoint {
                 from: from.clone(),
                 to: to.clone(),
                 from_occurrence: from_occurrence.clone(),
                 to_occurrence: to_occurrence.clone(),
                 along: *along,
+                origin: *origin,
             },
             MoveSpec::PointToPosition {
                 point,
@@ -696,16 +734,18 @@ impl<P> MoveSpec<P> {
                 axis_occurrence,
                 ..
             } => vec![(axis, axis_occurrence.as_ref())],
+            // Without `from` with Origin Middle (mitcad#5474).
             MoveSpec::PointToPoint {
                 from,
                 to,
                 from_occurrence,
                 to_occurrence,
                 ..
-            } => vec![
-                (from, from_occurrence.as_ref()),
-                (to, to_occurrence.as_ref()),
-            ],
+            } => from
+                .iter()
+                .map(|from| (from, from_occurrence.as_ref()))
+                .chain([(to, to_occurrence.as_ref())])
+                .collect(),
             MoveSpec::PointToPosition {
                 point,
                 point_occurrence,
@@ -751,7 +791,10 @@ impl<P> MoveSpec<P> {
                 from_occurrence,
                 to_occurrence,
                 ..
-            } => vec![(from, from_occurrence), (to, to_occurrence)],
+            } => match from {
+                Some(from) => vec![(from, from_occurrence), (to, to_occurrence)],
+                None => vec![(to, to_occurrence)],
+            },
             MoveSpec::PointToPosition {
                 point,
                 point_occurrence,
@@ -802,7 +845,7 @@ impl MoveSpec {
                 check_free_values(*pivot, axes.as_ref())?;
                 // A picked pivot point with Pivot Point only (mitcad#4926).
                 match (pivot_kind, pivot_point) {
-                    (FreePivot::Point, Some(point)) => point.check(ctx, Want::Point),
+                    (FreePivot::Point, Some(point)) => check_move_point(ctx, point),
                     (FreePivot::Point, None) => {
                         Err("a free move about a point needs its pivot point".to_owned())
                     }
@@ -816,11 +859,25 @@ impl MoveSpec {
             Self::TranslateAlong { axis, .. } | Self::Rotate { axis, .. } => {
                 axis.check(ctx, Want::Axis)
             }
-            Self::PointToPoint { from, to, .. } => {
-                from.check(ctx, Want::Point)?;
-                to.check(ctx, Want::Point)
+            // The origin point with Origin Point alone (mitcad#5474).
+            Self::PointToPoint {
+                from, to, origin, ..
+            } => {
+                match (origin, from) {
+                    (MoveOrigin::Point, Some(from)) => check_move_point(ctx, from)?,
+                    (MoveOrigin::Point, None) => {
+                        return Err("a move from point to point needs its origin point".to_owned());
+                    }
+                    (MoveOrigin::Middle, Some(_)) => {
+                        return Err(
+                            "a move from the middle of what moves has no origin point".to_owned()
+                        );
+                    }
+                    (MoveOrigin::Middle, None) => {}
+                }
+                check_move_point(ctx, to)
             }
-            Self::PointToPosition { point, .. } => point.check(ctx, Want::Point),
+            Self::PointToPosition { point, .. } => check_move_point(ctx, point),
             Self::FrameToFrame { from, to } => {
                 from.check(ctx, Side::Start)?;
                 to.check(ctx, Side::Target)
@@ -871,11 +928,14 @@ impl MoveSpec {
     /// The motion in the feature's component's coordinates. `parent`: the
     /// occurrence of the feature's component what moves was picked
     /// through (a `move_occurrence`'s `parent_occurrence`, mitcad#2307),
-    /// the frame when no picked path passes through one.
+    /// the frame when no picked path passes through one. `moving`: what
+    /// the motion moves, whose middle Point to Point's Origin Middle starts
+    /// from (mitcad#5474).
     pub(crate) fn resolve<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
         parent: Option<&OccurrencePath>,
+        moving: Moving<'_>,
     ) -> Result<Transform, String> {
         // The paths the points and axes were picked in, from, to, point or
         // axis first: the first that passes through an occurrence of the
@@ -951,8 +1011,19 @@ impl MoveSpec {
                 from_occurrence,
                 to_occurrence,
                 along,
+                origin,
             } => {
-                let from = placed_point(ctx, from, from_occurrence.as_ref(), &picked)?;
+                // The picked point, or the middle of what moves
+                // (mitcad#5474).
+                let from = match (origin, from) {
+                    (MoveOrigin::Middle, _) => middle_of(ctx, moving)?,
+                    (MoveOrigin::Point, Some(from)) => {
+                        placed_point(ctx, from, from_occurrence.as_ref(), &picked)?
+                    }
+                    (MoveOrigin::Point, None) => {
+                        return Err("the move has no origin point".to_owned());
+                    }
+                };
                 let to = placed_point(ctx, to, to_occurrence.as_ref(), &picked)?;
                 // The points as resolved; the app keeps Along's part of the
                 // motion itself during a drag (mitcad#2339).
@@ -1031,11 +1102,199 @@ fn placed_point<K: Kernel>(
     occurrence: Option<&OccurrencePath>,
     picked: &[&OccurrencePath],
 ) -> Result<Vec3, String> {
+    // A planar face its middle (mitcad#5474).
     match occurrence {
-        None => ctx.point(point),
+        None => super::geom_ref::resolve_move_point(ctx, point),
         Some(path) => {
             let from_world = from_world(ctx, picked)?;
-            point_in(ctx, point, path, &from_world)
+            move_point_in(ctx, point, path, &from_world)
+        }
+    }
+}
+
+/// A move's point (mitcad#5474): what `Want::Point` takes, or a face,
+/// whose middle on its plane it is (planar is known when it resolves).
+fn check_move_point(ctx: &CheckContext<'_>, point: &GeomRef) -> Result<(), String> {
+    match point {
+        GeomRef::Face { .. } => point.check(ctx, Want::Face),
+        _ => point.check(ctx, Want::Point),
+    }
+}
+
+/// The box around what a motion moves, in the feature's component's
+/// coordinates (mitcad#5474).
+struct Extent {
+    low: Vec3,
+    high: Vec3,
+}
+
+impl Extent {
+    fn new() -> Self {
+        Self {
+            low: [f64::INFINITY; 3],
+            high: [f64::NEG_INFINITY; 3],
+        }
+    }
+
+    /// Takes in a box placed by `placement`: its corners where it puts
+    /// them (a rigid motion keeps the middle of a box its middle).
+    fn add(&mut self, bounds: &crate::kernel::BoundingBox, placement: &Transform) {
+        for corner in bounds.corners() {
+            let p = placement.apply_point(corner);
+            for (k, value) in p.into_iter().enumerate() {
+                self.low[k] = self.low[k].min(value);
+                self.high[k] = self.high[k].max(value);
+            }
+        }
+    }
+
+    fn middle(&self) -> Option<Vec3> {
+        (0..3)
+            .all(|k| self.low[k] <= self.high[k])
+            .then(|| std::array::from_fn(|k| (self.low[k] + self.high[k]) * 0.5))
+    }
+}
+
+/// The middle of what moves (Point to Point's Origin Middle, mitcad#5474),
+/// in the feature's component's coordinates: the middle of the box around
+/// the moved bodies, or around the bodies of the moved occurrences, of
+/// what is placed in them and of every occurrence a rigid group in effect
+/// moves with them ([`moved_together`]), where they are before the motion.
+fn middle_of<K: Kernel>(ctx: &mut EvalContext<'_, K>, moving: Moving<'_>) -> Result<Vec3, String> {
+    let mut extent = Extent::new();
+    match moving {
+        Moving::Bodies(bodies) => {
+            for body in bodies {
+                let shape = ctx.body(*body)?;
+                if let Some(bounds) = ctx.kernel.bounding_box(&shape).map_err(|e| e.to_string())? {
+                    extent.add(&bounds, &Transform::IDENTITY);
+                }
+            }
+        }
+        Moving::Occurrences(occurrences) => {
+            for occurrence in moved_together(ctx, occurrences) {
+                let placement = ctx.placement(occurrence);
+                add_placed(ctx, occurrence, &placement, &mut extent, 0)?;
+            }
+        }
+        Moving::Faces => {
+            return Err(
+                "faces move from a point, not from the middle of what moves: pick an origin point"
+                    .to_owned(),
+            );
+        }
+    }
+    extent.middle().ok_or_else(|| {
+        "what moves has no extent, so it has no middle: pick an origin point".to_owned()
+    })
+}
+
+/// Takes the bodies of the occurrence's component into `extent`, placed by
+/// `placement`, and those of the occurrences placed in it, each by its own
+/// placement after that (a component nested too deep is left out).
+fn add_placed<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    occurrence: OccurrenceUid,
+    placement: &Transform,
+    extent: &mut Extent,
+    depth: usize,
+) -> Result<(), String> {
+    const DEEPEST: usize = 64;
+    let Some(component) = ctx.env.assembly.occurrence(occurrence).map(|o| o.component) else {
+        return Ok(());
+    };
+    for (_, shape) in ctx.bodies_in(component) {
+        if let Some(bounds) = ctx.kernel.bounding_box(&shape).map_err(|e| e.to_string())? {
+            extent.add(&bounds, placement);
+        }
+    }
+    if depth >= DEEPEST {
+        return Ok(());
+    }
+    let children: Vec<OccurrenceUid> = ctx
+        .env
+        .assembly
+        .children(component)
+        .map(|o| o.uid)
+        .collect();
+    for child in children {
+        let inner = placement.after(&ctx.placement(child));
+        add_placed(ctx, child, &inner, extent, depth + 1)?;
+    }
+    Ok(())
+}
+
+/// The occurrences a move of `occurrences` moves (mitcad#5474): those, and
+/// every occurrence of the feature's component that a rigid group in
+/// effect before the feature joins to one of them, as recompute carries
+/// them along (`joints::with_groups`). Each rigid group of the component
+/// before the feature is read (its result), so that a change of its
+/// members evaluates the move again. A group inserted before the move, or
+/// one of whose members change, changes the assembly's key too (its
+/// `JointMotion` joins the members of every rigid group of the timeline),
+/// so that the move evaluates again although its earlier result read no
+/// such group (mitcad#5642).
+fn moved_together<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    occurrences: &[OccurrenceUid],
+) -> Vec<OccurrenceUid> {
+    let component = ctx.component();
+    let env = ctx.env;
+    // Where the occurrences lead depends on the assembly's structure, which
+    // the placements and bodies read do not show.
+    ctx.reads.push(crate::recompute::Read::Assembly(
+        crate::features::extrude_scope::assembly_key(&env),
+    ));
+    let mut groups: Vec<Vec<OccurrenceUid>> = Vec::new();
+    for result in env.history {
+        let Some(entry) = env.feature(result.uid) else {
+            continue;
+        };
+        let super::FeatureDef::RigidGroup(group) = &entry.def else {
+            continue;
+        };
+        if entry.component != component {
+            continue;
+        }
+        ctx.reads.push(crate::recompute::Read::Output(
+            result.uid,
+            result.output.as_ref().map(|o| o.version),
+        ));
+        if !result.status.is_ok() {
+            continue;
+        }
+        // The members placed in the component (a rigid group's members
+        // across levels move with it there too, `with_groups`).
+        groups.push(
+            group
+                .occurrences
+                .iter()
+                .filter_map(|path| match path.0.as_slice() {
+                    [o] => Some(*o),
+                    _ => None,
+                })
+                .collect(),
+        );
+    }
+    let mut members: Vec<OccurrenceUid> = Vec::new();
+    for o in occurrences {
+        if !members.contains(o) {
+            members.push(*o);
+        }
+    }
+    loop {
+        let before = members.len();
+        for group in &groups {
+            if group.iter().any(|o| members.contains(o)) {
+                for o in group {
+                    if !members.contains(o) {
+                        members.push(*o);
+                    }
+                }
+            }
+        }
+        if members.len() == before {
+            return members;
         }
     }
 }
@@ -1313,7 +1572,9 @@ fn moved_curves<K: Kernel>(
 
 impl<K: Kernel> Evaluate<K> for MoveDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        let transform = self.transform.resolve(ctx, None)?;
+        let transform = self
+            .transform
+            .resolve(ctx, None, Moving::Bodies(&self.bodies))?;
         let mut output = place_bodies(ctx, &self.bodies, &transform, self.copy)?;
         if !self.curves.is_empty() {
             output.curve = Some(moved_curves(ctx, &self.curves, &transform)?);
@@ -1353,5 +1614,30 @@ mod tests {
         for p in [[1.0, 3.0, 3.0], [2.0, 2.0, 3.0], [-4.0, 0.5, 7.0]] {
             assert!(near(back.apply_point(there.apply_point(p)), p));
         }
+    }
+
+    /// Point to Point as saved before its Origin (mitcad#5474) reads with
+    /// Origin Point and writes back as it was; Origin Middle is written
+    /// without `from`.
+    #[test]
+    fn point_to_point_reads_older_designs_with_origin_point() {
+        let older = serde_json::json!({"type": "point_to_point",
+            "from": {"body": "F1.b0", "vertex": "V{F1:side0|F1:side1|F1:top}"},
+            "to": {"body": "F2.b0", "face": "F2:top"}});
+        let spec: MoveSpec<String> = serde_json::from_value(older).unwrap();
+        let MoveSpec::PointToPoint { from, origin, .. } = &spec else {
+            panic!("{spec:?}");
+        };
+        assert!(from.is_some());
+        assert_eq!(*origin, MoveOrigin::Point);
+        let written = serde_json::to_value(&spec).unwrap();
+        assert!(written.get("origin").is_none(), "{written}");
+        assert!(written.get("from").is_some(), "{written}");
+        let middle = serde_json::json!({"type": "point_to_point", "origin": "middle",
+            "to": {"body": "F2.b0", "face": "F2:top"}});
+        let spec: MoveSpec<String> = serde_json::from_value(middle).unwrap();
+        let written = serde_json::to_value(&spec).unwrap();
+        assert_eq!(written["origin"], "middle", "{written}");
+        assert!(written.get("from").is_none(), "{written}");
     }
 }

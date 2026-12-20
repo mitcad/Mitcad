@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Display › Use drop-down lists for Extrude options
+# (mitcad#5705, GitHub mitcad/Mitcad#1787), the second run: the app started
+# again on the design tools/ui-scripts/extrude-drop-downs.mitcad-ui saved
+# (the block and Extrude2, F4: the rectangle Two Sides, Distance 10 mm and
+# Distance 2 5 mm, 54000 mm3 in two bodies):
+#   1. The preference is still on: Extrude2's edit shows drop-downs with
+#      its saved choices; Distance 2 10 mm, OK: 56000 mm3.
+#   2. Switched off in Preferences › Display: the next edit shows icon
+#      buttons, the same saved choices pressed; Distance 2 5 mm again, OK:
+#      54000 mm3, as the drop-downs made it.
+# Run by tools/ui-extrude-drop-downs-test.sh (Docked and Floating).
+expect-ever 'View area'
+wait-idle
+expect-setting panels/extrudeDropDowns true
+expect-model-bodies 2 54000
+command view.fit
+wait-idle
+
+# 1. Still on after the restart: the edit's drop-downs.
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log 'Editing F[0-9]+ with Extrude'
+wait-log '^Panel Extrude input start: drop-down [(]preference[)]$'
+wait-log '^Panel Extrude input direction: drop-down [(]preference[)]$'
+wait-log '^Panel Extrude input extent: drop-down [(]preference[)]$'
+wait-log '^Panel Extrude input extent2: drop-down [(]preference[)]$'
+wait-idle
+expect-choice-text start '^Profile Plane$'
+expect-choice-text direction '^Two Sides$'
+expect-choice-text extent '^Distance$'
+expect-choice-text extent2 '^Distance$'
+expect-widget-property input_direction accessibleName 'Direction'
+type-in '^Panel Extrude input distance2 at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log 'Edited F[0-9]+' 30
+wait-idle
+expect-model-bodies 2 56000
+
+# 2. Preferences › Display: off, OK by Return from the search field.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property extrudeDropDowns checked true
+focus-widget extrudeDropDowns
+key space
+expect-widget-property extrudeDropDowns checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: Extrude drop-down lists off$'
+expect-setting panels/extrudeDropDowns false
+wait-idle
+
+# The edit again: icon buttons with the saved choices pressed.
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log 'Editing F[0-9]+ with Extrude'
+wait-log '^Panel Extrude input extent2=distance at '
+wait-idle
+expect-no-log 'Panel Extrude input [a-z0-9_]+: drop-down [(]preference[)]'
+expect-widget-property input_start_profile_plane checked true
+expect-widget-property input_direction_two_sides checked true
+expect-widget-property input_extent_distance checked true
+expect-widget-property input_extent2_distance checked true
+expect-choice-text direction '^Two Sides$'
+type-in '^Panel Extrude input distance2 at ' '5 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log 'Edited F[0-9]+' 30
+wait-idle
+expect-model-bodies 2 54000
+expect-never 'Recompute failed|TestDriver: FAIL'

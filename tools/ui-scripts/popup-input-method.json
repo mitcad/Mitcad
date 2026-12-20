@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-popup-input-method-test.sh (mitcad#5556, mitcad#5646): Base (C1) a 40 x 30 x 10 mm box and Rail (C2) a 50 x 10 x 10 mm box placed twice, so that the Bill of Materials lists two rows, Base and Rail, for its column filter."},
+  {"cmd": "create_component", "name": "Base"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 40, "width": 30, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Rail"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [60, 0],
+    "length": 50, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "copy_occurrence", "occurrence": "O2", "transform": [[1, 0, 0, 0], [0, 1, 0, 20], [0, 0, 1, 0]]}
+]

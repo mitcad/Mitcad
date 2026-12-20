@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# The DXF file of tools/ui-scripts/drafting-annotation-scaling.mitcad-ui
+# (mitcad#4901) as DXF groups `code|value|…`; the wrappers write it as
+# one group part a line, leaving out these comment lines. A text 125
+# high at the origin, annotative at 1:50 (its default) and 1:5 (moved by
+# 5, -3), the file's scale list those two, the current scale 1:50.
+0|SECTION|2|HEADER|9|$CANNOSCALE|2|1:50|0|ENDSEC
+0|SECTION|2|ENTITIES
+0|TEXT|5|20|102|{ACAD_XDICTIONARY|360|21|102|}|8|0|10|0|20|0|40|125|1|NOTE
+1001|AcadAnnotative|1000|AnnotativeData|1002|{|1070|1|1070|1|1002|}
+0|ENDSEC
+0|SECTION|2|OBJECTS
+0|DICTIONARY|5|40|330|0|3|A0|350|30|3|A1|350|31
+0|DICTIONARY|5|21|330|20|3|AcDbContextDataManager|360|22
+0|DICTIONARY|5|22|330|21|3|ACDB_ANNOTATIONSCALES|360|23
+0|DICTIONARY|5|23|330|22|3|*A1|360|24|3|*A2|360|25
+0|ACDB_TEXTOBJECTCONTEXTDATA_CLASS|5|24|330|23|100|AcDbObjectContextData|70|4|290|1
+100|AcDbAnnotScaleObjectContextData|340|30|70|0|50|0|10|0|20|0|30|0|11|0|21|0|31|0
+0|ACDB_TEXTOBJECTCONTEXTDATA_CLASS|5|25|330|23|100|AcDbObjectContextData|70|4|290|0
+100|AcDbAnnotScaleObjectContextData|340|31|70|0|50|0|10|5|20|-3|30|0|11|0|21|0|31|0
+0|SCALE|5|30|330|40|100|AcDbScale|70|0|300|1:50|140|1|141|50|290|0
+0|SCALE|5|31|330|40|100|AcDbScale|70|0|300|1:5|140|1|141|5|290|0
+0|ENDSEC
+0|EOF

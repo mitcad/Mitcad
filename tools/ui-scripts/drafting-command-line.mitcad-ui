@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MIT
+# The 2D drafting command line (mitcad#4735) on drafting-command-line.json:
+# Drawing1 with one A3 sheet. The test's alias file (MITCAD_DRAFTING_ALIASES)
+# makes `ln` start Line.
+#   1. The line takes the keys: the alias file is read, completion offers
+#      every command with its aliases, LN after Line's L.
+#   2. `ln` starts Line in the sheet's paper space; typed points draw
+#      segments; U takes the last one back; Enter ends Line, one undo step.
+#   3. Enter in the empty field starts Line again; Esc ends it, nothing
+#      drawn, no undo step.
+#   4. An option typed: after three points Line offers Close; `c` draws
+#      the segment back to the first point and ends Line, one undo step.
+# Run by tools/ui-windows-drafting-command-line-test.ps1 (Windows),
+# tools/ui-drafting-command-line-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-command-line-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# 1. The alias file read when the line takes the keys. The user's click
+#    gives the field the keys and activates the window; the driver's click
+#    does neither (its clicks leave the focus where it is), so the field
+#    is focused by name and Shift alone is pressed: the driver's keys
+#    activate the window as the system does, where the system did not
+#    (Windows session 0), and Qt's activation gives the field its focus-in.
+#    Shift alone types nothing and sends no input.
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: Line, L, LN, Zoom, Z, Pan, P, Grip Edit, Polyline, PL, Circle, C, Arc, A, Rectangle, REC, Polygon, POL, Ellipse, EL, Spline, SPL, Point, PO, Construction Line, XL, Ray, Donut, DO, Revision Cloud, Wipeout, Erase, E, Move, M, Copy, CO, Rotate, RO, Scale, SC, Mirror, MI, Stretch, S, Align, AL, Array, AR, Draw Order, DR, Offset, O, Trim, TR, Extend, EX, Fillet, F, Chamfer, CHA, Break, BR, Break at Point, Join, J, Block, B, Insert, I, Insert Array, Attribute Definition, ATT, Edit Attributes, ATE, Explode, X, Lengthen, LEN, Text, DT, Multiline Text, T, Leader, LE, Multileader, MLD, Table, TB, Text Style, ST, Edit Text, ED, Hatch, H, Gradient, GD, Edit Block, BE, Close Block, BC, Measure, MEA, Distance, DI, Area, AA, List, LI, LS, CopyClip, CopyBase, PasteClip, Annotation Scale, Object Scale, Add Current Scale, Remove Current Scale, Reset Annotation Positions, Scale List, UCS, UCS Icon, UCSICON, Linear, DLI, Aligned, DAL, Angular, DAN, Radius, DRA, Diameter, DDI, Ordinate, DOR, Baseline, DBA, Continue, DCO, Arc Length, DAR, Dimension Style, D, DST, Dimension Override, DOV, Geometric Constraint, GCON, Dimensional Constraint, DCON, Delete Constraints, DELCON, Constraint Bar, CBAR, Dynamic Constraint Display, DCDISPLAY, Attach External Reference, XA, External References, XR, Visibility State, Plot, PRINT, Purge, PU, Audit, Overkill, Dynamic Value, Line Type, LT, Match Properties, MA, Units, UN, Variable, SET, U, Undo, Redo, Quick Select, Select Similar, Select, Layer, LA, Thaw All Layers, Turn All Layers On, Layer Off, Layer Freeze, Layer Lock, Layer Unlock, Layer Delete, Layer Merge, Change to Current Layer, Boundary, BO, Region, REG, Union, UNI, Subtract, SU, Intersect, IN, Attach Image, IAT, Image Clip, ICL, Image Adjust, Image Frame, Transparency, Attach PDF, PDF Clip, PDF Adjust, Underlay Layers, PDF Object Snap, Edit Spline, SPE, Edit Polyline, PE, Write Block, W, Convert Plot Styles, Recover, Clip External Reference, XC, Clip Frame, Open Reference, Edit Reference, Close Reference, View, V, Plot to Sheet, PTS, Model Space View, MSV$'
+expect-no-log '^Drafting command line: '
+expect-no-log '^Drafting alias file '
+wait-idle
+
+# 2. The user's alias, points, U and Enter.
+mark
+type ln
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 20,20
+key Return
+wait-log '^Drafting command line: (?=.*"base":.20,20.)(?=.*"prompt":"Next point")'
+type 60,20
+key Return
+wait-log '^Drafting command line: (?=.*"base":.60,20.)(?=.*"prompt":"Next point")'
+type 60,50
+key Return
+wait-log '^Drafting command line: (?=.*"base":.60,50.)(?=.*"id":"close")'
+type u
+key Return
+wait-log '^Drafting command line: (?=.*"base":.60,20.)(?=.*"prompt":"Next point")'
+type 60,40
+key Return
+wait-log '^Drafting command line: (?=.*"base":.60,40.)(?=.*"prompt":"Next point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the paper space of Sheet1 of Drawing1")'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Enter again starts the last command; Esc ends it.
+mark
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+expect-no-log '^Drafting command line: .*"undo"'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. Close typed: its key, the option's first letter, at the point prompt.
+#    Before it nothing lies between the last point and the first; after it
+#    the closing segment from 140,50 to 100,20 does, and Line has ended.
+mark
+type ln
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 100,20
+key Return
+wait-log '^Drafting command line: (?=.*"base":.100,20.)(?=.*"prompt":"Next point")'
+type 140,20
+key Return
+wait-log '^Drafting command line: (?=.*"base":.140,20.)(?=.*"prompt":"Next point")'
+type 140,50
+key Return
+wait-log '^Drafting command line: (?=.*"base":.140,50.)(?=.*"id":"close")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[120,35],"tolerance":0.5}' 'entity' '^null$'
+type c
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[120,35],"tolerance":0.5}' 'entity.type' '^LINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[120,35],"tolerance":0.5}' 'entity.start' '^\[140,50\]$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[120,35],"tolerance":0.5}' 'entity.end' '^\[100,20\]$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

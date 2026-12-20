@@ -92,7 +92,7 @@ expect-document-windows 1
 focus-document-window holder
 capture-undo-depth holderUndo
 mark
-context-menu-logged '^Browser Root/part:1 at ' 'Update Link'
+context-menu-logged '^Browser Root/part:1 at ' 'Link/Update Link'
 wait-log '^Update Link C1: 1 updated; part is updated from part[.]mitcad$'
 wait-idle
 expect-model-bodies 3 1016

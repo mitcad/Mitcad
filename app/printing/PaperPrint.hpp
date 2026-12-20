@@ -27,6 +27,7 @@
 
 #include <QLineF>
 #include <QLocale>
+#include <QMarginsF>
 #include <QPageLayout>
 #include <QPointF>
 #include <QRectF>
@@ -55,6 +56,10 @@ struct PrintPicture {
   QSizeF size;
   std::function<void(QPainter& painter, double scale)> paint;
   std::function<QRectF(double scale)> extent;
+  // A drawing sheet plotted fitted to its paper (mitcad#4756, its plot
+  // settings' fit): printed within the printer's printable area, so that
+  // the margins the printer cannot print on cut nothing off (printSheets).
+  bool fitPrintable = false;
   bool valid() const { return size.width() > 0.0 && size.height() > 0.0 && paint != nullptr; }
   QRectF extentAt(double scale) const { return extent ? extent(scale) : QRectF(QPointF(0.0, 0.0), size); }
 };
@@ -162,8 +167,19 @@ QPageLayout sheetLayout(const QSizeF& sheet);
 // size only for the first page; each sheet goes on its paper as placeSheet
 // places it: at its size, turned a quarter when the paper has its size the
 // other way round, scaled down only on a smaller paper (`fitted` counts
-// the sheets printed scaled). The number of pages, or -1 with the reason.
+// the sheets printed scaled); a plot fitted to its paper (`fitPrintable`)
+// as sheetPlace places it. The number of pages, or -1 with the reason.
 int printSheets(QPrinter& printer, const QVector<PrintPicture>& sheets, QString& error, int* fitted = nullptr);
+// Where printSheets draws a sheet of `sheet` size on a page (mitcad#4756),
+// in the page's millimeters (`paper`: its full rectangle): from the
+// paper's corner at the sheet's size when the paper has it; else fitted
+// to the paper, centered (`*fitted` set). A sheet plotted fitted to its
+// paper (`fitPrintable`) is fitted to the paper less the printer's
+// unprintable margins (`unprintable`), centered there, not counted as
+// fitted when the paper has its size. The scale is the place's width over
+// the sheet's.
+QRectF sheetPlace(const QSizeF& sheet, const QRectF& paper, const QMarginsF& unprintable, bool fitPrintable,
+                  bool* fitted = nullptr);
 
 // How a sheet goes on a paper (both in mm; mitcad#4582, GitHub #1599):
 // - the paper has the sheet's size (within 0.5 mm): at its size, from the

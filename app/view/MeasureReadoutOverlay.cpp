@@ -72,11 +72,6 @@ QColor textOn(const QColor& fill) {
   return contrast(dark, fill) >= contrast(light, fill) ? dark : light;
 }
 
-// The point of `box`'s outline nearest `at` (`at` itself inside it).
-QPointF nearestOnBox(const QPointF& at, const QRectF& box) {
-  return QPointF(std::clamp(at.x(), box.left(), box.right()), std::clamp(at.y(), box.top(), box.bottom()));
-}
-
 } // namespace
 
 bool measureComponentsSetting() {
@@ -114,6 +109,77 @@ void OcctViewer::setMeasureComponentsShown(bool shown) {
 QRectF OcctViewer::readoutArea() const {
   const QRectF free = freeArea();
   return free.isEmpty() ? QRectF(rect()) : free;
+}
+
+std::vector<QRectF> OcctViewer::readoutObstacles() const {
+  std::vector<QRectF> controls;
+  // The cube's corner: the cube itself (drawn by the view, no widget) and
+  // the native controls OCCT draws around it (mitcad#5504).
+  const QRectF cube = cubeArea();
+  if (!cube.isEmpty()) {
+    controls.push_back(cube);
+  }
+  // The view's own widgets shown over it: its Home, Pan and Zoom buttons,
+  // the cube's arrows and handle, the version watermark, a banner. An
+  // overlay as large as the view (this readout's, the annotations') draws
+  // over all of it and is not in the way; a menu or a tooltip is a window
+  // of its own.
+  const double half = 0.5 * static_cast<double>(width()) * static_cast<double>(height());
+  const QList<QWidget*> children = findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly);
+  for (const QWidget* child : children) {
+    if (child == m_measureReadoutOverlay || child->isWindow() || !child->isVisible()) {
+      continue;
+    }
+    const QRect box = child->geometry();
+    if (box.isEmpty() || static_cast<double>(box.width()) * static_cast<double>(box.height()) > half) {
+      continue;
+    }
+    controls.emplace_back(box);
+  }
+  // The cards floating over the view (the free area keeps off most of them
+  // already; a view nearly all covered keeps the whole view).
+  for (const QRect& card : coveredRects()) {
+    controls.emplace_back(card);
+  }
+  return controls;
+}
+
+std::vector<QPolygonF> OcctViewer::readoutBodies() const {
+  std::vector<QPolygonF> outlines;
+  const QRectF view(rect());
+  for (const auto& [key, entry] : m_bodies) {
+    // The bodies shown solid, as shownBounds takes them.
+    if (entry.object.IsNull() || entry.ghosted || entry.style != BodyDisplay::Style::Normal ||
+        !m_context->IsDisplayed(entry.object)) {
+      continue;
+    }
+    // Its box as placed, kept with it (placedBox).
+    const Bnd_Box& box = placedBox(entry);
+    if (box.IsVoid()) {
+      continue;
+    }
+    double x0 = 0.0;
+    double y0 = 0.0;
+    double z0 = 0.0;
+    double x1 = 0.0;
+    double y1 = 0.0;
+    double z1 = 0.0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    std::vector<QPointF> corners;
+    corners.reserve(8);
+    for (const double x : {x0, x1}) {
+      for (const double y : {y0, y1}) {
+        for (const double z : {z0, z1}) {
+          corners.push_back(toWidgetF(gp_Pnt(x, y, z)));
+        }
+      }
+    }
+    QPolygonF outline = screenOutline(std::move(corners));
+    if (outline.size() >= 3 && outline.boundingRect().intersects(view)) {
+      outlines.push_back(std::move(outline));
+    }
+  }
+  return outlines;
 }
 
 MeasureReadoutOverlay::MeasureReadoutOverlay(OcctViewer* viewer)
@@ -274,7 +340,13 @@ MeasureReadoutOverlay::Layout MeasureReadoutOverlay::layout() {
   if (m_dragging && m_pressed >= 0 && static_cast<std::size_t>(m_pressed) < m_readout.callouts.size()) {
     dragged.insert(m_readout.callouts[static_cast<std::size_t>(m_pressed)].key, m_pressOffset);
   }
-  const std::vector<QRectF> rects = placeCallouts(boxes, area, away, m_kept, dragged);
+  // Clear of the view's own controls (mitcad#5504): the cube's Pan and Zoom
+  // buttons covered a pick's rows.
+  laid.keepClear = m_viewer->readoutObstacles();
+  // Off the bodies where there is room (mitcad#5664): a pick's callout
+  // covered the rim it named, a component's the side of a body beside it.
+  laid.bodies = m_viewer->readoutBodies();
+  const std::vector<QRectF> rects = placeCallouts(boxes, area, away, m_kept, dragged, laid.keepClear, laid.bodies);
   for (std::size_t i = 0; i < laid.callouts.size() && i < rects.size(); ++i) {
     LaidCallout& placed = laid.callouts[i];
     placed.box = rects[i];
@@ -589,6 +661,53 @@ void MeasureReadoutOverlay::logPlaces(const Layout& laid) {
                   .arg(at.y())
                   .arg(callout.stacked ? QStringLiteral(" (stacked)") : QString());
   }
+  // Whether each callout keeps off the view's own controls (mitcad#5504).
+  QStringList over;
+  for (const LaidCallout& callout : laid.callouts) {
+    const bool covered = std::any_of(laid.keepClear.begin(), laid.keepClear.end(),
+                                     [&callout](const QRectF& control) { return callout.box.intersects(control); });
+    if (covered) {
+      over << m_readout.callouts[callout.callout].key;
+    }
+  }
+  if (!laid.callouts.empty()) {
+    places << (over.isEmpty() ? QStringLiteral("Measure readout callouts clear of the view's controls")
+                              : QStringLiteral("Measure readout callouts over the view's controls: %1")
+                                    .arg(over.join(QStringLiteral(", "))));
+    // Whether every anchor and leader stays in sight (mitcad#5663).
+    std::vector<CalloutBox> boxes;
+    std::vector<QRectF> rects;
+    for (const LaidCallout& callout : laid.callouts) {
+      boxes.push_back({m_readout.callouts[callout.callout].key, callout.anchor, callout.box.size()});
+      rects.push_back(callout.box);
+    }
+    QStringList covering;
+    for (const std::size_t index : calloutsInTheWay(boxes, rects)) {
+      covering << boxes[index].key;
+    }
+    places << (covering.isEmpty() ? QStringLiteral("Measure readout anchors and leaders in sight")
+                                  : QStringLiteral("Measure readout anchors or leaders covered by: %1")
+                                        .arg(covering.join(QStringLiteral(", "))));
+  }
+  // Whether each callout keeps off the shown bodies (mitcad#5664): those
+  // over one, with how much of the callout lies over them.
+  QStringList onBodies;
+  for (const LaidCallout& callout : laid.callouts) {
+    double area = 0.0;
+    for (const QPolygonF& body : laid.bodies) {
+      area += areaOver(callout.box, body);
+    }
+    const double own = callout.box.width() * callout.box.height();
+    if (area > 0.0 && own > 0.0) {
+      onBodies << QStringLiteral("%1 (%2%)")
+                      .arg(m_readout.callouts[callout.callout].key)
+                      .arg(qRound(100.0 * std::min(1.0, area / own)));
+    }
+  }
+  if (!laid.callouts.empty()) {
+    places << QStringLiteral("Measure readout over the bodies: %1")
+                  .arg(onBodies.isEmpty() ? QStringLiteral("none") : onBodies.join(QStringLiteral(", ")));
+  }
   const QString joined = places.join(QLatin1Char('\n'));
   if (joined == m_loggedPlaces) {
     return;
@@ -638,7 +757,7 @@ void MeasureReadoutOverlay::paintEvent(QPaintEvent* /*event*/) {
   const QColor hover = viewColor(ColorRole::Hover, dark);
   for (const LaidCallout& laid : m_laid.callouts) {
     const MeasureCallout& callout = m_readout.callouts[laid.callout];
-    const QPointF end = nearestOnBox(laid.anchor, laid.box);
+    const QPointF end = calloutLeaderEnd(laid.anchor, laid.box);
     if (std::hypot(end.x() - laid.anchor.x(), end.y() - laid.anchor.y()) > 1.0) {
       painter.setPen(QPen(leader, 1.0));
       painter.drawLine(laid.anchor, end);

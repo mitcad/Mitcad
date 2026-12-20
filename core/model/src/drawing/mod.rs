@@ -46,6 +46,15 @@ pub mod edge_break_def;
 pub mod section_path;
 // The document's drawings held shared, copied on write (mitcad#4731).
 pub mod shared;
+// Bold, Italic and Underline of drawn texts, and custom tables filled by
+// hand on a sheet (mitcad#5430).
+pub mod custom_table_def;
+pub mod text_style;
+// Annotations of what is drawn on the sheet (mitcad#5553).
+pub mod drawn_def;
+// 2D drafting (mitcad#4734): a drawing's model space, its sheets' paper
+// spaces and model space viewports.
+pub mod drafting_def;
 pub use mitcad_model_base::drawing_view::{AlignedCut, CutPath, OffsetLeg};
 
 use serde::{Deserialize, Serialize};

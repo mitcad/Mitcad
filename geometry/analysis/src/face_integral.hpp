@@ -26,7 +26,18 @@ struct IntegralCost {
   std::size_t curves = 0;
   std::size_t boundary_points = 0;
   std::size_t evaluations = 0;
+  // Whether the integrals went across the face along its u parameter, and
+  // the boundary points that lay outside the face's bounds by more than
+  // OCCT's parametric confusion and were clamped to them (mitcad#5398's
+  // probe).
+  bool across_u = true;
+  std::size_t clamped = 0;
 };
+
+// The direction the integrals go across the face: the one its surface needs
+// fewer pieces in (Auto, what every measure uses), or always across u or v
+// (for a probe comparing the two, mitcad#5398).
+enum class Across { Auto, U, V };
 
 // The volume integral (the solid the face bounds towards `at`, from its
 // outward normal) or the surface integral of a face, about `at`: mass,
@@ -34,7 +45,7 @@ struct IntegralCost {
 // BRepGProp_Sinert give them. Empty for a face whose surface reaches to
 // infinity, which this integration does not handle.
 std::optional<GProp_GProps> integrate_face(const TopoDS_Face& face, const gp_Pnt& at, Integral integral,
-                                           IntegralCost* cost = nullptr);
+                                           IntegralCost* cost = nullptr, Across across = Across::Auto);
 
 // Both integrals of a face from one pass over its points (each surface
 // point evaluated once for the two), each the same to the last bit as

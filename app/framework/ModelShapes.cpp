@@ -32,6 +32,7 @@
 #include <gp_Pln.hxx>
 #include <gp_XYZ.hxx>
 
+#include "../sketch/SketchEntityPick.hpp"
 #include "../sketch/SketchSurface.hpp"
 #include "Json.hpp"
 
@@ -40,6 +41,10 @@ namespace {
 
 constexpr double kTiny = 1e-9;
 constexpr double kTwoPi = 6.283185307179586;
+// Why a sketch line is left out of the display (mitcad#5725,
+// sketch::sketchLineEdge): its ends are no farther apart than the kernel's
+// precision.
+constexpr const char* kLineTooShort = "its ends are too close together to draw a line between them";
 
 QString text(const QJsonObject& object, const char* key) {
   return object.value(QLatin1String(key)).toString();
@@ -81,10 +86,10 @@ TopoDS_Shape curveShape(const QString& type, const QJsonObject& g, const geometr
     return end;
   };
   if (type == QStringLiteral("line")) {
-    const gp_Pnt a = frame.point(point2(g.value(QStringLiteral("start"))));
-    const gp_Pnt b = frame.point(point2(g.value(QStringLiteral("end"))));
-    return a.Distance(b) > kTiny ? TopoDS_Shape(BRepBuilderAPI_MakeEdge(a, b).Edge())
-                                 : TopoDS_Shape();
+    // Null when shorter than the kernel's precision, which made it an
+    // edge without a curve (mitcad#5725).
+    return mitcad::sketch::sketchLineEdge(frame.point(point2(g.value(QStringLiteral("start")))),
+                                          frame.point(point2(g.value(QStringLiteral("end")))));
   }
   if (type == QStringLiteral("circle") || type == QStringLiteral("arc")) {
     const double radius = number(g, "radius");
@@ -296,10 +301,10 @@ TopoDS_Shape spatialReference(const SpatialFrame& frame, const QJsonObject& g) {
   if (kind == QStringLiteral("line")) {
     const auto start = xyzFrom(g.value(QStringLiteral("start")));
     const auto end = xyzFrom(g.value(QStringLiteral("end")));
-    if (!start || !end || (*end - *start).Modulus() <= kTiny) {
+    if (!start || !end) {
       return TopoDS_Shape();
     }
-    return BRepBuilderAPI_MakeEdge(frame.point(*start), frame.point(*end)).Edge();
+    return mitcad::sketch::sketchLineEdge(frame.point(*start), frame.point(*end)); // mitcad#5725
   }
   if (kind == QStringLiteral("conic")) {
     const auto center = xyzFrom(g.value(QStringLiteral("center")));
@@ -831,6 +836,14 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
         kept = reused(display);
         if (!kept) {
           display.shape = curveOnSketch(type, geometry, display.id);
+          // A line shorter than the kernel's precision (mitcad#5725): what
+          // a trim or a fillet left of a line whose ends met. Its edge had
+          // no curve before (mitcad#5659); left out, as a curve that
+          // cannot be built is.
+          if (display.shape.IsNull() && type == QStringLiteral("line")) {
+            qWarning().noquote() << QStringLiteral("Sketch %1: curve %2 is not shown: %3")
+                                        .arg(uid, display.id, QLatin1String(kLineTooShort));
+          }
         }
       }
     } catch (const Standard_Failure& failure) {
@@ -841,6 +854,18 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
         qWarning().noquote() << QStringLiteral("Sketch %1: curve %2 is not shown: %3")
                                     .arg(uid, display.id, QString::fromUtf8(reason ? reason : ""));
       }
+      continue;
+    }
+    // A curve built with an edge the kernel left without a curve
+    // (mitcad#5659): nothing could draw, pick or place it, and a pick
+    // place read from it aborted the app (GitHub mitcad/Mitcad#1782). Left
+    // out as a curve that cannot be built is; one kept from the cache was
+    // checked when it was built. The one source found, a line shorter than
+    // the kernel's precision, is no longer built so (mitcad#5725); this
+    // stays as the guard for the display.
+    if (!kept && !display.shape.IsNull() && !mitcad::sketch::edgesHaveCurves(display.shape)) {
+      qWarning().noquote() << QStringLiteral("Sketch %1: curve %2 is not shown: an edge of it has no curve")
+                                  .arg(uid, display.id);
       continue;
     }
     if (!display.shape.IsNull()) {
@@ -879,7 +904,8 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
           // On a curved face's sketch, laid onto the face (mitcad#1768).
           const TopoDS_Shape edge = surface ? wrappedCurve(curveShape(pieceType, g, flat), *surface)
                                             : curveShape(pieceType, g, frame);
-          if (!edge.IsNull()) {
+          // A piece whose edge has no curve is left out (mitcad#5659).
+          if (!edge.IsNull() && mitcad::sketch::edgesHaveCurves(edge)) {
             builder.Add(compound, edge);
             any = true;
           }
@@ -994,8 +1020,13 @@ std::vector<SketchEntityDisplay> spatialSketchEntities(const QJsonObject& sketch
       if (type == QStringLiteral("line")) {
         const auto start = xyzFrom(g.value(QStringLiteral("start")));
         const auto end = xyzFrom(g.value(QStringLiteral("end")));
-        if (start && end && (*end - *start).Modulus() > kTiny) {
-          display.shape = BRepBuilderAPI_MakeEdge(frame.point(*start), frame.point(*end)).Edge();
+        if (start && end) {
+          display.shape = mitcad::sketch::sketchLineEdge(frame.point(*start), frame.point(*end));
+          if (display.shape.IsNull()) {
+            // Shorter than the kernel's precision (mitcad#5725).
+            qWarning().noquote() << QStringLiteral("Sketch %1: curve %2 is not shown: %3")
+                                        .arg(uid, display.id, QLatin1String(kLineTooShort));
+          }
         }
       } else if (type == QStringLiteral("arc") || type == QStringLiteral("circle")) {
         const auto center = pointAt(curve.value(QStringLiteral("center")));
@@ -1057,6 +1088,12 @@ std::vector<SketchEntityDisplay> spatialSketchEntities(const QJsonObject& sketch
         display.shape = spatialReference(frame, g);
       }
     } catch (const Standard_Failure&) {
+      continue;
+    }
+    // An edge without a curve (mitcad#5659): left out, as in sketchEntities.
+    if (!display.shape.IsNull() && !mitcad::sketch::edgesHaveCurves(display.shape)) {
+      qWarning().noquote() << QStringLiteral("Sketch %1: curve %2 is not shown: an edge of it has no curve")
+                                  .arg(uid, display.id);
       continue;
     }
     if (!display.shape.IsNull()) {

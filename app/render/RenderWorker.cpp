@@ -2405,9 +2405,20 @@ int main(int argc, char* argv[]) {
     return 0;
   }
   if (parser.isSet(listDevices)) {
-    // For Preferences and mitcad-cli render --list-devices (mitcad#50).
+    // For Preferences and mitcad-cli render --list-devices (mitcad#50);
+    // with the build's GPU types and why a type has no device here, for
+    // Preferences' note and the diagnostics (mitcad#5527).
+    QJsonArray gpuTypes;
+    for (const render::GpuTypeInfo& type : render::cyclesGpuTypes(kernelFolder())) {
+      QJsonObject entry{{QStringLiteral("type"), QString::fromStdString(type.type)}};
+      if (!type.missing.empty()) {
+        entry.insert(QStringLiteral("missing"), QString::fromStdString(type.missing));
+      }
+      gpuTypes.append(entry);
+    }
     const QJsonObject list{{QStringLiteral("protocol"), static_cast<int>(render::kProtocolVersion)},
-                           {QStringLiteral("devices"), devicesJson(render::cyclesDevices(kernelFolder()))}};
+                           {QStringLiteral("devices"), devicesJson(render::cyclesDevices(kernelFolder()))},
+                           {QStringLiteral("gpu_types"), gpuTypes}};
     const QByteArray line = QJsonDocument(list).toJson(QJsonDocument::Compact) + '\n';
     std::fwrite(line.constData(), 1, static_cast<std::size_t>(line.size()), stdout);
     return 0;

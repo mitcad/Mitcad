@@ -646,6 +646,12 @@ pub struct Importer<'a, K: Kernel> {
     /// had its faces traced against the state's (`departure`,
     /// `MITCAD_IMPORT_TRACE_DEVIATION`, mitcad#5353).
     pub departure_traced: bool,
+    /// How many more faces the replay's bodies had than the history state
+    /// of the item traced last (fewer where negative), and how many items
+    /// had their extra faces traced (`departure::trace_extra_faces`,
+    /// `MITCAD_IMPORT_TRACE_DEVIATION`, mitcad#5658).
+    pub face_surplus: i64,
+    pub surplus_traced: usize,
     /// The fonts the texts of the item's extrusion ask for that are not
     /// installed ([`Importer::fonts_not_installed`]), set by its translation:
     /// the cause its note names first when no definition gives the file's
@@ -655,11 +661,24 @@ pub struct Importer<'a, K: Kernel> {
     /// in the geometry kernel ([`kernel_failure`]): the item is then tried
     /// again on the file's state before it exactly ([`Importer::verified_at`]).
     pub kernel_failed: bool,
+    /// Set by [`Importer::try_state`] where every definition of the item
+    /// is a fillet or chamfer naming its body and none of them built a
+    /// result (each failed or was cut short by its time): the bodies they
+    /// round or bevel, by uid. A retry on the file's state before it that
+    /// keeps all of these bodies would evaluate the same definitions on
+    /// the same bodies again, and is not made (mitcad#5498). None
+    /// otherwise.
+    pub unbuilt_dressups: Option<BTreeSet<String>>,
     /// The base features that brought the bodies to the state before an
     /// item from its start (`StoredGeometry::item_start`): the operations
     /// no item names right before its own, made by it (a split's first
     /// piece), by item index ([`Importer::made_by`]).
     pub start_bases: HashMap<i64, FeatureUid>,
+    /// The slivers of an extrusion's decoded set of regions (their region
+    /// keys, `RegionSet::variants` in `features.rs`, mitcad#4069), by item
+    /// index: only the definition without exactly these is the set without
+    /// its slivers ([`sliver_free_after`], mitcad#5206).
+    pub sliver_profiles: HashMap<i64, Vec<String>>,
     /// When the time of the item being replayed (or of the part of it
     /// being tried) is over: the definitions being tried stop there, also
     /// inside the kernel's long operations ([`Importer::interruptible`],
@@ -865,9 +884,13 @@ impl<'a, K: Kernel> Importer<'a, K> {
             untranslated: None,
             faces_refused: false,
             departure_traced: false,
+            face_surplus: 0,
+            surplus_traced: 0,
             missing_fonts: Vec::new(),
             kernel_failed: false,
+            unbuilt_dressups: None,
             start_bases: HashMap::new(),
+            sliver_profiles: HashMap::new(),
             deadline: None,
             captures: captures::Captures::default(),
             memory_released: 0,
@@ -1686,6 +1709,76 @@ fn seeks_closer_at(candidates: &[Candidate], k: usize) -> bool {
     seeks_closer(&candidates[k]) || ops::dressed_after(&candidates[k], &candidates[k + 1..])
 }
 
+/// Whether the bodies `current` have other face counts than the state's
+/// bodies `target` (each list's counts sorted, as the face count trace
+/// compares them).
+fn face_counts_differ(current: &[Sig], target: &[Sig]) -> bool {
+    let counts = |sigs: &[Sig]| {
+        let mut faces: Vec<usize> = sigs.iter().map(|s| s.faces).collect();
+        faces.sort_unstable();
+        faces
+    };
+    counts(current) != counts(target)
+}
+
+/// Whether an extrusion, the candidate `k` of `candidates`, is followed by
+/// the same definitions without exactly the regions `slivers` among its
+/// profiles: its set of regions without the slivers narrower than the
+/// tolerance that the decoded loops chose among wider regions (the item's
+/// `Importer::sliver_profiles`, `RegionSet::variants` in `features.rs`,
+/// mitcad#4069). A sliver can come within the tolerance either way (a
+/// triangle of 3e-6 mm², 1e-4 mm wide, between a circle, the line tangent
+/// to it and a line across both, mitcad#5206); where the set with it gives
+/// other face counts than the state's, the set without it is tried before
+/// it is taken. Any other set with fewer regions is no such variant: one
+/// of them with the state's face counts took the place of a decoded set
+/// whose bodies before it already carried other faces (three designs and
+/// a pattern's rounding failed so in a bundle check).
+fn sliver_free_after(candidates: &[Candidate], k: usize, slivers: &[String]) -> bool {
+    let c = &candidates[k];
+    if !is_extrusion(c) || slivers.is_empty() {
+        return false;
+    }
+    let Some(profiles) = c.defs.last().and_then(|d| d["profiles"].as_array()) else {
+        return false;
+    };
+    let region = |p: &Value| p["region"].as_str().map(str::to_owned);
+    // The set itself has every sliver.
+    if !slivers.iter().all(|s| {
+        profiles
+            .iter()
+            .any(|p| region(p).as_deref() == Some(s.as_str()))
+    }) {
+        return false;
+    }
+    let without_profiles = |d: &Value| -> Value {
+        let mut d = d.clone();
+        if let Some(map) = d.as_object_mut() {
+            map.remove("profiles");
+        }
+        d
+    };
+    candidates[k + 1..].iter().any(|later| {
+        let (Some(last), Some(own)) = (later.defs.last(), c.defs.last()) else {
+            return false;
+        };
+        let Some(fewer) = last["profiles"].as_array() else {
+            return false;
+        };
+        // Its profiles but the slivers, each once, in any order.
+        let left: Vec<&Value> = profiles
+            .iter()
+            .filter(|p| !region(p).is_some_and(|r| slivers.contains(&r)))
+            .collect();
+        later.defs.len() == c.defs.len()
+            && later.defs[..later.defs.len() - 1] == c.defs[..c.defs.len() - 1]
+            && without_profiles(last) == without_profiles(own)
+            && !fewer.is_empty()
+            && fewer.len() == left.len()
+            && fewer.iter().all(|p| left.contains(&p))
+    })
+}
+
 /// How long a thread on faces sized by offsets may take (`ops.rs`,
 /// threads), s: offsetting a face of a large or stored body can take long
 /// or not build, where the tube tried next takes a second (mitcad#68).
@@ -2135,6 +2228,10 @@ pub struct Alternatives {
     report: usize,
     /// Single definitions, with their notes.
     defs: Vec<(Value, Option<String>)>,
+    /// The bodies the accepted definition acts on (its `participants`),
+    /// where it names them: the alternatives are first tried on those
+    /// alone ([`limited_to`]).
+    participants: Option<Value>,
 }
 
 /// The extrusion definitions after `accepted` in `later` that differ from
@@ -2177,6 +2274,27 @@ pub(crate) fn other_definitions(
     out
 }
 
+/// An other definition of a cut (`def`, kept without participants by
+/// [`other_definitions`]) limited to the bodies the accepted definition
+/// acted on (`participants`), for a cheap first check of whether it changes
+/// the extrusion's own bodies (mitcad#4920). A cut acts on each body apart,
+/// and the accepted definition left every other body as it was: where the
+/// limited cut evaluates and leaves those bodies otherwise than the
+/// accepted one, the cut on every body leaves them so too. None for a join
+/// or a new body (a join may make one body of several), a definition with
+/// participants of its own, or an accepted one that named none.
+fn limited_to(def: &Value, participants: Option<&Value>) -> Option<Value> {
+    let participants = participants.filter(|p| p.as_array().is_some_and(|a| !a.is_empty()))?;
+    if def["type"] != "extrude" || def["operation"] != "cut" || def.get("participants").is_some() {
+        return None;
+    }
+    let mut limited = def.clone();
+    limited
+        .as_object_mut()?
+        .insert("participants".to_owned(), participants.clone());
+    Some(limited)
+}
+
 /// The features a pattern or mirror candidate copies (`objects` of type
 /// `features`).
 fn copied_features(c: &Candidate) -> Vec<FeatureUid> {
@@ -2213,6 +2331,20 @@ fn dressup_edges(c: &Candidate) -> Option<(Value, BTreeSet<String>)> {
         set.as_object_mut()?.remove("edges");
     }
     Some((shape, edges))
+}
+
+/// The bodies (by uid) a list of candidates rounds or bevels, where each of
+/// its definitions is a fillet or chamfer naming its body; None for an
+/// empty list or one with any other definition (mitcad#5498).
+pub fn dressed_bodies(candidates: &[Candidate]) -> Option<BTreeSet<String>> {
+    let mut bodies = BTreeSet::new();
+    for def in candidates.iter().flat_map(|c| c.defs.iter()) {
+        if def["type"] != "fillet" && def["type"] != "chamfer" {
+            return None;
+        }
+        bodies.insert(def["body"].as_str()?.to_owned());
+    }
+    (!bodies.is_empty()).then_some(bodies)
 }
 
 /// The edges a fillet or chamfer candidate of one definition or several
@@ -3232,6 +3364,15 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 "import: {name}: the stored bodies' material the replay lacks: {lack:.3} mm3"
             );
         }
+        // (And the replay's bodies after it, measured: where a cut leaves
+        // material the stored bodies have not, the lack above stays nil;
+        // mitcad#5499.)
+        if class == Class::Geometry && std::env::var_os("MITCAD_IMPORT_TRACE_LACK").is_some() {
+            eprintln!(
+                "import: {name}: the replay's bodies measure {:?}",
+                self.current_sigs()
+            );
+        }
         // How far the replay's bodies lie from the item's history state
         // after it, both ways, with the farthest points: the first item
         // whose result departs from its state where the final bodies
@@ -3283,6 +3424,27 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                         kernel, name, state, &current, &stored, &c, tolerance,
                     );
                 }
+                // Each item after which the replay has more faces than its
+                // state, by another number than after the item before,
+                // names the faces only one side has too (mitcad#5658): an
+                // item within the tolerance that leaves a face in pieces
+                // the file keeps whole, or a face the file has not.
+                let counts = departure::FaceCounts {
+                    state,
+                    replay: departure::face_total(kernel, &current),
+                    stored: departure::face_total(kernel, &stored),
+                    before: self.face_surplus,
+                };
+                let surplus = counts.replay as i64 - counts.stored as i64;
+                if self.surplus_traced < departure::SURPLUS_ITEMS
+                    && departure::surplus_changes(self.face_surplus, surplus)
+                {
+                    self.surplus_traced += 1;
+                    departure::trace_extra_faces(
+                        kernel, name, &current, &stored, &c, tolerance, counts,
+                    );
+                }
+                self.face_surplus = surplus;
                 eprintln!(
                     "import: {name}: against its history state {state}: the replay's samples \
                      {:.4} mm off at most (at {:?}), the state's {:.4} mm (at {:?}); volumes \
@@ -4499,8 +4661,15 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             let defs = other_definitions(c, later);
             if let (false, Some(uid)) = (defs.is_empty(), self.features.get(&index)) {
                 trace!("{}: {} other definitions kept", item_name(item), defs.len());
-                self.alternatives
-                    .insert(*uid, Alternatives { report: at, defs });
+                let participants = c.defs.first().and_then(|d| d.get("participants")).cloned();
+                self.alternatives.insert(
+                    *uid,
+                    Alternatives {
+                        report: at,
+                        defs,
+                        participants,
+                    },
+                );
             }
             return;
         }
@@ -4619,11 +4788,26 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 // back (mitcad#2966: each edit evaluated every feature
                 // after the extrusion again, 2.3 to 4.3 s each on a
                 // reported base, for alternatives that changed the
-                // extrusion's own bodies).
-                if self.changes_own_bodies(f, &parsed) == Some(true) {
+                // extrusion's own bodies). Limited to the bodies the
+                // accepted definition acts on first (mitcad#4920: without
+                // its participants each alternative of a ring pattern's
+                // cut was evaluated on every body of the design, two of
+                // them of 1239 faces, 6.5 s each where the cut on its own
+                // body took 0.03 s): where that changes them, so does the
+                // alternative itself ([`limited_to`]).
+                let limited = limited_to(def, alternatives.participants.as_ref())
+                    .and_then(|d| serde_json::from_value::<FeatureDef<ValueInput>>(d).ok());
+                let by_limited =
+                    limited.is_some_and(|l| self.own_bodies_with(f, &l) == Some((true, false)));
+                if by_limited || self.changes_own_bodies(f, &parsed) == Some(true) {
                     trace!(
-                        "{name}: {f} as {} changes its own bodies",
-                        summary(&Candidate::new(def.clone()))
+                        "{name}: {f} as {} changes its own bodies{}",
+                        summary(&Candidate::new(def.clone())),
+                        if by_limited {
+                            " (on the bodies it acted on)"
+                        } else {
+                            ""
+                        }
                     );
                     continue;
                 }
@@ -4735,6 +4919,19 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
     /// which an extrusion's other set of regions does not count on (its
     /// regions lie in material already removed or added).
     fn changes_own_bodies(&mut self, f: FeatureUid, def: &FeatureDef<ValueInput>) -> Option<bool> {
+        self.own_bodies_with(f, def)
+            .map(|(evaluated, same)| !(evaluated && same))
+    }
+
+    /// The same check as [`Importer::changes_own_bodies`], telling apart
+    /// how it went: Some((whether `def` evaluated without an error, whether
+    /// the bodies right after `f` are the same)); None where it was not
+    /// checked.
+    fn own_bodies_with(
+        &mut self,
+        f: FeatureUid,
+        def: &FeatureDef<ValueInput>,
+    ) -> Option<(bool, bool)> {
         let end = self.doc.marker();
         let position = self.doc.features().position(|e| e.uid == f)?;
         if position + 1 >= end {
@@ -4750,11 +4947,11 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         self.trying = true;
         let edited = self.interruptible(|doc| doc.edit_feature(f, def));
         self.trying = false;
-        let same = edited.is_ok()
-            && self.doc.status(f).and_then(|s| s.error()).is_none()
+        let evaluated = edited.is_ok() && self.doc.status(f).and_then(|s| s.error()).is_none();
+        let same = evaluated
             && history::bodies_distance(&own, &self.current_sigs()).is_some_and(|(_, exact)| exact);
         self.undo_to(depth);
-        (self.doc.marker() == end).then_some(!same)
+        (self.doc.marker() == end).then_some((evaluated, same))
     }
 
     /// With `MITCAD_IMPORT_TRACE_STATES` too, every history state's solids
@@ -5635,6 +5832,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             && item.object_type() == Some("CombineFeature");
         self.defer_guesses = defer;
         self.kernel_failed = false;
+        self.unbuilt_dressups = None;
         let mut tried = match refused_from {
             // Tried from there just now, on these bodies (its deviating
             // result, if one, is recorded on them).
@@ -5672,6 +5870,9 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         let again = matches!(&tried, Err(e) if !halts(e) && e != failed_dressups::NOT_EVALUATED)
             && (carried > history::EXACT || kernel_failed)
             && self.give_up(index).is_none();
+        // (Roundings or bevels none of which built a result: a retry that
+        // keeps the bodies they act on is not made, mitcad#5498.)
+        let unbuilt = self.unbuilt_dressups.take();
         if let (true, Some(s)) = (again, start) {
             // The bodies that match the state stay unless the user chose
             // otherwise (mitcad#283, `retry`); where every body is the
@@ -5682,6 +5883,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 s,
                 &name,
                 carried <= history::EXACT,
+                unbuilt.as_ref(),
                 &mut |this: &mut Self| {
                     this.try_state(
                         at,
@@ -6045,6 +6247,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         let mut last_error = String::from("no definition gave the file's result");
         self.untranslated = None;
         self.missing_fonts.clear();
+        self.unbuilt_dressups = None;
         // The volume the item adds or removes must be the file's too, not
         // only the bodies' measures (mitcad#121): from the bodies before it
         // to its state, once that is asked for.
@@ -6209,6 +6412,10 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 // (The candidate, its distance and the seconds it evaluated in.)
                 let mut loose: Option<(usize, f64, f64)> = None;
                 let mut closer_tries = 0;
+                // The approximate one is held for its face counts only: a
+                // later one that gives the state's face counts takes its
+                // place (mitcad#5206, [`sliver_free_after`]).
+                let mut faces_held = false;
                 // The approximate one is a pattern or mirror without its
                 // objects' fillets and chamfers on the copies: only the
                 // definitions that repeat them are tried for a closer one
@@ -6249,6 +6456,9 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 // The item's error as in rank order, however many gave way
                 // (mitcad#4880).
                 let mut ranked = RankedError::default();
+                // Whether a definition built a result, whatever came of it
+                // (`unbuilt_dressups`, mitcad#5498).
+                let mut built = false;
                 // The definitions after the one evaluated, evaluated ahead
                 // by workers (mitcad#95).
                 let mut ahead = self.ahead();
@@ -6488,6 +6698,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                     let own = own_of_target(target);
                     match evaluated.result.clone() {
                         Ok(_) => {
+                            built = true;
                             combined.extend(same_result_combine(c));
                             let clock = std::time::Instant::now();
                             let bodies = match &evaluated.bodies {
@@ -6685,8 +6896,46 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                                 self.undo_to(inner);
                                 continue;
                             }
+                            // A set of regions with slivers that matches its
+                            // state but not its face counts, the set without
+                            // the slivers still to come (mitcad#5206: an
+                            // extrusion whose profile took a triangle 1e-4 mm
+                            // wide, 3e-6 mm², came within 5.6e-8 of its state
+                            // with 18 faces against the file's 17, its plane
+                            // split 0.095 mm from its end, so that the edge a
+                            // chamfer after it named was not there): held,
+                            // as an approximate match is, while the set
+                            // without them is tried; that one is taken where
+                            // it gives the state's face counts, else this
+                            // one is.
                             if let Some((d, _)) = matched
-                                && loose.is_none_or(|(_, l, _)| closer(c, d, l))
+                                && loose.is_none()
+                                && closer_tries < LOOSE_RETRIES
+                                && face_counts_differ(&current, target)
+                                && sliver_free_after(
+                                    &candidates,
+                                    k,
+                                    self.sliver_profiles
+                                        .get(&index)
+                                        .map(Vec::as_slice)
+                                        .unwrap_or_default(),
+                                )
+                            {
+                                trace!(
+                                    "{name}: {} -> its state {state} ({d:.1e}) with other face \
+                                     counts: the set without its slivers is tried first",
+                                    summary(c)
+                                );
+                                loose = Some((k, d, ran));
+                                faces_held = true;
+                                self.undo_to(inner);
+                                continue;
+                            }
+                            if let Some((d, _)) = matched
+                                && loose.is_none_or(|(_, l, _)| {
+                                    closer(c, d, l)
+                                        || (faces_held && !face_counts_differ(&current, target))
+                                })
                             {
                                 // Not read from the item, while a read one
                                 // ranked before it gave way and runs on: held
@@ -6827,6 +7076,13 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 ranked.settle(&mut last_error);
                 // The workers still evaluating are not needed.
                 drop(ahead);
+                // Roundings or bevels none of which built a result: the
+                // bodies they act on, which a retry on the state exactly
+                // must change for its definitions to give anything else
+                // (mitcad#5498).
+                if !built {
+                    self.unbuilt_dressups = dressed_bodies(&candidates);
+                }
                 // None closer: the approximate one.
                 if let Some((k, _, ran)) = loose
                     && !halts(&last_error)
@@ -8133,6 +8389,15 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             &finals.iter().map(|(_, s)| *s).collect::<Vec<_>>(),
             &self.current_sigs(),
         ) || self.components_differ(&finals);
+        // (Both sides' measures where they differ, before the stored bodies
+        // replace the replay's, mitcad#5499.)
+        if solids_differ {
+            trace!(
+                "comparing the final bodies: stored {:?}, replayed {:?}",
+                finals.iter().map(|(_, s)| *s).collect::<Vec<_>>(),
+                self.current_sigs()
+            );
+        }
         let sheets_differ = self.sheets_differ(&sheets);
         // What the last fallback brought in, for the replay's result
         // (mitcad#3318): the bodies compared below are then the file's own.
@@ -8978,5 +9243,177 @@ mod own_start_tests {
         }
         assert!(!own_operations_shown(true, STOPPED));
         assert!(!own_operations_shown(true, LOW_MEMORY));
+    }
+}
+
+#[cfg(test)]
+mod sliver_face_count_tests {
+    use super::{Candidate, Sig, face_counts_differ, sliver_free_after};
+    use serde_json::{Value, json};
+
+    fn extrude(profiles: &[&str]) -> Candidate {
+        let profiles: Vec<Value> = profiles
+            .iter()
+            .map(|r| json!({"region": r, "sketch": "F1"}))
+            .collect();
+        Candidate::new(json!({
+            "type": "extrude",
+            "operation": "join",
+            "extent": {"type": "distance", "distance": "d833"},
+            "flip": false,
+            "profiles": profiles,
+        }))
+    }
+
+    fn sig(faces: usize) -> Sig {
+        Sig {
+            volume: 127020.8433,
+            area: 26478.1653,
+            center: [0.0, -22.7745, 19.0735],
+            faces,
+        }
+    }
+
+    /// The two region sets of an extrusion whose loops chose a sliver among
+    /// wider regions (mitcad#5206: a triangle 1e-4 mm wide between a
+    /// circle, the line tangent to it and a line across both): the set with
+    /// it is followed by the same definition without it, which is tried
+    /// before the first is taken for other face counts than its state's.
+    #[test]
+    fn a_set_with_a_sliver_is_followed_by_the_set_without_it() {
+        let slivers = ["r{sliver}".to_owned()];
+        let candidates = vec![
+            extrude(&["r{a}", "r{b}", "r{sliver}"]),
+            extrude(&["r{c}"]),
+            extrude(&["r{b}", "r{a}"]),
+        ];
+        assert!(sliver_free_after(&candidates, 0, &slivers));
+        // The last one has nothing after it.
+        assert!(!sliver_free_after(&candidates, 2, &slivers));
+    }
+
+    /// A set with fewer regions after it is no variant without its slivers
+    /// where the set has no slivers (a bundle check: an extrusion of two
+    /// regions of 188 mm² and 9.9 mm² whose result matched with other face
+    /// counts than its state's, the bodies before it carrying them, gave
+    /// way to the set of one of them, and the design fell back later), nor
+    /// where it leaves out a wider region than its slivers or keeps one.
+    #[test]
+    fn a_set_without_its_slivers_is_the_only_variant() {
+        let wide = vec![extrude(&["r{c4}", "r{c5}"]), extrude(&["r{c4}"])];
+        assert!(!sliver_free_after(&wide, 0, &[]));
+        let slivers = ["r{sliver}".to_owned()];
+        // A set that does not have the item's slivers.
+        assert!(!sliver_free_after(&wide, 0, &slivers));
+        let fewer = vec![
+            extrude(&["r{a}", "r{b}", "r{sliver}"]),
+            extrude(&["r{a}"]),
+            extrude(&["r{a}", "r{b}", "r{sliver}", "r{c}"]),
+        ];
+        assert!(!sliver_free_after(&fewer, 0, &slivers));
+        let two = ["r{s1}".to_owned(), "r{s2}".to_owned()];
+        let one_of_two = vec![
+            extrude(&["r{a}", "r{s1}", "r{s2}"]),
+            extrude(&["r{a}", "r{s2}"]),
+        ];
+        assert!(!sliver_free_after(&one_of_two, 0, &two));
+        let both = vec![extrude(&["r{a}", "r{s1}", "r{s2}"]), extrude(&["r{a}"])];
+        assert!(sliver_free_after(&both, 0, &two));
+    }
+
+    /// Another set after it (a region it does not have), another operation
+    /// or a set with no profile is no variant of it without its slivers;
+    /// nor is anything after an item that is no extrusion.
+    #[test]
+    fn other_sets_and_other_definitions_are_not_its_variant() {
+        let slivers = ["r{sliver}".to_owned()];
+        let other_region = vec![
+            extrude(&["r{a}", "r{b}", "r{sliver}"]),
+            extrude(&["r{a}", "r{c}"]),
+        ];
+        assert!(!sliver_free_after(&other_region, 0, &slivers));
+        let mut cut = extrude(&["r{a}"]);
+        cut.defs[0]["operation"] = json!("cut");
+        let other_operation = vec![extrude(&["r{a}", "r{sliver}"]), cut];
+        assert!(!sliver_free_after(&other_operation, 0, &slivers));
+        let only = ["r{a}".to_owned(), "r{sliver}".to_owned()];
+        let empty = vec![extrude(&["r{a}", "r{sliver}"]), extrude(&[])];
+        assert!(!sliver_free_after(&empty, 0, &only));
+        let same = vec![
+            extrude(&["r{a}", "r{sliver}"]),
+            extrude(&["r{sliver}", "r{a}"]),
+        ];
+        assert!(!sliver_free_after(&same, 0, &slivers));
+        let chamfer = vec![
+            Candidate::new(json!({"type": "chamfer", "profiles": [1, 2]})),
+            Candidate::new(json!({"type": "chamfer", "profiles": [1]})),
+        ];
+        assert!(!sliver_free_after(&chamfer, 0, &slivers));
+    }
+
+    /// The face counts compared as the face count trace does: each list's
+    /// counts sorted, so the bodies' order does not matter.
+    #[test]
+    fn face_counts_are_compared_sorted() {
+        assert!(face_counts_differ(&[sig(18)], &[sig(17)]));
+        assert!(!face_counts_differ(&[sig(17)], &[sig(17)]));
+        assert!(!face_counts_differ(
+            &[sig(10), sig(17)],
+            &[sig(17), sig(10)]
+        ));
+        assert!(face_counts_differ(&[sig(17)], &[sig(17), sig(10)]));
+    }
+}
+
+#[cfg(test)]
+mod limited_alternative_tests {
+    use super::{limited_to, other_definitions};
+    use crate::Candidate;
+    use serde_json::json;
+
+    /// mitcad#4920: a ring pattern's cut, accepted acting on one body,
+    /// keeps its other definitions without participants; the first check
+    /// of whether one changes the cut's own bodies gives it the accepted
+    /// definition's participants, so that it is not evaluated on every
+    /// body of the design.
+    #[test]
+    fn an_other_cut_is_first_tried_on_the_bodies_the_accepted_one_acted_on() {
+        let cut = |region: &str, flip: bool| {
+            json!({"type": "extrude", "operation": "cut", "flip": flip,
+                   "extent": {"type": "distance", "distance": "d259"},
+                   "profiles": [{"sketch": "F156", "region": region}]})
+        };
+        let mut accepted = cut("r{c47}", false);
+        accepted["participants"] = json!(["F143.b0"]);
+        let mut later = cut("r{c41}", true);
+        later["participants"] = json!(["F143.b0"]);
+        let others = other_definitions(&Candidate::new(accepted.clone()), &[Candidate::new(later)]);
+        assert_eq!(others.len(), 1);
+        let (other, _) = &others[0];
+        assert!(other.get("participants").is_none());
+        let limited = limited_to(other, accepted.get("participants")).unwrap();
+        assert_eq!(limited["participants"], json!(["F143.b0"]));
+        let mut back = limited.clone();
+        back.as_object_mut().unwrap().remove("participants");
+        assert_eq!(&back, other);
+    }
+
+    /// Not limited: a join (it may make one body of several, so the
+    /// bodies it leaves limited say nothing of the others), a definition
+    /// naming its own bodies, or an accepted definition that named none.
+    #[test]
+    fn a_join_own_participants_or_none_accepted_are_not_limited() {
+        let participants = json!(["F143.b0"]);
+        let join = json!({"type": "extrude", "operation": "join",
+                          "profiles": [{"sketch": "F156", "region": "r{c47}"}]});
+        assert!(limited_to(&join, Some(&participants)).is_none());
+        let own = json!({"type": "extrude", "operation": "cut", "participants": ["F2.b0"],
+                         "profiles": [{"sketch": "F156", "region": "r{c47}"}]});
+        assert!(limited_to(&own, Some(&participants)).is_none());
+        let cut = json!({"type": "extrude", "operation": "cut",
+                         "profiles": [{"sketch": "F156", "region": "r{c47}"}]});
+        assert!(limited_to(&cut, None).is_none());
+        assert!(limited_to(&cut, Some(&json!([]))).is_none());
+        assert!(limited_to(&cut, Some(&participants)).is_some());
     }
 }

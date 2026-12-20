@@ -14,7 +14,22 @@
 //!   patterns' `scale` scales (`pattern::Scaling`, its rule of each
 //!   element's own factor); in a grid the factors of the directions
 //!   multiply. 0 or less makes no valid copy: the pattern makes none and
-//!   warns.
+//!   warns. Copies of features (without a `scale`, mitcad#5626) are
+//!   scaled about where the first original's tool meets the face or
+//!   sketch plane it starts on (`Evaluate::scale_anchor`), so that a
+//!   smaller cut still opens its face and a smaller boss still stands on
+//!   it; a hole's copy is built again with its start on the face, its own
+//!   depth and extent and only its diameters scaled
+//!   (`Evaluate::scaled_tool`, whatever the Compute Option; tapped,
+//!   press-fit and nut-pocket holes and holes with a cut scope too,
+//!   mitcad#5645, a thread at the size of its series at or below the
+//!   scaled one); a copy that cannot be built at its size is left out
+//!   with a warning, and so is a copy of a cut that still opens no face of
+//!   the body. A rectangular pattern's `size_step_mode` `in_plane`
+//!   (mitcad#5710) scales its copies only in the plane of its first two
+//!   directions, about the same point, each keeping its extent along the
+//!   plane's normal (`pattern::Scaling`'s `plane`, kept with
+//!   [`CopySteps::plane`] for a pattern or mirror of it).
 //! - Parameter steps (`param_steps`): copy k along a direction is built
 //!   with each named parameter at its value plus k times the step, the
 //!   steps of the directions added, as a Table Pattern row builds its copy
@@ -806,6 +821,23 @@ pub(super) fn leaves_out(def: &FeatureDef) -> bool {
     }
 }
 
+/// Whether a pattern has a Size per Step along any of its directions
+/// (mitcad#5626: its copies of features scale about where their tools
+/// meet their faces, `pattern::scales_at_contact`).
+pub(super) fn steps_sizes(def: &FeatureDef) -> bool {
+    match def {
+        FeatureDef::RectangularPattern(d) => std::iter::once(&d.direction1)
+            .chain(&d.direction2)
+            .chain(&d.direction3)
+            .any(|d| d.size_step.is_some()),
+        FeatureDef::CircularPattern(d) => {
+            d.size_step.is_some() || d.axis2.as_ref().is_some_and(|a| a.size_step.is_some())
+        }
+        FeatureDef::PathPattern(d) => d.size_step.is_some(),
+        _ => false,
+    }
+}
+
 /// What a pattern with a boundary or increments made of its elements
 /// (mitcad#5454), kept with its result: the copies a pattern or mirror of
 /// it repeats are those it made, each with its own stepped values
@@ -825,6 +857,12 @@ pub struct CopySteps {
     /// Each element's: whether it is placed by hand (takes no increment).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub overridden: Vec<bool>,
+    /// Where its Size per Step scales across the pattern only
+    /// (mitcad#5710): the unit normal of the plane of its first two
+    /// directions as it resolved them, which a pattern or mirror of it
+    /// scales its copies' copies in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plane: Option<[f64; 3]>,
 }
 
 impl Stepping {
@@ -835,6 +873,7 @@ impl Stepping {
             left_out,
             cells: self.cells.clone(),
             overridden: self.overridden.clone(),
+            plane: None,
         }
     }
 }

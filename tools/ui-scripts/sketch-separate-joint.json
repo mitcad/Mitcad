@@ -1,0 +1,12 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for separating a joint again (mitcad#5551): two free points that frame the view's fit (p1, p2); a line c5 between the fixed points p3 at (-15, 5) and p4 at (5, 5); a free line c6 from (5, 11) (p7) to (25, 11) (p8), whose start the UI test joins to p4 with Coincident."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-40,-30]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[40,30]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-15,5],"fixed":true},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[5,5],"fixed":true},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p3","end":"p4"},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[5,11],"end":[25,11]},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"joints":[]}}}
+]

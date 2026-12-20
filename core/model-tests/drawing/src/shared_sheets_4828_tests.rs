@@ -126,6 +126,18 @@ fn a_command_on_one_sheet_leaves_the_other_sheets_shared() {
     assert_eq!(shared_sheets(&doc.drawings()[1], &before), all_but(0));
 }
 
+/// Bringing a drawing up to date (mitcad#4734), which every edit of a
+/// drawing does, reads its sheets and copies none it leaves alone
+/// (mitcad#5370: it took every sheet through the pointer, copying each).
+#[test]
+fn bringing_a_drawing_up_to_date_copies_no_sheet_it_leaves_alone() {
+    let doc = drawings();
+    let held = doc.drawings()[1].clone();
+    let mut drawing = Drawing::clone(&held);
+    drawing.upgrade_drafting().expect("brought up to date");
+    assert_eq!(shared_sheets(&drawing, &held), [true; SHEETS]);
+}
+
 #[test]
 fn what_changed_is_found_by_the_sheets_pointers() {
     let doc = drawings();

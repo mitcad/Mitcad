@@ -46,6 +46,9 @@ pub mod insert_bends;
 // The dimensions and relations of the sketches of parts saved in 2006 or
 // before (mitcad#5441).
 pub mod dims;
+// The sketch offsets named by the points their loop data stores
+// (mitcad#5509).
+pub mod offset_loop;
 
 #[cfg(test)]
 mod dressup_tests;

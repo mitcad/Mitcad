@@ -76,8 +76,10 @@ owner_only() {
   # (Each start writes a new log: a mark of the run before would skip the
   # new one's first lines, so these are looked for in the whole log.)
   ui_start_app "$@" --open "$file"
-  # High enough for the whole Extrude panel with its list, unscrolled.
-  ui_step "$name: a high window"         xdotool windowsize "$UI_WINDOW" 1400 1260
+  # High enough for the whole Extrude panel with its list, unscrolled
+  # (the Floating card starts below the orientation cube's axis triad
+  # since mitcad#5669, 19 px lower than before).
+  ui_step "$name: a high window"         xdotool windowsize "$UI_WINDOW" 1400 1300
   eval "$(xdotool getwindowgeometry --shell "$UI_WINDOW")"
   ui_step "$name: fit (F6)"              ui_key F6
   ui_expect_log "Bodies shown: " "$name: the design is shown"
@@ -171,8 +173,9 @@ owner_only() {
 }
 
 # A screen high enough for the window below (Extrude's Sketch and Manual
-# Profile Selection rows, mitcad#3642, made the panel taller).
-UI_SCREEN_HEIGHT=1280
+# Profile Selection rows, mitcad#3642, made the panel taller; the Floating
+# card starts lower since mitcad#5669).
+UI_SCREEN_HEIGHT=1320
 ui_start_display
 owner_only "Floating" --chrome=floating
 owner_only "Docked" --chrome=docked

@@ -1,0 +1,14 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Context menus in one column inside the screen (mitcad#5601, tools/ui-context-menu-fits-test.sh): a 120 x 70 x 10 plate (F1 its sketch, F2 its extrude, F2.b0 Body1 in the root) and Part, an empty component placed in the root (Part:1), as tools/ui-icon-review-look.sh makes them."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F1","corner":[0,0],"width":120,"height":70},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent":{"type":"distance","distance":10},"operation":"new_body"}},
+  {"expect":{"feature":"F2","status":"ok"}},
+  {"cmd":"create_component","name":"Part","activate":false},
+  {"comment":"A linked design with every entry of its own (mitcad#5640), run in the folder of Bracket.mitcad (tools/ui-scripts/context-menu-fits-bracket.json): linked beside the plate (Bracket:1) and placed again by copy_occurrence (Bracket:2, the same component; a second insert of the file makes a component of its own), both shown by their envelope, so that its menu offers Show as Envelope…, Show All as Envelope…, Show in Full, Update Link, Update All Links and Choose Linked Parts…."},
+  {"cmd":"insert_component","path":"Bracket.mitcad","transform":{"translation":[140,0,0]}},
+  {"cmd":"copy_occurrence","occurrence":"Bracket:1","transform":{"translation":[180,0,0]}},
+  {"cmd":"set_link_envelope","occurrence":"Bracket:1","detail":4,"all":true,"base":"."}
+]

@@ -15,6 +15,8 @@
 # and each Export Turntable proposes its frames' folder beside the design,
 # never inside the last frames' folder. In the Render workspace (mitcad#4953),
 # four 320 x 180 frames make a full turn after the live render converges.
+# While rendered frames are made, the live rendered view rests (mitcad#5741):
+# its worker stops and a new one starts after the export.
 # The live MCP offscreen picture of a different aspect draws the bodies.
 # Check each exported image's dimensions and that each turntable's frames
 # have different pixels. Run both layouts with Cycles on the CPU.

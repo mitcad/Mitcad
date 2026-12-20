@@ -2765,3 +2765,227 @@ commands.md	1	2	import-export	hand	Deep assemblies import on a stack of their ow
 -	1	2	drawing-annotations	hand	A drawing table without a title
 -	1	2	drawing-annotations	hand	Linear dimensions parallel or perpendicular to an edge
 -	1	3	dress-ups	hand	Two roundings across a strip between parallel faces
+-	1	3	sheet-metal	hand	Arcs in a Contour Flange's chain
+-	1	3	solid-features	hand	Mirrored components of asymmetric components
+-	1	4	solid-features	hand	Implementation of mirrored components
+-	1	3	dress-ups	hand	An edge another rounding rolls on
+-	1	2	holes-machine-elements	hand	Cosmetic taper pipe threads measured on their cone
+-	1	2	assemblies	hand	Joints and motion links named after their type
+-	1	2	drawing-annotations	hand	Text styles and custom tables on drawings
+-	1	2	construction-measure	hand	Another component's origin planes and axes in a construction plane
+-	1	2	dress-ups	hand	Narrow faces by the rounding's reach at each place
+-	1	2	drawing-annotations	hand	A dimension's end hidden, and a radius's half
+-	1	2	drawing-annotations	hand	A long table split into blocks side by side
+-	1	2	sketch-geometry	hand	Separating a joint
+-	1	2	sweeps-surfaces	hand	Form: one edit that turns and moves
+commands.md	1	2	drafting	hand	2D drafting
+commands.md	1	3	drafting	hand	A drawing's model space and its sheets' paper spaces
+commands.md	1	3	drafting	hand	`drafting_add`
+commands.md	1	3	drafting	hand	`drafting_modify`
+commands.md	1	3	drafting	hand	`drafting_erase`
+commands.md	1	3	drafting	hand	`drafting_pick`
+commands.md	1	3	drafting	hand	`drafting_query`
+commands.md	1	3	drafting	hand	The command line
+commands.md	1	3	drafting	hand	Reading a DXF file into a drawing
+commands.md	1	3	drafting	hand	A file's own data and the further kinds
+commands.md	1	3	drafting	hand	Drawing units and header variables
+commands.md	1	3	drafting	hand	`drafting_units`
+commands.md	1	3	drafting	hand	The command line's keys, aliases and overrides
+commands.md	1	3	drafting	hand	The command line as a JSON command
+commands.md	1	3	drafting	hand	`drafting_command_line`
+commands.md	1	3	drafting	hand	`drafting_aliases`
+commands.md	1	3	drafting	hand	`drafting_commands`
+commands.md	1	3	drafting	hand	A DXF file opened as a drawing
+commands.md	1	3	drafting	hand	`drafting_import_dxf`
+commands.md	1	3	drafting	hand	Snaps and tracking
+commands.md	1	3	drafting	hand	`drafting_snap_settings`
+commands.md	1	3	drafting	hand	`drafting_snap`
+commands.md	1	3	drafting	hand	Layers, line types, line weights, colors and the Properties palette
+commands.md	1	3	drafting	hand	`drafting_add_layer`
+commands.md	1	3	drafting	hand	`drafting_edit_layer`
+commands.md	1	3	drafting	hand	`drafting_current_layer`
+commands.md	1	3	drafting	hand	`drafting_isolate_layers`
+commands.md	1	3	drafting	hand	`drafting_unisolate_layers`
+commands.md	1	3	drafting	hand	`drafting_layer_previous`
+commands.md	1	3	drafting	hand	`drafting_match_layer`
+commands.md	1	3	drafting	hand	`drafting_load_linetype`
+commands.md	1	3	drafting	hand	`drafting_line_display`
+commands.md	1	3	drafting	hand	`drafting_viewport_layers`
+commands.md	1	3	drafting	hand	`drafting_set_properties`
+commands.md	1	3	drafting	hand	`drafting_match_properties`
+commands.md	1	3	drafting	hand	`drafting_layers`
+commands.md	1	3	drafting	hand	`drafting_properties`
+commands.md	1	3	drafting	hand	The drafting view
+commands.md	1	3	drafting	hand	`drafting_view`
+commands.md	1	3	drafting	hand	Selection and grips
+commands.md	1	3	drafting	hand	`drafting_select`
+commands.md	1	3	drafting	hand	`drafting_selection`
+commands.md	1	3	drafting	hand	Draw commands
+commands.md	1	3	drafting	hand	The modify commands: transforms
+commands.md	1	3	drafting	hand	Modify commands
+commands.md	1	3	drafting	hand	Texts, multileaders, tables and text styles
+commands.md	1	3	drafting	hand	`drafting_add_text_style`
+commands.md	1	3	drafting	hand	`drafting_edit_text_style`
+commands.md	1	3	drafting	hand	`drafting_text_styles`
+commands.md	1	3	drafting	hand	Hatches
+commands.md	1	3	drafting	hand	Blocks
+commands.md	1	3	drafting	hand	`drafting_define_block`
+commands.md	1	3	drafting	hand	`drafting_insert_block`
+commands.md	1	3	drafting	hand	`drafting_set_attributes`
+commands.md	1	3	drafting	hand	`drafting_explode`
+commands.md	1	3	drafting	hand	`drafting_edit_block`
+commands.md	1	3	drafting	hand	`drafting_close_block`
+commands.md	1	3	drafting	hand	`drafting_blocks`
+commands.md	1	3	drafting	hand	Measure, inquiry and the clipboard
+commands.md	1	3	drafting	hand	The command line's clipboard
+commands.md	1	3	drafting	hand	`drafting_copy`
+commands.md	1	3	drafting	hand	`drafting_paste`
+commands.md	1	3	drafting	hand	Annotation scaling
+commands.md	1	3	drafting	hand	`drafting_annotation_scale`
+commands.md	1	3	drafting	hand	`drafting_scale_list`
+commands.md	1	3	drafting	hand	`drafting_object_scales`
+commands.md	1	3	drafting	hand	`drafting_scales`
+commands.md	1	3	drafting	hand	User coordinate systems
+commands.md	1	3	drafting	hand	Shape fonts and their substitution
+commands.md	1	3	drafting	hand	`drafting_font_setup`
+commands.md	1	3	drafting	hand	`drafting_fonts`
+commands.md	1	3	drafting	hand	Complex line types
+commands.md	1	3	drafting	hand	The user's hatch pattern file
+commands.md	1	3	drafting	hand	`drafting_hatch_patterns`
+commands.md	1	3	drafting	hand	Dimensions and dimension styles
+commands.md	1	3	drafting	hand	2D drafting: DXF read and write of a drawing's spaces
+commands.md	1	3	drafting	hand	`drafting_export_dxf`
+commands.md	1	3	drafting	hand	Plotting
+commands.md	1	3	drafting	hand	`drafting_page_setup`
+commands.md	1	3	drafting	hand	`drafting_plot_style_table`
+commands.md	1	3	drafting	hand	`drafting_plot_setup`
+commands.md	1	3	drafting	hand	2D drafting: agents and mitcad-cli
+commands.md	1	3	drafting	hand	2D drafting: a DXF layout's paper size
+commands.md	1	3	drafting	hand	2D drafting: gradients plotted
+commands.md	1	3	drafting	hand	2D drafting: a dimension style's own variables
+commands.md	1	3	drafting	hand	`drafting_edit_dim_style`
+commands.md	1	3	drafting	hand	`drafting_dim_styles`
+commands.md	1	3	drafting	hand	2D drafting: text boxes, annotative context data, line type elements and the grid
+commands.md	1	3	drafting	hand	2D drafting: an erased entity's objects in DXF
+commands.md	1	3	drafting	hand	2D drafting: the DXF writer's files in a strict reader
+commands.md	1	3	drafting	hand	2D drafting: a script's dimension blocks tested
+commands.md	1	3	drafting	hand	2D drafting: made context data at its own scale
+commands.md	1	3	drafting	hand	2D drafting: a DXF layout with an empty paper space
+commands.md	1	3	drafting	hand	2D drafting: a file's layouts written as the drawing's sheets are
+commands.md	1	3	drafting	hand	2D drafting: a DWG file opened as a drawing
+commands.md	1	3	drafting	hand	`drafting_import_dwg`
+commands.md	1	3	drafting	hand	2D drafting: constraints
+commands.md	1	3	drafting	hand	`drafting_add_constraint`
+commands.md	1	3	drafting	hand	`drafting_edit_constraint`
+commands.md	1	3	drafting	hand	`drafting_delete_constraints`
+commands.md	1	3	drafting	hand	`drafting_convert_dimensions`
+commands.md	1	3	drafting	hand	`drafting_constraints`
+commands.md	1	3	drafting	hand	2D drafting: constraints drawn and plotted
+commands.md	1	3	drafting	hand	2D drafting: constraint marks kept between views
+commands.md	1	3	drafting	hand	2D drafting: the DXF version written
+commands.md	1	3	drafting	hand	2D drafting: sketch interop
+commands.md	1	3	drafting	hand	`drafting_from_sketch`
+commands.md	1	3	drafting	hand	`drafting_to_sketch`
+commands.md	1	3	drafting	hand	`drafting_clip_outline`
+commands.md	1	3	drafting	hand	2D drafting: dynamic blocks and external references
+commands.md	1	3	drafting	hand	`drafting_attach_xref`
+commands.md	1	3	drafting	hand	`drafting_reload_xref`
+commands.md	1	3	drafting	hand	`drafting_bind_xref`
+commands.md	1	3	drafting	hand	`drafting_detach_xref`
+commands.md	1	3	drafting	hand	`drafting_xrefs`
+commands.md	1	3	drafting	hand	`drafting_dynamic_blocks`
+commands.md	1	3	drafting	hand	`drafting_set_visibility_state`
+commands.md	1	3	drafting	hand	2D drafting: plot to the system's printer
+commands.md	1	3	drafting	hand	2D drafting: purge, audit and overkill
+commands.md	1	3	drafting	hand	`drafting_purge`
+commands.md	1	3	drafting	hand	`drafting_purgeable`
+commands.md	1	3	drafting	hand	`drafting_audit`
+commands.md	1	3	drafting	hand	`drafting_overkill`
+commands.md	1	3	drafting	hand	2D drafting: dynamic block values
+commands.md	1	3	drafting	hand	`drafting_set_dynamic_value`
+commands.md	1	3	drafting	hand	2D drafting: external references on opening, base points and nested references
+commands.md	1	3	drafting	hand	2D drafting: the command line's history, Undo and Redo typed, Line Type, Match Properties, Units and variables
+commands.md	1	3	drafting	hand	2D drafting: Quick Select and Select Similar
+commands.md	1	3	drafting	hand	2D drafting: the Properties palette of every entity kind
+commands.md	1	3	drafting	hand	2D drafting: layer delete and merge, layer states and the layer tools
+commands.md	1	3	drafting	hand	`drafting_delete_layers`
+commands.md	1	3	drafting	hand	`drafting_merge_layers`
+commands.md	1	3	drafting	hand	`drafting_layer_state`
+commands.md	1	3	drafting	hand	`drafting_all_layers`
+commands.md	1	3	drafting	hand	2D drafting: regions
+commands.md	1	3	drafting	hand	`drafting_boundary`
+commands.md	1	3	drafting	hand	`drafting_region`
+commands.md	1	3	drafting	hand	`drafting_region_boolean`
+commands.md	1	3	drafting	hand	2D drafting: images and PDF underlays
+commands.md	1	3	drafting	hand	`drafting_attach_image`, `drafting_attach_pdf`
+commands.md	1	3	drafting	hand	`drafting_clip_image`
+commands.md	1	3	drafting	hand	`drafting_adjust_image`
+commands.md	1	3	drafting	hand	`drafting_underlay_layer`, `drafting_detach_image`, `drafting_image_settings`
+commands.md	1	3	drafting	hand	Query `drafting_images`
+commands.md	1	3	drafting	hand	2D drafting: Edit Spline
+commands.md	1	3	drafting	hand	`drafting_edit_spline`
+commands.md	1	3	drafting	hand	2D drafting: Edit Polyline
+commands.md	1	3	drafting	hand	`drafting_edit_polyline`
+commands.md	1	3	drafting	hand	2D drafting: rich multiline texts
+commands.md	1	3	drafting	hand	`drafting_mtext_format`
+commands.md	1	3	drafting	hand	`drafting_mtext_codes`
+commands.md	1	3	drafting	hand	2D drafting: Write Block
+commands.md	1	3	drafting	hand	2D drafting: plot style tables, the plot style mode and named plot styles
+commands.md	1	3	drafting	hand	`drafting_plot_style_table`: tables made, edited and saved
+commands.md	1	3	drafting	hand	`drafting_plot_style_mode`
+commands.md	1	3	drafting	hand	`drafting_current_plot_style`
+commands.md	1	3	drafting	hand	The other commands and queries
+commands.md	1	3	drafting	hand	2D drafting: Recover of a damaged DXF or DWG file
+commands.md	1	3	drafting	hand	2D drafting: dynamic block grips, versions and constraint values
+commands.md	1	3	drafting	hand	2D drafting: references clipped, opened and edited in place
+commands.md	1	3	drafting	hand	`drafting_clip_xref`
+commands.md	1	3	drafting	hand	`drafting_set_clip_frame`
+commands.md	1	3	drafting	hand	`drafting_xref_file`
+commands.md	1	3	drafting	hand	`drafting_edit_xref`
+commands.md	1	3	drafting	hand	`drafting_close_xref_edit`
+commands.md	1	3	drafting	hand	2D drafting: named views
+commands.md	1	3	drafting	hand	2D drafting: a DWG reference saved back loses nothing
+commands.md	1	3	drafting	hand	2D drafting: picks and selection of a clipped reference by what it shows
+commands.md	1	3	drafting	hand	2D drafting: regions that cannot be read in the import's notes
+commands.md	1	3	drafting	hand	2D drafting: the spline fit's type and segments set at the command line
+commands.md	1	2	drafting	hand	2D drafting: a long multiline text panned
+commands.md	1	3	drafting	hand	2D drafting: a dynamic block's parameters held but not read
+commands.md	1	3	drafting	hand	2D drafting: Radius, Diameter and Arc Length on a polyline's arc segment
+commands.md	1	2	drafting	hand	2D drafting: a dimension's pick area
+commands.md	1	2	drafting	hand	2D drafting: live previews of the running command
+commands.md	1	3	drafting	hand	`drafting_preview`
+commands.md	1	2	drafting	hand	2D drafting: what new entities take, the drawing panel's defaults
+commands.md	1	3	drafting	hand	`drafting_set_variables`
+commands.md	1	2	drafting	hand	2D drafting: a dimension by clicking the line
+commands.md	1	2	drafting	hand	2D drafting: the model space on a sheet
+commands.md	1	3	drafting	hand	`drafting_add_viewport`
+commands.md	1	3	drafting	hand	`drafting_edit_viewport`
+commands.md	1	3	drafting	hand	`drafting_viewport_fit` query
+commands.md	1	3	drafting	hand	`drafting_extents` query
+-	1	4	drafting	hand	`drafting_named_view`
+-	1	4	drafting	hand	`drafting_named_views`
+-	1	2	drawing-annotations	hand	Tables docked to the frame and the title block
+-	1	2	dress-ups	hand	A smaller rounding ridden over a larger one to a fold
+-	1	2	solid-features	hand	Points of a move on edges and faces, and the middle of what moves
+-	1	2	assemblies	hand	Moving components from the middle of a rigid group
+-	1	2	sketch-geometry	hand	Simplify Spline
+-	1	2	drawing-annotations	hand	Annotations of what is drawn on the sheet
+-	1	2	build	hand	A frame along sketch lines
+-	1	2	drawing-annotations	hand	Table formats kept in the sheet template
+-	1	2	solid-features	hand	Tool bodies a join leaves apart
+-	1	2	sweeps-surfaces	hand	Thicken's trace
+-	1	2	app-and-agents	hand	Display States
+-	1	2	sketch-geometry	hand	Sketch Fillet on a mirrored arc
+-	1	2	solid-features	hand	Fillet welds round curved faces
+-	1	3	app-and-agents	hand	Display States in renders, drawing views and exports
+-	1	2	drawing-annotations	hand	Notes and balloons on what is drawn on the sheet, and drags that snap
+-	1	2	solid-features	hand	The tube primitive: tube
+-	1	3	solid-features	hand	Implementation of the tube
+-	1	4	sheet-metal	hand	Sheet Cut: on a contour roll's sheet
+-	1	2	dress-ups	hand	A rounding larger than a face beside its edge
+-	1	2	holes-machine-elements	hand	Cosmetic threads on a sheet shown flat
+-	1	2	sweeps-surfaces	hand	A path that meets itself across its pieces
+-	1	2	sketch-geometry	hand	One sketch per DXF layer
+-	1	2	linked-designs	hand	The linked parameter beside a driven dimension
+-	1	2	build	hand	A sketch's region as a profile's section
+-	1	2	holes-machine-elements	hand	Tapped holes in a sheet laid flat by Unfold

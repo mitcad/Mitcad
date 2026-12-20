@@ -92,21 +92,28 @@
 #include <QPoint>
 #include <QPointF>
 #include <QPointer>
+#include <QRectF>
 #include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
 #include <QWidget>
 
+#include "DraftConstraintMarks.hpp"
+#include "DraftSelection.hpp"
+#include "DraftingTiles.hpp"
 #include "DrawingTemplates.hpp"
 #include "DrawingTools.hpp"
 #include "TitleBlockEditor.hpp"
+#include "ViewportPlacing.hpp"
 
 class QAction;
 class QComboBox;
 class QContextMenuEvent;
 class QFormLayout;
 class QHBoxLayout;
+class QPainter;
+class QTransform;
 class QKeyEvent;
 class QVBoxLayout;
 class QLabel;
@@ -121,13 +128,20 @@ class QToolButton;
 namespace mitcad {
 
 class DocumentHost;
+class DraftCommandLine;
+class DraftSnapToggles;
 class OcctViewer;
 class PickList;
+class ResultRows;
 struct SpaceMouseRates;
 enum class SpaceMouseMode;
 
 namespace drawings {
 
+class DraftingCanvas;
+class DraftPreviewer;
+class DraftSnapper;
+class DraftTextEditor;
 class DrawingSheetView;
 struct SheetAnnotation;
 
@@ -151,6 +165,10 @@ public:
   // The sheet beside the panel: the view's version watermark keeps to its
   // lower right while the drawing is open (mitcad#1209).
   QWidget* sheetView() const;
+  // The drawing area shown: the sheet, or the Model tab's drawing area
+  // while it is shown (mitcad#5347: the watermark keeps clear of the
+  // command line under it).
+  QWidget* drawingArea() const;
   QString drawing() const { return m_drawing; }
   // The sheet shown (0-based), and another one shown as a click on its tab
   // shows it (the Drawing workspace's Drawings card, mitcad#1990).
@@ -167,8 +185,13 @@ public:
   // (DrawingSheetView::markEdit) while a drawing is open.
   void modelJobStarted(const QString& label);
   // Runs a tool by its id ("drawing.base_view"), as its button and its
-  // command do.
+  // command do. While the Model tab is shown, a tool that draws runs its
+  // drafting command in the model space (modelSpaceInputs, mitcad#5346)
+  // and one that works on a sheet only is refused.
   void startTool(const QString& id);
+  // The Model tab is shown (mitcad#4737): the ribbon's sheet-only tools
+  // are disabled meanwhile (mitcad#5346).
+  bool modelTabShown() const { return isOpen() && m_modelShown; }
   // The id of the tool on ("drawing.base_view"), empty when none is
   // (mitcad#3253: a tutorial's guide step reads it).
   QString toolId() const { return m_tool != nullptr ? m_tool->id : QString(); }
@@ -212,7 +235,29 @@ public:
   // message; empty with the model's reason in `error` when they could not be
   // written. The drawing's name.
   QStringList writeSheetsSvg(const QString& folder, QString& error);
+  // Print and Plot of a drawing's sheets (mitcad#4756,
+  // DrawingWorkspacePlot.cpp): each sheet written as its SVG file, as
+  // Export Drawing writes it with the sheet's plot settings (mitcad#4749),
+  // with what the printer needs of those settings.
+  struct PrintSheet {
+    int sheet = 0;      // from 0
+    QString file;       // its SVG file
+    bool fit = false;   // fitted to its paper: printed within the printable area
+    QString styleTable; // the plot style table plotted with; empty for none
+  };
+  // The sheets `sheets` (from 0; every sheet when empty) written in
+  // `folder`; empty with the model's reason in `error` when they could not
+  // be written. The export's plot warnings (`plot_warnings`: a plot style
+  // table not there) are added to `warnings`.
+  QVector<PrintSheet> writePrintSheets(const QString& folder, const QList<int>& sheets, QString& error,
+                                       QStringList* warnings = nullptr);
   QString name() const { return m_name; }
+  // The file name (without extension) its Export… and Print suggest
+  // (mitcad#5484, designItemFileBase): the design's file name, with
+  // " - <drawing>" when the design has more than one drawing (more than one
+  // cut sheet for a cut sheet); the drawing's name while the design has no
+  // file.
+  QString fileBaseName() const;
   // Add Revision (the command drawing.add_revision, on the ribbon's
   // DRAWING tab with setRibbonTools, else the bar's button; mitcad#707
   // phase 4): asks for its description, date and author.
@@ -235,6 +280,10 @@ public:
   // "pdf", "svg", "dxf" or "dwg" (a cut sheet's: "dxf" or "svg"), its file
   // asked for.
   void exportDrawing(const QString& format);
+  // Export as DXF with Model and Layouts (mitcad#4748): the drawing's 2D
+  // drafting, its model space and each sheet as a layout with its model
+  // space viewports, its file asked for.
+  void exportDrafting();
   // A cut sheet's export puts the parts' names on the layer LABEL; logs
   // "Cut sheet labels: on".
   void setCutLabels(bool on);
@@ -270,6 +319,19 @@ public:
   void addBarAction(QAction* action);
   // The places logged again (the ribbon's moved), when they changed.
   void logPlaces();
+  // The Model tab's ribbon (mitcad#5348, DrawingWorkspaceRibbon.cpp): its
+  // DRAFTING tab while the model space is shown (modelSpaceChanged). A
+  // button starts its drafting command on the command line as the command
+  // typed does (`command` its id, "line"): a command running ends first,
+  // the keys go to the command line. Logs "Drafting command from the
+  // toolbar: line".
+  bool modelSpaceShown() const { return isOpen() && m_modelShown; }
+  void startDraftCommand(const QString& command);
+  // The open drawing's layers (the drafting_layers query's), and one made
+  // current (drafting_current_layer, one undo step), for the Layers group's
+  // Current Layer menu.
+  QJsonArray draftLayers() const;
+  void makeDraftLayerCurrent(const QString& layer);
   // A view (`view`) or an annotation (`annotation`) of a sheet of the open
   // drawing chosen in the Drawings card (mitcad#2620): the tool ends (an
   // edited title block is kept, as with Done), its sheet is shown, then it
@@ -314,6 +376,9 @@ signals:
   void closed();
   // Another sheet shown (its tab, the Drawings card; mitcad#1990).
   void sheetShown(int index);
+  // The Model tab shown (true) or a sheet again (mitcad#5348: the ribbon's
+  // DRAFTING tab or DRAWING tab).
+  void modelSpaceChanged(bool shown);
   // The tool on (its id, "drawing.base_view"), or none (empty): the
   // ribbon's buttons show it checked.
   void toolChanged(const QString& id);
@@ -324,6 +389,29 @@ signals:
   // The open drawing's Snap to Grid, on or off (mitcad#4137): the ribbon's
   // entry shows it checked.
   void snapGridChanged(bool on);
+  // The Model tab shown or left (mitcad#5346): the ribbon's tools are
+  // enabled as modelTabShown says.
+  void modelTabChanged(bool shown);
+  // Plot typed on the command line finished (mitcad#4756): its sheets
+  // (from 0, never empty) for the system's printer.
+  void plotRequested(const QList<int>& sheets);
+  // U, Undo or Redo typed on the command line (mitcad#5228): the window's
+  // Undo `steps` times, or its Redo.
+  void draftUndoAsked(int steps);
+  void draftRedoAsked();
+
+  // Recover typed on the command line finished (mitcad#5229): the damaged
+  // drawing file (an absolute path) to open as a new design with Recover.
+  void recoverRequested(const QString& path);
+
+  // Open Reference typed on the command line finished (mitcad#5215): the
+  // referenced drawing file (absolute) for a tab of its own.
+  void openReferenceRequested(const QString& file);
+
+public:
+  // The drawing files open in the app's tabs with changes not saved
+  // (mitcad#5215), which the command line's Edit Reference refuses.
+  void setUnsavedDrawingFiles(std::function<QStringList()> unsaved) { m_unsavedDrawingFiles = std::move(unsaved); }
 
 protected:
   bool event(QEvent* event) override;
@@ -441,9 +529,31 @@ private:
   // column's Column Header, Column Width (mm) and Alignment, and the
   // table's Row Height (mm) (mitcad#4704); `shown`: its columns in order.
   void fillTableColumnsPanel(int annotation, const QJsonObject& json, const QStringList& shown);
+  // A custom table's panel (mitcad#5430, app/drawings/DrawingTablePanel.cpp):
+  // the selected cell's Text, Style and Alignment, its column's Alignment
+  // and Width (mm), its row's Height (mm), Insert Row Above and Below,
+  // Insert Column Left and Right, Delete Row and Delete Column; each one
+  // step.
+  void fillCustomTablePanel(int annotation, const QJsonObject& json);
+  // A custom table's cell clicked on the sheet: its panel shows that cell.
+  void customTableCellChosen(int annotation, int row, int column);
+  // A cell's text typed in place on the sheet: one step.
+  void customTableCellTyped(int annotation, int row, int column, const QString& text);
+  // A custom table's row's lower border dragged: its height, one step.
+  void customTableRowResized(int annotation, int row, double height);
+  // Bold, Italic and Underline check boxes one under the other (mitcad#5430,
+  // as a table's Header Style of mitcad#5247), named
+  // `name` + Bold, Italic and Underline, set from `style`; a toggle gives
+  // the three as textStyleValue does.
+  static QWidget* textStyleChecks(const QJsonObject& style, const QString& name,
+                                  const std::function<void(const QJsonValue&)>& changed);
   // A table's Header Row (Top, Bottom) and Header Style (Bold, Italic,
   // Underline) (mitcad#5247); `table`: its settings.
   void fillTableHeaderPanel(int annotation, const QJsonObject& table);
+  // A table's Split After Rows and, while it is set, Repeat Header, Split
+  // Direction (Left, Right) and Split Gap (mm) (mitcad#5522); `table`: its
+  // settings.
+  void fillTableSplitPanel(int annotation, const QJsonObject& table);
   void picked(ToolPicks picks);
   // An annotation tool's click: the model says what it picks; enough
   // picks lead to its placing click, or make it. The Dimension tool's
@@ -497,6 +607,36 @@ private:
   // menu chose <center|near|far>: <words>".
   bool openTangentMenu(int view, const QPointF& at, const QPoint& global);
   void chooseTangent(const QString& side, int view, QPointF at, bool placing);
+  // The Dimension tool's Type Tangent Near and Tangent Far (mitcad#5674,
+  // GitHub mitcad/Mitcad#1771, DrawingTangentMenu.cpp): the second click
+  // takes the round there as its near or far tangent point against the
+  // first pick (`drawing_pick`'s `tangent`, as the menu's choice); on no
+  // round, the plain pick, and the round picked first takes its tangent
+  // point against it (`tangent` with `pick`). Neither a round: refused
+  // with a hint. True when it took the click (picked or refused).
+  bool tangentTypePick(int view, QPointF at);
+  // The answer for a round picked first (`pick`, on `view`) as its `side`
+  // tangent point against `other` (a `drawing_pick` answer: a straight
+  // edge along its normal, else its point); none for a pick that is no
+  // whole round. Throws the model's refusal.
+  QJsonObject tangentOfPicked(int view, const QJsonValue& pick, const QString& side, const QJsonObject& other);
+  // The first pick replaced by `answer` (its tangent point), its marks too.
+  void replaceFirstPick(const QJsonObject& answer);
+  // The right click while both measured picks of Auto, Linear or Aligned
+  // are placed (mitcad#5674): Parallel to Edge, Perpendicular to Edge, a
+  // separator and Cancel (the tool's Esc). A choice (chooseDirection)
+  // sets that direction for this dimension (m_placingAlong, toolOptions):
+  // the placing ends, the two picks stay, and the next click takes the
+  // edge that sets the direction as the Type's third pick does; then the
+  // placing goes on. False elsewhere. Logged "Drawing tool menu: Parallel
+  // to Edge | Perpendicular to Edge | Cancel", "Drawing tool menu chose
+  // <along>".
+  bool openDirectionMenu(int view, const QPointF& at, const QPoint& global);
+  void chooseDirection(const QString& along);
+  // The tool's options as its picks take them: the active tool's own, with
+  // the Dimension tool's Type set to the direction the right-click menu
+  // chose for the dimension under way (m_placingAlong).
+  QHash<QString, QString> toolOptions() const;
   // A `drawing_pick` answer's pick in words ("Corner of Body1"), as the
   // hover names it (mitcad#1691).
   QString pickAnswerWords(const QJsonObject& answer) const;
@@ -531,6 +671,28 @@ private:
   // the side, a centre mark's line; `"want": "snap"`), logged "Drawing
   // point snapped to …"; none.
   std::optional<QPointF> snapPoint(int view, const QPointF& at);
+  // What is drawn on the sheet (mitcad#5553, DrawingSheetDrawn.cpp):
+  // whether the tool's clicks may pick the lines, arcs and circles drawn
+  // there (the Dimension tool, Centerline, Center Mark); whether its
+  // clicks, or a drawn line's end dragged, snap to their points; the
+  // `drawing_pick` answer on them at a sheet point (`"view": 0`: what the
+  // tool picks there, or with `snap` the point a click snaps to), none
+  // where nothing drawn is in reach; and a click of such a tool taken as a
+  // pick there (true: taken or refused with a hint; false: a view's pick,
+  // as before). Every pick of one annotation is on the sheet once its
+  // first is (m_pickSheet).
+  bool picksDrawn() const;
+  bool snapsToDrawn() const;
+  std::optional<QJsonObject> askDrawn(QPointF at, bool snap);
+  bool pickDrawn(QPointF at);
+  // Whether the click awaited is a place that snaps to what is drawn on
+  // the sheet (mitcad#5682: Text's, Custom Table's, a table's once its
+  // view is picked); a place click's point snapped to it (Shift or Alt:
+  // none), logged "Drawing place snapped to …"; and whether a pick on what
+  // is drawn after picks of a view is refused, with its hint.
+  bool placesOnDrawn() const;
+  std::optional<QPointF> drawnPlace(QPointF at);
+  bool refusedMixedPick(QPointF at, const std::optional<QJsonObject>& viewAnswer);
   // A selected drawn line's or arc's end handle dragged to `to` (sheet mm;
   // mitcad#5003): edit_drawing_annotation with its points where they are
   // drawn, that one moved, and, drawn in a view, `refs`: the dragged
@@ -613,6 +775,14 @@ private:
   // model's `add_missing_balloons`, then the status bar says how many were
   // added and which items got none, and why.
   void addMissingBalloons(int table);
+  // A table's format kept in its sheet's template (mitcad#5676, Save Format
+  // to Template), and the template's format given to a table placed before
+  // (Apply Template Format): one undo step each, the status bar saying so.
+  void saveTableFormat(int table);
+  void applyTableFormat(int table);
+  // Why Apply Template Format is disabled on a table of this type, empty
+  // when its sheet's template keeps a format for it.
+  QString noTemplateFormatReason(const QString& type) const;
   // Runs one field's change of an annotation after the event that made it.
   void editAnnotation(const QJsonObject& command);
   // Re-attach (mitcad#3643): a broken annotation whose pick names geometry a
@@ -659,7 +829,30 @@ private:
   // Its picks for the Type chosen: the annotation's own, as many as the
   // Type takes (Radius and Diameter one, the others two, Auto as they
   // are); a missing one is null, clicked before it is written.
+  // Parallel to Edge and Perpendicular to Edge (mitcad#5674) three: the
+  // third its edge that sets the direction (its own `reference`, if any).
   void resetReattachPicks();
+  // Re-attach with the Type Tangent Near or Tangent Far (mitcad#5674): the
+  // side its second click takes ("near", "far"), else empty.
+  QString reattachTangentSide() const;
+  // Re-attach with the Type Parallel to Edge or Perpendicular to Edge
+  // (mitcad#5674): whether the pick asked is the edge that sets the
+  // direction (the third).
+  bool reattachAsksReference() const;
+  // The second click of Re-attach's Tangent Near or Tangent Far: as the
+  // tool's (tangentTypePick), into `answer`; the first pick replaced by
+  // its tangent point when it is the round. False: refused, the status bar
+  // says why.
+  bool reattachTangentAnswer(int view, QPointF at, const QString& side, QJsonObject& answer);
+  // Where the pick asked first is (`at`) and its straight edge's ends, for
+  // the second's `from` and `from_edge`, from a `drawing_pick` answer.
+  void noteReattachFirst(const QJsonObject& answer);
+  // Auto's pick asked first dimensioned alone (mitcad#5246): the others
+  // dropped, then written. By a click away from the view's geometry and,
+  // since mitcad#5674, by a middle click (DrawingSheetView::setMiddleClick:
+  // finishReattachAlone, true when it was waited for).
+  void reattachAlone();
+  bool finishReattachAlone();
   // A base view's Shows list (subjectChoices): the drawing's component,
   // its occurrences and its bodies by name.
   QList<QPair<QString, QString>> subjects() const;
@@ -758,8 +951,9 @@ private:
   // Several selected items (Ctrl+click): deleted, moved, in the panel.
   void deleteSelection();
   // The selected annotations that take a color set to it, or to Auto
-  // (empty), as one undo step (mitcad#3188).
-  void colorSelection(const QString& color);
+  // (empty), as one undo step (mitcad#3188); with `text`, their texts' color
+  // (mitcad#5680: `auto`, a color, or Same as Color when empty).
+  void colorSelection(const QString& color, bool text = false);
   void selectionMoved(QPointF delta, int grabbedView, int grabbedAnnotation);
   // Snap to Grid (mitcad#4137): the command whose snap several selected
   // items dragged together take, that of the one the drag was started on
@@ -770,6 +964,29 @@ private:
   // they snap, asked as snapRequested asks.
   void selectionSnapRequested(int grabbedView, int grabbedAnnotation, QPointF delta, bool freely);
   void fillSelectionPanel();
+  // Several selected items' shared rows (mitcad#5471, selectionRows): the
+  // single panels' rows that every selected item takes, a value the items
+  // differ in shown blank (a check box partly checked); a value chosen or
+  // typed is every one's that takes it, one command each, run as one undo
+  // step by editSelection.
+  void fillSelectionRows(const QList<int>& views, const QList<int>& notes);
+  // The selected views that take a view's on/off row ("hidden_lines",
+  // "tangent_edges", "shaded", "center_marks"), whether it is on in
+  // `view`, and the edits that set it `on` in those of them that differ.
+  QList<int> selectionViewTakers(const QList<int>& views, const QString& field) const;
+  bool viewFlag(int view, const QString& field) const;
+  void setSelectedViewsFlag(const QList<int>& views, const QString& field, bool on);
+  // One command per selected view or annotation from `edit`: none (nullopt)
+  // for one that has the value already, an empty one for one that cannot
+  // take it (left as it is, counted with `refusal` as the reason).
+  void editSelectedViews(const std::function<std::optional<QJsonObject>(int, const QJsonObject&)>& edit,
+                         const QString& refusal = QString());
+  void editSelectedAnnotations(const std::function<std::optional<QJsonObject>(int, const QJsonObject&)>& edit,
+                               const QString& refusal = QString());
+  // Runs the commands as one undo step "Edit N items of <drawing>"; one
+  // that the model refuses, and the `skipped` ones the panel could not
+  // make (`why`), are left as they were and the status line says how many.
+  void editSelection(const QJsonArray& commands, int skipped, const QString& why);
   // The sheet's preview of what is placed after an annotation tool's
   // picks: their points as the model found them.
   void showPlacingPreview();
@@ -783,8 +1000,10 @@ private:
   void viewSnapRequested(int view, QPointF delta, bool freely);
   void snapNow();
   // The `drawing_snap` answer for a command; false when it was not asked
-  // (no such command, the model computing) or failed.
-  bool askSnap(const QJsonObject& command, bool freely, QJsonObject* answer);
+  // (no such command, the model computing) or failed. `together`: several
+  // selected items dragged by this one's snap (a table's then only on the
+  // grid, mitcad#5473).
+  bool askSnap(const QJsonObject& command, bool freely, QJsonObject* answer, bool together = false);
   // The command a placing click at `at` (sheet mm) would run, when the
   // tool places a dimension; empty otherwise.
   QJsonObject placingCommand(QPointF at) const;
@@ -968,6 +1187,15 @@ private:
   QJsonArray m_reattachOwn;
   bool m_reattachAlone = false;
   QJsonArray m_reattachFirstAt; // where a dimension's pick asked first is, when clicked (its second's `from`)
+  // Its straight edge's ends when it is one (the second's `from_edge` for
+  // Tangent Near and Tangent Far, mitcad#5674), and the annotation's own
+  // reference edge (Parallel to Edge, Perpendicular to Edge), null if none.
+  QJsonArray m_reattachFirstEdge;
+  QJsonValue m_reattachReference;
+  // The direction the right-click menu chose for the Dimension tool's
+  // dimension under way (mitcad#5674: parallel_to_edge or
+  // perpendicular_to_edge; empty: its Type's), until its picks are dropped.
+  QString m_placingAlong;
   // The tools' options, by tool id and option id, kept between uses.
   QHash<QString, QHash<QString, QString>> m_options;
   // The Shows choice taken from the selection (setSelectionSubject): the
@@ -984,6 +1212,8 @@ private:
   QVector<QPointF> m_pickPoints; // where the model found them, sheet mm
   QVector<QPointF> m_pickClicks; // where they were clicked, sheet mm (mitcad#4109)
   int m_pickView = 0;
+  // The picks are of what is drawn on the sheet (mitcad#5553), view 0.
+  bool m_pickSheet = false;
   qsizetype m_firstPickItems = 0; // the first pick's marks in m_pickItems (keepOrigin)
   // The first pick's straight edge on the sheet, its ends (mitcad#4285:
   // `drawing_pick`'s `from_edge`); none when it is no straight edge.
@@ -1099,6 +1329,11 @@ private:
   // (mitcad#4704), kept while the panel is filled again after an edit.
   int m_tableColumnAnnotation = 0;
   QString m_tableColumn;
+  // The cell a custom table's panel shows (mitcad#5430), from 0, kept
+  // while the panel is filled again after an edit.
+  int m_tableCellAnnotation = 0;
+  int m_tableCellRow = 0;
+  int m_tableCellColumn = 0;
   // The views' own line styles and the pens their lines take, as logged
   // last (mitcad#1546).
   QString m_loggedLines;
@@ -1154,6 +1389,477 @@ private:
   QToolButton* m_cutExport = nullptr;
   bool m_compactTools = false;
   int m_toolsWidth = -1;
+  // A dimension's Ends (mitcad#5481): Both, then each end it may keep
+  // alone, named as the sheet shows it (the query's `end_names`), each
+  // with the `hide_end` that keeps it (the other end's); empty for what
+  // has no end to hide.
+  QList<QPair<QString, QString>> endChoices(const QJsonObject& json) const;
+  // Its Ends set: `hide_end` the end to hide, empty to show both.
+  void setHiddenEnd(int annotation, const QString& hideEnd);
+  // The 2D drafting command line under the sheet (mitcad#4735,
+  // DrawingWorkspaceDraft.cpp): a command typed starts in the current
+  // sheet's paper space, through the model's drafting_command_line; the
+  // user's alias file is read into the design's command line when the
+  // line first takes the keys after a drawing opens.
+  void setUpDraftCommandLine(QVBoxLayout* column);
+  QJsonObject draftInput(const QJsonObject& input);
+  void readDraftAliases();
+  DraftCommandLine* m_draftLine = nullptr;
+  bool m_draftAliasesRead = false;
+  // 2D drafting snaps (mitcad#4738, DraftSnap.hpp): while a drafting
+  // command asks for a point, the pointer's moves ask the model's
+  // drafting_snap on the current sheet's paper space (m_draftSnapper) or,
+  // while the Model tab shows it, on the model space (m_canvasSnapper,
+  // mitcad#4737's drawing area); a click gives the snapped point to the
+  // command line.
+  void setUpDraftSnaps();
+  QJsonObject draftSnapQuery(const QPointF& at, double aperture, std::optional<double> time, bool onSheet);
+  bool draftAsksPoint() const;
+  DraftSnapper* m_draftSnapper = nullptr;
+  DraftSnapper* m_canvasSnapper = nullptr;
+  // Live previews of the drafting commands (mitcad#5542,
+  // DrawingWorkspacePreview.cpp, DraftPreview.hpp): the rubber band from the
+  // step's base point and the model's drafting_preview after each snap
+  // answer (an entity step: as the pointer moves), drawn on the sheet's
+  // paper space (m_draftPreviewer) or the Model tab (m_canvasPreviewer),
+  // under the snap.
+  void setUpDraftPreviews();
+  void followDraftSnap(DraftSnapper* snapper, bool onSheet);
+  void draftPreviewPointer(std::optional<QPointF> at, bool onSheet);
+  QJsonObject draftPreviewQuery(const QPointF& at, double pixel, bool onSheet);
+  void paintDraftPreview(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget,
+                         bool onSheet) const;
+  DraftPreviewer* m_draftPreviewer = nullptr;
+  DraftPreviewer* m_canvasPreviewer = nullptr;
+  // The snap toggles (owner's decisions of 14.12.2026, DraftSnapToggles):
+  // Snaps, Ortho, Polar and Tracking as status buttons under the command
+  // line and F3, F8, F10 and F11 in the drafting spaces, each turned with
+  // the model's drafting_snap_settings (one undo step; a command running
+  // goes on); shown as the drawing query's `drafting_snaps` has them.
+  void setUpDraftSnapToggles(QVBoxLayout* column);
+  void turnDraftSnap(const QString& key, bool on, const QString& by);
+  void showDraftSnapSettings(const QJsonObject& snaps);
+  DraftSnapToggles* m_snapToggles = nullptr;
+  QString m_loggedSnapToggles;
+  // Layers, line types and the Properties palette of 2D drafting
+  // (mitcad#4743, DrawingWorkspaceLayers.cpp): the sheet panel's and a
+  // model space viewport's Layers section (`view` 0 for the sheet, else
+  // the viewport's own VP Freeze), and the Properties section of the
+  // sheet's paper space entities among the selected items; each change
+  // the model's command, run after the signal that asked for it.
+  void addDraftLayersSection(int view);
+  void addDraftPropertiesSection(const QList<int>& items);
+  // The Properties of the Model tab's selection (mitcad#5217), asked by
+  // `selected` without `sheet`; false, with nothing added, when nothing is
+  // selected there.
+  bool addModelPropertiesSection();
+  // The section for a `drafting_properties` query (`sheet` none for the
+  // model space's selection); false when it found no entity.
+  bool addDraftProperties(const QJsonObject& query, std::optional<int> sheet);
+  // The panel built again once the Model tab's selection changed, and no
+  // command asks for input (mitcad#5217).
+  void draftPanelFollowsSelection();
+  bool m_draftPanelPending = false;
+  void runDraftCommand(const QJsonObject& command);
+  // The layer selected in the list, by handle, kept across rebuilds; the
+  // properties last logged.
+  QString m_draftLayer;
+  QString m_loggedDraftProperties;
+  // The Model tab and the drafting view (mitcad#4737,
+  // DrawingWorkspaceDraft.cpp): the Model tab, the sheet tab bar's first
+  // tab (owner's decisions of 14.12.2026; the sheets' tabs after it, a
+  // sheet's tab at its sheet's index plus kFirstSheetTab), shows the
+  // drawing's model space in its drawing area (DraftingCanvas) in the
+  // sheet's place, where the command line's commands start; a sheet's tab
+  // shows the sheet again. On the sheet the paper space's entities and the
+  // model space viewports are drawn from `drafting_view`'s tiles over the
+  // sheet's items (the drawing query's `drafting_drawn`), so that a
+  // drafting edit repaints only its tiles and the sheet, unchanged, is not
+  // set again.
+  void setUpModelTab();
+  // The Model tab's place on the sheet tab bar and its data (no sheet's).
+  static constexpr int kModelTab = 0;
+  static constexpr int kFirstSheetTab = 1;
+  static constexpr int kModelTabData = -1;
+  void setUpDraftCanvas(QHBoxLayout* body);
+  void showModelSpace(bool shown);
+  // A drafting command run on the command line in the model space for the
+  // sheet tool `tool` ("Rectangle") chosen on the Model tab (mitcad#5346):
+  // `inputs` typed in turn (modelSpaceInputs: the command's id first), a
+  // command running cancelled first; the drawing area takes the clicks and
+  // the keys.
+  void startModelSpaceCommand(const QStringList& inputs, const QString& tool);
+  // After the drawing query's answer: the sheet set again only when it
+  // changed, the drafting tiles asked for again.
+  void showSheetDrafting(const QJsonObject& sheet);
+  void refreshDrafting(const QJsonObject& sheet);
+  void paintSheetDrafting(QPainter& painter, const QTransform& toWidget, double pixelsPerMillimetre) const;
+  void draftResponded(const QJsonObject& response);
+  void draftPoint(QPointF at, double pixel, bool onSheet);
+  QJsonObject draftingQuery(const QJsonObject& query) const;
+  DraftingCanvas* m_draftCanvas = nullptr;
+  bool m_modelShown = false;
+  DraftingTiles m_paperTiles;
+  QHash<int, DraftingTiles> m_viewportTiles;
+  QJsonObject m_shownSheet;
+  QString m_shownSheetKey;
+  // The constraints' marks (mitcad#4753, DrawingWorkspaceConstraints.cpp,
+  // app/COMMANDS.md "2D drafting: constraints"): drawn on the Model tab
+  // (DraftingCanvas) and over a sheet's paper space at a fixed size on the
+  // screen, never plotted; a click on a symbol or a value picks its
+  // constraint, Delete deletes it (drafting_delete_constraints), a
+  // double-click on a value edits its expression in place
+  // (drafting_edit_constraint); a status message says when groups of
+  // constraints shown stop holding.
+  void setUpDraftConstraints();
+  void deleteDraftConstraint(const QString& constraint, bool onSheet);
+  void editDraftConstraint(const QString& constraint, const QString& expression, bool onSheet);
+  void draftConstraintsUnmet(int unmet, bool onSheet);
+  void paintSheetConstraintMarks(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget) const;
+  DraftConstraintMarks m_sheetMarks;
+  mutable QVector<DraftConstraintHit> m_sheetMarkHits;
+  QString m_sheetMarkPicked;
+  QString m_sheetMarkHovered;
+  mutable QString m_loggedSheetMarks;
+  mutable QString m_loggedSheetMarkPlaces;
+  int m_unmetModel = 0;
+  int m_unmetSheet = 0;
+  // 2D drafting selection and grips (mitcad#4739,
+  // DrawingWorkspaceSelect.cpp, app/COMMANDS.md "2D drafting: selection and
+  // grips"): in the Model tab's drawing area a click, a drag's window or
+  // crossing and Tab select through the model's drafting_select by the
+  // click rule (DraftSelection.hpp), with no command running or at a
+  // command's selection prompt; the selection's highlight and grips drawn
+  // from drafting_selection; a press on a grip starts Grip Edit there. On
+  // a sheet, clicks and windows select at a selection prompt.
+  struct DraftClick {
+    QPointF at;
+    double tolerance = 0.0;
+    int cycle = 0;
+    QString picked;
+    int under = 0;
+    Qt::KeyboardModifiers modifiers;
+    bool onSheet = false;
+  };
+  void setUpDraftSelection();
+  // A click or a window selects now: no command runs, or one asks for a
+  // selection.
+  bool draftSelects() const;
+  bool draftSelect(const QJsonObject& command, QJsonObject* answer);
+  void draftSelectAt(QPointF at, double pixel, Qt::KeyboardModifiers modifiers, bool onSheet);
+  void draftSelectBand(QPointF from, QPointF to, Qt::KeyboardModifiers modifiers, bool onSheet);
+  bool draftCycle();
+  bool draftGripPress(QPointF at, double pixel);
+  void draftGripHover(QPointF at);
+  void draftSelectionChanged();
+  void refreshDraftSelection();
+  void paintModelSelection(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget);
+  DraftSelectionState m_draftSelection;
+  std::optional<DraftClick> m_draftClick;
+  std::optional<int> m_draftHotGrip;
+  QString m_draftSelectionDrawing;
+  QRectF m_draftSelectionWindow;
+  double m_draftSelectionPixel = 0.0;
+  bool m_draftSelectionStale = true;
+  bool m_draftSelectionPending = false;
+  QString m_loggedDraftSelection;
+
+  // Texts, multileaders and tables of 2D drafting (mitcad#4744,
+  // DrawingWorkspaceText.cpp): the in-place text editor over the drawing
+  // area where Multiline Text, Multileader, Leader or Edit Text asks for
+  // its text, at the last click; a double-click on a drafting text starts
+  // Edit Text on it; the text styles' fonts installed for the tiles.
+  void setUpDraftText();
+  void draftTextAsked(const QJsonObject& response);
+  void giveDraftText(const QString& text);
+  bool editDraftTextAt(QPointF at, double pixel, bool onSheet);
+  DraftTextEditor* m_draftTextEditor = nullptr;
+  QPoint m_draftTextAt;
+  // While the editor's text is given: the responses open no editor.
+  bool m_givingDraftText = false;
+
+  // Measure, inquiry and the clipboard of 2D drafting (mitcad#4750,
+  // DrawingWorkspaceDraft.cpp): a measure's or List's report as rows over
+  // the command line, until another command starts; a copy's clip put on
+  // the system clipboard, and given to the design's command line with the
+  // next input when the clipboard holds a clip it was not given (one
+  // copied in another design).
+  void setUpDraftReport(QVBoxLayout* column);
+  void showDraftReport(const QJsonObject& response);
+  void takeDraftClip(const QJsonObject& response);
+  QJsonValue draftClipToGive();
+  ResultRows* m_draftReport = nullptr;
+  QString m_draftReportCommand;
+  QString m_draftClipGiven;
+
+  // Shape fonts and their substitution (mitcad#4903, DraftFonts.hpp,
+  // DrawingWorkspaceFonts.cpp): once a design's drawing opens, the user's
+  // font folders and font map are given to the model and the fonts its
+  // drafting substitutes or lacks reported once, as one message whose
+  // row in the message history opens Font Substitutions.
+  void reportDraftFonts();
+  QString m_draftFontsReported;
+
+  // Plot (mitcad#4756, DrawingWorkspacePlot.cpp): a command line response
+  // whose Plot finished asks for the printer (plotRequested), or says in
+  // the status bar that the drawing has no sheet to plot.
+  void takeDraftPlot(const QJsonObject& response);
+
+  // The backgrounds of 2D drafting (mitcad#5227, DraftBackground.hpp,
+  // DrawingWorkspaceBackground.cpp): Preferences › Display's model space
+  // background, paper and surroundings given to the drawing area and the
+  // sheet, at once when they change (DraftBackgroundsNotifier) or the theme
+  // does; the areas painted again from what they hold, asking the model
+  // nothing. Whether the paper (onSheet) or the model space background is
+  // a dark one, for the marks drawn on it.
+  void setUpDraftBackgrounds();
+  void applyDraftBackgrounds();
+  bool draftBackgroundDark(bool onSheet) const;
+
+  // The point a command's step marks (mitcad#5221, DrawingWorkspaceDraft.cpp:
+  // Edit Polyline's current vertex, the prompt's `mark`), painted in the
+  // hover color over the drawing area the command runs in, under the snap.
+  void takeDraftMark(const QJsonObject& response);
+  void paintDraftMark(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget,
+                      bool onSheet) const;
+  std::optional<QPointF> m_draftMark;
+
+public:
+  // Write Block (mitcad#5223, DrawingWorkspaceWblock.cpp): the Drawing
+  // tab's Write Block… starts the command line's Write Block on the
+  // selection; its file asked for in the system's save dialog, the DXF
+  // version as its file type.
+  void writeBlock();
+
+private:
+  // A command line response of the Write Block started by the entry: at
+  // its file step the save dialog opens, its replace and version steps
+  // take the dialog's answers.
+  void writeBlockAsked(const QJsonObject& response);
+  void askWriteBlockFile();
+  void giveWriteBlockAnswer(const char* prompt, const QString& answer);
+  bool m_writeBlockByDialog = false;
+  bool m_writeBlockFileChosen = false;
+  QString m_writeBlockVersion;
+
+  // Page setup in the sheet's panel (mitcad#5225, DrawingWorkspacePlot.cpp,
+  // app/COMMANDS.md "2D drafting: page setup and plot styles"): the sheet's
+  // plot settings as rows after Template (Page Setup with the file's page
+  // setups, Plot Style Table with None first and Load…, Plot with Plot
+  // Styles, Plot Line Weights, Scale Line Weights, Display Plot Styles,
+  // and in a drawing of named plot styles Current Plot Style); each change
+  // one `drafting_page_setup`, `drafting_plot_style_table` or
+  // `drafting_current_plot_style` command, run after the signal that asked
+  // for it, its warning said in the status bar.
+  void addPlotSettingsRows();
+  void runPlotSettingsCommand(const QJsonObject& command);
+  // The named plot styles a layer or new entities can take: the sheet's
+  // named plot style table's, then the drawing's other names; empty in a
+  // drawing of color-dependent plot styles.
+  QStringList sheetPlotStyleNames() const;
+  QString m_loggedPlotSettings;
+
+  // Recover (mitcad#5229, DrawingWorkspaceRecover.cpp): a command line
+  // response whose Recover finished asks for the file to be opened with
+  // Recover (recoverRequested).
+  void takeDraftRecover(const QJsonObject& response);
+
+  // Open Reference (mitcad#5215, DrawingWorkspaceDraft.cpp): a command line
+  // response whose Open Reference finished asks for its file
+  // (openReferenceRequested).
+  void takeDraftOpen(const QJsonObject& response);
+  std::function<QStringList()> m_unsavedDrawingFiles;
+
+  // Named views (mitcad#5226, DrawingWorkspaceViews.cpp): the window
+  // shown given with each command line input (View's Save saves it); a
+  // view restored by View or from the sheet panel's Named Views list shown
+  // on its own space, the Model tab or its sheet, switching to it; the
+  // Model tab's window written as the file's active view by the DXF
+  // export.
+  QJsonArray draftShownWindow() const;
+  void restoreNamedView(const QString& name, int sheet, const QRectF& window);
+  void addDraftViewsSection();
+  QJsonValue draftActiveView() const;
+  QString m_loggedDraftViews;
+
+  // The drafting rows' look in the narrow panel (mitcad#5347,
+  // DrawingWorkspacePlot.cpp): a labelled row put as the narrow form puts
+  // it (UI conventions, "A narrow form"): its label above its control
+  // where the label would take more than 45 % of the form or the control
+  // would not show its value whole beside it; a value label that wraps
+  // instead of being cut.
+  void addFittedRow(const QString& label, QWidget* control);
+  int panelFormWidth() const;
+  void capFormLabels();
+  // A section heading of the drafting sections (Layers, Named views,
+  // Properties) that folds its rows as Drawing settings does: the rows
+  // from `from` to the form's end, its state kept while the panel is
+  // built again.
+  QToolButton* foldingHeading(const QString& name, const QString& text, const QString& tip);
+  void foldRows(QToolButton* heading, int from, bool* open);
+  bool m_draftLayersOpen = true;
+  bool m_draftViewsOpen = true;
+  bool m_draftPropertiesOpen = true;
+
+  // The drawing panel without a sideways scroll bar (mitcad#5543,
+  // DrawingWorkspaceDefaults.cpp): the Layer Properties dialog (the full
+  // layer list, `view` 0 or a viewport's), the Model tab's defaults with
+  // nothing selected (what new entities take: the drawing's current
+  // variables, set by drafting_set_variables), and the Properties
+  // section's header (its type filter, Quick Select and Select Objects).
+  void showDraftLayerProperties(int view);
+  void addDraftDefaultsSection();
+  void addDraftSelectionHeader(const QJsonObject& answer, std::optional<int> sheet);
+  // Quick Select and Select Objects as a row of icon buttons.
+  QWidget* draftSelectTools(const QString& name);
+  bool m_draftDefaultsOpen = true;
+  QString m_loggedDraftDefaults;
+
+public:
+  // The model space on a sheet (mitcad#5584, DrawingWorkspacePlotToSheet.cpp,
+  // app/COMMANDS.md "2D drafting: the model space on a sheet"): Plot to
+  // Sheet on the Model tab picks an area of the model space (Extents, the
+  // default, two corners or a named view), the sheet (one of the drawing's, or a new one
+  // of a size) and the scale; the sheet's tab then shows the view's frame
+  // with the model in it following the pointer until a click places it
+  // (`drafting_add_viewport`). Model Space View on a sheet takes the view's
+  // frame by two corners, the model fitted into it, or at the scale chosen
+  // the whole model in a frame of its size between the corners. Both run on the command line as commands of the
+  // app's own (Plot to Sheet, Model Space View) with the drafting snaps,
+  // their scale also in the panel; each is one undo step, and Esc changes
+  // nothing.
+  void startPlotToSheet();
+  void startModelSpaceView();
+  bool plotRunning() const { return m_plot.active; }
+
+private:
+  enum class PlotStep { Corner, OppositeCorner, NamedView, Sheet, SheetSize, Scale, Place, FrameCorner, FrameOpposite };
+  struct PlotState {
+    bool active = false;
+    // Model Space View on a sheet (else Plot to Sheet).
+    bool fromSheet = false;
+    PlotStep step = PlotStep::Corner;
+    // The step the Scale step goes back to.
+    PlotStep afterScale = PlotStep::Place;
+    // A first corner (the model space's, or the sheet's for a frame).
+    std::optional<QPointF> first;
+    // The area of the model space it shows (Model Space View: the model's
+    // extents).
+    QRectF window;
+    bool areaChosen = false;
+    // The panel's Area choice (mitcad#5593): the whole drawing (Extents,
+    // the default) or an area picked on the Model tab; whether the area
+    // taken is the extents.
+    bool pickArea = false;
+    bool areaIsExtents = false;
+    // The sheet it goes on (its index), or a new one of `size`.
+    int sheet = 0;
+    bool newSheet = false;
+    QString size = QStringLiteral("A3");
+    // A new sheet added to show the view on while it is placed: taken back
+    // (undone, while the undo stack is as it left it) before the view is
+    // placed, the sheet and the view then one undo step, or when it ends
+    // without one. The undo depth after it and the sheet shown before.
+    int addedSheet = -1;
+    int addedDepth = -1;
+    int sheetBefore = 0;
+    // "fit", or a ratio as viewportScaleText writes it; Plot to Sheet's
+    // Fit worked out for the sheet chosen (`drafting_viewport_fit`).
+    QString scale = QStringLiteral("fit");
+    double fitScale = 0.0;
+    QPointF fitPlace;
+    // The pointer: on the sheet (sheet mm) or the Model tab (model units).
+    std::optional<QPointF> pointer;
+    bool pointerOnSheet = false;
+    // The model space's curves in the area, drawn scaled in the frame.
+    DraftingTiles tiles;
+    double mmPerUnit = 1.0;
+  };
+  void setUpPlotToSheet();
+  // The command line's input while one runs, or the typed name that
+  // starts one (draftInput hands it on); the response the line shows.
+  bool plotTakes(const QJsonObject& input) const;
+  QJsonObject plotInput(const QJsonObject& input);
+  QJsonObject beginPlot(bool fromSheet);
+  QJsonObject plotPoint(const QPointF& at);
+  QJsonObject plotText(const QString& text);
+  QJsonObject plotOption(const QString& id);
+  QJsonObject plotPrompt(const QString& message = QString()) const;
+  QJsonObject plotEnd(bool placed, const QString& message = QString());
+  QJsonObject plotAreaChosen(const QRectF& window);
+  QJsonObject plotUseSheet(int sheet);
+  QJsonObject plotUseNewSheet(const QString& size);
+  // No area picked (mitcad#5593): the whole drawing taken and placing
+  // started on a sheet, when the user goes to a sheet's tab, clicks on a
+  // sheet or chooses a sheet in the panel; the status line says so.
+  QJsonObject plotWholeDrawingOn(int sheet);
+  // The panel's Area set to Pick on the Model tab: the area asked again
+  // there.
+  QJsonObject plotPickArea();
+  // A sheet's tab chosen while Plot to Sheet runs: the view goes on that
+  // sheet (the whole drawing when no area is picked yet).
+  void plotSheetShown();
+  // A response given outside the command line's input, shown and logged
+  // as plotInput logs its own.
+  void plotShow(const QJsonObject& response);
+  // The panel's line saying the step under way in plain words.
+  QString plotStepText() const;
+  bool takeBackAddedSheet();
+  void fetchPlotTiles(const QRectF& window);
+  bool setPlotScale(const QString& value);
+  void fitPlot();
+  bool plotFits() const { return m_plot.scale == QLatin1String("fit"); }
+  // Plot to Sheet's scale fitted into the sheet's free area, or chosen.
+  double plotRatio() const;
+  // Where the view would go now; none when nothing can be placed yet.
+  std::optional<ViewportPlacement> plotPlacement() const;
+  // The sheet's free area: the paper within its border.
+  QRectF sheetFreeArea() const;
+  std::optional<QRectF> modelSpaceExtents() const;
+  QJsonObject placePlot(std::optional<QPointF> at);
+  QJsonObject placeModelSpaceView(const QRectF& frame);
+  void plotPointer(std::optional<QPointF> at, bool onSheet);
+  void paintPlotPreview(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget,
+                        bool onSheet) const;
+  void fillPlotPanel();
+  void updatePlot();
+  PlotState m_plot;
+
+  // Editing a model space viewport (mitcad#5584,
+  // DrawingWorkspaceViewport.cpp): its panel's Scale (the same list,
+  // `drafting_edit_viewport`), its frame's resize handles on the sheet
+  // while it is selected (the window grows or shrinks about the model, the
+  // scale kept; the frame moves as a view does), and a double-click inside
+  // it entering the view: the wheel zooms and a drag pans the model in it
+  // (`zoom`, `pan`), its frame highlighted, until Esc or a click outside.
+  struct ModelSpaceViewport {
+    int id = 0;
+    ViewportPlacement placement;
+    QRectF frame;
+    double mmPerUnit = 1.0;
+  };
+  std::optional<ModelSpaceViewport> modelSpaceViewport(int id) const;
+  int modelSpaceViewportAt(const QPointF& sheet) const;
+  void fillModelSpaceViewPanel(int id, const QJsonObject& json);
+  bool editViewport(int id, const QJsonObject& fields);
+  bool viewportEvent(QEvent* event);
+  void enterViewport(int id);
+  void endInsideViewport(const QString& why);
+  void sendInsideViewport();
+  void paintViewportEditing(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget) const;
+  // While inside a view: what the wheel and a drag have done so far, on
+  // the sheet, drawn before it is sent.
+  QTransform insideShown(int id) const;
+  int m_insideViewport = 0;
+  std::optional<QPointF> m_insidePanFrom;
+  QPointF m_insidePanBy;
+  double m_insideZoom = 1.0;
+  QTimer* m_insideZoomTimer = nullptr;
+  // A frame's handle dragged: the view, the handle, the frame as dragged.
+  int m_frameDragView = 0;
+  FrameHandle m_frameDragHandle = FrameHandle::None;
+  QRectF m_frameDragged;
+  bool m_frameCursor = false;
 };
 
 // The sheet templates a drawing can take (the model's `drawing_templates`

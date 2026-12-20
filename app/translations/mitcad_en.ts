@@ -129,6 +129,176 @@
     </message>
 </context>
 <context>
+    <name>DraftFonts</name>
+    <message numerus="yes">
+        <source>%n font(s) of the drawing substituted.</source>
+        <translation>
+            <numerusform>%n font of the drawing substituted.</numerusform>
+            <numerusform>%n fonts of the drawing substituted.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n font(s) of the drawing substituted or not found.</source>
+        <translation>
+            <numerusform>%n font of the drawing substituted or not found.</numerusform>
+            <numerusform>%n fonts of the drawing substituted or not found.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>DraftRecover</name>
+    <message numerus="yes">
+        <source>%n unreadable line(s) skipped</source>
+        <translation>
+            <numerusform>%n unreadable line skipped</numerusform>
+            <numerusform>%n unreadable lines skipped</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) closed where they broke off</source>
+        <translation>
+            <numerusform>%n section closed where it broke off</numerusform>
+            <numerusform>%n sections closed where they broke off</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n table(s) closed where they broke off</source>
+        <translation>
+            <numerusform>%n table closed where it broke off</numerusform>
+            <numerusform>%n tables closed where they broke off</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n block definition(s) closed where they broke off</source>
+        <translation>
+            <numerusform>%n block definition closed where it broke off</numerusform>
+            <numerusform>%n block definitions closed where they broke off</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n entry(s) cut short by the end of the file left out</source>
+        <translation>
+            <numerusform>%n entry cut short by the end of the file left out</numerusform>
+            <numerusform>%n entries cut short by the end of the file left out</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n group(s) outside any section left out</source>
+        <translation>
+            <numerusform>%n group outside any section left out</numerusform>
+            <numerusform>%n groups outside any section left out</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n missing section(s) made</source>
+        <translation>
+            <numerusform>%n missing section made</numerusform>
+            <numerusform>%n missing sections made</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged page(s) skipped</source>
+        <translation>
+            <numerusform>%n damaged page skipped</numerusform>
+            <numerusform>%n damaged pages skipped</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) read only in part</source>
+        <translation>
+            <numerusform>%n page read only in part</numerusform>
+            <numerusform>%n pages read only in part</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) whose checksum fails read as far as they decode</source>
+        <translation>
+            <numerusform>%n page whose checksum fails read as far as it decodes</numerusform>
+            <numerusform>%n pages whose checksum fails read as far as they decode</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) cut short read up to the end of the file</source>
+        <translation>
+            <numerusform>%n section cut short read up to the end of the file</numerusform>
+            <numerusform>%n sections cut short read up to the end of the file</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) not found</source>
+        <translation>
+            <numerusform>%n section not found</numerusform>
+            <numerusform>%n sections not found</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged part(s) of the object map read up to the damage</source>
+        <translation>
+            <numerusform>%n damaged part of the object map read up to the damage</numerusform>
+            <numerusform>%n damaged parts of the object map read up to the damage</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n entry(s) of the object map skipped</source>
+        <translation>
+            <numerusform>%n entry of the object map skipped</numerusform>
+            <numerusform>%n entries of the object map skipped</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged object(s) left out</source>
+        <translation>
+            <numerusform>%n damaged object left out</numerusform>
+            <numerusform>%n damaged objects left out</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) the object map lost found again</source>
+        <translation>
+            <numerusform>%n object the object map lost found again</numerusform>
+            <numerusform>%n objects the object map lost found again</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) that could not be read left out</source>
+        <translation>
+            <numerusform>%n object that could not be read left out</numerusform>
+            <numerusform>%n objects that could not be read left out</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Recovered %n entity(s) of %1</source>
+        <translation>
+            <numerusform>Recovered %n entity of %1</numerusform>
+            <numerusform>Recovered %n entities of %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Audit found and fixed %n defect(s).</source>
+        <translation>
+            <numerusform>Audit found and fixed %n defect.</numerusform>
+            <numerusform>Audit found and fixed %n defects.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>DraftXrefs</name>
+    <message numerus="yes">
+        <source>%n external reference(s) of the drawing not found.</source>
+        <translation>
+            <numerusform>%n external reference of the drawing not found.</numerusform>
+            <numerusform>%n external references of the drawing not found.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n external reference(s) of the drawing not loaded: each refers back to a drawing that holds it.</source>
+        <translation>
+            <numerusform>%n external reference of the drawing not loaded: it refers back to a drawing that holds it.</numerusform>
+            <numerusform>%n external references of the drawing not loaded: each refers back to a drawing that holds it.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>DrawingStaleView</name>
     <message numerus="yes">
         <source>%n body(s) not shown</source>
@@ -321,6 +491,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n drafting entities a sketch has no place for left out</source>
+        <translation>
+            <numerusform>%n drafting entity a sketch has no place for left out</numerusform>
+            <numerusform>%n drafting entities a sketch has no place for left out</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n curve(s)</source>
         <translation>
             <numerusform>%n curve</numerusform>
@@ -495,6 +672,20 @@
         <translation>
             <numerusform>%n point</numerusform>
             <numerusform>%n points</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The design&apos;s display (%n body(ies))</source>
+        <translation>
+            <numerusform>The design&apos;s display (%n body)</numerusform>
+            <numerusform>The design&apos;s display (%n bodies)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n body(ies))</source>
+        <translation>
+            <numerusform>%1 (%n body)</numerusform>
+            <numerusform>%1 (%n bodies)</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1683,6 +1874,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>Plotted %1 on %n page(s).</source>
+        <translation>
+            <numerusform>Plotted %1 on %n page.</numerusform>
+            <numerusform>Plotted %1 on %n pages.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Printed %1 on %n page(s).</source>
         <translation>
             <numerusform>Printed %1 on %n page.</numerusform>
@@ -2721,10 +2919,52 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n selected item(s) not changed: %1</source>
+        <translation>
+            <numerusform>%n selected item not changed: %1</numerusform>
+            <numerusform>%n selected items not changed: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Edit %n item(s) of %1</source>
+        <translation>
+            <numerusform>Edit %n item of %1</numerusform>
+            <numerusform>Edit %n items of %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n selected item(s)</source>
+        <translation>
+            <numerusform>%n selected item</numerusform>
+            <numerusform>%n selected items</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Copied %n item(s)</source>
         <translation>
             <numerusform>Copied %n item</numerusform>
             <numerusform>Copied %n items</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %1 (%n layout(s)).</source>
+        <translation>
+            <numerusform>Exported %1 (%n layout).</numerusform>
+            <numerusform>Exported %1 (%n layouts).</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n constraint(s) not written: an object they hold is gone.</source>
+        <translation>
+            <numerusform>%n constraint not written: an object it holds is gone.</numerusform>
+            <numerusform>%n constraints not written: an object they hold is gone.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) left out: DXF %1 has none of their kind.</source>
+        <translation>
+            <numerusform>%n object left out: DXF %1 has none of its kind.</numerusform>
+            <numerusform>%n objects left out: DXF %1 has none of their kind.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

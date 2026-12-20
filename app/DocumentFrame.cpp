@@ -245,8 +245,45 @@ public:
       setMinimumHeight(0);
       setMaximumHeight(QWIDGETSIZE_MAX);
     }
-    updateGeometry();
+    // The tabs measured again by the style they now have (tabSizeHint
+    // depends on it). updateGeometry alone left QTabBar's tabs and its size
+    // hint as its last layout made them, in the other style, and the bar
+    // went on asking for that width (mitcad#5570).
+    retakeTabWidths();
     update();
+  }
+  // Every tab measured again and the bar's place told its new width
+  // (mitcad#5570): QTabBar lays its tabs out again (setElideMode with the
+  // mode it has refreshes them, at once when shown, else when it shows),
+  // and the layout holding the bar asks for its width again
+  // (updateGeometry), also while the bar is hidden. For whatever
+  // tabSizeHint reads that QTabBar does not watch itself: the row style,
+  // the theme.
+  void retakeTabWidths() {
+    setElideMode(elideMode());
+    updateGeometry();
+  }
+  // Whether tab `index` shows its whole name (mitcad#5570, for the UI
+  // tests): in the row as wide as it asks for and its name not elided, in
+  // the frame's own row the name as the style shows it unchanged. Else
+  // `detail` says how it is short ("tab 104 of 115 px, its name elided").
+  bool nameWhole(int index, QString* detail) const {
+    if (index < 0 || index >= count()) {
+      if (detail != nullptr) *detail = QStringLiteral("no tab %1 of %2").arg(index).arg(count());
+      return false;
+    }
+    const int width = tabRect(index).width();
+    const int wanted = tabSizeHint(index).width();
+    const bool elided = shownName(index) != tabText(index);
+    const bool whole = !elided && (!m_rowStyle || width >= wanted);
+    if (detail != nullptr) {
+      *detail = QStringLiteral("tab %1 of %2 px in a bar %3 px wide, its name %4")
+                    .arg(width)
+                    .arg(wanted)
+                    .arg(this->width())
+                    .arg(elided ? QStringLiteral("elided") : QStringLiteral("whole"));
+    }
+    return whole;
   }
 protected:
   QSize tabSizeHint(int index) const override {
@@ -310,7 +347,9 @@ protected:
     QTabBar::leaveEvent(event);
     if (m_rowStyle) update();
   }
-  // A theme changed: the tabs' dots take its colors (mitcad#3634).
+  // A theme changed: the tabs' dots take its colors (mitcad#3634). A
+  // theme, font or style changed: the tabs are measured again in it and the
+  // bar asks for their new width (mitcad#5570).
   void changeEvent(QEvent* event) override {
     QTabBar::changeEvent(event);
     if (event->type() == QEvent::PaletteChange) {
@@ -318,6 +357,49 @@ protected:
         if (page != nullptr) m_frame.documentCueChanged(page);
       }
     }
+    switch (event->type()) {
+    case QEvent::PaletteChange:
+    case QEvent::FontChange:
+    case QEvent::StyleChange:
+    case QEvent::LayoutDirectionChange:
+      retakeTabWidths();
+      break;
+    default:
+      break;
+    }
+  }
+  // Shown (the first design opened in the window, the bar moved into
+  // another design's top bar): measured in the font and the theme it has
+  // now, which may have come while it was hidden (mitcad#5570).
+  void showEvent(QShowEvent* event) override {
+    QTabBar::showEvent(event);
+    retakeTabWidths();
+  }
+  // After every layout of the tabs, QTabBar's own ones too: when the tabs
+  // together ask for another width than at the last layout, the bar's
+  // place is told (updateGeometry), once this layout is done. QTabBar lays
+  // its tabs out again on a resize without telling its layout, so a bar
+  // given the width of an earlier layout kept it and squeezed its tab, and
+  // a nine-letter name was elided in the top bar's tab while the row had
+  // room for it (mitcad#5570). Summed from tabSizeHint rather than read
+  // from sizeHint, which lays the tabs out again while they are dirty.
+  void tabLayoutChange() override {
+    QTabBar::tabLayoutChange();
+    int wanted = 0;
+    for (int i = 0; i < count(); ++i) {
+      if (isTabVisible(i)) wanted += tabSizeHint(i).width();
+    }
+    if (wanted == m_laidWidth) return;
+    m_laidWidth = wanted;
+    if (m_geometryQueued) return;
+    m_geometryQueued = true;
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+          m_geometryQueued = false;
+          updateGeometry();
+        },
+        Qt::QueuedConnection);
   }
   void paintEvent(QPaintEvent* event) override {
     QStringList shown;
@@ -622,6 +704,8 @@ private:
   bool m_rowStyle = false;
   QStringList m_loggedNames; // logShownNames' last names
   bool m_frameScrollButtons = true; // the style's, kept while in a title row
+  int m_laidWidth = -1;             // the tabs' width at their last layout (tabLayoutChange)
+  bool m_geometryQueued = false;    // tabLayoutChange's updateGeometry waits for the event loop
 };
 }
 
@@ -1047,6 +1131,9 @@ void DocumentFrame::logShownTab() {
   }
 }
 bool DocumentFrame::showsDocumentTabs(int documentCount) { return documentCount >= 2; }
+bool DocumentFrame::documentTabNameWhole(int index, QString* detail) const {
+  return static_cast<const DocumentTabs*>(m_tabs.data())->nameWhole(index, detail);
+}
 bool DocumentFrame::tabsInTitleRow() const {
   const MainWindow* shown = activeDocument();
   const TitleBar* row = shown ? shown->findChild<TitleBar*>() : nullptr;

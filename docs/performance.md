@@ -488,7 +488,41 @@ polygonal …` or `compare exact …`, its lines thrown away), and
 `MITCAD_DRAWING_TRACE=parts` projects each part alone with the exact
 algorithm (`part <i> parts=1 faces=… … total=…`, `i` the body's index in
 the `project` line), to show which bodies the time goes to. They combine
-(`compare,parts`).
+(`compare,parts`). `MITCAD_DRAWING_TRACE=exact` (mitcad#5633) projects
+every view the exact algorithm takes (not one in the polygonal style or of
+mesh bodies) with it where the quick path would be taken, however slow
+(`quick-path-off` in the view's line): with `strokes` (`strokes,exact`),
+the exact lines of a view drawn on the quick path, to set beside those of
+a run without it. A quick-path view's line also gives
+`open-outline-segments-seen=` (phase `open-ends`): the hidden segments of
+outlines going on from where a seen one ends in the open, drawn seen where
+lines along the view just beside the true outline's points on their faces,
+on the side the face does not cover, meet no face in front of them
+(`open-ends-outlines=`: the outline segments read;
+`open-end=` notes: what was done at each such end, or why not, with
+`covered(front=…,other-shape=…)` where a face other than the outline's own
+lies in front of the true outline at the end itself; `open-moved=x0,y0,x1,y1`
+notes, mitcad#5771: each segment drawn seen, by its ends in the view's
+millimetres); the rays are cast
+only from such ends, so the phase costs little on views without them. Such
+a covered end is right: where two components overlap, an outline that goes
+into the other component goes behind its face with no line crossing it in
+the view (mitcad#5633: a housing's outline going into a neighbouring
+component's round face, which lies 0.02 mm in front of it two segments
+before the quick end and 2.7 mm thirteen millimetres on). OCCT's exact
+algorithm changes an edge's visibility only where its projection crosses a
+line of the face hiding it, and takes each piece between such crossings as
+seen or hidden as a whole by one point of it, so it drew that outline on
+seen behind the face (5.85 and 11.97 mm). Since mitcad#5771 the exact path
+looks for such stretches after hiding (phase `inside`, notes
+`inside-others-hidden=` the stretches hidden and `inside-others-tested=` the
+points looked at): on each shape whose box meets another's, 32 points along
+each seen piece of its lines, those inside another shape's box tested with
+a line along the view toward the eye against that shape's faces (a face
+met inside its boundary more than 0.01 mm in front, not along the line,
+hides the point), and the stretch between the first and the last point
+behind such a face hidden, its ends found by halving. A view whose shapes'
+boxes meet no other's costs nothing more; the quick path is unchanged.
 
 `MITCAD_DRAWING_TRACE=phases` (mitcad#3296) also prints a line as each
 phase of a projection ends (`drawing-trace: view started`, then `drawing-trace:
@@ -496,8 +530,8 @@ view phase <phase>=<ms> ms` with the phase's notes). A projection that does
 not finish (a crash in the kernel, which OCCT's handlers turn into the error
 `drawing view: SIGSEGV …` without the view's own line) so shows the phase it
 was in: the one after its last phase line, in the order `prepare`, `count`,
-`overlaps`, `split`, then the algorithm's own (`load`, `update`, `hide` of
-the exact one; `mesh`, `update`, `outlines`, `hide`, `edges` of the quick path) and
+`overlaps`, `split`, then the algorithm's own (`load`, `update`, `hide`,
+`inside` of the exact one; `mesh`, `update`, `outlines`, `hide`, `edges` of the quick path) and
 the lines taken from it (`extract`, `contour`, `convert`).
 
 `MITCAD_DRAWING_TRACE=strokes` (mitcad#2539) prints every line of each

@@ -686,6 +686,57 @@ void test_face_without_surface() {
   }
 }
 
+// More edges than smooth_seams judges one after another (mitcad#5649): they
+// are judged on all cores, and the seams are the same, in the edges' order:
+// each cylinder's seam, and between each pair of named top pieces the edge
+// that splits them.
+void test_many_edges() {
+  BRep_Builder builder;
+  TopoDS_Compound all;
+  builder.MakeCompound(all);
+  constexpr int kCylinders = 30;
+  for (int i = 0; i < kCylinders; ++i) {
+    builder.Add(all,
+                BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(20.0 * i, 0.0, 0.0), gp::DZ()), 5.0, 10.0).Shape());
+  }
+  std::vector<mitcad::geometry::Shape::NamedFace> named;
+  constexpr int kPairs = 4;
+  for (int k = 0; k < kPairs; ++k) {
+    const double y = 40.0 + 30.0 * k;
+    const TopoDS_Shape first = BRepPrimAPI_MakeBox(gp_Pnt(0.0, y, 0.0), 10.0, 10.0, 10.0).Shape();
+    const TopoDS_Shape second = BRepPrimAPI_MakeBox(gp_Pnt(10.0, y, 0.0), 10.0, 10.0, 10.0).Shape();
+    const TopoDS_Shape fused = BRepAlgoAPI_Fuse(first, second).Shape();
+    int piece = 0;
+    for (TopExp_Explorer it(fused, TopAbs_FACE); it.More(); it.Next()) {
+      const BRepAdaptor_Surface surface(TopoDS::Face(it.Current()));
+      const gp_Pnt middle = surface.Value(0.5 * (surface.FirstUParameter() + surface.LastUParameter()),
+                                          0.5 * (surface.FirstVParameter() + surface.LastVParameter()));
+      if (surface.GetType() == GeomAbs_Plane && std::abs(middle.Z() - 10.0) < 1e-9) {
+        named.push_back({it.Current(), {"F" + std::to_string(k + 1) + ":top#" + std::to_string(piece)}});
+        ++piece;
+      }
+    }
+    CHECK(piece == 2);
+    builder.Add(all, fused);
+  }
+  CHECK(edge_count(all) > 64);
+  const mitcad::geometry::Shape shape(all, named);
+  const ShapeMap seams = smooth_seams(shape.occt(), &shape);
+  CHECK(seams.Extent() == kCylinders + kPairs);
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_at;
+  TopExp::MapShapesAndUniqueAncestors(all, TopAbs_EDGE, TopAbs_FACE, faces_at);
+  int previous = 0;
+  bool ordered = true;
+  for (int i = 1; i <= seams.Extent(); ++i) {
+    const int at = faces_at.FindIndex(seams(i));
+    ordered = ordered && at > previous;
+    previous = at;
+  }
+  CHECK(ordered);
+  // Without the names: the cylinders' seams alone.
+  CHECK(smooth_seams(all).Extent() == kCylinders);
+}
+
 } // namespace
 } // namespace test
 
@@ -705,6 +756,7 @@ MITCAD_BUNDLED_TEST(smooth_seams) {
   test::guarded("mirrored pipe", test::test_mirrored_pipe);
   test::guarded("analytic surfaces", test::test_analytic_surfaces);
   test::guarded("face without surface", test::test_face_without_surface);
+  test::guarded("many edges", test::test_many_edges);
   if (test::failures == 0) {
     std::puts("test_smooth_seams: all checks passed");
   }

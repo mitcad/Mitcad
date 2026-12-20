@@ -334,10 +334,6 @@ QString selectionTitle(const InputDef& input, int count, bool active) {
                                           : QObject::tr("Selecting… (%1)").arg(displaySelection(input, count));
 }
 
-QColor selectionColor(int index) {
-  return commandInputColor(index); // the Qt panel's (mitcad#1041)
-}
-
 bool sameNote(const InputNote& a, const InputNote& b) {
   return a.text == b.text && a.actions == b.actions && a.icons == b.icons && a.oneLine == b.oneLine &&
          a.notice == b.notice && a.noticeLevel == b.noticeLevel;
@@ -467,15 +463,7 @@ public:
                                                       constant:-(m_footer.edgeInsets.bottom + alignment.bottom)]
       ]];
     }
-    int colorIndex = 0;
-    for (const InputDef& input : m_def.inputs) {
-      if (input.type == InputDef::Type::Selection) {
-        m_colors.insert(input.id, input.color.isValid() ? input.color : selectionColor(colorIndex));
-        ++colorIndex;
-      } else if (input.type == InputDef::Type::List) {
-        m_listColors.insert(input.id, colorIndex++);
-      }
-    }
+    refreshInputColors(m_def, m_state);
     rebuildFields();
     session.setPresenter(*this);
   }
@@ -528,6 +516,7 @@ public:
 
   void refresh(const CommandState& state) override {
     m_state = state;
+    refreshInputColors(m_def, state);
     bool structureChanged = false;
     for (const InputDef& input : m_def.inputs) {
       if (input.type == InputDef::Type::List && m_counts.value(input.id, -1) != state.rows(input.id)) {
@@ -584,6 +573,11 @@ public:
         }
         break;
       case InputDef::Type::Selection: {
+        const QColor swatch = colorOf(row.key);
+        if (row.swatch != swatch) {
+          row.swatch = swatch;
+          row.select.image = swatchImage(swatch);
+        }
         const Selection& items = scope.items(input.id);
         row.selectCount = static_cast<int>(items.size());
         showSelectState(row);
@@ -812,20 +806,6 @@ public:
             {QStringLiteral("result"), qtString(m_result.stringValue)},
             {QStringLiteral("ok_enabled"), static_cast<bool>(m_ok.enabled)},
             {QStringLiteral("notes"), notes}};
-  }
-
-  QColor colorOf(const QString& key) const override {
-    if (m_colors.contains(key)) {
-      return m_colors.value(key);
-    }
-    const QStringList parts = key.split(QLatin1Char('.'));
-    if (parts.size() >= 3 && m_listColors.contains(parts[0])) {
-      if (const Row* row = findRow(key); row != nullptr && row->input->color.isValid()) {
-        return row->input->color;
-      }
-      return selectionColor(m_listColors.value(parts[0]) + parts[1].toInt());
-    }
-    return selectionColor(0);
   }
 
   bool focusFirstValue() override {
@@ -1270,6 +1250,7 @@ private:
     NSMutableArray<NSButton*>* __strong choiceButtons = nil;
     NSButton* __strong check = nil;
     NSButton* __strong select = nil;
+    QColor swatch;
     int selectCount = 0; // its picks, for its title in setActiveSelection
     NSButton* __strong clear = nil;
     NSStackView* __strong order = nil;
@@ -1628,7 +1609,9 @@ private:
         field = controls;
         break;
       }
-      if (!input.choiceIcons.isEmpty() && !input.choicesFor) {
+      // The drop-down instead where the preference asks for it (mitcad#5705).
+      if (!input.choiceIcons.isEmpty() && !input.choicesFor &&
+          !(input.dropDownPreference && mitcad::choiceDropDownsPreferred())) {
         row.choiceButtons = [NSMutableArray array];
         for (const auto& option : input.choices) {
           NSButton* choice = button(QString(), QStringLiteral("iconChoice|%1|%2").arg(key, option.first));
@@ -1769,7 +1752,8 @@ private:
       selection.distribution = NSStackViewDistributionFill;
       row.select = selectButton(key);
       [row.select setButtonType:NSButtonTypePushOnPushOff];
-      row.select.image = swatchImage(colorOf(key));
+      row.swatch = colorOf(key);
+      row.select.image = swatchImage(row.swatch);
       row.select.imagePosition = NSImageLeading;
       row.select.toolTip = nativeString(input.tooltip.isEmpty() ? QObject::tr("Click to pick %1").arg(input.label)
                                                                : input.tooltip);
@@ -2532,8 +2516,6 @@ private:
   std::vector<Section> m_auxiliary;
   QHash<QString, int> m_counts;
   QHash<QString, QString> m_pendingStructure;
-  QHash<QString, QColor> m_colors;
-  QHash<QString, int> m_listColors;
   QHash<QString, QPair<QString, QString>> m_notes;
   QString m_active;
   QString m_editingKey; // the value field AppKit edits (mitcad#250)

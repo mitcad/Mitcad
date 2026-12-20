@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Circle and arc dimensions: radius or diameter (mitcad#3213, GitHub
-# mitcad/Mitcad#792), on sketch-circle-size.json (Sketch1: a circle of
+# mitcad/Mitcad#792), on sketch-circle-size-slot.json (Sketch1: a circle of
 # radius 10 about the origin whose radius k1 is d1 = base + 2 mm, base =
 # 8 mm, its value at (14, 9), used by dep = d1 + 5 mm; a half circle arc of
 # radius 10 about (45, 0)):
@@ -18,6 +18,10 @@
 #      driving diameter of 24.
 #   5. Preferences › Sketch › Circle and arc dimensions set to Radius: a
 #      circle picked by itself then offers Radius (current).
+# Before 5, under Auto, Sketch Dimension on the end arc of the slot
+# between (20, -5) and (32, -5), 8 mm wide (mitcad#5479): the menu has
+# Diameter (current); Driven adds a driven diameter measuring the slot's
+# width, 8.
 # Run by tools/ui-sketch-circle-size-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -110,6 +114,23 @@ key ctrl+a
 type 24
 key Return
 wait-log '^Added dimension k[0-9]+ diameter d[0-9]+ = 24 mm$'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+
+# A slot's end arc under Auto: a diameter, the slot's width (mitcad#5479).
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 36 -5
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-click 26 -17 right
+wait-log '^Context menu: .*[|] Radius [|] Diameter \(current\) [|] Arc Length [|] Arc Angle [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Driven'
+wait-log '^Sketch Dimension preview: diameter [(]8[.]00[)]$'
+sketch-click 26 -17
+wait-log '^Added driven dimension k[0-9]+ diameter = 8[.]00$'
 key Escape
 wait-log '^Sketch tool ended: Sketch Dimension$'
 wait-idle

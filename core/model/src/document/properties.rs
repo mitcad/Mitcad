@@ -24,8 +24,8 @@ use crate::kernel::{Kernel, MassProperties};
 use crate::properties::{
     BOM_SET, BOM_STRUCTURE_KEY, BaseType, COMPUTED_SET, DisplayUnit, LIBRARY_SET, Property,
     PropertyFilter, PropertyOwner, PropertyStore, PropertyType, PropertyValue, Source, check_key,
-    check_own_decimals, check_set_name, format_value, parameter_reference, parse_value, same_name,
-    takes_own_decimals,
+    check_own_decimals, check_set_name, format_value, has_own_decimals, parameter_reference,
+    parse_value, same_name, takes_own_decimals,
 };
 
 /// The keys the document works out (in [`COMPUTED_SET`]); `Kind` a
@@ -194,7 +194,7 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The unit a type's quantities are shown and typed in.
-    fn property_unit(&self, ty: &str) -> Option<DisplayUnit> {
+    pub(super) fn property_unit(&self, ty: &str) -> Option<DisplayUnit> {
         let store = &self.state.properties;
         let base = store.base_of(ty).ok()?;
         let own = store.own_type(ty).and_then(|t| t.unit.as_deref());
@@ -431,7 +431,8 @@ impl<K: Kernel> Document<K> {
         };
         // Its own decimals (mitcad#4791): the ones given, else the
         // property's, else (an occurrence's own value over its
-        // component's) the component's; none for a type that has none.
+        // component's) the component's; none for a type that has none (a
+        // text has them since mitcad#5675: its parameter references').
         let decimals_given = decimals.is_some();
         let decimals = match decimals {
             Some(Some(decimals)) => {
@@ -456,7 +457,7 @@ impl<K: Kernel> Document<K> {
                     _ => None,
                 },
             }
-            .filter(|_| takes_own_decimals(base)),
+            .filter(|_| has_own_decimals(base)),
         };
         let mut property = Property::new(key, base, value, source).with_unit(label);
         property.ty = ty;
@@ -1193,13 +1194,19 @@ impl<K: Kernel> Document<K> {
         let text = |v: &PropertyValue| format_value(base, v, unit, label);
         // A value that refers to other values shows them filled in
         // (mitcad#4504); a number or quantity with its own or the design's
-        // decimals, grouped by three when the design says so (mitcad#4791).
+        // decimals, grouped by three when the design says so (mitcad#4791);
+        // a stored one on Automatic with the design's Decimals
+        // (mitcad#5675).
         let shown_text = match &shown.filled {
             Some(filled) => filled.text.clone(),
-            None => {
-                self.state
-                    .value_text(base, &p.value, p.decimals, unit, label, ValueStyle::SHOWN)
-            }
+            None => self.state.value_text(
+                base,
+                &p.value,
+                self.state.property_decimals(base, p),
+                unit,
+                label,
+                ValueStyle::SHOWN,
+            ),
         };
         let mut value = json!({
             "set": shown.set,
@@ -1426,7 +1433,8 @@ impl<K: Kernel> Document<K> {
     /// A shown property's value of `owner`'s level as text in `style`
     /// (mitcad#4791): a value that refers to others filled in
     /// (mitcad#4504); a number or quantity with its own decimals, else a
-    /// mass, area or volume with the design's; a number with the style's
+    /// mass, area or volume with the design's, and a stored number, length
+    /// or angle too (mitcad#5675); a number with the style's
     /// separator, grouped by three when the style and the design's
     /// Thousands separator say so; a text, a whole number or a yes/no as
     /// it is.
@@ -1449,7 +1457,7 @@ impl<K: Kernel> Document<K> {
         self.state.value_text(
             base,
             &p.value,
-            p.decimals,
+            self.state.property_decimals(base, p),
             self.property_unit(&p.ty),
             label,
             style,

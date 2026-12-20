@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+# An edge lying on another body's face drawn across its whole width
+# (mitcad#5450), on edges-on-plate.json: the plate Body1 (F1.b0) from
+# (0, 0, -5) to (2000, 1500, 0) and the stiffener Body2 (F2.b0) from
+# (0, 700, 0) to (2000, 710, 100) standing on it, its foot edge at y 700
+# in sight in the isometric view, the plate's top face in front of it.
+# The second pass of a body's edges against the other bodies' faces
+# (view/BodyStencil.hpp) draws the half of that edge over the plate; it
+# compared each fragment with the plate's face at the fragment, which
+# comes nearer across the line's width than the line's centre, and so
+# kept only the half over the stiffener's own face: thinner with
+# multisampling, with gaps without it. Now each sample is compared with
+# the plate's depth at the line's centre: the pixels beside the foot edge
+# on the plate's side, 0.15 to 0.35 of a pixel from its centre, are in the
+# Edge colour (expect-view-line-beside, against the plate's colour
+# captured away from the line), at 1 and at 10 mm per device pixel, in
+# Shaded with Visible Edges Only, orthographic.
+# Run by tools/ui-edges-on-plate-test.sh, with four samples and without.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 2 17000000
+
+# The style and the projection are settings the app keeps: set each run.
+command view.style.visible_edges
+wait-idle
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^View body edges against other bodies: at the faces. own depth$' 20
+expect-ever '^View body edges against other bodies: at the lines. center$' 20
+
+# 1 mm per device pixel, centred on the foot edge's middle.
+view-scale 1 1000,700,0
+wait-idle
+capture-view-point-pixel plateNear 1000,600,0
+expect-view-line-beside 900,700,0 1100,700,0 1000,600,0 Edge ${plateNear}
+
+# 10 mm per device pixel: the stiffener one pixel wide, its foot edge
+# still drawn over the plate.
+view-scale 10 1000,700,0
+wait-idle
+capture-view-point-pixel plateFar 1000,400,0
+expect-view-line-beside 300,700,0 1700,700,0 1000,400,0 Edge ${plateFar}
+
+wait-idle
+expect-model-bodies 2 17000000

@@ -10,6 +10,7 @@
 #include <QObject>
 #include <QString>
 
+#include "render/RenderDevice.hpp"
 #include "render/RenderProtocol.hpp"
 #include "render/RenderWorkerChoice.hpp"
 #include "platform/MacChrome.hpp"
@@ -83,6 +84,15 @@ public:
   }
   // The device the worker renders on (its "ready", then any "device").
   QString deviceLabel() const { return m_deviceLabel; }
+  // The same as Preferences names it ("CPU: <name>", or the GPU's label;
+  // mitcad#5527); empty until the worker is ready.
+  QString deviceChoiceText() const { return m_deviceChoiceText; }
+
+  // The devices of the worker that renders (mitcad#50, mitcad#5527): the
+  // chosen worker's list, or the shipped one's when a picked worker does
+  // not list its devices (mitcad#1332), which renders instead. With
+  // `listNow` false only lists this run already has (renderDeviceList).
+  static RenderDeviceList deviceList(bool listNow = true);
 
   void start();
   // Asks the worker to stop and waits a moment for it, then ends it.
@@ -112,6 +122,9 @@ signals:
   void message(const QString& text);
   // The CPU took over from the device that was asked for or failed.
   void deviceFallback(const QString& text);
+  // The device the worker renders on is known or changed (its "ready", a
+  // "device" event; deviceChoiceText, mitcad#5527).
+  void deviceInUseChanged();
   // The worker ended without being asked to: a crash, it could not start,
   // or it speaks another protocol version (incompatible()).
   void failed(const QString& reason);
@@ -144,6 +157,7 @@ private:
   QString m_lastError;
   QString m_device = QStringLiteral("auto");
   QString m_deviceLabel;
+  QString m_deviceChoiceText;
   bool m_stopping = false;
   bool m_frameWaiting = false;
   bool m_greeted = false; // the worker's "hello" had this protocol version

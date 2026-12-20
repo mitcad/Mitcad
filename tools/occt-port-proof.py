@@ -32,6 +32,11 @@ does not build, an #include the reverted patch added is kept, and a later
 patch using a function or variable it added is reverted too. A group can
 also be given as 0130+0140.
 
+The programs a ctest's command hands on (an argument, or a -D<name>=<path>
+value, that the MitCad build makes: the mitcad-cli of a cli test run
+through a CMake script) are added to --targets (mitcad#5559). On Linux the
+scratch OCCT is linked with -Bsymbolic-functions, as the port links it.
+
 A failing ctest counts for the patch when the failure lies in a test
 function the patch's Test paragraph names (test_...); where the output does not
 place the failure, each named function runs alone (MITCAD_TEST_ONLY).
@@ -139,6 +144,15 @@ OCCT_CMAKE = [
     "-DUSE_XLIB=OFF", "-DUSE_TBB=OFF", "-DBUILD_USE_PCH=OFF", "-DBUILD_GTEST=OFF",
     "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache", "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
 ]
+# On Linux the port links each OCCT library with -Bsymbolic-functions
+# (portfile.cmake, mitcad#2881): its calls to its own functions stay in it,
+# never bound to the copies a MitCad executable exports (compiled with the
+# argument checks OCCT's release build leaves out). The proof's OCCT is
+# linked the same way (mitcad#5559): without it a test running a MitCad
+# executable (mitcad-cli) ran OCCT with the executable's copies, which the
+# released program never does.
+if sys.platform.startswith("linux"):
+    OCCT_CMAKE.append("-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-Bsymbolic-functions")
 
 
 def log(msg: str) -> None:
@@ -286,6 +300,30 @@ def unproven(text: str) -> bool:
     return re.search(r"still\s+to\s+be\s+shown", text) is not None or STILL_TO_RUN.search(text) is not None
 
 
+# A placeholder worded otherwise ("is still to run: it builds ...") is neither
+# taken by --unproven nor rewritten by --update-tests (mitcad#5559).
+NEAR_STILL_TO_RUN = re.compile(r"proof\s+\(`tools/occt-port-proof\.py\s+[\d+ ]+`\)\s+is\s+still\s+to\s+run")
+
+
+def misworded_placeholders() -> list[str]:
+    """The sections whose proof placeholder the tool does not recognise."""
+    return [n for n, text in test_sections().items()
+            if NEAR_STILL_TO_RUN.search(text) and not STILL_TO_RUN.search(text)]
+
+
+def unread_own_port_tests() -> list[str]:
+    """The sections that name their own port test (geometry.port.<number>) where no
+    Test paragraph reads it: a "Test:" inside a line ("... the same. Test: ...") does
+    not start a Test paragraph, so the proof would run without that test (mitcad#5726)."""
+    out = []
+    for n, text in test_sections().items():
+        own = f"geometry.port.{n}"
+        mentioned = {m.group(1).rstrip(".") for m in CTEST_NAME.finditer(re.sub(r"\s+", " ", text))}
+        if own in mentioned and own not in named_ctests(text, None):
+            out.append(n)
+    return out
+
+
 # ---------------------------------------------------------------- OCCT trees
 
 
@@ -372,9 +410,11 @@ def build_occt(tree: Path, work: Path, jobs: int, out: Path) -> bool:
     env = ccache_env(work)
     # OCCT reads its source lists (FILES.cmake) as data, so CMake does not
     # notice a source file a reverted patch removes or adds: configure again
-    # whenever the tracked files or those lists differ from the last time.
+    # whenever the tracked files or those lists differ from the last time,
+    # and when the options differ (a tree configured before mitcad#5559 had
+    # no -Bsymbolic-functions).
     listing = git(tree, "ls-files", "-s", "--", ":(glob)**/FILES.cmake").stdout + git(tree, "ls-files").stdout
-    stamp = hashlib.sha256(listing.encode()).hexdigest()
+    stamp = hashlib.sha256((listing + "\n".join(OCCT_CMAKE)).encode()).hexdigest()
     stamp_file = bld / "occt-port-proof.stamp"
     if not (bld / "build.ninja").exists() or not stamp_file.exists() or stamp_file.read_text() != stamp:
         run(["cmake", "-S", tree, "-B", bld, *OCCT_CMAKE], env=env, out=out)
@@ -550,10 +590,30 @@ def run_ctest(test: dict, libdir: Path, logfile: Path, timeout: float, extra_env
         status = "passed" if ok else "failed"
     why = ""
     if status in ("failed", "timeout"):
-        lines = [ln.strip() for ln in output.splitlines()[1:]
-                 if re.search(r"FAIL|[Ff]ailed|error|Assertion|Segmentation|terminate|symbol lookup", ln)]
-        why = "timeout" if timed_out else (re.sub(r"^(\.\./)+", "", lines[0])[:160] if lines else f"exit {rc}")
+        why = "timeout" if timed_out else failure_reason(output, rc)
     return {"status": status, "seconds": round(secs, 1), "rc": rc, "why": why, "log": str(logfile)}
+
+
+def failure_reason(output: str, rc: int) -> str:
+    """The line of a failed test's output that says why, for the table.
+
+    A FAIL, an assertion or a crash first; a word such as 'error' only after
+    them (a script's note "the import's standard error in <file>" names a log,
+    no failure). A line that ends at its FAIL takes the next line along, which
+    says what failed. Paths in the checkout lose its prefix (mitcad#5559)."""
+    lines = [ln.strip() for ln in output.splitlines()[1:]]
+    strong = r"\bFAIL\b|Assertion|Segmentation|terminate|symbol lookup"
+    weak = r"[Ff]ailed|error"
+    for pattern in (strong, weak):
+        for i, ln in enumerate(lines):
+            if not re.search(pattern, ln):
+                continue
+            if re.search(r"\bFAIL:?$", ln):
+                nxt = next((x for x in lines[i + 1:] if x), "")
+                ln = f"{ln.rstrip(':')}: {nxt}" if nxt else ln
+            ln = ln.replace(str(REPO) + os.sep, "")
+            return re.sub(r"^(\.\./)+", "", ln).rstrip(":")[:160]
+    return f"exit {rc}"
 
 
 # ---------------------------------------------------------------- reverting
@@ -1360,6 +1420,9 @@ def update_tests(args, plan: dict, results: dict) -> list[str]:
             if done:
                 text = text[:sec_m.start(2)] + sec + text[sec_m.end(2):]
                 changed.append(n)
+            else:
+                log(f"{n}: no proof sentence in its section of {doc} to rewrite (the placeholder must read "
+                    f"exactly as the document's introduction says): its result is not written")
     if changed:
         doc.write_text(text, encoding="utf-8")
         set_tests_doc(str(doc))
@@ -1660,6 +1723,32 @@ def test_target(test: dict, build: Path) -> str | None:
         return str(Path(test["command"][0]).resolve().relative_to(build.resolve()))
     except ValueError:
         return None
+
+
+def command_targets(build: Path, tests: list[dict]) -> list[str]:
+    """The ninja targets of the build's programs the tests' commands hand on,
+    in order: every argument after the command's own program (or the value
+    of a -D<name>=<path> argument) that is a file ninja builds, such as the
+    -DCLI=<mitcad-cli> a cli test gives its CMake script (mitcad#5559). A
+    path in the build that ninja does not build (a work folder) is passed
+    over. The command's own program is the test's target (test_target),
+    built as before."""
+    root = build.resolve()
+    found: list[str] = []
+    for test in tests:
+        for arg in test.get("command", [])[1:]:
+            path = arg.split("=", 1)[1] if arg.startswith("-D") and "=" in arg else arg
+            if not path.startswith("/"):
+                continue
+            try:
+                rel = str(Path(path).resolve().relative_to(root))
+            except ValueError:
+                continue
+            if rel in found:
+                continue
+            if run(["ninja", "-C", build, "-t", "query", rel], check=False).returncode == 0:
+                found.append(rel)
+    return found
 
 
 def exe_dir(target: str) -> str:
@@ -2852,6 +2941,14 @@ def main() -> None:
     if stray:
         log(f"a Test paragraph in the header of {' '.join(stray)}: it belongs in {tests_doc()} "
             "(a header change rebuilds OCCT); this tool does not read it")
+    misworded = misworded_placeholders()
+    if misworded:
+        log(f"a proof placeholder not in the document's wording in the section of {' '.join(misworded)} "
+            f"in {tests_doc()}: --unproven does not take it and --update-tests does not rewrite it")
+    unread = unread_own_port_tests()
+    if unread:
+        log(f"the section of {' '.join(unread)} in {tests_doc()} names its own geometry.port test outside "
+            "every Test paragraph (a 'Test:' inside a line is not read): the proof does not run that test")
     if not tests_doc().exists():
         raise SystemExit(f"no test document {tests_doc()}")
     if not args.list:
@@ -2909,6 +3006,18 @@ def main() -> None:
         for item in items:
             print(item, " ".join(plan_tests[item]))
         return
+    # The programs the tests' commands run that --targets leaves out, such as
+    # the mitcad-cli of a cli test run through a CMake script (mitcad#5559):
+    # built here and by every worker. Without them a test ran a program of an
+    # older build, or failed on the missing program and counted as failing
+    # without the patch.
+    extra = [t for t in command_targets(devbuild, [tests[n] for ts in plan_tests.values() for n in ts])
+             if t not in args.targets]
+    if extra:
+        log(f"the tests also run {' '.join(extra)}: added to the targets")
+        args.targets = [*args.targets, *extra]
+        if not args.in_chain and not build_mitcad(devbuild, extra, args.build_jobs * 2, work / "dev-build.log"):
+            raise SystemExit(f"the programs the tests run do not build ({work / 'dev-build.log'})")
     if args.in_chain:
         chain_main(args, items, plan_tests, order)
         return

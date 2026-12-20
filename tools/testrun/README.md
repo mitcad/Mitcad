@@ -13,7 +13,7 @@ them, and:
   its failure score (+10 for a failure, +2 for an environment failure, -1
   for a pass, never below 0) and whether it is timing-sensitive (it failed
   under a load of 70 % or more after passing before; 5 passes under load
-  clear the mark);
+  clear the mark; a corpus test is never marked, mitcad#5631);
 - learns from the same runs how many UI entries the machine runs at once
   without one disturbing another ([below](#ui-entries-at-once));
 - either runs the tests at a fixed parallelism and only records
@@ -670,7 +670,10 @@ gives them `--corpus-children` as the corpus step does its tests:
   `f3d.corpus_designs` parts' designs) than its profile has
   (`corpus::demand_of`, mitcad#4837): a part ended by its timeout
   recorded only the designs that finished, and planned by one design it
-  got one child, its other designs one after another. The run's first lines name each
+  got one child, its other designs one after another. A part that also
+  names its designs (`MITCAD_CORPUS_KEYS=<id>,…`, mitcad#4852) is planned
+  by exactly those, each by its newest run in any part
+  (`corpus::dealt`). The run's first lines name each
   planned test's children; `--dry-run` shows the variables.
 - **A test that no longer imports in children** (mitcad#872): a corpus
   test that passes while its children recorded nothing, although its
@@ -971,8 +974,8 @@ switch, off by default:
   node (the check's length) and steady test times (the timing alarm's
   use): a file `processor-shares` in the cluster's folder sets them
   (lines `second-thread 0.25` and `efficiency-core 0.5`; `1` and `1` book
-  the threads as before), read at a run's start and by the service with
-  the node list. The run's first line names each node's capacity
+  the threads as before; and `whole-core-from 75`, below), read at a
+  run's start and by the service with the node list. The run's first line names each node's capacity
   (`20 threads, 11.5 at full speed: 6 performance cores (12 threads), 8
   efficiency cores`) and the service's state file its `cores`. Through
   the queue ([below](#one-queue-for-the-cluster)) the booking of a
@@ -1013,6 +1016,47 @@ switch, off by default:
   this holds once the queue's program has the rule (`--queue-install`);
   the machine of the runs' whole cores come with each client's rules
   (`full_cores`, 0 from an older client: its cores).
+- **On a node, from 75 s on** (mitcad#4906, round 3,
+  `schedule::core_wall`, `Limits::whole_core_from`). The fillet and flex
+  tests the rule was made for are predicted at 87 to 200 s from their
+  calm runs, below the long entries' 240 s, so on the nodes it never
+  held for them. From bundle-dev-1007 to -1060, after
+  `NODE_WALL` had moved them off the machine of the runs, they took 1.2
+  to 1.3 times their calmest run's CPU time at the median (up to 1.5
+  times) on the nodes of 6
+  performance cores with two threads each and 8 efficiency cores, more
+  where more of the node's threads were busy (`geometry.flex_route` 171
+  to 176 s at 0.39 to 0.44 of its 20 threads, 184 to 206 s at 0.47 to
+  0.56). So on a node an entry that is not a UI entry and is predicted at
+  75 s or more (`cluster::NODE_WALL`, the entries that wait for a node)
+  keeps a whole core as a long entry does: while one runs there, the
+  node's gate counts its whole cores (10 for those nodes, so about 9 busy
+  threads instead of 10.35 threads' worth and at most 10 tests at once
+  instead of 12). A UI entry keeps the long entries' 240 s, as for
+  `NODE_WALL`. The machine of the runs keeps the long entries' rule only:
+  such entries start there only when no node will take them, and a run
+  without nodes would otherwise count half its threads for most of its
+  length. The line `whole-core-from SECONDS` in the cluster's
+  `processor-shares` file sets the wall time on the nodes (at least 1 s;
+  `whole-core-from 240` keeps the long entries' rule only, more tests at
+  once on a node; a value above 240 counts as 240), read as the shares
+  are. Through the queue it holds once the queue's program has the rule.
+  **What it gave** (mitcad#4906, measured): the queue took it on
+  18.12.2026 at 10:20 UTC; bundle-dev-1071 and -1072 ran the four tests
+  on nodes beside 5.5 to 8.7 busy threads on average (4 to 17 in
+  bundle-dev-1064 to -1070 before it), so the gate held. Their times did
+  not come near their calm ones, in seconds of CPU time against the
+  calmest node run: `fillet_pocket_rims` 179 and 180 against 149 (164
+  in the ticket), `fillet_roof_slab` 78 and 104 against 66,
+  `fillet_web_pocket_cusps` 80 and 88 against 70 (60 once),
+  `geometry.flex_route` 181 and 189 against 140. The number of busy
+  threads does not explain the spread: the 104 s run had about 3 tests
+  and 7 busy threads beside it, the 78 s one about 6 tests and 9 threads,
+  and calm runs of 66 to 71 s had 4 to 8 threads beside them. What the
+  history does not record, and what the rule cannot choose, is the core
+  the system runs the test on (a performance core, its second thread or
+  an efficiency core); keeping that fixed needs the test pinned to a
+  performance core, or fewer tests per node, which is the owner's choice.
 - **Which node.** The nodes are asked in the order of their room
   (`cluster::room`: the share left of the scarcer of their memory budget
   and their processors; of equal rooms the one with fewer tests running,
@@ -1185,7 +1229,12 @@ switch, off by default:
   runs the command there in this folder with this environment, each UI
   test on the node's own Xvfb display, and exits with its status, or 75
   when the node was lost: the test then runs again here and the node takes
-  no more. Each test's room counts the UI tests beside it on its host.
+  no more. What a failed test keeps (the application's log, its crash
+  reports, its pictures of the screen at the failure,
+  `ui-<name>.fail-<line>.png`, mitcad#5742) it writes into the check's log
+  folder, `MITCAD_UI_LOG_DIR`, which the node gets with the environment and
+  sees on the shared file system, so they are beside the test's log when it
+  ends. Each test's room counts the UI tests beside it on its host.
   With nodes the UI step runs beside the ctest step (mitcad#2886): its
   tests start on half of the nodes when the build is done, and the runs of
   the ctest and corpus steps leave those nodes out (`--no-node ADDRESS`,
@@ -1258,7 +1307,9 @@ and a test of 1.4 cores kept off it beside 10.5 busy threads (mitcad#4938;
 file), two two-core tests on such a node with 6 one-core tests or 10
 tenth-of-a-core tests beside them, not 14 or 18 (mitcad#4946), a node of
 16 cores with two threads each taking 13 one-core tests beside a long
-entry and 17 beside a shorter one, and a long entry kept off such a node
+entry or one of 75 s to 240 s (mitcad#4906, round 3; 17 with
+`whole-core-from 240`, and beside a UI entry of 200 s) and 17 beside one
+below 75 s, and a long entry kept off such a node
 beside 15 busy threads where a one-core test still starts, an entry of
 140 s kept off the machine of the run while a busy node will take it,
 with no node held for it, as `cli.f3d_edit_reported` of mitcad#4946, also
@@ -1705,6 +1756,32 @@ lower claims leave the nodes' budgets room for it. Tested in `corpus.rs`
 (a part's newest run, a newest run cut short, a run with more rows than
 designs, no count).
 
+**A dealt part is planned by the designs it names (mitcad#4852, third
+round).** bundle-dev-992 still started `f3d.corpus_designs.1` at 217.8 s
+and its corpus step took 737 s, but its check ran the pinned runner
+5af19fd3b2, which the change above reached only with publish-dev-992,
+after the check: the runner's `results.tsv` planned the parts by every
+file of their profiles, parts 2 to 8 at 947 to 1302 s (they took 134 to
+311 s) and part 1 at 535 s and 8.5 GiB (344 s, 2.3 GiB), the lowest rank
+of the eight. So the queue held its nodes for the others first. The step's
+end was part 3, started at 602 s. Read with `corpus::current` against the
+profiles of that evening, part 1 plans at 333 s (its long design) and
+ranks above the other parts (185 to 307 s), with `iam.corpus` (564 s)
+the only test above it. Two gaps were left, which the part's own newest
+runs cannot close: a part whose newest run recorded fewer designs than
+it has is read with the run before it, whole (parts 3 and 6, of 11
+designs, with 18 and 19 files, some of older deals), and after the rows
+have dealt the designs again (they did in several bundles of 16.12.2026)
+a part's newest run is its previous deal until it has run once more. Now
+each part also names its designs' ids in its `ENVIRONMENT`
+(`MITCAD_CORPUS_KEYS=<id>,…`, `tools/cli/CMakeLists.txt`), and the runner
+plans it by exactly those (`corpus::dealt`): each design's newest run over
+the dealt parts' profiles of the run (`corpus::newest`), so that a design
+dealt to it from another part brings its run there. A part with a design
+no part has run yet is read by its newest runs as before. Tested in
+`corpus.rs` (the keys read, a design from another part, a design without
+a run).
+
 ## One queue for the cluster
 
 Each check's runs scheduled their own tests, and the cluster's nodes still
@@ -1928,6 +2005,19 @@ tests of one check never filled the nodes the other left idle. The queue
   entries, threads, available memory and load (`Request::State` gives the
   same). A minute with nodes idle while a check has entries waiting is a
   gap of the queue; without any waiting, the checks had nothing to run.
+- **What an idle node gives** (mitcad#5656, `cluster::idle_cap`). "A node
+  could take it" (`cluster::may_leave`, `stays_here`, `here_first`, the
+  holds for reruns and long entries) is judged by what the node can give
+  once idle: its cap or, where lower, the budget it had while it ran no
+  entry of the queue (the smallest available memory such a reading of it
+  showed, less the reserve). The service keeps that reading for each node
+  for 10 minutes (`IDLE_KEPT`; a reading taken before the node was last
+  seen running an entry does not count), and a test predicted above it
+  starts on the machine of the runs at once. A node's cap is 85 % of its
+  memory (13.6 GiB of 16 GiB), but an idle 16 GiB node reads about 13.3 to
+  13.6 GiB available, a budget of 11.3 to 11.6 GiB: a check's last test,
+  a rerun predicted 12.2 GiB after its memory limit, waited for an idle
+  node that never admitted it.
 
 The decisions are tested as pure functions (`queue.rs`: the older check
 first and a newer one filling what is left, a place held for the older
@@ -2192,3 +2282,244 @@ the program starts at once. The integration tests (`tests/`) each run in a
 process of their own and may write their programs directly. The runner
 itself never writes a program it starts: `--queue-install` copies the
 runner for the queue's service, which a later service start runs.
+
+## The last corpus parts on one node (mitcad#5544)
+
+With `f3d.corpus_designs.1` started first (mitcad#4852), the corpus step
+still took 696 to 1281 s in bundle-dev-1060 to -1068: it ended with the
+last `f3d.corpus_designs` parts, which ran one after another on one node
+after every other corpus test had ended (bundle-dev-1068: parts 7, 3, 8
+and 5 on node-125 from 172 to 952 s, the other entries done by 339 s;
+bundle-dev-1064, its third run: parts 5 and 8 on node-135 from 702 to
+1125 s, part 3 on node-106 from 1103 s, the others done by 424 s). Those checks ran the pin
+7f91ab3b216a, whose queue rules (8e58b26f6f95) placed them. Read from the
+check history and the cluster's activity log (each node's entries and
+load every minute):
+- **The other nodes were full, not free.** The check's ctest step had
+  800 to 2600 entries waiting, and every other node ran 2 to 12 of them
+  at 20 to 100 % of its threads (mostly 40 to 60 %). A part books 5.7 to 7.0 cores
+  (`predicted_cores`), more than half of what a node's CPU gate lets its
+  entries book (0.9 of its 10 whole cores, or of 11.5 for an entry below
+  the whole-core rule), so a node takes one only while the rest there
+  keeps under 2 to 4 cores busy (`schedule::books_cpu`), which a node of
+  that step never does.
+- **No node was held for them.** A node is held for a long entry (240 s
+  or more) and for a node-only one (`World::hold_for_long`), and the
+  corpus run's tests are node-only only within the run's first 300 s
+  (`--node-only`). Parts 3 and 5 (170 to 176 s predicted) waited past
+  that time: no node drained for them.
+- **The node held was the running part's.** A node is held by
+  `cluster::drain_for`: of those that could take the entry once their
+  tests end, the most memory free. The node of a running part was that
+  node, as the part's booked cores kept other entries off it (node-125
+  ran that one entry from 09:23 to 09:31 in bundle-dev-1068), so the next
+  part waited there for the first to end, while a node of short tests
+  would have been free in a minute.
+
+Now:
+- **A heavy entry has a node held for it** while it waits for a node
+  (`World::heavy`, `HEAVY_SHARE`): an entry that is not a UI entry, of
+  `NODE_WALL` (75 s) or more, whose predicted cores are at least half of
+  what the CPU gate lets the largest node it may use book (by the cores
+  that node counts for it, `schedule::whole_cores`). It is held for as a
+  long entry, within the same `cluster::long_holds` (half of the nodes),
+  and only while it waits for a node (`Movable::for_a_node`), so a heavy
+  entry the machine of the runs may take still starts there. Plain tests
+  (1 to 3 cores) and `iam.corpus` (3.8) stay below it.
+- **The node held is the one whose entries end first** (`World::drain_node`
+  in place of `cluster::drain_for` in the queue): of the nodes that could
+  take the entry once their entries end, the one whose running entries,
+  of every check, are predicted to end first (`World::frees_in`: their
+  predicted walls less the time since the queue placed them), then the
+  most memory free, the fewer entries, the first listed. A held node
+  takes nothing new, so its time only falls and the hold stays on it from
+  one decision to the next.
+
+The run's own rules without a queue (`cluster::place`) keep holding a
+node for the long entries only, by the most memory free: a check's tests go
+through the queue. Tested in `queue.rs` (two heavy parts past the
+node-only time held on the two nodes that free first, not on the running
+part's node, which takes a short test; the first part starting once its
+node's tests have ended, the other node still held).
+
+## The corpus tests keep no timing mark (mitcad#5631)
+
+With the hold of mitcad#5544 (the pins ddd32850b8c3, 2ecda0b52085 and
+ebc261bc6e3a, queue rules 88384e2795cd) the corpus step still took 862 to
+1483 s in bundle-dev-1078 to -1082: `f3d.corpus_designs` parts 3, 5 and 8
+started 290 to 630 s after the step's other tests had ended. Read from the
+check history, the cluster's activity log and the profiles:
+- **The three parts were marked timing-sensitive** in the profiles (part
+  6 and the others were not). A failure under load of a test that passed
+  before marks it (`profile::update_sensitive`), and the corpus parts
+  fail whenever a bundle changes a design's import (a child that exits
+  with an error) or their run's deadline comes; their own children load
+  the host past the 70 % that counts as load. Five passes under load
+  clear a mark, but on the nodes, held to their whole cores, the parts
+  ran at a load of 0.3 to 0.4: the marks stayed.
+- **A timing-sensitive entry has no node held** (`World::hold_for_long`
+  leaves it out), takes only a node below the sensitive load with no UI
+  entry (`keep_apart`), and at most two nodes hold one at once
+  (`SENSITIVE_NODES`). The check's UI step kept 5 to 12 of its entries on
+  every node until it had none left to place: in bundle-dev-1079 all
+  three parts started at 1194 s, the moment its last UI entries were
+  placed, two on nodes and the third on the machine of the runs; in
+  bundle-dev-1080 and -1081 part 3 started on part 8's node as part 8
+  ended, the two nodes for such entries being in use.
+- **The walls of the UI entries were not known** to the hold's choice:
+  the check script reports its running UI entries without one
+  (`parse_ui`), so `World::frees_in` counted the nodes full of them as
+  free at once.
+
+Now:
+- **A corpus test keeps no timing mark** (`profile::keeps_timing_mark`):
+  the runner leaves the profile's mark out of its prediction, and its
+  record clears it (`profile::save_runs`, the run's corpus tests). A
+  corpus part is so a heavy entry as mitcad#5544 meant: a node is held
+  for it, the one that frees first, and the UI entries go to the others.
+  A test seeded with `--sensitive` or labelled `timing` is unchanged.
+- **The queue keeps the wall it placed an entry with** (`Entry::placed_wall`,
+  beside the time it placed it): `World::frees_in` counts a running entry
+  reported without one by that wall, so the node held is the one whose UI
+  entries end first. Nothing else reads it.
+
+Tested in `profile.rs` (a corpus test's record clears its mark and a
+failure under load sets none, another test's still does) and `queue.rs`
+(three heavy parts held on the three nodes whose UI entries end first by
+the walls placed with, the UI entries going to the other three; the first
+part starting once its node's UI entries have ended; the parts marked
+timing-sensitive holding no node, the UI entries filling every node; the
+service keeping the wall it placed an entry with).
+
+## The last tests left start (mitcad#5652)
+
+A check's run hung for hours with nothing running: its last test went
+over its memory limit (12.2 GiB) and was set to rerun alone without a
+limit, its prediction raised to that limit (`schedule::recorded_peak`).
+Through the queue it never started:
+- **No node admitted it.** A node could hold it by its cap
+  (`cluster::node_cap`: 85 % of 16 GiB), so the machine of the runs left
+  it to the nodes (`cluster::here_first`: a rerun a node could take waits
+  for an idle node). An idle node's budget is its free memory less its
+  reserve (`cluster::node_budget`: about 13.3 less 2 GiB), below the
+  prediction, so no node, idle or not, admitted it.
+- **Nor would the machine of the runs.** A test that runs alone there
+  starts only when no entry of any check runs there
+  (`schedule::admit_common`, the other checks' entries counted by
+  `Entry::foreign`), and the node held for a rerun is held only from its
+  own client: with other checks at work that moment may never come.
+
+Now the run keeps a clock of its own (`Runner::start_last_left`): when
+nothing of the run runs on any host and a ready test waits for an empty
+host (it runs alone: RUN_SERIAL, a rerun after its memory limit or after
+failing beside other UI entries; or it is a rerun that waits for an idle
+node), the one ranked highest starts on the machine of the runs once
+that has lasted `LAST_WAIT` (60 s), whatever the queue or the run's own
+placement says. It runs alone within its run by then (other checks'
+entries may run beside it). The run prints one line and the status file
+gets an `alone` line: `<test>: waited 60 s for a host to run it alone
+with nothing else of the run running; starting it here`. The other
+tests keep their placement: they need no empty host, and a test labelled
+node-only still waits for a node.
+
+Tested in `runner.rs`: the reported case through `queue::decide` (an
+idle node and no other check, and no node with another check's entry on
+the machine of the runs, both place nothing) and the run's decisions
+after it, which start the rerun at 60 s and end; and the rule's clock
+(a test of the run running, or no ready test that waits for an empty
+host, stops it; the highest rank first).
+
+## The UI tests' slow steps (mitcad#5740)
+
+Every UI test step over 1 s is logged without a switch (the test driver,
+`tools/ui-test-lib.sh` and mitcad-cli:
+[docs/development.md](../../docs/development.md#slow-steps-mitcad5740)),
+and a test that sources the library prints them at its end, a line each:
+`slow step <place> (<seconds> s, <source>): <step>`. `src/slow_steps.rs`
+reads them from the tests' logs; a log without them (a wrapper that passes
+the application's log through) is read for the driver's own
+`TestDriver: slow step <place> (<seconds> s): <step>` lines instead, never
+both, so a failed test that printed the application's log gives each step
+once.
+
+- `--record-ui FILE` reads the last log of each UI test in FILE
+  (`<FILE's folder>/<name>.log`, the check's `check-logs/ui-<name>.log`)
+  and writes `ui-slow-steps.tsv` beside FILE; its output gains a line
+  `UI steps over 1 s: <n> in <m> tests (<table>)`. The check prints how
+  many and the 10 slowest in its own log, and the check history keeps the
+  table.
+- A run writes `slow-steps.tsv` beside its `results.tsv` from its UI
+  entries' logs (`app.ui-*`: the Windows and macOS UI tests).
+
+Both tables have the columns `name`, `source`, `place`, `seconds`, `step`,
+slowest first; the source is `TestDriver` (the place `<script>:<line>`, or
+`<script>:start` for the application's start), `ui-test-lib` (the
+application's start, exit or stop; the place the test script's line) or
+`mitcad-cli` (the place the command). Tested in `slow_steps.rs`.
+
+## A crash's backtrace (mitcad#5742)
+
+When a test program, mitcad-cli or the app ends on a signal that dumps
+core (SIGSEGV, SIGABRT, SIGBUS, SIGFPE), the check itself leaves the
+backtrace of every thread beside the test's log, as
+`<log without .log>.crash-<n>.txt` (`check-logs/ui-<name>.crash-<n>.txt`
+for a UI test of the check script). gdb reads it from the core dump on
+the host where the test ran, here or on the node. Nothing runs again and
+nothing is built (`src/crash.rs`).
+
+- Every test the runner starts, and every command of `--on-node`, gets a
+  tag of its own in `MITCAD_TEST_CORE_TAG`, which each of its processes
+  inherits. A process started with it may dump core: `sys::spawn` raises
+  the soft core limit (0 by default) to the hard one before the exec, on
+  Linux only.
+- Core dumps go where the system's `core_pattern` puts them. With apport,
+  that is `/var/lib/apport/coredump`: apport writes a program of no
+  package's dump there when the core limit asks for it, owned by the
+  user, at most five per user. With a plain pattern, they go into its
+  folder, or into the crashed process's working folder for a relative one
+  (the test's folders are looked in). Another handler (systemd-coredump)
+  is not read.
+- After a test that failed and was not stopped, the dumps written since
+  it started that hold its tag are its own: `MITCAD_TEST_CORE_TAG=<tag>`
+  is in the dumped stack, so another test's crash meanwhile never counts.
+  When the test's output names a crash (ctest's `***Exception:`, a
+  shell's `Segmentation fault`, the app's `MitCad crashed:`), the dump is
+  waited for up to 15 s, since the system writes it after the process has
+  ended. Each one is read once it has stopped growing.
+- The dump's notes name the program (the mapped file named as the
+  process, else the first). `gdb -batch … -ex "thread apply all bt"
+  <program> -c <dump>` writes into the file, after a header with the
+  program, the dump and the host, within 120 s. Without gdb, the file says
+  so. A plain pattern's dump is removed once read; apport's stays in
+  apport's folder.
+- A test here is read in the runner when it ends; a test on a node is
+  read by the node's side before it answers, into the log's folder on the
+  shared file system. The runner then names each file in the test's
+  failure lines (`| the backtrace of every thread at a crash: <file>`,
+  `failures.tsv` and the check's summary).
+- A UI test that the check script runs on this machine (not through
+  `--on-node`) has no runner's tag. `tools/ui-test-lib.sh` then tags it
+  itself, raises its core limit, and when it fails calls
+  `mitcad-testrun --crash-backtraces --tag TAG --since SECONDS --out
+  <check-logs>/ui-<name> --dir DIR --log <app's log>`
+  (`ui_keep_backtraces`), which prints each file's place. The runner is
+  `MITCAD_TESTRUN_BIN` (a pinned pipeline's), else the build's
+  `core/mitcad-testrun`: the first that knows `--crash-backtraces`, since
+  a pinned or not yet rebuilt runner may be older; with neither, one note
+  line says so.
+  `tools/ui-failure-line.py` names the files under the test's failure
+  line and in the `backtraces` column of `ui-failures.tsv`, and a rerun
+  moves the first run's aside as `ui-<name>.failed.crash-<n>.txt`.
+- A deliberate crash of the app (`MITCAD_TEST_CRASH`) makes the process
+  non-dumpable first (`app/report/CrashHandler.cpp`), so it writes no dump.
+
+Tested in `src/crash.rs`:
+- the handlers of `core_pattern` texts;
+- the crash signs in a test's output;
+- a dump's notes naming its program;
+- only the dumps holding the test's tag count, the tag found across a
+  block's end;
+- the whole way on the machine of the test: a copy of `sleep`, which no
+  package owns, started tagged as a test and ended by SIGSEGV, leaves its
+  backtrace with gdb's `#0`. That last test is skipped where the system
+  keeps no dump the runner reads.

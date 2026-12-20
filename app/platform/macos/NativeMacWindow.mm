@@ -1745,6 +1745,7 @@ struct NativeMacWindowState {
     tree.delegate = delegate;
     tree.target = delegate;
     tree.doubleAction = @selector(activateTree:);
+    tree.action = @selector(clickTree:); // a named view's row (mitcad#5677)
     tree.autosaveExpandedItems = NO; // The shared Browser owns expansion state.
     tree.accessibilityLabel = ns(QObject::tr("Browser"));
     tree.accessibilityIdentifier = @"native.modelTree";
@@ -4693,6 +4694,16 @@ using namespace mitcad::mac;
   state->callbacks.treeContextMenu(node ? qt(node.key) : QString(), screenPoint(event));
   return nil;
 }
+// A click on a named view's row starts no rename of its name (mitcad#5677):
+// the click shows the view (clickTree:); F2 and the menu's Rename edit it
+// (beginTreeRename, which asks no mouse event).
+- (BOOL)validateProposedFirstResponder:(NSResponder*)responder forEvent:(NSEvent*)event {
+  if (state && event != nil && [responder isKindOfClass:NSTextField.class]) {
+    const auto* item = state->treeItem(((NSTextField*)responder).identifier);
+    if (item && item->clickShows) return NO;
+  }
+  return [super validateProposedFirstResponder:responder forEvent:event];
+}
 @end
 
 @implementation MITCADHistoryScroll
@@ -5866,6 +5877,24 @@ void setSearchListDetail(NSTableCellView* cell, const QString& detail, const QCo
   if (!state || !state->callbacks.activate) return;
   MITCADTreeNode* node = state->contextNode();
   if (node) state->callbacks.activate(qt(node.key));
+}
+// A plain click on a named view's row shows the view (mitcad#5677), as the
+// Qt Browser's: not with Command, Shift, Option or Control held, not the
+// double-click's second click (its doubleAction shows it), and only on
+// the row the click left selected alone. Keys send no action.
+- (void)clickTree:(id)sender {
+  (void)sender;
+  if (!state || !state->callbacks.treeClick) return;
+  NSEvent* event = NSApp.currentEvent;
+  if (event == nil || event.clickCount > 1) return;
+  const NSEventModifierFlags held = event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagShift |
+                                                           NSEventModifierFlagOption | NSEventModifierFlagControl);
+  if (held != 0) return;
+  const NSInteger row = state->tree.clickedRow;
+  if (row < 0 || state->tree.selectedRowIndexes.count != 1 || ![state->tree isRowSelected:row]) return;
+  MITCADTreeNode* node = [state->tree itemAtRow:row];
+  const auto* item = node ? state->treeItem(node.key) : nullptr;
+  if (item && item->clickShows) state->callbacks.treeClick(qt(node.key));
 }
 - (void)renameTree:(id)sender {
   (void)sender;

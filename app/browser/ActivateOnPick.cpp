@@ -56,6 +56,7 @@ const QVector<ActivatingCommand>& activatingCommands() {
       {QStringLiteral("solid.sphere"), {QStringLiteral("at")}},
       {QStringLiteral("solid.torus"), {QStringLiteral("at")}},
       {QStringLiteral("solid.cone"), {QStringLiteral("at")}}, // mitcad#2239
+      {QStringLiteral("solid.tube"), {QStringLiteral("at")}}, // mitcad#5761
       // Fill Cavity (mitcad#1818): the body it fills and its seed face.
       {QStringLiteral("solid.fill_cavity"), {QStringLiteral("body"), QStringLiteral("seed")}},
       // Panelize (mitcad#2005): the faces it splits off.
@@ -149,6 +150,7 @@ bool linksShafts(const QString& command) {
       QStringLiteral("solid.gear"),     QStringLiteral("solid.pulley"),   QStringLiteral("solid.bearing"),
       QStringLiteral("solid.coil"),     QStringLiteral("solid.box"),      QStringLiteral("solid.cylinder"),
       QStringLiteral("solid.sphere"),   QStringLiteral("solid.torus"),    QStringLiteral("solid.cone"),
+      QStringLiteral("solid.tube"),
   };
   return parts.contains(command);
 }

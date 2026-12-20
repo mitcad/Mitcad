@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# 2D drafting modify commands on a drawing's sheet (mitcad#4742) on
+# drafting-modify-geometry.json: Drawing1 with one A3 sheet whose paper space has a
+# horizontal line from 20,100 to 120,100 and a vertical one from 100,60 to
+# 100,160, crossing at 100,100. Objects are picked by clicking them.
+#   1. Offset (O) 10: the horizontal line clicked, the side typed above
+#      it; a copy from 20,110 to 120,110.
+#   2. Trim (TR), Enter for every cutting edge: the horizontal line
+#      clicked right of the crossing ends at 100,100.
+#   3. Fillet (F), radius 5: the horizontal line and the vertical one
+#      clicked; an arc of radius 5 joins them, the horizontal line now
+#      ending at 95,100.
+# Run by tools/ui-windows-drafting-modify-geometry-test.ps1 (Windows),
+# tools/ui-drafting-modify-geometry-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-modify-geometry-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 1. Offset by 10 to the side above the line.
+mark
+type o
+key Return
+wait-log '^Drafting command line: (?=.*"command":"offset")(?=.*"prompt":"Offset distance")'
+type 10
+key Return
+wait-log '^Drafting command line: (?=.*"ask":"entity")(?=.*"prompt":"Object to offset")'
+drawing-sheet-click 50 100
+wait-log '^Drafting command line: (?=.*"prompt":"Side to offset to")'
+type 50,130
+key Return
+wait-log '^Drafting command line: (?=.*"ask":"entity")(?=.*"prompt":"Object to offset")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Offset in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[60,110],"tolerance":0.5}' 'entity.start.1' '^(109\.999\d*|110(\.000\d*)?)$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[60,110],"tolerance":0.5}' 'entity.end.0' '^(119\.999\d*|120(\.000\d*)?)$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. Trim the horizontal line's end right of the crossing.
+mark
+type tr
+key Return
+wait-log '^Drafting command line: (?=.*"command":"trim")(?=.*"ask":"selection")'
+key Return
+wait-log '^Drafting command line: (?=.*"ask":"entity")(?=.*"prompt":"Object to trim")'
+drawing-sheet-click 112 100
+wait-log '^Drafting command line: (?!.*"message")(?=.*"prompt":"Object to trim")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Trim in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[60,100],"tolerance":0.5}' 'entity.end.0' '^(99\.999\d*|100(\.000\d*)?)$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Fillet the corner with a radius of 5.
+mark
+type f
+key Return
+wait-log '^Drafting command line: (?=.*"command":"fillet")(?=.*"ask":"entity")'
+type r
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Fillet radius")'
+type 5
+key Return
+wait-log '^Drafting command line: (?=.*"ask":"entity")(?=.*"prompt":"First object)'
+drawing-sheet-click 50 100
+wait-log '^Drafting command line: (?=.*"prompt":"Second object")'
+drawing-sheet-click 100 140
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Fillet in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[98.5355,101.4645],"tolerance":0.5}' 'entity.type' '^ARC$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[60,100],"tolerance":0.5}' 'entity.end.0' '^(94\.999\d*|95(\.000\d*)?)$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

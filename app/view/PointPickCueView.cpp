@@ -39,6 +39,7 @@
 #include "PickCloseUpPlace.hpp"
 #include "PickList.hpp"
 #include "ViewPaintLayer.hpp"
+#include "mitcad/geometry/datum.hpp"
 
 namespace mitcad {
 
@@ -105,6 +106,17 @@ std::optional<gp_Pnt> OcctViewer::pointPickAt(const occ::handle<SelectMgr_Entity
       const BRepAdaptor_Curve curve(TopoDS::Edge(shape));
       if (curve.GetType() == GeomAbs_Circle) {
         own = curve.Circle().Location();
+      } else if (curve.GetType() == GeomAbs_Line) {
+        // A straight edge's middle (mitcad#5474).
+        own = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2.0);
+      }
+    } else if (shape.ShapeType() == TopAbs_FACE) {
+      // A planar face's middle (mitcad#5474), as the model takes it: the
+      // centre of its area put on its plane; also a flat face stored as a
+      // spline, which picks call a plane (mitcad#5642). Not for Points on
+      // Faces, whose picks are where the clicks hit (mitcad#4114).
+      if (!m_exactFacePicks) {
+        own = geometry::flat_face_middle(TopoDS::Face(shape));
       }
     } else {
       // A point drawn as a shape of one vertex (a compound).

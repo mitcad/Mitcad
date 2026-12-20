@@ -1,0 +1,64 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a stripe consumed between its neighbours is cut where its two
+corner curves cross when their points there agree within the curves' own
+tolerances (mitcad#5580).
+
+ChFi3d_ConsumeStripes (mitcad#3939) cuts a stripe T whose neighbours' blends
+meet before T's own reaches a face: the three blends meet at the point
+where T's two corner curves cross on T's surface. It found that crossing
+between the corner curves' curves on T's surface and then required the
+two 3D curves' points there to agree within 10 * tol3d (1e-3 with the
+default 1e-4). A corner curve is an approximation, each within its own
+tolerance of T's surface: on a gear's end face rounded with 1 (the tooth
+tips about 1.1 wide, narrower than twice the radius, every tip's rounding
+consumed between its flanks' roundings), beside a sector cut through the
+teeth, one tip's corner curve on one side was approximated to 3.2e-3 and
+its point at the crossing lay 1.8e-3 from the other's, which was exact;
+the 3D curves themselves meet (9e-11). The tip was not cut, its contact on
+the end face kept a reversed range, and the check of stripes crossing each
+other (ChFi3d_StripeEdgeInter, its Geom2dAdaptor_Curve) raised a
+construction error for it against the cut's chain: the whole rounding
+failed with no faulty vertex. The same face's other end (the mirror image)
+had both corner curves exact and was rounded.
+
+- The points agree within the larger of 10 * tol3d and the two corner
+  curves' tolerances added up; the cut's point P keeps their distance in
+  its tolerance.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 5580.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 9d86686f..75b2e4ba 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -11057,8 +11057,16 @@ static void ChFi3d_ConsumeStripes(TopOpeBRepDS_DataStructure&
+       {
+         continue;
+       }
+-      const gp_Pnt P = GRT->Value(w1);
+-      if (P.Distance(GTL->Value(w2)) > 10. * tol3d)
++      // (The corner curves are approximations, each within its own tolerance
++      // of T's surface, where their curves on it cross: the points of the
++      // crossing on the two agree within the two tolerances, not only
++      // within 10 * tol3d. A corner curve approximated to 3.2e-3 gave 1.8e-3
++      // there, the other exact, on the narrow tip of a gear's end face
++      // rounded with 1 beside a cut, mitcad#5580; P keeps that gap in its
++      // tolerance.)
++      const gp_Pnt P    = GRT->Value(w1);
++      const double aGap = P.Distance(GTL->Value(w2));
++      if (aGap > std::max(10. * tol3d, DStr.Curve(icRT).Tolerance() + DStr.Curve(icTL).Tolerance()))
+       {
+         continue;
+       }
+@@ -11106,7 +11114,7 @@ static void ChFi3d_ConsumeStripes(TopOpeBRepDS_DataStructure&
+       DStr.ChangePoint(iQ).ChangePoint() = Q;
+       DStr.ChangePoint(iQ).Tolerance(std::max(DStr.Point(iQ).Tolerance(), aTol));
+       DStr.ChangePoint(iP).ChangePoint() = P;
+-      DStr.ChangePoint(iP).Tolerance(std::max(DStr.Point(iP).Tolerance(), aTol));
++      DStr.ChangePoint(iP).Tolerance(std::max(DStr.Point(iP).Tolerance(), std::max(aTol, aGap)));
+       L->SetIndexPoint(iQ, eL, cL);
+       T->SetIndexPoint(iP, true, cT);
+       R->SetParameters(eR, pFirstRT ? w1 : f1, pFirstRT ? l1 : w1);

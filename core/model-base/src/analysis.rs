@@ -232,6 +232,15 @@ pub struct Deviation {
     pub every_face: bool,
     /// How long the points took to measure, s.
     pub seconds: f64,
+    /// The points not found within the comparison's resolution of a face
+    /// (their search went through every face and edge near them), and
+    /// their seconds; the seconds of the kernel's searches on free-form
+    /// faces, of all points (mitcad#4992); the seconds of the questions
+    /// whether points lie in a face, of all points.
+    pub searched: usize,
+    pub searched_seconds: f64,
+    pub free_form_seconds: f64,
+    pub classified_seconds: f64,
 }
 
 /// Mitcad's bodies (A) against a STEP file (B).
@@ -306,7 +315,9 @@ pub const MATERIALS: &[Material] = &[
     Material {
         id: "titanium",
         name: "Titanium",
-        density: 4.51,
+        // Ti-6Al-4V's, whose other values it takes (mitcad#5713); 4.51
+        // before, unalloyed titanium's.
+        density: 4.43,
     },
     Material {
         id: "abs",

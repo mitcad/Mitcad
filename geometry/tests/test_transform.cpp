@@ -859,6 +859,30 @@ void test_primitives_name_their_faces() {
   CHECK(throws_with([&] { primitive(cone); }, "needs a radius"));
   cone.a = -1;
   CHECK(throws_with([&] { primitive(cone); }, "must not be negative"));
+
+  // A tube (mitcad#5761): the cylinder less a coaxial one,
+  // pi (R^2 - r^2) h; the end discs `bottom` and `top`, the outside
+  // `side0`, the bore `side1`; on the XZ frame as the cylinder above.
+  PrimitiveSpec tube;
+  tube.feature = "F8";
+  tube.kind = PrimitiveKind::Tube;
+  tube.a = 10;
+  tube.b = 8;
+  tube.c = 30;
+  tube.frame.y_axis = gp_Dir(0, 0, -1);
+  const ShapePtr pipe = primitive(tube);
+  CHECK(near(volume(*pipe), kPi * (100 - 64) * 30, 1e-6));
+  CHECK(box_is(*pipe, -10, 0, -10, 10, 30, 10));
+  for (const char* role : {"bottom", "top", "side0", "side1"}) {
+    CHECK(faces_named(*pipe, mitcad::geometry::face_name("F8", role)) == 1);
+  }
+  CHECK(std::abs(face_geometry(*pipe, "F8:side0").radius - 10) < 1e-9);
+  CHECK(std::abs(face_geometry(*pipe, "F8:side1").radius - 8) < 1e-9);
+  CHECK(face_geometry(*pipe, "F8:top").origin.Distance(gp_Pnt(0, 30, 0)) < 1e-9);
+  CHECK(edge_names_unique(*pipe));
+  // Refused: an inner radius not below the outer one.
+  tube.b = 10;
+  CHECK(throws_with([&] { primitive(tube); }, "below its outer radius"));
 }
 
 // A body adopted from a shape (mitcad#244) is the body its B-rep data reads
@@ -1038,6 +1062,68 @@ void test_tools_of_faces_over_tangent_faces() {
   CHECK(near(volume(*with_pocket), volume(*rounded) - removed));
 }
 
+// The radii of a shape's cylindrical faces; `others`: how many of its
+// faces are neither cylinders nor planes.
+std::vector<double> cylinder_radii(const Shape& shape, int& others) {
+  std::vector<double> radii;
+  others = 0;
+  for (TopExp_Explorer it(shape.occt(), TopAbs_FACE); it.More(); it.Next()) {
+    const BRepAdaptor_Surface surface(TopoDS::Face(it.Current()));
+    if (surface.GetType() == GeomAbs_Cylinder) {
+      radii.push_back(surface.Cylinder().Radius());
+    } else if (surface.GetType() != GeomAbs_Plane) {
+      ++others;
+    }
+  }
+  return radii;
+}
+
+// A Size per Step across a pattern only (mitcad#5710) scales a cut's tool
+// within the plane at right angles to its axis: its wall stays a cylinder,
+// 4 × 0.9 mm across and as deep (3 mm), its discs planes, valid; cut from
+// a 3 mm plate it opens both of the plate's faces (the plate's six faces
+// and the wall). Stretched along its axis it stays a cylinder too; scaled
+// unevenly across it, it is elliptic and goes through B-splines as before.
+void test_scale_across_keeps_cylinders() {
+  const ShapePtr tool = extrude("F3", {circle(5, 10, 10, 2)}, 0, 3);
+  Affine across;
+  across.linear = {{{0.9, 0.0, 0.0}, {0.0, 0.9, 0.0}, {0.0, 0.0, 1.0}}};
+  across.translation = {1.0, 1.0, 0.0};
+  const ShapePtr scaled = transform_shape(*tool, across, "F9:inst1");
+  CHECK(BRepCheck_Analyzer(scaled->occt()).IsValid());
+  int others = 0;
+  const std::vector<double> radii = cylinder_radii(*scaled, others);
+  CHECK(others == 0);
+  CHECK(radii.size() == 1 && near(radii.front(), 1.8, 1e-9));
+  CHECK_NEAR(volume(*scaled), kPi * 1.8 * 1.8 * 3);
+  CHECK(box_is(*scaled, 8.2, 8.2, 0, 11.8, 11.8, 3));
+  const ShapePtr plate = extrude("F2", {rectangle(1, 0, 0, 20, 20)}, 0, 3);
+  const BooleanResult cut = run(BooleanOp::Cut, plate, scaled);
+  CHECK(cut.pieces.size() == 1);
+  if (cut.pieces.size() == 1) {
+    const Shape& opened = *cut.pieces.at(0).shape;
+    CHECK_NEAR(volume(opened), 1200 - kPi * 1.8 * 1.8 * 3);
+    CHECK(opened.face_count() == 7);
+  }
+
+  Affine longer;
+  longer.linear = {{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 2.0}}};
+  const ShapePtr stretched = transform_shape(*tool, longer);
+  CHECK(BRepCheck_Analyzer(stretched->occt()).IsValid());
+  const std::vector<double> kept = cylinder_radii(*stretched, others);
+  CHECK(others == 0);
+  CHECK(kept.size() == 1 && near(kept.front(), 2.0, 1e-9));
+  CHECK_NEAR(volume(*stretched), kPi * 4 * 6);
+
+  Affine uneven;
+  uneven.linear = {{{0.9, 0.0, 0.0}, {0.0, 0.8, 0.0}, {0.0, 0.0, 1.0}}};
+  const ShapePtr elliptic = transform_shape(*tool, uneven);
+  CHECK(BRepCheck_Analyzer(elliptic->occt()).IsValid());
+  CHECK(cylinder_radii(*elliptic, others).empty());
+  CHECK(others >= 1);
+  CHECK_NEAR_TOL(volume(*elliptic), kPi * 4 * 0.72 * 3, 1e-4);
+}
+
 } // namespace
 
 void transform_tests() {
@@ -1060,6 +1146,7 @@ void transform_tests() {
   test_uneven_scale_of_drawn_spline_body();
   test_faces_of_the_outside_refused();
   test_tools_of_faces_over_tangent_faces();
+  test_scale_across_keeps_cylinders();
 }
 
 } // namespace test

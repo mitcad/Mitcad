@@ -23,17 +23,30 @@
 //! - The pick is found again from the thread on its face on every draw:
 //!   a new size changes the text and the place; a removed thread leaves
 //!   the dimension broken, saying so.
+//! - The line across a thread's end, which a view draws from the side
+//!   where no face ends the thread (mitcad#5472), is a pick too:
+//!   [`Drawn::ThreadEnd`] on its threaded face, with which end of the
+//!   thread's axis. It is a straight line a linear dimension measures from
+//!   (the thread's length from a face's line); Auto on it alone makes the
+//!   thread's dimension, as a click on its other lines does. Found again
+//!   from the thread on every draw, it follows the thread's length; gone
+//!   with the thread, or where a face now ends it.
 
 use mitcad_model::Document;
 use mitcad_model::datum::Vec3;
-use mitcad_model::drawing::ViewEdgeKind;
+use mitcad_model::drawing::{ViewCurve, ViewEdgeKind};
 use mitcad_model::features::OccurrencePath;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::topo::FaceName;
 use mitcad_model_drawing::P2;
-use mitcad_model_drawing::annotate::{AnnotationType, Drawn, Seen, ViewAnnotation, ViewPick};
+use mitcad_model_drawing::annotate::{
+    AnnotationType, AxisEnd, Drawn, Seen, ViewAnnotation, ViewPick,
+};
 use mitcad_model_drawing::convention::ROOT_ARC_DEGREES;
-use mitcad_vec3::vec2::{add as add2, perp, scale as mul2, sub as sub2, unit as unit2};
+use mitcad_vec3::vec2::{
+    add as add2, cross as cross2, distance as distance2, dot as dot2, perp, scale as mul2,
+    sub as sub2, unit as unit2,
+};
 
 use super::super::drawing::{ThreadOf, drawing_threads};
 use super::super::drawings::Shown;
@@ -52,6 +65,45 @@ const ON_AXIS: f64 = 0.01;
 pub(super) struct ThreadSeen {
     pub(super) found: Found,
     pub(super) lines: Vec<Seen>,
+    /// The lines across its ends that the view draws (mitcad#5472), each
+    /// with the end of the thread's axis it is at: a straight line across
+    /// the major diameter there, its model point the axis' end.
+    pub(super) ends: Vec<(AxisEnd, Found)>,
+}
+
+/// How much a tapering thread's radius has grown `x` along its axis from
+/// the axis' start (mitcad#733): from where it starts (its axis' start
+/// when `at_start`, else its end, `length` along), an external one's
+/// outward, an internal one's inward. Nothing on a straight thread.
+fn grown(t: &ThreadOf, at_start: bool, length: f64, x: f64) -> f64 {
+    let from_start = if at_start { x } else { length - x };
+    let sign = if t.internal { -1.0 } else { 1.0 };
+    sign * t.taper.max(0.0) / 2.0 * from_start
+}
+
+/// Whether the view draws the line across a thread's end from `p` to `q`
+/// (mitcad#5472, as `convention::with_threads` draws it where no face ends
+/// the thread): a straight line of the view's, of the body's pen, along it
+/// within `tol` (view mm), from one of its ends, none of it past them. A
+/// face that ends the thread there runs on past them (a hole's mouth, a
+/// plate's side) or ends short of them (a shaft's chamfered end): no
+/// line across the thread's end.
+fn drawn_across(view: &ViewAt<'_>, p: P2, q: P2, tol: f64) -> bool {
+    let length = distance2(p, q);
+    let Some(u) = unit2(sub2(q, p)) else {
+        return false;
+    };
+    let on = |r: P2| {
+        let d = sub2(r, p);
+        let along = dot2(d, u);
+        cross2(u, d).abs() <= tol && along >= -tol && along <= length + tol
+    };
+    let at_end = |r: P2| distance2(r, p) <= tol || distance2(r, q) <= tol;
+    view.placed.projection.edges.iter().any(|e| {
+        e.kind == ViewEdgeKind::Sharp
+            && matches!(e.curve, ViewCurve::Line(r, s)
+                if distance2(r, s) > tol && on(r) && on(s) && (at_end(r) || at_end(s)))
+    })
 }
 
 /// Whether a thread is one a view draws by convention: its diameters
@@ -160,6 +212,7 @@ pub(super) fn seen_thread(view: &ViewAt<'_>, s: &Shown, t: &ThreadOf) -> Option<
                 at: point3(near),
             },
             lines: vec![circle(crest, None), circle(root, Some(root_arc))],
+            ends: Vec::new(),
         });
     }
     if facing.abs() > 1e-6 || hi - lo < 1e-9 {
@@ -167,6 +220,30 @@ pub(super) fn seen_thread(view: &ViewAt<'_>, s: &Shown, t: &ThreadOf) -> Option<
     }
     let (a, b) = (spec.project(point3(lo)), spec.project(point3(hi)));
     let n = perp(unit2(sub2(b, a))?);
+    // The lines across its ends the view draws (mitcad#5472): across its
+    // major diameter there (`outer`, a radius), where no face ends it, as
+    // the convention draws them; how near is a tenth of its depth, the
+    // convention's own.
+    let tol = 0.1 * (major0 - minor0) / 2.0 + 1e-6;
+    let ends_across = |outer: &dyn Fn(f64) -> f64| -> Vec<(AxisEnd, Found)> {
+        [(AxisEnd::Start, 0.0), (AxisEnd::End, length)]
+            .into_iter()
+            .filter_map(|(end, x)| {
+                let c = spec.project(point3(x));
+                let r = outer(x);
+                let (p, q) = (add2(c, mul2(n, -r)), add2(c, mul2(n, r)));
+                drawn_across(view, p, q, tol).then(|| {
+                    (
+                        end,
+                        Found {
+                            seen: Seen::Line(p, q),
+                            at: point3(x),
+                        },
+                    )
+                })
+            })
+            .collect()
+    };
     if !tapering {
         let line = |r: f64| Seen::Line(add2(a, mul2(n, r)), add2(b, mul2(n, r)));
         return Some(ThreadSeen {
@@ -179,21 +256,18 @@ pub(super) fn seen_thread(view: &ViewAt<'_>, s: &Shown, t: &ThreadOf) -> Option<
                 at: point3((lo + hi) / 2.0),
             },
             lines: vec![line(crest), line(-crest), line(root), line(-root)],
+            ends: ends_across(&|_| major0 / 2.0),
         });
     }
     // A tapering thread (mitcad#733): its lines widen or narrow from where
     // it starts, at the end of its axis the view's own lines show (the
     // convention finds it from the geometry).
     let lines_from = |at_start: bool| {
-        let grown = |x: f64| {
-            let from_start = if at_start { x } else { length - x };
-            let sign = if t.internal { -1.0 } else { 1.0 };
-            sign * t.taper / 2.0 * from_start
-        };
+        let grow = |x: f64| grown(t, at_start, length, x);
         let line = |r: f64, side: f64| {
             Seen::Line(
-                add2(a, mul2(n, side * (r + grown(lo)))),
-                add2(b, mul2(n, side * (r + grown(hi)))),
+                add2(a, mul2(n, side * (r + grow(lo)))),
+                add2(b, mul2(n, side * (r + grow(hi)))),
             )
         };
         vec![
@@ -203,7 +277,7 @@ pub(super) fn seen_thread(view: &ViewAt<'_>, s: &Shown, t: &ThreadOf) -> Option<
             line(root, -1.0),
         ]
     };
-    let at_start = starts_at_axis_start(view, &lines_from(true), &lines_from(false));
+    let at_start = starts_at_axis_start(view, t, &lines_from(true), &lines_from(false));
     let lines = lines_from(at_start);
     // Its dimension: the major diameter at the gauge plane, its extension
     // lines from the end it starts at (an internal thread's opening, where
@@ -229,15 +303,25 @@ pub(super) fn seen_thread(view: &ViewAt<'_>, s: &Shown, t: &ThreadOf) -> Option<
             at: point3(gauge),
         },
         lines,
+        // Across its major diameter where it starts, grown along its taper
+        // at the other end.
+        ends: ends_across(&|x| major0 / 2.0 + grown(t, at_start, length, x)),
     })
 }
 
 /// Whether a tapering thread starts at its axis' start, as the view draws
 /// its roots (the convention decides it from the geometry, mitcad#733):
 /// of the two ways its lines may run (`from_start`, `from_end`: crests,
-/// then roots), the one whose roots the view draws more of; its axis'
-/// start when it draws neither.
-fn starts_at_axis_start(view: &ViewAt<'_>, from_start: &[Seen], from_end: &[Seen]) -> bool {
+/// then roots), the one whose roots the view draws more of; where it
+/// starts when the view draws as much of either (none: the convention
+/// starts it there, mitcad#5546), its axis' start unless the `threads`
+/// query says it starts at its end.
+fn starts_at_axis_start(
+    view: &ViewAt<'_>,
+    t: &ThreadOf,
+    from_start: &[Seen],
+    from_end: &[Seen],
+) -> bool {
     let near = ON_AXIS.max(1e-3);
     let drawn = |lines: &[Seen]| {
         lines
@@ -256,7 +340,11 @@ fn starts_at_axis_start(view: &ViewAt<'_>, from_start: &[Seen], from_end: &[Seen
             })
             .count()
     };
-    drawn(from_start) >= drawn(from_end)
+    match drawn(from_start).cmp(&drawn(from_end)) {
+        std::cmp::Ordering::Greater => true,
+        std::cmp::Ordering::Less => false,
+        std::cmp::Ordering::Equal => t.starts_at_end != Some(true),
+    }
 }
 
 /// The body a pick is on as a view shows it.
@@ -268,6 +356,12 @@ fn shown_of<'v>(view: &'v ViewAt<'_>, pick: &ViewPick) -> Option<&'v Shown> {
 
 /// A thread's pick: its threaded face on the body `s` shows, whole.
 fn thread_pick(s: &Shown, face: FaceName) -> ViewPick {
+    drawn_pick(s, face, Drawn::Thread)
+}
+
+/// A pick of a thread's lines (`drawn`: the thread or the line across one
+/// of its ends) on its threaded face on the body `s` shows, whole.
+fn drawn_pick(s: &Shown, face: FaceName, drawn: Drawn) -> ViewPick {
     ViewPick {
         body: s.body,
         occurrence: (!s.path.is_empty()).then(|| OccurrencePath(s.path.clone())),
@@ -276,7 +370,7 @@ fn thread_pick(s: &Shown, face: FaceName) -> ViewPick {
         point: None,
         on_face: None,
         on_cut: None,
-        drawn: Some(Drawn::Thread),
+        drawn: Some(drawn),
         side: None,
         outline: None,
         extreme: None,
@@ -310,8 +404,64 @@ pub(super) fn resolve<K: Kernel>(
         })
 }
 
+/// A pick of the line across a thread's end found again (mitcad#5472): the
+/// thread on its face as the view sees it now, the line across its `end`.
+/// Why not, in words, when the thread is gone, the view does not see it
+/// from the side, or draws no line across that end (a face ends it).
+pub(super) fn resolve_end<K: Kernel>(
+    doc: &Document<K>,
+    view: &ViewAt<'_>,
+    pick: &ViewPick,
+    end: AxisEnd,
+) -> Result<Found, String> {
+    let s = shown_of(view, pick)
+        .ok_or_else(|| "the view does not show the body of the thread's end line".to_owned())?;
+    let face = pick.face.as_ref().ok_or_else(|| {
+        "the line across a thread's end is picked by its threaded face alone".to_owned()
+    })?;
+    let t = thread_on(doc, s, face).ok_or_else(|| {
+        "the thread whose end line the dimension was picked on is gone".to_owned()
+    })?;
+    let seen = seen_thread(view, s, &t).ok_or_else(|| {
+        "the view does not see the thread from the side, where its end line is drawn".to_owned()
+    })?;
+    seen.ends
+        .into_iter()
+        .find(|(at, _)| *at == end)
+        .map(|(_, found)| found)
+        .ok_or_else(|| {
+            "the view draws no line across that end of the thread: a face ends the thread there"
+                .to_owned()
+        })
+}
+
+/// Auto on the line across a thread's end alone (mitcad#5472, the same
+/// pick once or twice): the thread's dimension, as a click on its other
+/// lines makes it. None for any other picks.
+pub(super) fn end_alone<K: Kernel>(
+    doc: &Document<K>,
+    view: &ViewAt<'_>,
+    picks: &[ViewPick],
+) -> Option<Result<Chosen, String>> {
+    let first = picks.first()?;
+    if !matches!(first.drawn, Some(Drawn::ThreadEnd { .. })) || picks.iter().any(|p| p != first) {
+        return None;
+    }
+    let pick = ViewPick {
+        drawn: Some(Drawn::Thread),
+        ..first.clone()
+    };
+    Some(resolve(doc, view, &pick).map(|found| Chosen {
+        kind: AnnotationType::Diameter,
+        picks: vec![pick],
+        found: vec![found],
+        along: None,
+    }))
+}
+
 /// The threads a view draws, each as a candidate of a dimension's click
-/// with the lines the view draws for it.
+/// with the lines the view draws for it, and the lines across their ends
+/// it draws, each a candidate of its own (mitcad#5472).
 fn candidates<K: Kernel>(doc: &Document<K>, view: &ViewAt<'_>) -> Vec<(Candidate, Vec<Seen>)> {
     let threads = drawing_threads(doc);
     if threads.is_empty() {
@@ -326,6 +476,17 @@ fn candidates<K: Kernel>(doc: &Document<K>, view: &ViewAt<'_>) -> Vec<(Candidate
             let Some(seen) = seen_thread(view, s, t) else {
                 continue;
             };
+            for (end, found) in seen.ends {
+                let line = found.seen;
+                out.push((
+                    Candidate {
+                        pick: drawn_pick(s, face.clone(), Drawn::ThreadEnd { end }),
+                        found,
+                        line: None,
+                    },
+                    vec![line],
+                ));
+            }
             out.push((
                 Candidate {
                     pick: thread_pick(s, face),
@@ -342,16 +503,42 @@ fn candidates<K: Kernel>(doc: &Document<K>, view: &ViewAt<'_>) -> Vec<(Candidate
 /// Of the threads a view draws, the one with a line nearest the view
 /// point `q` within `reach` (view mm), where the view draws that line (a
 /// thread a wall hides is drawn dashed, or left out with the view's other
-/// hidden lines): how far, and its candidate.
+/// hidden lines): how far, and its candidate. The line across a thread's
+/// end (mitcad#5472) is a candidate of its own.
 pub(super) fn nearest<K: Kernel>(
     doc: &Document<K>,
     view: &ViewAt<'_>,
     q: P2,
     reach: f64,
 ) -> Option<(f64, Candidate)> {
+    nearest_of(doc, view, q, reach, |_| true)
+}
+
+/// [`nearest`] among the lines across the threads' ends alone
+/// (mitcad#5472): what a linear dimension's click takes.
+pub(super) fn nearest_end<K: Kernel>(
+    doc: &Document<K>,
+    view: &ViewAt<'_>,
+    q: P2,
+    reach: f64,
+) -> Option<(f64, Candidate)> {
+    nearest_of(doc, view, q, reach, |c| {
+        matches!(c.pick.drawn, Some(Drawn::ThreadEnd { .. }))
+    })
+}
+
+/// [`nearest`] among the candidates `keep` keeps.
+fn nearest_of<K: Kernel>(
+    doc: &Document<K>,
+    view: &ViewAt<'_>,
+    q: P2,
+    reach: f64,
+    keep: impl Fn(&Candidate) -> bool,
+) -> Option<(f64, Candidate)> {
     let near = VISIBLE_NEAR / view.placed.map.scale;
     candidates(doc, view)
         .into_iter()
+        .filter(|(c, _)| keep(c))
         .filter_map(|(c, lines)| {
             lines
                 .iter()
@@ -377,20 +564,21 @@ pub(super) fn designation<K: Kernel>(
     let [pick] = annotation.picks.as_slice() else {
         return None;
     };
-    if annotation.kind != AnnotationType::Diameter {
+    if annotation.kind != AnnotationType::Diameter || pick.drawn != Some(Drawn::Thread) {
         return None;
     }
     designation_of(doc, view, pick)
 }
 
-/// The designation of the thread a pick of a thread's lines stands for;
-/// None for any other pick, or when the thread is gone.
+/// The designation of the thread a pick of a thread's lines stands for, or
+/// of the thread whose end line it is (mitcad#5472); None for any other
+/// pick, or when the thread is gone.
 pub(super) fn designation_of<K: Kernel>(
     doc: &Document<K>,
     view: &ViewAt<'_>,
     pick: &ViewPick,
 ) -> Option<String> {
-    if pick.drawn != Some(Drawn::Thread) {
+    if !matches!(pick.drawn, Some(Drawn::Thread | Drawn::ThreadEnd { .. })) {
         return None;
     }
     thread_on(doc, shown_of(view, pick)?, pick.face.as_ref()?).map(|t| t.designation)

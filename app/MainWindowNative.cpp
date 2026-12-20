@@ -286,6 +286,13 @@ void MainWindow::createNativeWindow() {
       emit m_controller->browser()->doubleClicked(node);
     }
   };
+  // A plain click on a named view's row shows the view (mitcad#5677).
+  callbacks.treeClick = [this](const QString& key) {
+    const BrowserNode node = m_nativeNodes.value(key);
+    if (node.type == BrowserNode::Type::NamedView) {
+      emit m_controller->browser()->namedViewClicked(node);
+    }
+  };
   callbacks.rename = [this](const QString& key, const QString& name) {
     const BrowserNode node = m_nativeNodes.value(key);
     if (node.isValid()) {
@@ -1119,6 +1126,7 @@ void MainWindow::refreshNativeWindow() {
                                    row.node.type == BrowserNode::Type::ImageReference ||
                                    row.node.type == BrowserNode::Type::Decal ||
                                    (row.node.type == BrowserNode::Type::NamedView && row.node.uid.startsWith(QStringLiteral("named:"))));
+      item.clickShows = row.node.type == BrowserNode::Type::NamedView; // mitcad#5677
       item.editTitle = row.node.editName; // mitcad#2692
       item.hasVisibility = row.node.hasEye;
       // Bodies, sketches, construction and components in every mode (mitcad#295),

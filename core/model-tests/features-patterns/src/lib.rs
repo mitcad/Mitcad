@@ -68,3 +68,20 @@ mod pattern_steps_5440_tests;
 // Patterns and mirrors of a pattern with a boundary or increments
 // (mitcad#5454).
 mod pattern_of_stepped_5454_tests;
+// Join for Rectangular Pattern, Pattern on Path, Pattern at Points and
+// Table Pattern of bodies (mitcad#5483).
+mod join_operation_5483_tests;
+// Size per Step copies of holes and cuts that keep their start on the face
+// (mitcad#5626).
+mod scaled_feature_copies_5626_tests;
+// Size per Step copies of tapped, press-fit and nut-pocket holes and holes
+// with a cut scope (mitcad#5645).
+mod scaled_hole_kinds_5645_tests;
+// A pattern's own scale about where the features start on their faces
+// (`scale_about` contact, mitcad#5630).
+mod scale_about_contact_5630_tests;
+// Size per Step across the pattern only (`size_step_mode` `in_plane`,
+// mitcad#5710).
+mod in_plane_size_step_5710_tests;
+// The threads query on Size per Step copies of a tapped hole (mitcad#5684).
+mod scaled_tap_threads_5684_tests;

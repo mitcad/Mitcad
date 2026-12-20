@@ -149,3 +149,93 @@ fn a_glyph_s_edges_come_with_its_outlines() {
     assert_eq!(stored.glyphs[0].edges, vec![vec![2, 2]], "{stored:?}");
     assert!(stored.glyphs[1].edges.is_empty(), "{stored:?}");
 }
+
+/// A text embossed (mitcad#5404): the emboss's only profile is the text,
+/// selected whole (`whole`: one profile, every letter of it), so its
+/// regions are the letters, read, not guessed from the sketch before it.
+/// "AB" as two 4 x 7 mm boxes 1 mm apart in a sketch of their own, sunk
+/// 1 mm into the top of a 40 x 20 mm block: both letters are the emboss's
+/// profiles and its inputs are read (before, the emboss named no sketch:
+/// the last one before it was taken and its regions guessed).
+#[test]
+fn an_embossed_text_s_letters_are_its_profiles() {
+    let kernel = || TestKernel {
+        face_listing: true,
+        fonts: true,
+        ..TestKernel::default()
+    };
+    let base = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut reference = Document::new(kernel());
+    import_design(
+        &mut reference,
+        &timeline_dump(base.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let top = reference.bodies()[0]
+        .shape
+        .faces
+        .iter()
+        .find(|f| f.role == "end")
+        .cloned()
+        .expect("a top face");
+    let point = face_point(&top).map(|x| x / 10.0);
+    let square = |x0: f64, x1: f64| {
+        json!([[
+            [[x0, 0.0], [x1, 0.0]],
+            [[x1, 0.0], [x1, 0.7]],
+            [[x1, 0.7], [x0, 0.7]],
+            [[x0, 0.7], [x0, 0.0]]
+        ]])
+    };
+    let mut text = overlapping_letters();
+    text["index"] = json!(2);
+    text["name"] = json!("Sketch3");
+    text["detail"]["texts"][0]["position"] = json!([1.0, 0.5, 0.0]);
+    text["detail"]["texts"][0]["glyphs"] = json!([{"advance": 0.5, "contours": square(0.0, 0.4)},
+                                                  {"advance": 0.5, "contours": square(0.0, 0.4)}]);
+    let emboss = json!({"index": 3, "name": "Emboss1", "objectType": "EmbossFeature", "detail": {
+        "profile": [{"kind": "profile", "sketch": "Sketch3", "sketch_timeline_index": 2}],
+        "inputFaces": [{"kind": "face", "objectType": "BRepFace",
+            "geometry": {"type": "Plane"}, "point_on_face": point,
+            "_f3d": {"recipe": "bounded_face"}}],
+        "depth": param("d6", "-1 mm", -0.1, "mm"),
+        "horizontalDistance": param("d7", "0 mm", 0.0, "mm"),
+        "verticalDistance": param("d8", "0 mm", 0.0, "mm"),
+        "rotationAngle": param("d9", "0.0 deg", 0.0, "deg"),
+        "_f3d_text_profiles": {"texts": ["text0"], "profiles": 1, "only": true, "whole": true}}});
+    let mut items = base;
+    items.extend([text, emboss]);
+    let mut doc = Document::new(kernel());
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let item = report
+        .items
+        .iter()
+        .find(|i| i.name == "Emboss1")
+        .unwrap_or_else(|| panic!("{}", report.text()));
+    assert!(
+        matches!(item.outcome, Outcome::Parametric | Outcome::Partial),
+        "{}",
+        report.text()
+    );
+    assert_eq!(
+        item.input_provenance,
+        Some(InputProvenance::Read),
+        "{}",
+        report.text()
+    );
+    let uid: FeatureUid = item.features[0].parse().unwrap();
+    let Some(FeatureDef::Emboss(def)) = doc.feature(uid).map(|f| &f.def) else {
+        panic!("{}", report.text());
+    };
+    // The two letters, nothing else of the sketch.
+    assert_eq!(def.profiles.len(), 2, "{:?}", def.profiles);
+}

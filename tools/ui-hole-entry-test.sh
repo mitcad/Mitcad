@@ -13,7 +13,10 @@
 #      Shift+Tab goes back to Distance 2, and again to Distance 1.
 #   2. Floating: the dimensions in the view take typed values. Distance
 #      2's value clicked, 25 typed and Esc: the box closes and 20 is back.
-#      Depth's value clicked, 12 and Enter: Depth is 12 and the preview
+#      Distance 1's value clicked: Tab keeps it and opens Distance 2's box,
+#      Shift+Tab Distance 1's again, Tab Distance 2's; Tab there goes on
+#      in the panel's order to Diameter, which has no box: its field gets
+#      the keyboard (mitcad#5623). Depth's value clicked, 12 and Enter: Depth is 12 and the preview
 #      follows. Depth's again, "12 +": the box turns to the error colour,
 #      Enter is refused (the box stays, the command too), Esc puts 12 back.
 #      (A text that is no value and no name: since mitcad#3828 the box has
@@ -115,8 +118,34 @@ ui_expect_new "Value box Hole at_offset2 closed" "the box closed"
 ui_expect_new "Hole Distance 2: 20" "Distance 2 is 20 again"
 grep -q "Command Hole cancelled" <(tail -n +"$UI_MARK" "$UI_LOG") && ui_fail "Esc in the box cancelled the command"
 
+echo "--- Tab steps from box to box, then on to the panel (mitcad#5623)"
 ui_mark
-ui_step "Depth's value"                    ui_click_logged "Value box Hole depth"
+ui_step "Distance 1's value"               ui_click_logged "Value box Hole at_offset1"
+ui_expect_new "Value box Hole at_offset1 opened: 15" "Distance 1's box opens"
+ui_mark
+ui_step "Tab"                              ui_key Tab
+ui_expect_new "Value box Hole at_offset1 closed: 15" "Tab keeps Distance 1"
+ui_expect_new "Value box Hole Tab: at_offset1 -> at_offset2 (its box in the view)" "Tab goes on to Distance 2's box"
+ui_expect_new "Value box Hole at_offset2 opened: 20" "Distance 2's box opens"
+ui_mark
+ui_step "Shift+Tab"                        ui_key shift+Tab
+ui_expect_new "Value box Hole Shift+Tab: at_offset2 -> at_offset1 (its box in the view)" \
+  "Shift+Tab goes back to Distance 1's box"
+ui_expect_new "Value box Hole at_offset1 opened: 15" "Distance 1's box opens again"
+ui_mark
+ui_step "Tab again"                        ui_key Tab
+ui_expect_new "Value box Hole at_offset2 opened: 20" "Distance 2's box opens again"
+ui_mark
+ui_step "Tab from Distance 2's box"        ui_key Tab
+ui_expect_new "Value box Hole Tab: at_offset2 -> diameter (its panel field)" \
+  "Tab goes on to Diameter, which has no box in the view, in the panel's order"
+ui_expect_new "Panel Hole Tab from the 3D View: diameter" "Diameter's field has the keyboard"
+grep -q "Command Hole cancelled\|^Done Hole\|^Added 1 hole" <(tail -n +"$UI_MARK" "$UI_LOG") &&
+  ui_fail "Tab in a box ended the command"
+echo "ok   the command is still open"
+
+ui_mark
+ui_step "Depth's value"                  ui_click_logged "Value box Hole depth"
 ui_expect_new "Value box Hole depth opened: 10" "a field over the view edits the depth"
 ui_step "type 12"                          xdotool type --delay 40 -- "12"
 ui_sync

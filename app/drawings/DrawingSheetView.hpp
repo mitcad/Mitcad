@@ -72,6 +72,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <QColor>
@@ -81,6 +82,7 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLineEdit>
 #include <QLineF>
 #include <QList>
 #include <QMargins>
@@ -105,6 +107,7 @@
 class QPaintDevice;
 class QTimer;
 class QToolButton;
+class QTransform;
 
 namespace mitcad::drawings {
 
@@ -118,7 +121,8 @@ class TitleBlockEditor;
 // whatever the platform's font measures. With no width (0 or less) it is
 // as wide as the font writes it at that size. `device` is what it is
 // painted on (its metrics), the screen's when null. `bold` and `italic`: a
-// table's styled header (mitcad#5247), the text item's `bold` and `italic`.
+// table's styled header (mitcad#5247) or a styled text (mitcad#5430), the
+// text item's `bold` and `italic`.
 struct SheetTextFace {
   QFont font;
   double stretchX = 1.0; // the painter's scales for the font
@@ -288,6 +292,10 @@ public:
   // table's last border for its last column) sets the column's width. An
   // empty column: none.
   void setTableColumn(int annotation, const QString& column);
+  // The row of a custom table its panel has selected (mitcad#5430): while
+  // the table is selected alone, a drag of that row's lower border sets the
+  // row's height. -1: none.
+  void setTableRow(int annotation, int row);
   // Everything selected (mitcad#725): the views, the annotations, and how
   // many in all; nothing selected clears it.
   QList<int> selectedViews() const;
@@ -386,6 +394,11 @@ public:
   // Dimension tool's Auto with one pick, mitcad#1272): the pointer asks
   // what a click there would pick (`hoverRequested`) meanwhile.
   void setPicksWhilePlacing(bool on);
+  // The tool's place click snaps to what is drawn on the sheet
+  // (mitcad#5682: Text, Custom Table, a table once its view is picked):
+  // the pointer asks what it would snap to (`hoverRequested`) while such a
+  // click is awaited. Kept until the tool changes.
+  void setPlaceSnaps(bool on);
   // Where the clicks of a line or an arc drawn outside the model go
   // (mitcad#1272), and since mitcad#1362 a section's line's and a break's
   // sides': the view under the click (0: none; a section's or a break's
@@ -417,6 +430,10 @@ public:
   // Whether an end handle of a selected line or arc drawn outside the
   // model is dragged (mitcad#5003): it snaps as Line's clicks do.
   bool draggingSketchEnd() const;
+  // The drawn items whose end or corner is dragged (mitcad#5553): the line
+  // or arc, or a rectangle's four sides; empty while none is. Their own
+  // points are no snap of the drag.
+  QList<int> draggedSketchItems() const;
   // A drawn line's or arc's points where it is drawn now (sheet mm;
   // mitcad#5003): a line's two ends, an arc's centre, start and end; empty
   // for a circle and for anything else.
@@ -430,6 +447,10 @@ public:
   // starts where the one before ends; empty for anything else (four lines
   // drawn one by one, a rectangle that lost a side).
   QList<int> rectangleSides(int id) const;
+  // The annotations the hover marks (mitcad#5496): the one under the
+  // pointer, or the four sides of the drawn rectangle it is a side of, as
+  // a click selects them; empty over none.
+  QList<int> hoveredAnnotations() const;
   // The sides of the one drawn rectangle the selection is, else empty.
   QList<int> selectedRectangle() const;
   // A drawn rectangle's four corners after its corner `corner` is dragged
@@ -522,6 +543,11 @@ public:
   // menu, and the click is no Esc ("Drawing right-click: the tool's
   // menu"). False, or no menu given: the tool's Esc as before (mitcad#1404).
   void setToolMenu(std::function<bool(int view, const QPointF& at, const QPoint& global)> menu);
+  // A middle click (mitcad#5674: a press and release at most
+  // kRightClickPixels apart) asks `click`; true: it finished a step (Auto
+  // Re-attach on its first pick alone), logged "Drawing middle click: taken".
+  // A middle drag still pans, a middle double-click still fits.
+  void setMiddleClick(std::function<bool()> click);
   static constexpr double kHoldPixels = 4.0;
   // What covers the widget at its sides (setFitMargins).
   QMargins fitMargins() const { return m_fitMargins; }
@@ -645,6 +671,57 @@ public:
   // is new.
   void setReverseZoomReader(std::function<bool()> reader);
 
+  // 2D drafting snaps (mitcad#4738, drawings/DraftSnap.hpp): while a
+  // drafting command asks for a point and no sheet tool runs, `move`
+  // takes the pointer's moves (sheet mm, the view's millimetres per
+  // pixel), `press` a left press (its release is then no click of the
+  // sheet's, and the keys stay where they are: the command line's),
+  // `leave` the pointer leaving, and `paint` draws the snap over the
+  // sheet; `move` and `press` return whether they took the event.
+  struct DraftHooks {
+    std::function<bool(const QPointF& at, double mmPerPixel)> move;
+    std::function<bool(const QPointF& at, double mmPerPixel)> press;
+    std::function<void()> leave;
+    std::function<void(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget)> paint;
+  };
+  void setDraftHooks(DraftHooks hooks) { m_draftHooks = std::move(hooks); }
+
+  // 2D drafting on the sheet (mitcad#4737, DrawingSheetViewDraft.cpp): what
+  // `paint` draws (the paper space's entities and the model space
+  // viewports' tiles of `drafting_view`) goes into the sheet's picture over
+  // the groups' items; `paint` gets the sheet-to-widget transform (sheet
+  // millimetres, y up) and the pixels per millimetre. draftingChanged
+  // paints the picture again (its tiles changed, the sheet did not).
+  void setDraftingOverlay(std::function<void(QPainter&, const QTransform&, double)> paint);
+  void draftingChanged();
+  // The model's answer came with the sheet as it was (a drafting edit: its
+  // tiles change, setSheet's items do not): what setSheet ends (an
+  // update's marks, an edit's timing) ends, nothing is drawn again. Logs
+  // "Drawing sheet unchanged".
+  void sheetUnchanged();
+  // The drafting command line's Zoom and Pan on the sheet: a window of
+  // the sheet shown whole, a zoom about the middle (2: twice as large),
+  // what is shown moved by `by` sheet millimetres.
+  void showSheetWindow(const QRectF& window);
+  void zoomAboutMiddle(double factor);
+  void panSheetBy(const QPointF& by);
+  // What the widget shows of the sheet, in sheet millimetres (y up), and
+  // its pixels per millimetre.
+  QRectF shownSheetWindow() const;
+  double pixelsPerMillimetre() const { return m_zoom; }
+  // The sheet's background round the paper (and the Model tab's), light or
+  // dark with the palette.
+  static QColor backgroundColor(const QPalette& palette);
+  // The 2D drafting backgrounds of Preferences › Display (mitcad#5227,
+  // DraftBackground.hpp, DrawingSheetViewDraft.cpp): the paper's color
+  // (white by default) and what the sheet lies on (none: the theme's,
+  // backgroundColor); the picture painted again. The groups' ink without a
+  // color of their own and the grid's points follow the paper drawn: black
+  // on a light one, white on a dark one. On the screen only.
+  void setDraftBackgrounds(const QColor& paper, const std::optional<QColor>& surroundings);
+  QColor paperColor() const { return m_paper; }
+  QColor surroundingsColor() const;
+
 signals:
   void viewSelected(int id);
   // A view's out-of-date marker clicked (mitcad#3649).
@@ -707,6 +784,16 @@ signals:
   // setTableColumn): the table, the column's key and its new width, sheet
   // mm.
   void tableColumnResized(int id, const QString& column, double width);
+  // A custom table's selected row's lower border dragged (mitcad#5430, see
+  // setTableRow): the table, the row and its new height, sheet mm.
+  void tableRowResized(int id, int row, double height);
+  // A cell of the custom table selected alone clicked (mitcad#5430): its
+  // row and column, from 0.
+  void tableCellChosen(int id, int row, int column);
+  // A cell's text typed in place (mitcad#5430: a double-click on a custom
+  // table's cell opens a field over it; Enter or leaving it keeps the text,
+  // Esc drops it).
+  void tableCellTyped(int id, int row, int column, const QString& text);
   void annotationDeleteRequested(int id);
   // Esc: the picks so far, the tool, the selection or the drawing is done
   // (the workspace says which). Also a right click while a tool picks
@@ -762,6 +849,9 @@ protected:
   // Whether the pointer asks what a click would pick (`hoverRequested`):
   // an annotation tool's picks, a line's or an arc's snapping clicks.
   bool asksHover() const;
+  // Whether it asks it for a place click that snaps to what is drawn on
+  // the sheet (setPlaceSnaps, mitcad#5682).
+  bool asksPlaceHover() const;
   bool event(QEvent* event) override;
   void paintEvent(QPaintEvent* event) override;
   void resizeEvent(QResizeEvent* event) override;
@@ -1013,6 +1103,7 @@ private:
   std::optional<QPointF> m_previewLabelAt; // where, on the grid (mitcad#4276)
   QString m_hoverWords;    // what is under the pointer, mitcad#1691
   bool m_picksWhilePlacing = false;
+  bool m_placeSnaps = false; // setPlaceSnaps (mitcad#5682)
   std::function<std::optional<QPointF>(int, const QPointF&)> m_pointSnap;
   // Auxiliary View's edge (setEdgeLine, mitcad#5184), and the edge picked:
   // the view placed slides along the line square to it through its middle.
@@ -1066,7 +1157,8 @@ private:
     CutLeg,
     Arrow,
     TableColumn,
-    SketchEnd
+    SketchEnd,
+    TableRow
   };
   // The end handle of the one selected drawn line or arc under a sheet
   // point (mitcad#5003): its point's index in sketchPoints, -1 for none. A
@@ -1105,12 +1197,31 @@ private:
   // The selected column's borders while its table is selected alone
   // (mitcad#4758: its right border's place is logged for UI tests).
   bool tableBorder(TableBorder* border) const;
+  // The selected column's borders in each block of its table (mitcad#5522:
+  // a split table's blocks side by side, the first block's first); one
+  // for a table that is not split, none while no column is selected.
+  QList<TableBorder> tableBorders() const;
   int m_tableColumnAnnotation = 0;
   QString m_tableColumn;
   // A column's border dragged (Drag::TableColumn): where it started; the
   // pointer over such a border (its resize cursor shown).
   TableBorder m_dragBorder;
   bool m_overTableBorder = false;
+  // The selected row's lower border of the custom table setTableRow named
+  // (mitcad#5430), while that table is selected alone: the row's top in
+  // `top`, its lower border in `bottom`, the table's sides in `left` and
+  // `right` (sheet mm); false for none. Dragged as Drag::TableRow.
+  bool tableRowBorderAt(const QPointF& sheet, TableBorder* border) const;
+  bool tableRowBorder(TableBorder* border) const;
+  int m_tableRowAnnotation = 0;
+  int m_tableRow = -1;
+  bool m_overTableRow = false;
+  // The cell of a custom table under a sheet point (mitcad#5430), by the
+  // `grid` of its entry; false outside it.
+  static bool customTableCell(const SheetAnnotation& table, const QPointF& sheet, int* row, int* column);
+  // A cell's field typed in place (mitcad#5430), over the cell.
+  void editTableCell(int id, int row, int column);
+  QPointer<QLineEdit> m_cellEditor;
   // A handle of the selected section's line under a sheet point
   // (mitcad#3954): an arrow's end (Drag::Arrow), a corner of its cut
   // (Drag::CutCorner; an offset section's ends only) or the middle of an
@@ -1177,6 +1288,8 @@ private:
   void holdStill();
   std::function<bool(int, const QPointF&, const QPoint&)> m_pickHold;
   std::function<bool(int, const QPointF&, const QPoint&)> m_toolMenu; // setToolMenu, mitcad#4285
+  std::function<bool()> m_middleClick;                                // setMiddleClick, mitcad#5674
+  QPointF m_middlePressAt;                                            // widget px
   QTimer* m_holdTimer = nullptr;
   QPointF m_holdAt;
   bool m_holdArmed = false;
@@ -1202,6 +1315,19 @@ private:
   // and the value logged last (none yet: nothing logged).
   std::function<bool()> m_reverseZoom;
   std::optional<bool> m_loggedReverseZoom;
+
+  // 2D drafting snaps (setDraftHooks, mitcad#4738) and whether the left
+  // press was theirs.
+  DraftHooks m_draftHooks;
+  bool m_draftPressed = false;
+
+  // 2D drafting over the sheet (mitcad#4737, setDraftingOverlay).
+  std::function<void(QPainter&, const QTransform&, double)> m_draftingOverlay;
+
+  // The paper's color and what the sheet lies on (setDraftBackgrounds,
+  // mitcad#5227).
+  QColor m_paper = QColor(Qt::white);
+  std::optional<QColor> m_surroundings;
 };
 
 } // namespace mitcad::drawings

@@ -5,7 +5,8 @@
 # check-all sources: tools/ui-scripts/start-action-fixture.mitcad-ui tools/ui-scripts/start-action-open-last.mitcad-ui
 # check-all sources: tools/ui-scripts/start-action-missing.mitcad-ui tools/ui-scripts/start-action-no-history.mitcad-ui
 # check-all sources: tools/ui-scripts/start-action-browse.mitcad-ui tools/ui-scripts/start-action-new-design.mitcad-ui
-# check-all sources: tools/ui-scripts/start-action-explicit.mitcad-ui tools/cli
+# check-all sources: tools/ui-scripts/start-action-explicit.mitcad-ui tools/ui-scripts/start-action-show-page.mitcad-ui
+# check-all sources: app/framework/TestDriverDocuments.cpp tools/cli
 # Preferences › General › Start action (mitcad#3546, GitHub
 # mitcad/Mitcad#1198): what an ordinary launch does after the Start page
 # shows, one launch per step with the same user's settings:
@@ -18,6 +19,7 @@
 #   browse      Browse for a file: Open's file dialog, canceled: the page
 #   new-design  New design, in the Docked layout: a new design, the page left
 #   explicit    a launch that opens a file: the action does not run
+#   show-page   Show Start page: no design tab, a Start title, both layouts
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-start-action-test.sh
 set -uo pipefail
@@ -68,4 +70,6 @@ run_script new-design start-action-new-design.mitcad-ui --chrome=docked
 ui_expect_log 'Start action: new_design' 'New design: a new design at launch (Docked)'
 run_script explicit start-action-explicit.mitcad-ui --chrome=floating --open "$work/moved.mitcad"
 ui_expect_log 'Start page at launch: off (a file opens)' 'A file given at launch: no Start page, no action'
+run_script show-page-floating start-action-show-page.mitcad-ui --chrome=floating
+run_script show-page-docked start-action-show-page.mitcad-ui --chrome=docked
 ui_finish 'UI Start action at launch'

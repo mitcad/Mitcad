@@ -699,3 +699,120 @@ fn the_section_k_factor_places_an_axis_rolls_neutral_radius() {
     let radius = e["neutral_radius"].as_f64().unwrap();
     assert!(close(radius, 50.0 + 0.85 * 2.0), "{radius}");
 }
+
+/// A flat region of a roll (mitcad#5356): a line of the profile at right
+/// angles to the axis turns in one plane, its front and its back planes
+/// across the axis. A sketch on either cuts towards the other; one between
+/// them or in another plane is refused.
+#[test]
+fn a_sketch_on_a_flat_region_cuts_through_it() {
+    // A line from r 20 out to r 60 at h 0 about the y axis, the material
+    // on its right (-h): the front at y 0, the back at y -2.
+    let r = RolledEmbedding {
+        centre: [0.0; 3],
+        axis: [0.0, 1.0, 0.0],
+        radial_start: [1.0, 0.0, 0.0],
+        angular_direction: [0.0, 0.0, 1.0],
+        angle_extent: FRAC_PI_2,
+        neutral_radius: 40.0,
+        pieces: vec![RolledPiece {
+            start: [20.0, 0.0],
+            end: [60.0, 0.0],
+            centre: None,
+            sweep: 0.0,
+            from: 0.0,
+            to: 40.0,
+        }],
+        material_left: false,
+        k_factor: 0.5,
+        path: Vec::new(),
+    };
+    let frame = |y: f64| SketchFrame {
+        origin: [5.0, y, 7.0],
+        x_axis: [1.0, 0.0, 0.0],
+        y_axis: [0.0, 0.0, 1.0],
+    };
+    assert_eq!(flat_side(&r, &frame(0.0), 2.0), Some([0.0, -1.0, 0.0]));
+    assert_eq!(flat_side(&r, &frame(-2.0), 2.0), Some([0.0, 1.0, 0.0]));
+    assert_eq!(flat_side(&r, &frame(-1.0), 2.0), None);
+    assert_eq!(flat_side(&r, &SketchFrame::XY, 2.0), None);
+    // A line along the axis turns into a cylinder: no flat region.
+    let cylinder = RolledEmbedding {
+        pieces: vec![RolledPiece {
+            start: [50.0, 0.0],
+            end: [50.0, 40.0],
+            centre: None,
+            sweep: 0.0,
+            from: 0.0,
+            to: 40.0,
+        }],
+        ..r
+    };
+    assert_eq!(flat_side(&cylinder, &frame(0.0), 2.0), None);
+}
+
+/// The faces of a roll's body named after the front's and the back's
+/// curves of its section pick its panel (mitcad#5356: Sheet Cut's Face and
+/// the Flat Pattern's Fixed Face take them); the line across the
+/// profile's end is a wall, no surface.
+#[test]
+fn a_rolls_front_and_back_faces_pick_its_panel() {
+    let mut doc = Document::new(MockKernel::default());
+    let rules = doc
+        .add_feature(
+            &def(
+                json!({"type": "sheet_rules", "thickness": 2, "bend_radius": 3,
+                "allowance": {"type": "k_factor", "k": 0.5}, "reference_side": "front",
+                "bend_relief": {"type": "rectangular", "width": 2, "depth": 3},
+                "corner_relief": {"type": "round", "width": 2, "depth": 3}}),
+            ),
+            None,
+        )
+        .unwrap();
+    let sketch = doc
+        .add_feature(
+            &def(json!({"type": "sketch", "plane": "xy",
+               "entities": [{"id": "p1", "type": "point", "at": [0, 0]},
+                            {"id": "p2", "type": "point", "at": [0, 40]},
+                            {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
+                            {"id": "p4", "type": "point", "at": [50, 0]},
+                            {"id": "p5", "type": "point", "at": [50, 40]},
+                            {"id": "c6", "type": "line", "start": "p4", "end": "p5"}]})),
+            None,
+        )
+        .unwrap();
+    let added = doc
+        .add_feature(
+            &def(
+                json!({"type": "sheet_contour_roll", "rules": rules.uid.to_string(),
+                        "sketch": sketch.uid.to_string(), "curves": ["c6"], "axis": "c3",
+                        "angle": FRAC_PI_2}),
+            ),
+            None,
+        )
+        .unwrap();
+    let body = crate::ids::BodyUid::new(added.uid, 0);
+    // One line: c1 the front, c2 across its end, c3 the back, c4 across
+    // its start.
+    for k in [1, 3] {
+        let face = format!("{}:side(c{k})", added.uid);
+        let answer = doc
+            .sheet_reference_json(body, Some(&face), None, None)
+            .unwrap();
+        assert_eq!(answer["domain"]["kind"], "panel", "{answer}");
+        assert_eq!(
+            answer["domain"]["id"]["feature"],
+            json!(added.uid),
+            "{answer}"
+        );
+        assert_eq!(answer["domain"]["id"]["slot"], 0, "{answer}");
+    }
+    for k in [2, 4] {
+        let face = format!("{}:side(c{k})", added.uid);
+        assert!(
+            doc.sheet_reference_json(body, Some(&face), None, None)
+                .is_err(),
+            "{face}"
+        );
+    }
+}

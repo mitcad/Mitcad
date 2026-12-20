@@ -165,6 +165,11 @@ pub struct Occurrence {
     /// it when the file was saved.
     #[serde(default)]
     pub expressed_moves: Vec<Value>,
+    /// Where it stood before the timeline's captured positions moved it
+    /// (format 69, `capture-position-timeline`); `transform` is where they
+    /// leave it.
+    #[serde(default)]
+    pub base_transform: Option<Mat>,
 }
 
 fn identity() -> Mat {
@@ -305,6 +310,7 @@ impl Design {
                 transform: IDENTITY,
                 grounded: false,
                 expressed_moves: Vec::new(),
+                base_transform: None,
             });
         }
     }

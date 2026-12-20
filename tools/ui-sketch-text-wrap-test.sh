@@ -11,7 +11,8 @@
 # frame dragged with the Text tool and a long text typed, its lines within
 # the frame; Edit Text's Height, a frame corner dragged, Wrap in Frame off
 # and on, and a line break typed in Edit Text's Text box; the saved sketch
-# has the text in two lines, wrapped.
+# has the text in two lines, wrapped; then Edit Text's Line Spacing, Width
+# Scale (%), Frame Margin and Fit to Frame are kept with it (mitcad#5708).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-text-wrap-test.sh

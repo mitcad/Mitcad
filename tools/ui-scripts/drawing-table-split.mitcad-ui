@@ -1,0 +1,351 @@
+# SPDX-License-Identifier: MIT
+# A drawing table split into blocks side by side through its panel
+# (mitcad#5596; the panel rows of mitcad#5522) on drawing-table-columns.json:
+# a Bill of Materials of two rows (Component1 x2, Component2 x1) in the
+# drawing panel at its least width (230 px set before the drawing is
+# opened: since mitcad#5543 a fresh configuration's panel is 280 px wide).
+# Run in the layout the wrapper starts (Docked and Floating).
+#   0. The table selected, Split After Rows blank (None): Repeat Header,
+#      Split Direction and Split Gap (mm) are not shown, the sheet draws one
+#      block. The widths of the panel's other rows are kept.
+#   1. Split After Rows 1: the three rows shown, the sheet draws two blocks,
+#      the second left of the first, sharing its border line.
+#   2. Repeat Header off: the second block without its header row, as high
+#      as its one row, hanging from the first block's top.
+#   3. Split Direction Right: the second block right of the first; Ctrl+Z
+#      brings Left back.
+#   4. Split Gap (mm) 5: the second block apart from the first, its columns
+#      as wide as before.
+#   5. QTY selected in Column Order; its right border dragged in the second
+#      block: QTY as wide in every block, the table not moved.
+#   6. Split After Rows cleared: one block again, the three rows gone.
+# Each change is one undo step: Ctrl+Z (with the sheet holding the
+# keyboard, so that a text field does not take it) brings back the
+# setting before, Redo the change. The panel's other rows keep their
+# widths throughout. The sheet's lines: "Drawing table 1 split into 2
+# blocks: x <left> to <right>, y <bottom> to <top>; …" (the first block's
+# first) and "Drawing table 1 block <n> widths: <mm> | …".
+# Run by tools/ui-drawing-table-split-test.sh (Linux),
+# tools/ui-windows-drawing-table-split-test.ps1 (Windows) and
+# tools/ui-macos-drawing-table-split-test.sh (macOS).
+expect-ever 'View area' 30
+set-setting drawings/panelWidth 230
+wait-idle
+# The browser opens folded or expanded by the layout's height, and a row
+# logged before it folds is stale: the rows folded by Collapse All, then
+# the Drawings folder opened to reach Drawing1's row.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Drawings at '
+wait-log '^Browser Root/Drawings/Drawing1 at ' 20
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing annotations drawn: 1 = 1 Component1 x2; 2 Component2 x1$'
+wait-log '^Drawing table 1 header drawn: row top, plain; grid from [0-9.-]+ to [0-9.-]+ mm$'
+# The table in one block at the start: its grid's bottom and top.
+capture one_bottom '^Drawing table 1 header drawn: row top, plain; grid from ([0-9.-]+) to [0-9.-]+ mm$'
+capture one_top '^Drawing table 1 header drawn: row top, plain; grid from [0-9.-]+ to ([0-9.-]+) mm$'
+expect-never '^Drawing table 1 (split into|block [0-9]+ widths)'
+wait-log '^Drawing annotation 1 at '
+wait-idle
+sleep 300
+
+# 0. The table selected, in the narrow panel: Split After Rows blank, the
+# rows under it left out.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected$'
+wait-idle
+wait-log '^Drawing panel width 230$'
+reveal-widget drawingTableSplitRows
+wait-idle
+wait-log '^Drawing panel drawingTableSplitRows at '
+wait-log '^Drawing panel overlaps: none$'
+expect-widget-property drawingTableSplitRows text ''
+expect-widget-property drawingTableSplitRows placeholderText None
+expect-no-widget drawingTableRepeatHeader
+expect-no-widget drawingTableSplitSide
+expect-no-widget drawingTableSplitGap
+expect-never '^Drawing table 1 (split into|block [0-9]+ widths)'
+# The widths of the panel's other rows, kept while the split's rows come
+# and go.
+capture-widget-property sort_width drawingTableSort width
+capture-widget-property order_width drawingTableColumnOrder width
+capture-widget-property title_width drawingTableTitle width
+capture-widget-property header_row_width drawingTableHeaderRow width
+capture-widget-property row_height_width drawingTableRowHeight width
+capture-widget-property split_rows_width drawingTableSplitRows width
+capture-undo-depth start
+
+# 1. Split After Rows 1: two blocks, the second left of the first (Split
+# Direction's default), the two sharing a border line, each a header row
+# and one row (Repeat Header's default).
+reveal-widget drawingTableSplitRows
+wait-idle
+mark
+focus-widget drawingTableSplitRows
+key ctrl+a
+type '1'
+key Return
+wait-log '^Drawing table 1 split_rows 1$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"table":\{"split_rows":1\})'
+wait-log '^Drawing table 1 split into 2 blocks: x ([0-9.-]+) to [0-9.-]+, y ([0-9.-]+) to ([0-9.-]+); x [0-9.-]+ to \1, y \2 to \3$'
+expect-no-log '^Drawing command refused'
+capture split_line '^(Drawing table 1 split into 2 blocks: .*)$'
+capture first_block '^Drawing table 1 split into 2 blocks: (x [^;]*); '
+capture first_left '^Drawing table 1 split into 2 blocks: x ([0-9.-]+) to '
+capture first_right '^Drawing table 1 split into 2 blocks: x [0-9.-]+ to ([0-9.-]+), '
+capture second_x '^Drawing table 1 split into 2 blocks: x [^;]*; x ([0-9.-]+ to [0-9.-]+), y '
+capture second_bottom '^Drawing table 1 split into 2 blocks: x [^;]*; x [^,]*, y ([0-9.-]+) to '
+capture second_top '^Drawing table 1 split into 2 blocks: x [^;]*; x [^,]*, y [0-9.-]+ to ([0-9.-]+)$'
+# Each block's columns as wide as the other's.
+wait-log '^Drawing table 1 block 1 widths: [0-9.]+( [|] [0-9.]+){4}$'
+capture block_widths '^Drawing table 1 block 1 widths: (.*)$'
+wait-log '^Drawing table 1 block 2 widths: ${block_widths:re}$'
+# The first block keeps the table's place: it starts where the one block
+# did, only shorter.
+expect-less ${one_bottom} ${second_bottom}
+wait-idle
+expect-undo-depth ${start} 1
+# The panel filled again: the three rows under Split After Rows, at their
+# defaults; nothing overlaps, the other rows as wide as before.
+reveal-widget drawingTableSplitGap
+wait-idle
+expect-widget-property drawingTableSplitRows text 1
+expect-widget-property drawingTableRepeatHeader checked true
+expect-widget-property drawingTableSplitSide currentText Left
+expect-widget-property drawingTableSplitGap text ''
+expect-widget-property drawingTableSplitGap placeholderText 0
+expect-widgets-in-order drawingTableSplitRows drawingTableRepeatHeader drawingTableSplitSide drawingTableSplitGap
+wait-log '^Drawing panel overlaps: none$'
+# (A label of the three rows longer than the label column may be wraps at
+# its most, 45 % of the form, and may widen the column by a pixel or two:
+# the other fields that much narrower, mitcad#5501.)
+capture-widget-property sort_now drawingTableSort width
+expect-near ${sort_now} ${sort_width} 0 2
+capture-widget-property order_now drawingTableColumnOrder width
+expect-near ${order_now} ${order_width} 0 2
+capture-widget-property title_now drawingTableTitle width
+expect-near ${title_now} ${title_width} 0 2
+capture-widget-property header_row_now drawingTableHeaderRow width
+expect-near ${header_row_now} ${header_row_width} 0 2
+capture-widget-property row_height_now drawingTableRowHeight width
+expect-near ${row_height_now} ${row_height_width} 0 2
+capture-widget-property split_rows_now drawingTableSplitRows width
+expect-near ${split_rows_now} ${split_rows_width} 0 2
+# Ctrl+Z: one block, Split After Rows blank, the three rows gone.
+focus-widget drawingSheet
+mark
+key ctrl+z
+wait-log '^Drawing table 1 header drawn: row top, plain; grid from ${one_bottom:re} to ${one_top:re} mm$'
+expect-no-log '^Drawing table 1 (split into|block [0-9]+ widths)'
+wait-idle
+expect-undo-depth ${start} 0
+expect-widget-property drawingTableSplitRows text ''
+expect-no-widget drawingTableRepeatHeader
+expect-no-widget drawingTableSplitSide
+expect-no-widget drawingTableSplitGap
+mark
+command edit.redo
+wait-log '^${split_line:re}$'
+wait-idle
+expect-undo-depth ${start} 1
+expect-widget-property drawingTableSplitRows text 1
+
+# 2. Repeat Header off: the second block without its header row, from the
+# same top, as wide and where it was.
+reveal-widget drawingTableRepeatHeader
+wait-idle
+mark
+click-logged '^Drawing panel drawingTableRepeatHeader at '
+wait-log '^Drawing table 1 repeat_header off$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"table":\{"repeat_header":false\})'
+wait-log '^Drawing table 1 split into 2 blocks: ${first_block:re}; x ${second_x:re}, y (?!${second_bottom:re} )[0-9.-]+ to ${second_top:re}$'
+expect-no-log '^Drawing command refused'
+capture bare_line '^(Drawing table 1 split into 2 blocks: .*)$'
+capture bare_bottom '^Drawing table 1 split into 2 blocks: x [^;]*; x [^,]*, y ([0-9.-]+) to '
+expect-less ${second_bottom} ${bare_bottom}
+wait-idle
+expect-undo-depth ${start} 2
+expect-widget-property drawingTableRepeatHeader checked false
+focus-widget drawingSheet
+mark
+key ctrl+z
+wait-log '^${split_line:re}$'
+wait-idle
+expect-undo-depth ${start} 1
+expect-widget-property drawingTableRepeatHeader checked true
+mark
+command edit.redo
+wait-log '^${bare_line:re}$'
+wait-idle
+expect-undo-depth ${start} 2
+expect-widget-property drawingTableRepeatHeader checked false
+
+# 3. Split Direction Right: the second block starts where the first ends.
+reveal-widget drawingTableSplitSide
+wait-idle
+mark
+qt-choice drawingTableSplitSide Right
+wait-log '^Drawing table 1 split_side right$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"table":\{"split_side":"right"\})'
+wait-log '^Drawing table 1 split into 2 blocks: ${first_block:re}; x ${first_right:re} to [0-9.-]+, y ${bare_bottom:re} to ${second_top:re}$'
+wait-log '^Drawing table 1 block 2 widths: ${block_widths:re}$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 3
+expect-widget-property drawingTableSplitSide currentText Right
+# Ctrl+Z: Left again, the second block where it was.
+focus-widget drawingSheet
+mark
+key ctrl+z
+wait-log '^${bare_line:re}$'
+wait-idle
+expect-undo-depth ${start} 2
+expect-widget-property drawingTableSplitSide currentText Left
+
+# 4. Split Gap (mm) 5: the second block left of the first, apart from it,
+# its columns as wide as before.
+reveal-widget drawingTableSplitGap
+wait-idle
+mark
+focus-widget drawingTableSplitGap
+key ctrl+a
+type '5'
+key Return
+wait-log '^Drawing table 1 split_gap 5$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"table":\{"split_gap":5\})'
+wait-log '^Drawing table 1 split into 2 blocks: ${first_block:re}; x [0-9.-]+ to (?!${first_left:re},)[0-9.-]+, y ${bare_bottom:re} to ${second_top:re}$'
+wait-log '^Drawing table 1 block 2 widths: ${block_widths:re}$'
+expect-no-log '^Drawing command refused'
+capture gap_line '^(Drawing table 1 split into 2 blocks: .*)$'
+capture gap_right '^Drawing table 1 split into 2 blocks: x [^;]*; x [0-9.-]+ to ([0-9.-]+), '
+expect-less ${gap_right} ${first_left}
+wait-idle
+expect-undo-depth ${start} 3
+expect-widget-property drawingTableSplitGap text 5
+focus-widget drawingSheet
+mark
+key ctrl+z
+wait-log '^${bare_line:re}$'
+wait-idle
+expect-undo-depth ${start} 2
+expect-widget-property drawingTableSplitGap text ''
+mark
+command edit.redo
+wait-log '^${gap_line:re}$'
+wait-log '^Drawing table 1 block 2 widths: ${block_widths:re}$'
+capture start_quantity '^Drawing table 1 block 1 widths: [0-9.]+ [|] ([0-9.]+) [|] '
+wait-idle
+expect-undo-depth ${start} 3
+expect-widget-property drawingTableSplitGap text 5
+# The other rows still as wide as before the split (within the label
+# column's pixel or two, above).
+capture-widget-property sort_now drawingTableSort width
+expect-near ${sort_now} ${sort_width} 0 2
+capture-widget-property order_now drawingTableColumnOrder width
+expect-near ${order_now} ${order_width} 0 2
+capture-widget-property title_now drawingTableTitle width
+expect-near ${title_now} ${title_width} 0 2
+capture-widget-property header_row_now drawingTableHeaderRow width
+expect-near ${header_row_now} ${header_row_width} 0 2
+capture-widget-property row_height_now drawingTableRowHeight width
+expect-near ${row_height_now} ${row_height_width} 0 2
+capture-widget-property split_rows_now drawingTableSplitRows width
+expect-near ${split_rows_now} ${split_rows_width} 0 2
+
+# 5. QTY selected in Column Order; its right border in the second block
+# dragged 40 pixels to the right: QTY wider in both blocks, one step.
+reveal-widget drawingTableColumnOrder
+wait-idle
+mark
+click-logged '^Drawing panel drawingTableColumnOrder row QTY at '
+wait-log '^Drawing table 1 column quantity selected$'
+wait-log '^Drawing table 1 column quantity border in block 2 at '
+wait-idle
+expect-undo-depth ${start} 3
+mark
+drag-from '^Drawing table 1 column quantity border in block 2 at ' 40 0
+wait-log '^Drawing table 1 column quantity dragged to [0-9.]+ mm$'
+capture dragged '^Drawing table 1 column quantity dragged to ([0-9.]+) mm$'
+expect-less ${start_quantity} ${dragged}
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"column_formats":\{"quantity":\{"width":)'
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "QTY" left ${dragged:re} [|] '
+# QTY as wide in both blocks, the other columns as they were.
+wait-log '^Drawing table 1 block 1 widths: [0-9.]+ [|] ${dragged:re} [|] '
+capture dragged_widths '^Drawing table 1 block 1 widths: (.*)$'
+wait-log '^Drawing table 1 block 2 widths: ${dragged_widths:re}$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 4
+# The table stayed where it was: the drag on its border moved no item.
+expect-no-log '^Drawing annotation moved: '
+wait-log '^Drawing table 1 split into 2 blocks: x ${first_left:re} to '
+focus-widget drawingSheet
+mark
+key ctrl+z
+wait-log '^${gap_line:re}$'
+wait-log '^Drawing table 1 block 1 widths: ${block_widths:re}$'
+wait-log '^Drawing table 1 block 2 widths: ${block_widths:re}$'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+command edit.redo
+wait-log '^Drawing table 1 block 1 widths: ${dragged_widths:re}$'
+wait-log '^Drawing table 1 block 2 widths: ${dragged_widths:re}$'
+wait-idle
+expect-undo-depth ${start} 4
+
+# 6. Split After Rows cleared: one block again (QTY as wide as dragged),
+# the three rows gone, the other rows as wide as before.
+reveal-widget drawingTableSplitRows
+wait-idle
+mark
+focus-widget drawingTableSplitRows
+key ctrl+a
+key Backspace
+key Return
+wait-log '^Drawing table 1 split_rows none$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"table":\{"split_rows":null\})'
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "QTY" left ${dragged:re} [|] '
+wait-log '^Drawing table 1 header drawn: row top, plain; grid from ${one_bottom:re} to ${one_top:re} mm$'
+expect-no-log '^Drawing table 1 (split into|block [0-9]+ widths)'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 5
+expect-widget-property drawingTableSplitRows text ''
+expect-no-widget drawingTableRepeatHeader
+expect-no-widget drawingTableSplitSide
+expect-no-widget drawingTableSplitGap
+wait-log '^Drawing panel overlaps: none$'
+expect-widget-property drawingTableSort width ${sort_width}
+expect-widget-property drawingTableColumnOrder width ${order_width}
+expect-widget-property drawingTableTitle width ${title_width}
+expect-widget-property drawingTableHeaderRow width ${header_row_width}
+expect-widget-property drawingTableRowHeight width ${row_height_width}
+expect-widget-property drawingTableSplitRows width ${split_rows_width}
+# Ctrl+Z: the two blocks and their rows back; Redo: one block.
+focus-widget drawingSheet
+mark
+key ctrl+z
+wait-log '^Drawing table 1 split into 2 blocks: x ${first_left:re} to '
+wait-log '^Drawing table 1 block 2 widths: ${dragged_widths:re}$'
+wait-idle
+expect-undo-depth ${start} 4
+expect-widget-property drawingTableSplitRows text 1
+expect-widget-property drawingTableSplitGap text 5
+mark
+command edit.redo
+wait-log '^Drawing table 1 header drawn: row top, plain; grid from ${one_bottom:re} to ${one_top:re} mm$'
+expect-no-log '^Drawing table 1 (split into|block [0-9]+ widths)'
+wait-idle
+expect-undo-depth ${start} 5
+expect-no-widget drawingTableSplitGap
+expect-no-log '^Drawing command refused'

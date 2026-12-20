@@ -376,6 +376,25 @@ struct Call {
     result: Option<Value>,
 }
 
+/// The fields of an OpenAI-compatible tool call that are the service's own
+/// and go back unchanged on that call in the next requests: `extra_content`
+/// carries a Gemini model's `google.thought_signature`, which the service
+/// requires back on the call it came with (mitcad#5707).
+const KEPT_CALL_FIELDS: [&str; 1] = ["extra_content"];
+
+/// One tool call of an OpenAI-compatible answer as its chunks come.
+#[derive(Default)]
+struct StreamedCall {
+    /// Its index in the answer (the chunks name it).
+    index: u64,
+    id: String,
+    name: String,
+    arguments: String,
+    /// Its fields of [`KEPT_CALL_FIELDS`], merged across its chunks: never
+    /// in the call's input or a panel event, and never another call's.
+    kept: Map<String, Value>,
+}
+
 /// The answer being streamed.
 #[derive(Default)]
 struct Answer {
@@ -391,10 +410,9 @@ struct Answer {
     inputs: HashMap<usize, String>,
     stop_reason: String,
     complete: bool,
-    // An OpenAI-compatible answer: its text and calls (index, id, name,
-    // arguments).
+    // An OpenAI-compatible answer: its text and calls.
     text: String,
-    calls: Vec<(u64, String, String, String)>,
+    calls: Vec<StreamedCall>,
     finish: String,
     // An error the stream itself carried.
     error: Option<(String, Value)>,
@@ -1198,7 +1216,14 @@ impl ApiStream {
     fn openai_answered(&mut self, answer: Answer) -> Vec<Value> {
         let mut calls = Vec::new();
         let mut listed = Vec::new();
-        for (index, (_, id, name, arguments)) in answer.calls.iter().enumerate() {
+        for (index, streamed) in answer.calls.iter().enumerate() {
+            let StreamedCall {
+                id,
+                name,
+                arguments,
+                kept,
+                ..
+            } = streamed;
             let id = if id.is_empty() {
                 format!("call_{}_{index}", answer.id)
             } else {
@@ -1216,8 +1241,16 @@ impl ApiStream {
                     Some("The call's arguments were not a JSON object.".to_owned()),
                 ),
             };
-            listed.push(json!({"id": id, "type": "function",
-                               "function": {"name": name, "arguments": arguments}}));
+            // The call as the conversation keeps it: the service's own fields
+            // (a thought signature) in their place on this call only.
+            let mut entry = kept.clone();
+            entry.insert("id".to_owned(), json!(id));
+            entry.insert("type".to_owned(), json!("function"));
+            entry.insert(
+                "function".to_owned(),
+                json!({"name": name, "arguments": arguments}),
+            );
+            listed.push(Value::Object(entry));
             calls.push(Call {
                 id,
                 name: cut(name, 100),
@@ -1792,15 +1825,16 @@ fn openai_event(answer: &mut Answer, data: &str) -> Vec<Value> {
             .get("index")
             .and_then(Value::as_u64)
             .unwrap_or(position as u64);
-        let slot = match answer.calls.iter().position(|entry| entry.0 == index) {
+        let slot = match answer.calls.iter().position(|entry| entry.index == index) {
             Some(slot) => slot,
             None => {
                 if answer.calls.len() >= 64 {
                     continue;
                 }
-                answer
-                    .calls
-                    .push((index, String::new(), String::new(), String::new()));
+                answer.calls.push(StreamedCall {
+                    index,
+                    ..StreamedCall::default()
+                });
                 answer.calls.len() - 1
             }
         };
@@ -1808,26 +1842,57 @@ fn openai_event(answer: &mut Answer, data: &str) -> Vec<Value> {
         if let Some(id) = call.get("id").and_then(Value::as_str)
             && !id.is_empty()
         {
-            entry.1 = id.to_owned();
+            entry.id = id.to_owned();
         }
         let function = call.get("function").unwrap_or(&Value::Null);
         if let Some(name) = function.get("name").and_then(Value::as_str) {
-            entry.2.push_str(name);
+            entry.name.push_str(name);
         }
         match function.get("arguments") {
             Some(Value::String(piece)) => {
-                if entry.3.len() + piece.len() < MAX_EVENT_DATA {
-                    entry.3.push_str(piece);
+                if entry.arguments.len() + piece.len() < MAX_EVENT_DATA {
+                    entry.arguments.push_str(piece);
                 }
             }
-            Some(object @ Value::Object(_)) => entry.3 = object.to_string(),
+            Some(object @ Value::Object(_)) => entry.arguments = object.to_string(),
             _ => {}
+        }
+        for field in KEPT_CALL_FIELDS {
+            let Some(piece) = call.get(field).filter(|piece| !piece.is_null()) else {
+                continue;
+            };
+            if piece.to_string().len() >= MAX_EVENT_DATA {
+                continue;
+            }
+            merge_kept(
+                entry.kept.entry(field.to_owned()).or_insert(Value::Null),
+                piece,
+            );
         }
     }
     if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
         answer.finish = cut(reason, 60);
     }
     events
+}
+
+/// A later chunk's piece of a call's kept field: objects join key by key
+/// (the nesting stays as the service sent it), any other value is the one
+/// the chunk gives; a null leaves what is kept. Opaque values such as a
+/// thought signature are never changed or made up.
+fn merge_kept(kept: &mut Value, piece: &Value) {
+    match (kept, piece) {
+        (Value::Object(kept), Value::Object(piece)) => {
+            for (key, value) in piece {
+                if value.is_null() {
+                    continue;
+                }
+                merge_kept(kept.entry(key.clone()).or_insert(Value::Null), value);
+            }
+        }
+        (_, Value::Null) => {}
+        (kept, piece) => *kept = piece.clone(),
+    }
 }
 
 /// A kept conversation without its pictures (the View's picture, the

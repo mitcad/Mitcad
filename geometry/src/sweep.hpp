@@ -50,8 +50,11 @@ std::vector<SweepFace> region_faces(const std::string& feature, const Frame& fra
                                     const std::vector<Region>& regions);
 
 // Touching faces merged into one, as when several profiles of a sketch
-// are swept together; the edges they shared disappear.
-std::vector<SweepFace> merged(const std::vector<SweepFace>& faces);
+// are swept together; the edges they shared disappear. With `join_edges`
+// the edges that then continue each other in their tangents are joined
+// too; without it (mitcad#5615) every edge left stays as it was, for the
+// caller to join what it should.
+std::vector<SweepFace> merged(const std::vector<SweepFace>& faces, bool join_edges = true);
 
 // The walls of a thin extrusion along the regions' loops: one face per loop,
 // edges sweeping <feature>:outer(<segment>) on side 1 and

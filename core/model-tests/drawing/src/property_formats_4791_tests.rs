@@ -221,13 +221,17 @@ fn a_length_with_its_own_decimals_shows_them_wherever_it_is_filled_in() {
     );
     assert_eq!(shown(&doc, "C1", "Power")["text"], "2.00 kW");
 
-    // Refused in words: a text, more than six.
+    // Refused in words: a date (a text has decimals of its own since
+    // mitcad#5675), more than six.
     let error = refused(
         &mut doc,
-        json!({"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Finish",
-               "value": "Zinc", "decimals": 1}),
+        json!({"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Made",
+               "type": "date", "value": "2026-01-01", "decimals": 1}),
     );
-    assert!(error.contains("only numbers and quantities"), "{error}");
+    assert!(
+        error.contains("only numbers, quantities and texts"),
+        "{error}"
+    );
     let error = refused(
         &mut doc,
         json!({"cmd": "set_property", "owner": "C1", "set": "Sizes", "key": "Gauge",
@@ -281,10 +285,11 @@ fn the_thousands_separator_groups_a_mass_and_leaves_its_edit_and_csv_plain() {
     assert_eq!(mass["text"], "1,234.500 kg", "{mass}");
     assert_eq!(mass["edit_text"], "1234.5 kg", "{mass}");
     assert_eq!(mass["value"], 1234.5, "{mass}");
-    // A reference to it, and values below 1000 as they were.
+    // A reference to it, and values below 1000 as they were; a length on
+    // Automatic with the design's 3 decimals (mitcad#5675).
     assert_eq!(shown(&doc, "C1", "Weight")["text"], "1,234.500 kg");
     assert_eq!(shown(&doc, "C1", "Gauge")["text"], "12.5 mm");
-    assert_eq!(shown(&doc, "C1", "Width")["text"], "12.46 mm");
+    assert_eq!(shown(&doc, "C1", "Width")["text"], "12.460 mm");
     // The title block and the drawing's parts list.
     assert_eq!(field(&doc, "MASS"), "1,234.500 kg");
     let drawn = texts(&doc);

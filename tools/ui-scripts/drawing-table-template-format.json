@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-table-template-format.mitcad-ui (mitcad#5676): Component1 (30 x 20 x 5) and Component2 (10 x 10 x 10), Drawing1 (D1, A3, ISO) with their top view and two Bills of Materials: annotation 1 formatted (the columns quantity, item and name, headed QTD, ITEM and NOME, 20, 20 and 50 mm wide, the quantity centred, the header row at the bottom in Bold), annotation 2 as the tool places one (its upper left corner at 30,230)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 30, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 5}, "operation": "new_component"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [0, 30], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 10}, "operation": "new_component"}},
+  {"cmd": "add_drawing", "size": "A3", "template": "iso"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 0, "type": "base", "direction": "top", "at": [120, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list", "at": [260, 120], "table": {"columns": ["quantity", "item", "name"], "column_formats": {"quantity": {"width": 20, "align": "center", "header": "QTD"}, "item": {"width": 20}, "name": {"width": 50, "header": "NOME"}}, "header_row": "bottom", "header_style": {"bold": true}}},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list", "at": [30, 230]}
+]

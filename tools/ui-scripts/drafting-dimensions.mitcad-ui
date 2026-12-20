@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# 2D drafting dimensions (mitcad#4745) on drafting-dimensions.json:
+# Drawing1 with one A3 sheet whose paper space has a line from 20,50 to
+# 120,50.
+#   1. Linear typed by its alias; clicks on the line's ends and above
+#      them make a linear dimension of 100 as one undo step.
+#   2. Dimension Override typed by its alias: DIMDEC 3 on the dimension
+#      clicked, as one undo step.
+#   3. Aligned typed by its alias: the line clicked in its middle part,
+#      away from any snap point (mitcad#5562), is taken at once; the
+#      dimension placed below it measures 100.
+# Run by tools/ui-windows-drafting-dimensions-test.ps1 (Windows),
+# tools/ui-drafting-dimensions-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-dimensions-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 1. Linear: the line's ends, then the dimension line above them.
+mark
+type dli
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"First extension line origin or pick an object")'
+drawing-sheet-move 20 50
+drawing-sheet-click 20 50
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Second extension line origin")'
+drawing-sheet-move 120 50
+drawing-sheet-click 120 50
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Dimension line location")'
+drawing-sheet-move 70 70
+drawing-sheet-click 70 70
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Linear in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[70,70],"tolerance":0.5}' 'entity.type' '^DIMENSION$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[70,70],"tolerance":0.5}' 'entity.kind' '^linear$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[70,70],"tolerance":0.5}' 'entity.measurement' '^100(\.0+)?$'
+wait-idle
+
+# 2. Dimension Override: three decimals on the dimension clicked.
+mark
+type dov
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_override")(?=.*"prompt":"Dimension variable to override")'
+type DIMDEC
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_override")(?=.*"prompt":"Its value")'
+type 3
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_override")(?=.*"prompt":"Select dimensions")'
+drawing-sheet-move 70 70
+drawing-sheet-click 70 70
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Dimension Override in the paper space of Sheet1 of Drawing1")'
+
+# 3. Aligned: the line clicked away from its ends, then the dimension
+#    line below it (mitcad#5562).
+mark
+type dal
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_aligned")(?=.*"prompt":"First extension line origin or pick an object")(?=.*"types":\["LINE","ARC","LWPOLYLINE"\])'
+drawing-sheet-move 45 50
+wait-log '^Drafting snap: object [0-9A-F]+ at '
+drawing-sheet-click 45 50
+wait-log '^Drafting snap click: object [0-9A-F]+ at '
+wait-log '^Drafting command line: (?=.*"command":"dim_aligned")(?=.*"prompt":"Dimension line location")'
+drawing-sheet-move 70 35
+drawing-sheet-click 70 35
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Aligned in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,35],"tolerance":0.5}' 'entity.kind' '^aligned$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,35],"tolerance":0.5}' 'entity.measurement' '^100(\.0+)?$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

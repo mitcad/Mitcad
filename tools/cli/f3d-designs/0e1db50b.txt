@@ -57,13 +57,50 @@
 # frame names two context objects, each leading to an occurrence, and one
 # of these occurrences turns its component 45 degrees about y: the
 # entities the planes turn from were picked in the assembly, through an
-# occurrence, so the component's own origin planes cannot give them. Their
-# reading (an origin plane or axis of another component, with the
-# occurrence's placement) waits for the inputs the trace names.
-# #70: its time ran out at its ninth of twenty definitions; the earlier
-# diagnosis showed only its 5859 lines of curves; it now shows the first
-# 10 of each kind and the definitions' lines after them.
+# occurrence, so the component's own origin planes cannot give them.
+# Each plane names one input, an entity reference whose target is the
+# root's origin Y axis (an origin axis of the origin set the root
+# component refers to, not the filter plate's): the decoder read it as
+# the item's own Y axis, and with no plane named the replay tried the
+# filter plate's origin planes, which lie 45 degrees off the root's as the
+# filter plate is placed. The decoder now gives an origin entity its
+# component (`_f3d_origin_component`), and a plane at an angle about
+# another component's origin axis tries that component's origin planes
+# through the occurrences first, with the plane's new `origin_links`
+# (mitcad#5112); the stored plane chooses. To be confirmed by this row's
+# next diagnosis, as #81's decoding (its plane object's bounds read again
+# from the file: u from -12.45 to 12.45 mm, v from 0 to 0, which the
+# decoder takes now): the bundle checks since were cut before that
+# decoding reached dev, so no diagnosis with it has run yet.
+# In bundle-dev-1077 (rounds 1 to 4, not the origin links): #82 Split1
+# parametric and verified, #81 Plane2 built (partial, a fixed plane, as
+# #83): every plane tried turned about the filter plate's own axis, 45
+# degrees off the file's, whose planes are the filter plate's YZ (#81)
+# and XY (#83) planes through (0, 12.125, 0) mm.
+# #70 Extrude12 joins 12 profiles of a sketch of 4939 curves on the filter
+# plate's lower face (y = -95 mm in the plate's coordinates; the plate
+# reaches up to y = -1.632) to the plate, a body of 4641 faces. Its
+# profile loops select 39 of the sketch's 883 regions (3439 mm2 on the
+# plate, one of 190.3 mm2 apart). Its extent goes up to a face the replay
+# does not have as it is; the decoder's plane of it lies 39.78 mm below
+# the sketch (y = -134.777, the plane of the suction pipe's lower end as
+# the pipe is placed), and that definition adds 136792 mm3 below
+# the plate (+7571 mm3 apart), the added material centred at y = -114.9.
+# The file's state adds 232741 mm3 centred at y = -50.25 and has 40 faces
+# fewer; the stored plate, then and at the end, lies wholly between y = -95
+# and -1.632: the file's extrusion goes up into the plate, not down to that
+# plane. Through all upwards adds 92447 mm3 (centred at y = -72.5, 48
+# faces fewer), up to the plate's body to its far side leaves one part of
+# the profile without an end, and a guessed set of the same 12 profiles
+# one by one takes 20 s (its share) on this body; the item's time (60 s)
+# ran out at the sixth of 20 definitions after 7 attempts, each 3 to 6 s.
+# The time is the consequence, not the cause: no definition tried gives
+# the state. The import now traces the face the extent names as the
+# decoder found it (where, in which component, its point, normal and the
+# file's direction), and a diagnosed row's import traces its items' first
+# misses (MITCAD_IMPORT_TRACE_MISS: where the file's new faces lie), so
+# that the next bundle check shows which face and which way.
 parametric: #1,#2,#3,#4,#5,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#24,#25,#27,#28,#29,#30,#31,#32,#34,#35,#36,#38,#39,#40,#41,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#60,#61,#62,#63,#65,#66,#67,#69,#70,#71,#72,#73,#74,#75,#76,#77,#79,#80,#81,#82,#83,#84,#85,#86,#87,#88,#90
 inferred: #31,#35,#45
 check time: 482
-diagnosis: items fall back (Revolve1, Extrude12, Split1) and planes at an angle are partial; Revolve1 waits for a decision, the others are being read from the diagnosis (mitcad#5112)
+diagnosis: items fall back (Revolve1, Extrude12) and planes at an angle are partial; Revolve1 waits for a decision, Extrude12's extent and the planes are being read from the diagnosis (mitcad#5112)

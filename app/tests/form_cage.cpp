@@ -374,6 +374,54 @@ void openingTests() {
   CHECK(stepName(Action::Bridge) == QStringLiteral("Bridge"));
 }
 
+// mitcad#5529: Transform, turned about the picks' middle (X, then Y, then
+// Z) and moved as one `form.transform`; nothing while every value is 0 or
+// one is no number; any kind of pick, refused in words without picks.
+void transformTests() {
+  Picked top;
+  top.faces = {6};
+  Edit edit;
+  edit.action = Action::Transform;
+  CHECK(editCommand(QStringLiteral("F1"), edit, top, false).isEmpty());
+  edit.turn = {0, 0, 0.5};
+  const QJsonObject turned = editCommand(QStringLiteral("F1"), edit, top, true);
+  CHECK(turned.value(QStringLiteral("cmd")).toString() == QStringLiteral("form.transform"));
+  CHECK(turned.value(QStringLiteral("form")).toString() == QStringLiteral("F1"));
+  CHECK(turned.value(QStringLiteral("preview")).toBool());
+  CHECK(turned.value(QStringLiteral("faces")).toArray() == QJsonArray{6});
+  CHECK(turned.value(QStringLiteral("angles")).toArray() == (QJsonArray{0, 0, 0.5}));
+  CHECK(turned.value(QStringLiteral("by")).toArray() == (QJsonArray{0, 0, 0}));
+  edit.move = {1, 2, 3};
+  const QJsonObject both = editCommand(QStringLiteral("F1"), edit, top, false);
+  CHECK(!both.contains(QStringLiteral("preview")));
+  CHECK(both.value(QStringLiteral("by")).toArray() == (QJsonArray{1, 2, 3}));
+  edit.turn = {0, 0, 0};
+  CHECK(editCommand(QStringLiteral("F1"), edit, top, false).value(QStringLiteral("by")).toArray() ==
+        (QJsonArray{1, 2, 3}));
+  // A value that is no number yet (a minus sign typed alone): nothing.
+  edit.turn = {std::nan(""), 0, 0};
+  CHECK(editCommand(QStringLiteral("F1"), edit, top, false).isEmpty());
+  edit.turn = {0, 0, 0};
+  // Edges and vertices as Move takes them; nothing picked: refused.
+  Picked edge;
+  edge.edges = {{5, 6}};
+  edge.vertices = {7};
+  const QJsonObject edges = editCommand(QStringLiteral("F1"), edit, edge, false);
+  CHECK(edges.value(QStringLiteral("edges")).toArray().size() == 1);
+  CHECK(edges.value(QStringLiteral("vertices")).toArray() == QJsonArray{7});
+  CHECK(editCommand(QStringLiteral("F1"), edit, Picked(), false).isEmpty());
+  CHECK(!editRefusal(edit, Picked()).isEmpty());
+  CHECK(editRefusal(edit, top).isEmpty());
+  // The choice and its undo step; every kind of pick.
+  CHECK(actionOf(QStringLiteral("transform")) == Action::Transform);
+  CHECK(actionKey(Action::Transform) == QStringLiteral("transform"));
+  CHECK(stepName(Action::Transform) == QStringLiteral("Transform"));
+  CHECK(!onlyKind(Action::Transform));
+  CHECK(takesKind(Action::Transform, Kind::Faces));
+  CHECK(takesKind(Action::Transform, Kind::Edges));
+  CHECK(takesKind(Action::Transform, Kind::Vertices));
+}
+
 } // namespace
 
 int formCageTests() {
@@ -384,6 +432,7 @@ int formCageTests() {
   lineTests();
   followUpTests();
   openingTests();
+  transformTests();
   return failures;
 }
 MITCAD_UNIT_TEST(formCageTests);

@@ -4,7 +4,10 @@
 // the warm colours stay with construction, status colours are readable on
 // the dark theme, and disabled icons follow their own rule; Press Pull's
 // arrow stays apart from Extrude's (mitcad#1660); the thin outline of the
-// toolbar and the timeline halves only the outline's strokes (mitcad#2092).
+// toolbar and the timeline halves only the outline's strokes (mitcad#2092);
+// the action's mark is drawn in the action blue and no other warm colour is
+// drawn outside construction and the warning (mitcad#5605); an add
+// command's plus is the action's mark, never a status hue (mitcad#5576).
 #include "UnitTests.hpp"
 #include "framework/Icons.hpp"
 
@@ -116,7 +119,7 @@ void roleValueTests() {
   };
   CHECK(is(iconRoleColour(IconRole::Outline, true, true), 0xc9d8ee, 1.0));
   CHECK(is(iconRoleColour(IconRole::Outline, false, true), 0x34507a, 1.0));
-  CHECK(is(iconRoleColour(IconRole::TopFace, true, false), 0xf0f6ff, 0.46));
+  CHECK(is(iconRoleColour(IconRole::TopFace, true, false), 0xf0f6ff, 0.10)); // mitcad#5604
   CHECK(is(iconRoleColour(IconRole::TopFace, false, false), 0xffffff, 1.0));
   CHECK(is(iconRoleColour(IconRole::SideFace, true, false), 0xbcd0ee, 0.24));
   CHECK(is(iconRoleColour(IconRole::SideFace, false, false), 0x34507a, 0.16));
@@ -166,7 +169,7 @@ void roleValueTests() {
                          "<path fill=\"#f3c48a\" stroke=\"#d9801a\"/></svg>";
   const QByteArray dark = themedIconSvg(svg, true);
   CHECK(dark.contains("stroke=\"#c9d8ee\">"));
-  CHECK(dark.contains("fill=\"#f0f6ff\" fill-opacity=\"0.46\""));
+  CHECK(dark.contains("fill=\"#f0f6ff\" fill-opacity=\"0.1\""));
   CHECK(dark.contains("stop-color=\"#6c8abc\" stop-opacity=\"0.62\""));
   CHECK(dark.contains("fill=\"#d6b46a\" fill-opacity=\"0.2\" stroke=\"#d6b46a\"/>"));
   const QByteArray light = themedIconSvg(svg, false);
@@ -279,6 +282,66 @@ void iconSourceTests() {
       CHECK(rgbOf(dark) == status);
     } else {
       CHECK(std::abs(dark.hslHueF() - source.hslHueF()) < 0.02);
+    }
+  }
+}
+
+// The action's mark (a plus, an arrow, a turning arrow) is drawn in the
+// theme's action blue, not in its source's orange (mitcad#230, mitcad#5605:
+// ui-conventions.md §11). No icon draws an orange or amber outside the
+// construction roles and the warning's yellow, and the status colours that
+// keep their own colour are the listed ones, none of them warm.
+void actionMarkTests() {
+  for (const bool dark : {false, true}) {
+    const QRgb blue = rgbOf(mitcad::themeColor(mitcad::ColorRole::Action, dark));
+    CHECK(rgbOf(iconRoleColour(IconRole::Action, dark, true)) == blue);
+    CHECK(rgbOf(iconRoleColour(IconRole::Action, dark, false)) == blue);
+    CHECK(closeOpacity(iconRoleColour(IconRole::Action, dark, true).alphaF(), 1.0));
+  }
+  CHECK(iconRole(QColor(0xe0, 0x7b, 0x1a)) == IconRole::Action);
+  // A warm colour: an orange to an amber or a yellow, saturated and bright
+  // enough to read as one.
+  const auto warm = [](const QColor& colour) {
+    const int hue = colour.hsvHue();
+    return hue >= 15 && hue <= 60 && colour.hsvSaturationF() >= 0.4f && colour.valueF() >= 0.4f;
+  };
+  CHECK(warm(QColor(0xe0, 0x7b, 0x1a)));
+  // The status colours drawn as they are: a projection's blue and a purple.
+  const QSet<QRgb> kept{0x2a5cc0, 0x8a3cc8};
+  QSet<QRgb> sources;
+  for (const QString& name : iconNames()) {
+    for (const QColor& colour : coloursOf(iconSource(name))) {
+      sources.insert(rgbOf(colour));
+    }
+  }
+  CHECK(!sources.isEmpty());
+  for (const QRgb rgb : sources) {
+    const QColor source = QColor::fromRgb(rgb);
+    const std::optional<IconRole> role = iconRole(source);
+    if (!role) {
+      continue; // iconSourceTests reports a colour without a role
+    }
+    if (*role == IconRole::Status && !iconStatusRole(source)) {
+      if (!kept.contains(rgb)) {
+        std::fprintf(stderr, "%s keeps its own colour and is not listed as kept\n", qPrintable(source.name()));
+      }
+      CHECK(kept.contains(rgb));
+    }
+    const bool construction = *role == IconRole::ConstructionNear || *role == IconRole::ConstructionFar ||
+                              *role == IconRole::ConstructionLine;
+    const bool warning = iconStatusRole(source) == mitcad::ColorRole::WarningBadge;
+    if (construction || warning) {
+      continue;
+    }
+    for (const bool dark : {false, true}) {
+      for (const bool stroke : {false, true}) {
+        const QColor shown = iconRoleColour(*role, dark, stroke, source);
+        if (warm(shown)) {
+          std::fprintf(stderr, "%s is drawn warm (%s) on the %s theme\n", qPrintable(source.name()),
+                       qPrintable(shown.name()), dark ? "dark" : "light");
+        }
+        CHECK(!warm(shown));
+      }
     }
   }
 }
@@ -399,6 +462,139 @@ void outlineWeightTests() {
   CHECK(withOutlineWeight(swatch, kThinOutlineWeight).cacheKey() == swatch.cacheKey());
 }
 
+// A straight stroke of a path: from (x1, y1) to (x2, y2).
+struct Segment {
+  double x1 = 0;
+  double y1 = 0;
+  double x2 = 0;
+  double y2 = 0;
+};
+
+// The straight strokes of a path's `d` when it is only moves each followed
+// by one line (M x y then V, H or L); empty for anything else (curves, arcs,
+// a polyline, relative commands).
+QList<Segment> straightStrokes(const QString& d) {
+  static const QRegularExpression token(QStringLiteral("([MLVH])|(-?[0-9]*\\.?[0-9]+)"));
+  QList<QString> tokens;
+  QRegularExpressionMatchIterator matches = token.globalMatch(d);
+  int covered = 0;
+  while (matches.hasNext()) {
+    const QRegularExpressionMatch match = matches.next();
+    tokens << match.captured();
+    covered += int(match.capturedLength());
+  }
+  // Nothing but the tokens, spaces and commas.
+  QString rest = d;
+  rest.remove(QRegularExpression(QStringLiteral("[\\s,]")));
+  if (rest.size() != covered) {
+    return {};
+  }
+  QList<Segment> segments;
+  int i = 0;
+  const auto number = [&tokens](int at, double& value) {
+    bool ok = false;
+    value = at < tokens.size() ? tokens.at(at).toDouble(&ok) : 0.0;
+    return ok;
+  };
+  while (i < tokens.size()) {
+    Segment segment;
+    if (tokens.at(i) != QLatin1String("M") || !number(i + 1, segment.x1) || !number(i + 2, segment.y1) ||
+        i + 3 >= tokens.size()) {
+      return {};
+    }
+    const QString command = tokens.at(i + 3);
+    segment.x2 = segment.x1;
+    segment.y2 = segment.y1;
+    if (command == QLatin1String("V") && number(i + 4, segment.y2)) {
+      i += 5;
+    } else if (command == QLatin1String("H") && number(i + 4, segment.x2)) {
+      i += 5;
+    } else if (command == QLatin1String("L") && number(i + 4, segment.x2) && number(i + 5, segment.y2)) {
+      i += 6;
+    } else {
+      return {};
+    }
+    segments << segment;
+  }
+  return segments;
+}
+
+// Whether a path's `d` draws a plus: two straight strokes, one upright and
+// one level, each crossing the other inside its length.
+bool drawsPlus(const QString& d) {
+  const QList<Segment> segments = straightStrokes(d);
+  if (segments.size() != 2) {
+    return false;
+  }
+  const auto upright = [](const Segment& s) { return s.x1 == s.x2 && s.y1 != s.y2; };
+  const auto level = [](const Segment& s) { return s.y1 == s.y2 && s.x1 != s.x2; };
+  const Segment* up = upright(segments.at(0)) ? &segments.at(0) : upright(segments.at(1)) ? &segments.at(1) : nullptr;
+  const Segment* across = level(segments.at(0)) ? &segments.at(0) : level(segments.at(1)) ? &segments.at(1) : nullptr;
+  if (up == nullptr || across == nullptr || up == across) {
+    return false;
+  }
+  const auto inside = [](double value, double a, double b) { return value > std::min(a, b) && value < std::max(a, b); };
+  return inside(up->x1, across->x1, across->x2) && inside(across->y1, up->y1, up->y2);
+}
+
+// The colour of each plus an icon draws in its own stroke colour (a plus
+// that takes the root's stroke is the outline's).
+QList<QColor> plusColours(const QByteArray& svg) {
+  static const QRegularExpression path(QStringLiteral("<path\\b[^>]*>"));
+  static const QRegularExpression d(QStringLiteral("\\bd=\"([^\"]*)\""));
+  static const QRegularExpression stroke(QStringLiteral("\\bstroke=\"(#[0-9a-fA-F]{6})\""));
+  QList<QColor> colours;
+  QRegularExpressionMatchIterator paths = path.globalMatch(QString::fromUtf8(svg));
+  while (paths.hasNext()) {
+    const QString element = paths.next().captured();
+    const QRegularExpressionMatch shape = d.match(element);
+    const QRegularExpressionMatch colour = stroke.match(element);
+    if (shape.hasMatch() && colour.hasMatch() && drawsPlus(shape.captured(1))) {
+      colours << QColor(colour.captured(1));
+    }
+  }
+  return colours;
+}
+
+// The plus of an add command is the action's mark (mitcad#5576, "11.
+// Icons": its source's #e07b1a, the Action role, drawn in the action blue):
+// never a status hue (the success's green and the other status
+// colours are reserved, "4. Colors" rule 1). The top bar's +, New Design…,
+// the Property Sets window's Add… and the Start page's add rows show it.
+void actionPlusTests() {
+  // The plus is found where it is drawn, and only a plus.
+  CHECK(drawsPlus(QStringLiteral("M12 4 V20 M4 12 H20")));
+  CHECK(drawsPlus(QStringLiteral("M8 14 H16 M12 10 V18")));
+  CHECK(drawsPlus(QStringLiteral("M12,4 L12,20 M4,12 L20,12")));
+  CHECK(!drawsPlus(QStringLiteral("M4 21 V12 M12 4 H21")));   // an L, not crossing
+  CHECK(!drawsPlus(QStringLiteral("M10.5 10 V18 M13.5 10 V18"))); // two upright strokes
+  CHECK(!drawsPlus(QStringLiteral("M12 4 V20")));
+  CHECK(!drawsPlus(QStringLiteral("M5 5 L19 19 M19 5 L5 19"))); // a cross mark, not a plus
+  CHECK(!drawsPlus(QStringLiteral("M12 4 V20 M4 12 H20 M3 3 H5")));
+  CHECK(!drawsPlus(QStringLiteral("M12 4 C12 8 12 16 12 20 M4 12 H20")));
+  const QByteArray green = "<svg stroke=\"#2b3a4a\"><path d=\"M12 4 V20 M4 12 H20\" stroke=\"#3aa35b\"/></svg>";
+  CHECK(plusColours(green) == QList<QColor>{QColor(0x3a, 0xa3, 0x5b)});
+  CHECK(plusColours("<svg stroke=\"#2b3a4a\"><path d=\"M12 4 V20 M4 12 H20\"/></svg>").isEmpty());
+
+  // The add icons draw their plus in the action's colour.
+  for (const char* name : {"add", "new-design"}) {
+    const QList<QColor> pluses = plusColours(iconSource(QString::fromLatin1(name)));
+    if (pluses.size() != 1 || iconRole(pluses.constFirst()) != IconRole::Action) {
+      std::fprintf(stderr, "%s: its plus is not the action's colour\n", name);
+      CHECK(false);
+    }
+  }
+  // No icon draws a plus in a status hue.
+  for (const QString& name : iconNames()) {
+    for (const QColor& colour : plusColours(iconSource(name))) {
+      if (iconRole(colour) == IconRole::Status) {
+        std::fprintf(stderr, "%s: a plus in the status colour %s\n", qPrintable(name), qPrintable(colour.name()));
+        CHECK(false);
+      }
+    }
+  }
+}
+
 // With MITCAD_ICON_PREVIEW set to a folder: every icon on the dark and the
 // light theme's surface, normal over disabled, for a look at the colours.
 void writePreviews() {
@@ -441,9 +637,11 @@ int iconColourTests() {
   failures = 0;
   roleValueTests();
   iconSourceTests();
+  actionMarkTests();
   disabledTests();
   pressPullTests();
   outlineWeightTests();
+  actionPlusTests();
   writePreviews();
   return failures;
 }

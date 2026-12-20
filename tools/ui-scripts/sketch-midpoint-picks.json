@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "mitcad#3356: the line c3 from p1 (-20, 10) to p2 (20, 10), its midpoint at (0, 10); the arc c7 about p4 (-10, -25) from p5 (10, -25) to p6 (-10, -5), counter-clockwise, its midpoint at (4.142, -10.858); the line c12 from p10 (-35, 20) to p11 (-25, 26), its midpoint at (-30, 23); the free points p8 (25, 20), p9 (25, -10) and p13 (-10, 25). The curves' points are fixed, so only the free points move. No point at any curve's middle. Two fixed points frame the view. mitcad#3403: the free slanted line c18 from p16 (15, -32) to p17 (35, -24), its middle at (25, -28). mitcad#4629: the free line c21 from p19 (32, 30) to p20 (44, 30); the fixed line c24 from p22 (32, 20) to p23 (44, 20), its middle at (38, 20); the free line c27 from p25 (34, 5) to p26 (42, 5), its middle at (38, 5); the fixed line c30 from p28 (32, -10) to p29 (44, -10), its middle at (38, -10); the free point p31 (10, 30); the free line c34 from p32 (-44, -5) to p33 (-34, -5); the fixed line c37 from p35 (-44, -25) to p36 (-34, -25); the free line c40 from p38 (-44, 8) to p39 (-34, 8). The next new entity would be p41 or c41."},
+  {"comment": "mitcad#3356: the line c3 from p1 (-20, 10) to p2 (20, 10), its midpoint at (0, 10); the arc c7 about p4 (-10, -25) from p5 (10, -25) to p6 (-10, -5), counter-clockwise, its midpoint at (4.142, -10.858); the line c12 from p10 (-35, 20) to p11 (-25, 26), its midpoint at (-30, 23); the free points p8 (25, 20), p9 (25, -10) and p13 (-10, 25). The curves' points are fixed, so only the free points move. No point at any curve's middle. Two fixed points frame the view. mitcad#3403: the free slanted line c18 from p16 (15, -32) to p17 (35, -24), its middle at (25, -28). mitcad#4629: the free line c21 from p19 (32, 30) to p20 (44, 30); the fixed line c24 from p22 (32, 20) to p23 (44, 20), its middle at (38, 20); the free line c27 from p25 (34, 5) to p26 (42, 5), its middle at (38, 5); the fixed line c30 from p28 (32, -10) to p29 (44, -10), its middle at (38, -10); the free point p31 (10, 30); the free line c34 from p32 (-44, -5) to p33 (-34, -5); the fixed line c37 from p35 (-44, -25) to p36 (-34, -25); the free line c40 from p38 (-44, 8) to p39 (-34, 8). mitcad#5711: the fixed points p41 (-15, 18) and p42 (5, 18) and the free point p43 (-3, 22), no line between them, their middle at (-5, 18); the fixed line c46 from p44 (-30, -15) to p45 (-16, -15), its middle at (-23, -15), and the free point p47 (-25, -15) on it; the fixed point p48 (15, -17), the free point p49 (28, -17) and the free point p50 (21.5, -17) halfway between them, on one line, no line between them. The next new entity would be p51 or c51."},
   {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
     "entities": [
       {"id": "p1", "type": "point", "at": [-20, 10], "fixed": true},
@@ -42,6 +42,16 @@
       {"id": "c37", "type": "line", "start": "p35", "end": "p36"},
       {"id": "p38", "type": "point", "at": [-44, 8]},
       {"id": "p39", "type": "point", "at": [-34, 8]},
-      {"id": "c40", "type": "line", "start": "p38", "end": "p39"}]}},
+      {"id": "c40", "type": "line", "start": "p38", "end": "p39"},
+      {"id": "p41", "type": "point", "at": [-15, 18], "fixed": true},
+      {"id": "p42", "type": "point", "at": [5, 18], "fixed": true},
+      {"id": "p43", "type": "point", "at": [-3, 22]},
+      {"id": "p44", "type": "point", "at": [-30, -15], "fixed": true},
+      {"id": "p45", "type": "point", "at": [-16, -15], "fixed": true},
+      {"id": "c46", "type": "line", "start": "p44", "end": "p45"},
+      {"id": "p47", "type": "point", "at": [-25, -15]},
+      {"id": "p48", "type": "point", "at": [15, -17], "fixed": true},
+      {"id": "p49", "type": "point", "at": [28, -17]},
+      {"id": "p50", "type": "point", "at": [21.5, -17]}]}},
   {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "constraints": []}}}
 ]

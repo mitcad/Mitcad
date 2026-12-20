@@ -21,6 +21,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -217,13 +218,28 @@ public:
     m_key = key;
     update();
   }
+  // A resource's row as its title alone (mitcad#5502): where the window is
+  // too low for the right column even without the MitCad Cloud card's rows
+  // (fitSide), its line is left out and given in its tooltip.
+  void setTitleOnly(bool titleOnly) {
+    if (m_kind != Kind::Resource || titleOnly == m_titleOnly) {
+      return;
+    }
+    m_titleOnly = titleOnly;
+    setToolTip(titleOnly ? m_line : QString());
+    updateGeometry();
+    update();
+  }
+  bool titleOnly() const { return m_titleOnly; }
 
   QSize sizeHint() const override {
-    return m_kind == Kind::Action ? QSize(240, 64) : QSize(260, 48);
+    return m_kind == Kind::Action ? QSize(240, 64) : QSize(260, resourceHeight(m_titleOnly));
   }
   QSize minimumSizeHint() const override {
-    return m_kind == Kind::Action ? QSize(170, 64) : QSize(200, 48);
+    return m_kind == Kind::Action ? QSize(170, 64) : QSize(200, resourceHeight(m_titleOnly));
   }
+  // A resource row's height, with its line or its title alone.
+  static constexpr int resourceHeight(bool titleOnly) { return titleOnly ? 32 : 48; }
 
 protected:
   bool event(QEvent* event) override {
@@ -267,7 +283,7 @@ protected:
     // An action's line and its key share one line ("Browse your files ·
     // Ctrl+O"), so that the tile stays low.
     QStringList under;
-    for (const QString& part : {m_line, m_key}) {
+    for (const QString& part : {m_titleOnly ? QString() : m_line, m_key}) {
       if (!part.isEmpty()) {
         under << part;
       }
@@ -298,6 +314,7 @@ private:
   QString m_icon;
   QString m_line;
   QString m_key;
+  bool m_titleOnly = false;
 };
 
 // A link: the accent's text, underlined while the mouse is over it.
@@ -1325,28 +1342,20 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   auto* resourceTitle = heading(tr("Resources"), 1.3, QStringLiteral("startPageResourcesTitle"));
   resourceTitle->setContentsMargins(4, 0, 0, 6);
   resourceColumn->addWidget(resourceTitle);
-  const auto resourceTile = [this, resourceColumn](const QString& iconName, const QString& title,
-                                                   const QString& line, const QString& id) {
-    auto* tile = new StartTile(StartTile::Kind::Resource, iconName, title);
-    tile->setObjectName(QStringLiteral("startPageResource_") + id);
-    tile->setLine(line);
-    connect(tile, &QAbstractButton::clicked, this,
-            [this, title, id] { choose(plain(title), [this, id] { m_host.trigger(id); }); });
+  // Each row is a command of the window with its own name and icon, as the
+  // menus and the command search show it (mitcad#5576, StartResources.hpp);
+  // the tutorials to start, shown in the centre, only where the window has
+  // them (mitcad#2346).
+  for (const StartResource& resource : startResources(m_host.commandLook, bool(m_host.tutorials))) {
+    auto* tile = new StartTile(StartTile::Kind::Resource, resource.icon, resource.name);
+    tile->setObjectName(QStringLiteral("startPageResource_") + resource.id);
+    tile->setLine(resource.line);
+    connect(tile, &QAbstractButton::clicked, this, [this, title = resource.name, id = resource.id] {
+      choose(plain(title), [this, id] { m_host.trigger(id); });
+    });
     resourceColumn->addWidget(tile);
-  };
-  resourceTile(QStringLiteral("library"), tr("Component Libraries"), tr("Standard components to place"),
-              QStringLiteral("insert.library_component"));
-  resourceTile(QStringLiteral("user-guide"), tr("User Guide"), tr("Tools and workflows"),
-               QStringLiteral("help.user_guide"));
-  // The tutorials to start, shown in the centre (mitcad#2346).
-  if (m_host.tutorials) {
-    resourceTile(QStringLiteral("tutorial"), tr("Tutorials"), tr("Learn step by step in a design"),
-                 QStringLiteral("help.tutorials"));
+    m_resourceTiles << tile;
   }
-  resourceTile(QStringLiteral("keyboard"), tr("Keyboard Shortcuts"), tr("Every key and the mouse"),
-              QStringLiteral("help.shortcuts"));
-  resourceTile(QStringLiteral("assistant-other"), tr("Connect AI Assistant"), tr("Set up your preferred agent"),
-              QStringLiteral("help.connect_assistant"));
   resourceColumn->addStretch(1);
   m_resources = resources;
   // The right column: Resources and, where the window has a cloud, the
@@ -1360,6 +1369,10 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   }
   side->addStretch(1);
   middle->addLayout(side, 1);
+  // The page's height, or the content's, changed: the right column fitted
+  // to it (fitSide, eventFilter).
+  m_scroll->viewport()->installEventFilter(this);
+  m_scroll->widget()->installEventFilter(this);
   // The browser's panel fills the page's height down to the footer; a
   // window lower than its content scrolls as before.
   column->addLayout(middle, 1);
@@ -1379,6 +1392,8 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
     }
   });
   connect(m_scroll->verticalScrollBar(), &QScrollBar::valueChanged, this, [this] { logPlaces(); });
+  // Whether the page scrolls up and down, as it changes (mitcad#5502).
+  connect(m_scroll->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this] { logScroll(); });
   new PlaceWatcher(this, [this] { logPlaces(); });
   // Each control logged too: the page's own layout moves them without the
   // page moving (the list grows or shrinks, the scroll bar comes or goes),
@@ -1404,6 +1419,7 @@ void StartPage::showPage() {
   m_loggedCloud.clear();
   m_loggedCommunity.clear();
   m_loggedFound.clear();
+  m_loggedScroll.clear();
   m_loggedNotice.clear();
   m_groups->forgetLogged();
   // The git projects synced in the background once read (mitcad#2348).
@@ -2026,7 +2042,10 @@ void StartPage::loadProjects() {
 }
 
 void StartPage::projectsRead(const QJsonObject& answer) {
-  m_projects = browsableProjects(projectRows(answer));
+  // Named as the Start page names them (mitcad#5502): a project made from a
+  // git remote is its folder's name unless it has a display name, never
+  // the remote's address or path.
+  m_projects = browsableProjects(spaces::withStartNames(projectRows(answer)));
   m_keys = projectKeys(m_projects);
   m_projectsRead = true;
   const QString line = start::projectsLine(m_projects);
@@ -2075,6 +2094,9 @@ void StartPage::rebuildTree(const ProjectRow& project) {
   QStringList tip{project.name, spaces::kindText(project)};
   if (!marks.full.isEmpty() && project.kind != ProjectRow::Kind::Local) {
     tip << marks.full;
+  }
+  if (const QString remote = spaces::remoteText(project); !remote.isEmpty()) {
+    tip << remote;
   }
   tip << QDir::toNativeSeparators(project.root);
   const QStringList folders = allFolders(project);
@@ -2171,6 +2193,11 @@ void StartPage::showCardMenu(const start::Card& card, const QPoint& global) {
   QAction* pin = menu.addAction(card.pinned ? tr("Unpin") : tr("Pin"));
   // A project's design is not on the list to remove it from.
   QAction* remove = card.inProject ? nullptr : menu.addAction(tr("Remove from List"));
+  // A Local or git project's design is renamed and deleted as in the
+  // Projects panel (mitcad#5673).
+  const bool editable = m_host.renameDesign && m_host.deleteDesign && start::designEditable(card, m_projects);
+  QAction* rename = editable ? menu.addAction(tr("Rename…")) : nullptr;
+  QAction* erase = editable ? menu.addAction(tr("Delete")) : nullptr;
   // A MitCad Cloud design's tags (mitcad#2387), edited in place on its card
   // by an Editor of the project.
   QAction* tags = nullptr;
@@ -2199,7 +2226,79 @@ void StartPage::showCardMenu(const start::Card& card, const QPoint& global) {
     removeDesign(card);
   } else if (chosen == tags) {
     editDesignTags(card);
+  } else if (chosen == rename) {
+    choose(QStringLiteral("rename %1").arg(card.name), [this, card] { renameProjectDesign(card); });
+  } else if (chosen == erase) {
+    choose(QStringLiteral("delete %1").arg(card.name), [this, card] { deleteProjectDesign(card); });
   }
+}
+
+void StartPage::renameProjectDesign(const start::Card& card) {
+  QString typed = start::designBaseName(card);
+  QString refusal;
+  for (;;) {
+    // The name without .mitcad, selected; a refused name stays typed, the
+    // refusal above it (mitcad#5673).
+    QInputDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("startRenameDesign"));
+    dialog.setWindowTitle(tr("Rename Design"));
+    dialog.setInputMode(QInputDialog::TextInput);
+    dialog.setLabelText(refusal.isEmpty() ? tr("Name:") : refusal + QStringLiteral("\n\n") + tr("Name:"));
+    dialog.setTextValue(typed);
+    if (auto* field = dialog.findChild<QLineEdit*>()) {
+      field->selectAll();
+    }
+    qInfo().noquote() << QStringLiteral("Start page rename dialog: %1%2")
+                             .arg(card.key, refusal.isEmpty() ? QString() : QStringLiteral(" (asked again)"));
+    prepareModal(&dialog);
+    if (execDialog(&dialog) != QDialog::Accepted) {
+      qInfo().noquote() << QStringLiteral("Start page rename cancelled: %1").arg(card.key);
+      return;
+    }
+    typed = dialog.textValue();
+    const QString to = start::renamedDesignPath(card, typed);
+    if (to.isEmpty()) {
+      // The Projects panel's words for a name that cannot be a file's.
+      refusal = tr("“%1” cannot be a name: it may not be empty, start or end with a dot, or hold "
+                   "/ \\ < > : \" | ? *.")
+                    .arg(typed.trimmed());
+      qInfo().noquote() << QStringLiteral("Start page rename refused: the name \"%1\"").arg(typed.trimmed());
+      continue;
+    }
+    if (to == card.projectPath) {
+      qInfo().noquote() << QStringLiteral("Start page rename: the same name");
+      return;
+    }
+    QString nameRefused;
+    const bool renamed = m_host.renameDesign(card.projectRoot, card.projectPath, to, &nameRefused);
+    if (!renamed && !nameRefused.isEmpty()) {
+      refusal = nameRefused;
+      qInfo().noquote() << QStringLiteral("Start page rename refused: %1").arg(nameRefused);
+      continue;
+    }
+    if (renamed) {
+      const QString now = QDir::cleanPath(QDir(card.projectRoot).filePath(to));
+      if (card.pinned) {
+        // The pin follows the design to its new path.
+        recent::setPinned(card.path, false);
+        recent::setPinned(now, true);
+      }
+      qInfo().noquote() << QStringLiteral("Start page renamed: %1 to %2").arg(card.key, lastPart(to));
+    }
+    break;
+  }
+  refresh();
+}
+
+void StartPage::deleteProjectDesign(const start::Card& card) {
+  // The Projects panel's question and version (MainWindow::deleteInProject).
+  if (m_host.deleteDesign(card.projectRoot, card.projectPath)) {
+    if (card.pinned) {
+      recent::setPinned(card.path, false);
+    }
+    qInfo().noquote() << QStringLiteral("Start page deleted: %1").arg(card.key);
+  }
+  refresh();
 }
 
 void StartPage::showTutorials() {
@@ -2398,7 +2497,7 @@ void StartPage::buildCloudCard(QVBoxLayout* side) {
   activityHost.choose = [this](const QString& what, const std::function<void()>& run) { choose(what, run); };
   activityHost.openInCloud = m_host.openInCloud;
   activityHost.changed = [this] {
-    fitCloudSoon();
+    fitSideSoon();
     logPlaces();
   };
   m_activity = new StartActivity(std::move(activityHost));
@@ -2442,8 +2541,6 @@ void StartPage::buildCloudCard(QVBoxLayout* side) {
   m_cloudCard = card;
   // Turned on or off here, in Send Feedback or in Preferences.
   connect(&CloudConsent::instance(), &CloudConsent::enabledChanged, this, [this] { fillCloud(); });
-  m_scroll->viewport()->installEventFilter(this);
-  m_scroll->widget()->installEventFilter(this);
   fillCloud();
 }
 
@@ -2530,7 +2627,7 @@ void StartPage::fillCloud() {
   };
   m_cloudTerms->setText(tr("Turning it on signs you in and accepts the %1; see the %2.")
                             .arg(link("terms", tr("Terms of Service")), link("privacy", tr("Privacy Notice"))));
-  fitCloudSoon();
+  fitSideSoon();
   if (isHidden()) {
     return;
   }
@@ -2547,39 +2644,85 @@ void StartPage::fillCloud() {
   logPlaces();
 }
 
-void StartPage::fitCloudSoon() {
-  if (m_cloudCard == nullptr || m_cloudFitQueued) {
+void StartPage::fitSideSoon() {
+  if (m_resources == nullptr || m_sideFitQueued) {
     return;
   }
-  m_cloudFitQueued = true;
+  m_sideFitQueued = true;
   TestSync::singleShot(0, this, [this] {
-    m_cloudFitQueued = false;
-    fitCloud();
+    m_sideFitQueued = false;
+    fitSide();
   });
 }
 
-void StartPage::fitCloud() {
-  // Only the contents while off have the rows.
-  if (m_cloudCard == nullptr || isHidden() || m_cloudOff->isHidden()) {
+void StartPage::fitSide() {
+  if (m_resources == nullptr || isHidden()) {
     return;
   }
-  // The right column must not make the page taller than the window: the
-  // card's three rows only where the card fits under Resources with them.
-  // Its height with the rows, whether they show now or not, so that leaving
-  // them out does not change the answer.
-  QLayout* layout = m_cloudCard->layout();
-  const int width = std::max(m_cloudCard->width(), m_cloudCard->minimumWidth());
-  int height = layout->hasHeightForWidth() ? layout->totalHeightForWidth(width) : layout->totalSizeHint().height();
-  if (m_cloudRows->isHidden()) {
-    const QLayout* rows = m_cloudRows->layout();
-    height += (rows->hasHeightForWidth() ? rows->totalHeightForWidth(width) : rows->totalSizeHint().height()) +
-              m_cloudOff->layout()->spacing();
+  // The right column must not make the page taller than the window: where
+  // it does not fit, the MitCad Cloud card's three rows are left out first
+  // (mitcad#2322), then the Resources' lines, their titles alone
+  // (mitcad#5502: in the Docked layout's lower view the page scrolled a few
+  // pixels for them). Each height is the one with everything shown, whether
+  // it shows now or not, so that leaving a part out does not change the
+  // answer.
+  const int room =
+      m_scroll->viewport()->height() - m_resources->mapTo(m_scroll->widget(), QPoint(0, 0)).y() - kBodyMargin;
+  int linesLeftOut = 0;
+  for (QAbstractButton* tile : std::as_const(m_resourceTiles)) {
+    if (static_cast<StartTile*>(tile)->titleOnly()) {
+      linesLeftOut += StartTile::resourceHeight(false) - StartTile::resourceHeight(true);
+    }
   }
-  const int top = m_resources->mapTo(m_scroll->widget(), QPoint(0, m_resources->height())).y() + kSideGap;
-  const bool fits = top + height + kBodyMargin <= m_scroll->viewport()->height();
-  if (fits == m_cloudRows->isHidden()) {
-    m_cloudRows->setVisible(fits);
-    fillCloud(); // the state's line says whether the rows show
+  const int resources = m_resources->layout()->totalSizeHint().height() + linesLeftOut;
+  // The cloud card under it with the room between: with its rows while off
+  // (only the contents while off have them).
+  int cloud = 0;
+  int rows = 0;
+  const bool off = m_cloudCard != nullptr && !m_cloudOff->isHidden();
+  if (m_cloudCard != nullptr && !m_cloudCard->isHidden()) {
+    QLayout* layout = m_cloudCard->layout();
+    const int width = std::max(m_cloudCard->width(), m_cloudCard->minimumWidth());
+    cloud = kSideGap +
+            (layout->hasHeightForWidth() ? layout->totalHeightForWidth(width) : layout->totalSizeHint().height());
+    if (off) {
+      const QLayout* rowLayout = m_cloudRows->layout();
+      rows = (rowLayout->hasHeightForWidth() ? rowLayout->totalHeightForWidth(width)
+                                             : rowLayout->totalSizeHint().height()) +
+             m_cloudOff->layout()->spacing();
+      if (m_cloudRows->isHidden()) {
+        cloud += rows;
+      }
+    }
+  }
+  const bool titlesOnly = resources + cloud - rows > room;
+  if (titlesOnly != (linesLeftOut > 0)) {
+    for (QAbstractButton* tile : std::as_const(m_resourceTiles)) {
+      static_cast<StartTile*>(tile)->setTitleOnly(titlesOnly);
+    }
+    qInfo().noquote() << QStringLiteral("Start page resources: %1")
+                             .arg(titlesOnly ? QStringLiteral("titles only") : QStringLiteral("with their lines"));
+    logPlaces();
+  }
+  if (off) {
+    const bool fits = resources + cloud <= room;
+    if (fits == m_cloudRows->isHidden()) {
+      m_cloudRows->setVisible(fits);
+      fillCloud(); // the state's line says whether the rows show
+    }
+  }
+}
+
+void StartPage::logScroll() {
+  if (!isVisible()) {
+    return;
+  }
+  const int range = m_scroll->verticalScrollBar()->maximum() - m_scroll->verticalScrollBar()->minimum();
+  const QString line = range > 0 ? QStringLiteral("Start page vertical scroll: %1 px").arg(range)
+                                 : QStringLiteral("Start page vertical scroll: none");
+  if (line != m_loggedScroll) {
+    m_loggedScroll = line;
+    qInfo().noquote() << line;
   }
 }
 
@@ -3343,6 +3486,7 @@ void StartPage::logPlaces() {
     if (!isVisible()) {
       return;
     }
+    logScroll();
     QStringList lines;
     const auto add = [&lines](const QString& name, const QWidget* widget) {
       QPoint at;
@@ -3493,11 +3637,11 @@ bool StartPage::eventFilter(QObject* watched, QEvent* event) {
   if (watched == m_listSide && event->type() == QEvent::Resize) {
     layoutGrids();
   }
-  // The page's height, or the content's, changed: the cloud card's rows
-  // shown only where they fit (fitCloud).
-  if (m_cloudCard != nullptr && event->type() == QEvent::Resize &&
+  // The page's height, or the content's, changed: the cloud card's rows and
+  // the Resources' lines shown only where they fit (fitSide).
+  if (m_resources != nullptr && event->type() == QEvent::Resize &&
       (watched == m_scroll->viewport() || watched == m_scroll->widget())) {
-    fitCloudSoon();
+    fitSideSoon();
   }
   if (!isHidden() && watched->isWidgetType() && m_bars.contains(static_cast<QWidget*>(watched))) {
     switch (event->type()) {

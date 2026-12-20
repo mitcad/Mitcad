@@ -73,7 +73,7 @@ fn linked_property(source: &DocState, owner: PropertyOwner, p: &Property) -> Opt
         && reference.is_none()
         && refers(&property.value)
     {
-        property.value = PropertyValue::Text(source.fill_stored_references(owner, text).text);
+        property.value = PropertyValue::Text(source.fill_stored_references(owner, p, text).text);
     }
     property.source = Source::Linked;
     property.imported = None;

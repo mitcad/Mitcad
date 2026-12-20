@@ -61,7 +61,7 @@ QToolButton* fxButton(QWidget* parent = nullptr);
 //   shown read-only; a hidden field or section takes no room.
 // - One label column for the whole form (mitcad#2691): as wide as the
 //   longest label of any row, hidden ones too, at most 220 px (120 in the
-//   compact form) and at most 45 % of the form's width, so that every
+//   compact form), in a narrow form at most 45 % of its width, so that every
 //   control starts at one x and ends at one x whatever the section's depth
 //   (a section's rows are indented under its heading's icon and title,
 //   their labels that much narrower). The controls take the room between
@@ -75,7 +75,15 @@ QToolButton* fxButton(QWidget* parent = nullptr);
 //   room past the column (a field its text, a spin box its number and
 //   arrows, a drop-down its longest choice); the column is then only as
 //   wide as the labels left on their lines need, and the control of a row
-//   with its label above takes the row's whole width. No value is elided;
+//   with its label above takes the row's whole width. A control's room
+//   counts its least width (64 px) too. The rows of a group are laid out
+//   alike (mitcad#5566): the leading rows with the rows' drop-down, the
+//   fields of no group, each section's own fields. The column takes its
+//   whole most first (a room with space for every label and control
+//   stacks nothing), its 45 % share instead where that keeps more rows on
+//   their lines. When a stacked row's value does not show whole beside the
+//   row's buttons, every stacked row has its buttons on its label's line,
+//   its control across the row's whole width. No value is elided;
 //   a label is elided only where even the row's width is too narrow for
 //   it, with its whole text first in its tooltip. The same for the rows'
 //   drop-down (Preset) and the owner's leading rows.
@@ -160,6 +168,10 @@ public:
   // under the other) has the label on its first line: the label at the
   // row's top, as high as the control's minimumSizeHint.
   QWidget* addLeadingRow(const QString& label, QWidget* control);
+  // Lays the rows out again at the form's width, for a leading row whose
+  // control changed what it shows (its drop-down's choices, mitcad#5566);
+  // a drop-down given as the control itself does it by itself.
+  void relayout();
 
   // The `form` query's answer.
   void setForm(const QJsonObject& form);
@@ -193,6 +205,19 @@ public:
   QLabel* fieldLabel(const QString& name) const;
   // The label column's width at depth 0 (the fields of no group).
   int labelColumn() const { return m_labelColumn; }
+  // The owner's rows outside the form that line up with it (mitcad#5567:
+  // a tool card's own inputs above its options form): the x from the
+  // form's left where their controls need to start at least (their widest
+  // label and their spacing). The label column is at least that wide less
+  // the form's spacing, unless that is wider than the column may be (then
+  // those rows go under their labels on their own); 0 for none.
+  void setOuterControlsStart(int x);
+  // Where the controls of the rows on their line start and where every
+  // control ends (the rows' buttons' room after it), in the form's
+  // coordinates at its width now; -1 before it has one. columnsChanged()
+  // says when they changed: the owner lines its own rows up with them.
+  int controlsStart() const { return m_controlsStart; }
+  int controlsEnd() const { return m_controlsEnd; }
   QComboBox* rowChooser() const { return m_rows; }
   // The row a closed table's options chose, shown under the fields
   // (forms::RowChoice::Shown); hidden otherwise.
@@ -228,6 +253,8 @@ signals:
   // A field's binding edited (the fx affordance): `expression` is what it
   // is to be bound to, empty to unbind it.
   void bindingEdited(const QString& name, const QString& expression);
+  // controlsStart() or controlsEnd() changed (mitcad#5567).
+  void columnsChanged();
 
 protected:
   // The layout (updateLabelColumn) at the form's width.
@@ -307,6 +334,11 @@ private:
   BindingEditor m_bindingEditor;
   QString m_starting; // a binding started by the fx button, not yet typed
   QJsonObject m_json;  // the form shown, for a binding started or left
+  // The owner's rows lined up with the form (setOuterControlsStart) and
+  // the controls' columns (mitcad#5567).
+  int m_outerControlsStart = 0;
+  int m_controlsStart = -1;
+  int m_controlsEnd = -1;
 };
 
 } // namespace mitcad

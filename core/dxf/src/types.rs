@@ -483,6 +483,25 @@ impl Drawing {
         }
     }
 
+    /// A copy per layer of `layers`, in their order, each with only the
+    /// entities on that layer (mitcad#5748: Insert DXF's one sketch per
+    /// layer). One pass over the entities, however many layers: a drawing
+    /// may hold a million entities on many layers (mitcad#926). A layer
+    /// named twice gets its entities in its first copy only.
+    pub fn on_each_layer(&self, layers: &[String]) -> Vec<Self> {
+        let mut index: HashMap<&str, usize> = HashMap::new();
+        for (i, layer) in layers.iter().enumerate() {
+            index.entry(layer.as_str()).or_insert(i);
+        }
+        let mut parts: Vec<Self> = layers.iter().map(|_| self.without_entities()).collect();
+        for entity in &self.entities {
+            if let Some(&i) = index.get(entity.layer.as_str()) {
+                parts[i].entities.push(entity.clone());
+            }
+        }
+        parts
+    }
+
     /// A copy with every entity mapped by `transform`.
     pub fn transformed(&self, transform: &Affine) -> Self {
         // Line types' dashes are lengths of the drawing: scaled with it
@@ -553,4 +572,39 @@ fn bounds_of<'a>(entities: impl Iterator<Item = &'a Entity>) -> Option<(Point2, 
             Point2::new(hi.x.max(p.x), hi.y.max(p.y)),
         )
     }))
+}
+
+#[cfg(test)]
+mod on_each_layer_5748_tests {
+    use super::{Drawing, Geometry, Point2, Units};
+
+    #[test]
+    fn each_layer_gets_its_own_entities_in_one_copy() {
+        let mut drawing = Drawing::new(Units::Millimeters);
+        drawing.warnings.push("one skipped".to_owned());
+        let point = |x: f64| Geometry::Point(Point2::new(x, 0.0));
+        drawing.push("Outline", point(1.0));
+        drawing.push("Holes", point(2.0));
+        drawing.push("Outline", point(3.0));
+        drawing.push("Notes", point(4.0));
+        let layers = ["Notes", "Outline", "Notes"].map(str::to_owned);
+        let parts = drawing.on_each_layer(&layers);
+        assert_eq!(parts.len(), 3);
+        let xs = |d: &Drawing| -> Vec<f64> {
+            d.entities
+                .iter()
+                .map(|e| match e.geometry {
+                    Geometry::Point(p) => p.x,
+                    _ => f64::NAN,
+                })
+                .collect()
+        };
+        assert_eq!(xs(&parts[0]), [4.0]);
+        assert_eq!(xs(&parts[1]), [1.0, 3.0]);
+        // Named twice: the first copy has them.
+        assert!(parts[2].entities.is_empty());
+        // The unit and the reader's warnings stay with every copy.
+        assert!(parts.iter().all(|p| p.units == Units::Millimeters));
+        assert_eq!(parts[1].warnings, ["one skipped"]);
+    }
 }

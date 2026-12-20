@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# Shape fonts and their substitution (mitcad#4903) on drafting-fonts.json
+# (Drawing1, one empty A3 sheet), the DXF file the wrapper writes
+# (MITCAD_DRAFTING_DXF), read as the drawing Fonts, its font folder
+# (MITCAD_DRAFTING_FONTS: romans.shp, a source font of the wrapper's own)
+# and its font map (MITCAD_DRAFTING_FONT_MAP: isocp.shx;romans.shx). The
+# text styles name romans.shx (found), simplex (its family's romans.shx),
+# ISOCP.SHX (the map's romans.shx), nofont.shx (MitCad Lines, as no
+# simplex.shx is there) and the big font gbcbig.shx (not found).
+#   1. Fonts opened: one status line warning counts the 4 fonts
+#      substituted or not found; each substitution is logged once.
+#   2. The warning's row in the message history opens Font Substitutions:
+#      a line per font, the fonts not drawn apart, the font folders.
+#   3. Fonts opened again: nothing is said again.
+# The details view is modal: Escape, sent to it (focus-dialog: steps for
+# the main window wait while it is open), closes it.
+# Run by tools/ui-windows-drafting-fonts-test.ps1 (Windows),
+# tools/ui-drafting-fonts-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-fonts-test.sh (macOS).
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_DRAFTING_DXF}","name":"Fonts"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+
+# 1. The drawing opened: one warning with the count.
+mark
+dblclick-logged '^Browser Root/Drawings/Fonts at '
+wait-log '^Drawing opened: D2 Fonts, sheet 1 of 1'
+wait-log '^Drafting fonts: 4 of 5 substituted, 1 missing$'
+wait-log '^Drafting font substituted: ISOCP[.]SHX \(text style Labels\): drawn with romans[.]shx, as the font map says[.]$'
+wait-log '^Drafting font substituted: nofont[.]shx \(text style Odd\): drawn with MitCad Lines, the default font[.]$'
+wait-log '^Drafting font substituted: simplex \(text style Title\): drawn with romans[.]shx, a font of its family[.]$'
+wait-log '^Drafting font substituted: gbcbig[.]shx \(text style Asian\): not found; its Asian characters are not drawn[.]$'
+wait-log '^Message log entry [0-9]+: warning 4 font.* of the drawing substituted or not found[.]$'
+expect-no-log '^Drafting font substituted: romans'
+expect-no-log '^Drafting fonts not '
+wait-idle
+
+# 2. The message history's row opens Font Substitutions.
+mark
+menu 'View/Message History'
+wait-log '^Message history opened from the menu$'
+click-logged '^Message history row [0-9]+: warning 4 font.* of the drawing substituted or not found[.] \(details\) at '
+wait-log '^Message history: details of entry [0-9]+$'
+wait-log '^Font substitutions opened: [0-9]+ lines$'
+wait-log '^Font substitutions: Drawn with other fonts$'
+wait-log '^Font substitutions: simplex \(text style Title\): drawn with romans[.]shx, a font of its family[.]$'
+wait-log '^Font substitutions: Not drawn$'
+wait-log '^Font substitutions: gbcbig[.]shx \(text style Asian\): not found'
+wait-log '^Font substitutions: Font folders$'
+wait-idle
+focus-dialog '^Font Substitutions$'
+key Escape
+wait-log '^Font substitutions closed$'
+focus-main
+wait-idle
+
+# 3. Opened again: said once only.
+mark
+dblclick-logged '^Browser Root/Drawings/Fonts at '
+wait-log '^Drawing opened: D2 Fonts, sheet 1 of 1'
+wait-idle
+expect-no-log '^Drafting fonts: '
+expect-no-log '^Message log entry [0-9]+: warning 4 font'
+expect-never 'TestDriver: FAIL'

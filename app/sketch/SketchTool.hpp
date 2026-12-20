@@ -108,6 +108,12 @@ public:
   // A typed value changed.
   virtual void fieldsEdited() {}
   virtual void paint(ToolPreview& preview) const { (void)preview; }
+  // How many points of the shape in progress the tool holds (mitcad#5755):
+  // a click it takes adds one or commits an action, a click it refuses
+  // does neither, so the controller can tell them apart to release the
+  // points acquired for their alignment. 0 for a tool that commits at each
+  // click.
+  virtual int pointsHeld() const { return 0; }
   // Drawing tools snap the cursor; picking tools do not.
   virtual bool snaps() const { return true; }
   // Snapping also to body vertices, edge midpoints and edges in the sketch

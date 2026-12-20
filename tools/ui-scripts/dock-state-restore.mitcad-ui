@@ -29,7 +29,7 @@ expect-dock-area browserDock right
 
 # 2. The page left: the docks as they were kept.
 mark
-leave-start-page
+command view.fit
 wait-log '^Start page hidden$' 10
 wait-idle
 expect-dock browserDock shown

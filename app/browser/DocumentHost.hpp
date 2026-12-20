@@ -29,6 +29,7 @@ struct ProjectBomHost;
 
 class LibraryTextures;
 struct BrowserNode;
+struct MessageDetails;
 
 // What the browser, the timeline and the parameters dialog (U3) ask of the
 // main window, which owns the document and the modes.
@@ -50,6 +51,28 @@ public:
   // "Delete Body2", not the model's "Add RemoveBody1").
   virtual bool runNamedModelCommands(const QJsonArray& commands, const QString& label) {
     return runModelCommands(commands, label);
+  }
+  // As runModelCommands, but a command the model refuses is left out (it
+  // changes nothing) and the others still run, as one undo step `label`
+  // (mitcad#5471: a value set on several selected drawing items, an item
+  // that refuses it left as it was); the indexes of the refused ones in
+  // `refused`, lastError() the last refusal's reason. False only when the
+  // user cancelled: then nothing changed. Here, for a host without steps
+  // of its own, all or nothing.
+  virtual bool runEachModelCommand(const QJsonArray& commands, const QString& label, QList<int>* refused) {
+    if (refused != nullptr) {
+      refused->clear();
+    }
+    if (runModelCommands(commands, label)) {
+      return true;
+    }
+    if (lastCancelled()) {
+      return false;
+    }
+    for (int i = 0; refused != nullptr && i < static_cast<int>(commands.size()); ++i) {
+      refused->append(i);
+    }
+    return true;
   }
   // Why the model rejected the last command that it rejected.
   virtual QString lastError() const = 0;
@@ -147,6 +170,12 @@ public:
   // The same for a message about a feature (its uid; mitcad#1042): the
   // message history's row of it selects the feature.
   virtual void showFeatureStatus(const QString& message, NoticeLevel level, const QString& /*feature*/) {
+    showStatus(message, level);
+  }
+  // A message with details behind it (mitcad#4397; mitcad#4903: a
+  // drawing's font substitutions): its row in the message history opens
+  // them. A host without a message history shows the message alone.
+  virtual void showDetailedStatus(const QString& message, NoticeLevel level, const MessageDetails& /*details*/) {
     showStatus(message, level);
   }
   // Whether the context menus offer Show Warning History (mitcad#4510:

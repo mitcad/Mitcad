@@ -56,8 +56,22 @@ bool beyondEnds(const CurveData& c, const V2& p) {
   return t < -e || t > 1.0 + e;
 }
 
-// Where an acquired point (mitcad#4282) is: a point of the model, or the
-// origin by its pick when the sketch has no point there.
+// The line or arc whose midpoint `id` names (`c4:mid`, mitcad#5755), else
+// null: another id, a curve the sketch no longer has, a curve of another
+// kind or an axis.
+const CurveData* alignMidpointCurve(const SketchModel& model, const QString& id) {
+  static const QString suffix = QStringLiteral(":mid");
+  if (!id.endsWith(suffix)) {
+    return nullptr;
+  }
+  const CurveData* c = curveOf(model, id.left(id.size() - suffix.size()));
+  return c != nullptr && (c->isLine() || c->isArc()) && c->axis.isEmpty() ? c : nullptr;
+}
+
+// Where an acquired point (mitcad#4282) is: a point of the model, the
+// origin by its pick when the sketch has no point there, or the midpoint
+// of a line or an arc by its midpoint id (mitcad#5755), where the curve
+// has it now. None for a source the sketch no longer has.
 std::optional<V2> alignAnchor(const SketchModel& model, const QString& id) {
   if (id == originPick()) {
     return V2{};
@@ -66,6 +80,9 @@ std::optional<V2> alignAnchor(const SketchModel& model, const QString& id) {
     if (p.id == id && p.axis.isEmpty()) {
       return p.at;
     }
+  }
+  if (const CurveData* c = alignMidpointCurve(model, id)) {
+    return c->curve.middle();
   }
   return std::nullopt;
 }
@@ -369,6 +386,10 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
           std::any_of(anchors.begin(), anchors.end(), [&id](const Anchor& a) { return a.id == id; })) {
         continue;
       }
+      // A midpoint of a curve the tool leaves out (its own) gives none.
+      if (const CurveData* c = alignMidpointCurve(model, id); c != nullptr && settings.skipCurves.contains(c->id)) {
+        continue;
+      }
       if (const auto at = alignAnchor(model, id)) {
         anchors.push_back({id, *at});
       }
@@ -584,6 +605,7 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
     result.at = raw;
     if (settings.grid && settings.gridStep > 0.0) {
       result.kind = Snap::Kind::Grid;
+      result.unrounded = raw;
       result.at = {std::round(raw.x / settings.gridStep) * settings.gridStep,
                    std::round(raw.y / settings.gridStep) * settings.gridStep};
       // No -0 in logs and commands.

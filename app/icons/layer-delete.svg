@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. A layer deleted: the layers and a removal cross (mitcad#5348). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M10 14 L18 17.5 L10 21 L2 17.5 Z" fill="#dbe7f7"/>
+  <path d="M10 7.5 L18 11 L10 14.5 L2 11 Z" fill="#9cc0ec"/>
+  <path d="M16 2.5 L21.5 8 M21.5 2.5 L16 8" stroke="#e03020" stroke-width="1.8"/>
+</svg>

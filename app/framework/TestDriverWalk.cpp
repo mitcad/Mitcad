@@ -226,6 +226,7 @@ void TestDriver::walkClose(qint64 notBefore, qint64 until, int line) {
     const QWidget* modal = QApplication::activeModalWidget();
     qWarning().noquote() << QStringLiteral("TestDriver: walk: not closed in time (%1)")
                                 .arg(modal != nullptr ? modal->windowTitle() : QStringLiteral("no dialog"));
+    noteStep(QStringLiteral(" (walk: not closed in time: reached its limit)"));
     return;
   }
   if (computing() || m_clock.elapsed() < notBefore) {

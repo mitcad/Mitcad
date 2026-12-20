@@ -48,7 +48,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{GeomRef, PathRef, Want, along_slot, distinct, finite};
 use crate::datum::{
-    Datum, DatumAxis, DatumPlane, DatumPoint, PathParameter, SurfaceGeometry, Vec3,
+    Datum, DatumAxis, DatumPlane, DatumPoint, OriginDatum, PathParameter, SurfaceGeometry, Vec3,
 };
 use crate::features::pattern::none;
 use crate::features::{
@@ -85,6 +85,15 @@ pub struct ConstructionPlaneDef<P = ParamId> {
     /// placements, as `links` moves bodies.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub datum_links: BTreeMap<FeatureUid, OccurrenceLink>,
+    /// Origin planes and axes of another component that the definition
+    /// names (mitcad#5112: a plane at an angle picked in the assembly, about
+    /// its Y axis): an origin datum (`xy`, `y`) listed here is that
+    /// component's, which the link names, moved into the plane's
+    /// coordinates by the placements at its point of the timeline, as
+    /// `datum_links` moves construction features; one not listed is the
+    /// plane's own component's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub origin_links: BTreeMap<OriginDatum, OccurrenceLink>,
 }
 
 /// How the plane is defined; lengths in millimetres, angles in radians.
@@ -216,6 +225,7 @@ impl<P> ConstructionPlaneDef<P> {
             flip: false,
             links: BTreeMap::new(),
             datum_links: BTreeMap::new(),
+            origin_links: BTreeMap::new(),
         }
     }
 
@@ -345,6 +355,7 @@ impl<P> ConstructionPlaneDef<P> {
             flip: self.flip,
             links: self.links.clone(),
             datum_links: self.datum_links.clone(),
+            origin_links: self.origin_links.clone(),
         })
     }
 
@@ -423,11 +434,24 @@ impl FeatureInfo for ConstructionPlaneDef {
             reference.check(ctx, *want)?;
         }
         distinct(&inputs.iter().map(|(r, _)| *r).collect::<Vec<_>>())?;
+        // An origin link names an origin datum the definition uses
+        // (mitcad#5112).
+        for origin in self.origin_links.keys() {
+            if !inputs
+                .iter()
+                .any(|(r, _)| matches!(r, GeomRef::Origin(o) if o == origin))
+            {
+                return Err(format!(
+                    "the link of the origin {} names nothing the plane uses",
+                    origin.display_name()
+                ));
+            }
+        }
         if let Some(path) = self.path() {
             path.check(ctx)?;
         }
         if let Some(direction) = self.direction() {
-            crate::features::coordinate_system::check_direction(ctx, direction)?;
+            crate::features::coordinate_system::check_reference_direction(ctx, direction)?;
         }
         if let PlaneDefinition::Fixed {
             origin,
@@ -451,6 +475,7 @@ impl<K: Kernel> Evaluate<K> for ConstructionPlaneDef {
         use PlaneDefinition as D;
         ctx.geom_links.clone_from(&self.links);
         ctx.datum_links.clone_from(&self.datum_links);
+        ctx.origin_links.clone_from(&self.origin_links);
         // Plane Along Path's limits for its preview's markers (mitcad#3529).
         let mut limits = None;
         let plane = match &self.definition {
@@ -1251,3 +1276,7 @@ fn fixed_in(reference: &GeomRef, transform: &Transform) -> Option<GeomRef> {
         Datum::Point(point) => GeomRef::FixedPoint(transform.apply_point(point.point)),
     })
 }
+
+#[cfg(test)]
+#[path = "plane_origin_links_tests.rs"]
+mod origin_links_tests;

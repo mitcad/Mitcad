@@ -8,7 +8,7 @@ use gix::ObjectId;
 use gix::bstr::{BString, ByteSlice};
 use gix::objs::tree::EntryMode;
 use mitcad_model::Sha256;
-use mitcad_model::file::BREP_DIR;
+use mitcad_model::file::{BREP_DIR, DRAFTING_DIR};
 
 use crate::{ProjectRepo, VcsError, is_design_file};
 
@@ -27,6 +27,16 @@ pub(crate) fn brep_sha256(path: &str) -> Option<Sha256> {
     let rest = path.strip_prefix(BREP_DIR)?.strip_prefix('/')?;
     let (folder, name) = rest.split_once('/')?;
     let sha256: Sha256 = name.strip_suffix(".brep.zlib")?.parse().ok()?;
+    (folder.len() == 2 && sha256.to_string().starts_with(folder)).then_some(sha256)
+}
+
+/// The SHA-256 a path of the drafting chunk store is named by
+/// (`.mitcad/drafting/<aa>/<sha256>.json`, mitcad#4734), or None for
+/// another path.
+pub(crate) fn chunk_sha256(path: &str) -> Option<Sha256> {
+    let rest = path.strip_prefix(DRAFTING_DIR)?.strip_prefix('/')?;
+    let (folder, name) = rest.split_once('/')?;
+    let sha256: Sha256 = name.strip_suffix(".json")?.parse().ok()?;
     (folder.len() == 2 && sha256.to_string().starts_with(folder)).then_some(sha256)
 }
 
@@ -122,8 +132,14 @@ impl ProjectRepo {
 
     /// The files of the B-rep store (`.mitcad/brep/<aa>/…`) in a tree.
     pub(crate) fn brep_files(&self, tree: ObjectId) -> Result<Vec<String>, VcsError> {
+        self.store_files(tree, BREP_DIR)
+    }
+
+    /// The files of a store folder of the project (`<dir>/<aa>/…`: the
+    /// B-rep store, the drafting chunks' store of mitcad#4734) in a tree.
+    pub(crate) fn store_files(&self, tree: ObjectId, dir: &str) -> Result<Vec<String>, VcsError> {
         let mut out = Vec::new();
-        let Some(store) = self.tree_entry(tree, BREP_DIR)? else {
+        let Some(store) = self.tree_entry(tree, dir)? else {
             return Ok(out);
         };
         for (folder, (mode, id)) in self.entries(store)? {
@@ -132,7 +148,7 @@ impl ProjectRepo {
             }
             for (name, (mode, _)) in self.entries(id)? {
                 if mode.is_blob() {
-                    out.push(format!("{BREP_DIR}/{folder}/{name}"));
+                    out.push(format!("{dir}/{folder}/{name}"));
                 }
             }
         }

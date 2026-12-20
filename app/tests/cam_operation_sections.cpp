@@ -86,6 +86,12 @@ int camOperationSectionsTests() {
   bool known = true;
   cam::operationSectionOf(QStringLiteral("mystery"), &known);
   CHECK(!known);
+  // A Contour's Tab Layout and Tab Spacing under Tabs (GitHub #1770).
+  for (const char* id : {"tab_layout", "tab_count", "tab_spacing", "tab_width", "tab_height"}) {
+    known = false;
+    CHECK(cam::operationSectionOf(QString::fromLatin1(id), &known) == cam::OpSection::Tabs);
+    CHECK(known);
+  }
   return failures;
 }
 

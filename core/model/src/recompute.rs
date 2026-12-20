@@ -440,6 +440,10 @@ pub struct Output<S> {
     /// (mitcad#3866, [`crate::features::FeatureOutput::curve_equations`]).
     /// Not kept in the result store (curve features are not storable).
     pub(crate) curve_equations: Option<Vec<Option<crate::features::path::EquationSource>>>,
+    /// The sources of a Mirror of components whose copies came out turned
+    /// (mitcad#5521, [`crate::features::FeatureOutput::unmirrored`]). Not
+    /// kept in the result store (mirrors of components are not storable).
+    pub(crate) unmirrored: Vec<crate::features::component_pattern::Unmirrored>,
 }
 
 /// The edges each feature has found by their names ([`Cache::found_edges`],
@@ -594,6 +598,15 @@ pub enum Read {
     /// which lists every component the cut reaches
     /// ([`crate::features::Env::lists_targets`]).
     CutScope(Box<crate::features::extrude_scope::ScopePlaces>, u128),
+    /// That the open command's preview of the feature listed every
+    /// component a saved explicit cut scope reaches
+    /// ([`crate::features::Env::lists_targets`], mitcad#5464): it read the
+    /// whole assembly for that list, where a recompute reads only what the
+    /// scope names ([`Read::CutScope`]). It holds in that preview only, so
+    /// a recompute (the OK of the command, a drag's release, an undo)
+    /// never takes the preview's result, whose reads change with every
+    /// placement, as its own: its own evaluation reads what the scope names.
+    ListsTargets,
 }
 
 /// What [`Read::PositionProblem`] records of a saved Position: None when it
@@ -738,6 +751,8 @@ impl Read {
             Self::CutScope(places, key) => {
                 !env.lists_targets && crate::features::extrude_scope::scope_key(env, places) == *key
             }
+            // The open command's preview listing every target (mitcad#5464).
+            Self::ListsTargets => env.lists_targets,
         }
     }
 
@@ -883,6 +898,9 @@ impl Read {
                 fingerprint.u8(26);
                 serde_json::to_writer(&mut *fingerprint, places).expect("places serialize");
                 fingerprint.u128(*key);
+            }
+            Self::ListsTargets => {
+                fingerprint.u8(27);
             }
         }
     }
@@ -3249,6 +3267,7 @@ fn evaluate<K: Kernel>(
             edge_places,
             path_limits: produced.path_limits,
             curve_equations: produced.curve_equations,
+            unmirrored: produced.unmirrored,
         },
         Err(message) => Output {
             sheet_rules: None,
@@ -3315,6 +3334,7 @@ fn evaluate<K: Kernel>(
             edge_places,
             path_limits: None,
             curve_equations: None,
+            unmirrored: Vec::new(),
         },
     };
     Arc::new(output)

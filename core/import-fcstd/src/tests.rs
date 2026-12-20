@@ -3239,6 +3239,9 @@ fn multi_transforms_of_the_whole_body_and_scaled_ones_become_features() {
     assert_eq!(defs[0]["objects"]["features"], json!([boss]));
     assert_eq!(value(&defs[0]["quantity"]), 3.0);
     assert_eq!(value(&defs[0]["scale"]), 1.5);
+    // About the boss's centre of mass, as FreeCAD scales (mitcad#5630): no
+    // `scale_about`, whose contact would move the copies.
+    assert!(defs[0].get("scale_about").is_none(), "{}", defs[0]);
     assert_eq!(defs[1]["type"], "rectangular_pattern");
     assert_eq!(defs[1]["objects"]["features"], json!([first.features[0]]));
     // Two runs of the pattern's four copies.
@@ -3248,6 +3251,7 @@ fn multi_transforms_of_the_whole_body_and_scaled_ones_become_features() {
     assert_eq!(def["type"], "rectangular_pattern");
     assert_eq!(value(&def["scale"]), 2.0);
     assert_eq!(value(&def["scale_groups"]), 2.0);
+    assert!(def.get("scale_about").is_none(), "{def}");
     // A 1.0 document: first the reading without the first run's copy,
     // which FreeCAD 1.0 and 1.1 leave out (mitcad#542).
     assert_eq!(def["skipped_copies"], json!([1]), "{def}");

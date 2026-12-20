@@ -106,10 +106,50 @@ pub mod face_outline;
 // (mitcad#5396).
 #[cfg(test)]
 mod tangent_run_on_5396_tests;
+// Bold, Italic and Underline of drawn texts, and custom tables filled by
+// hand on a sheet (mitcad#5430).
+pub mod custom_table;
+#[cfg(test)]
+mod text_style_5430_tests;
+
 // A linear dimension parallel or perpendicular to a reference edge
 // (mitcad#5429).
 #[cfg(test)]
 mod edge_direction_5429_tests;
+// A sheet's 2D drafting as plotted, its viewports through the drafting
+// renderer with the sheet's plot settings, for the PDF and SVG writers
+// (mitcad#4749).
+pub mod plot;
+#[cfg(test)]
+mod plot_tests;
+// A hatch's gradient plotted as the Model tab paints it, for the PDF and
+// SVG writers (mitcad#5034).
+pub mod plot_gradient;
+#[cfg(test)]
+mod plot_gradient_tests;
+// A 2D drafting image plotted in PDF and SVG (mitcad#5219).
+pub mod plot_image;
+#[cfg(test)]
+mod plot_image_tests;
+// BMP, GIF and TIFF images decoded for PDF plots (mitcad#5318).
+#[cfg(test)]
+mod plot_image_5318_tests;
+mod raster_files;
+// Fax-coded TIFF images in several strips or tiles decoded, JPEG-coded
+// TIFF images in strips joined into one JPEG stream, for PDF plots
+// (mitcad#5332).
+#[cfg(test)]
+mod plot_image_5332_tests;
+mod raster_fax;
+mod tiff_jpeg;
+// JPEG-coded TIFF images in tiles (or in strips that cannot be joined) as
+// a tile's image object in its cell, CMYK ones as `/DeviceCMYK`, for PDF
+// plots (mitcad#5349).
+#[cfg(test)]
+mod plot_image_5349_tests;
+
+// A table docked to the sheet's frame or title block (mitcad#5473).
+pub mod table_dock;
 
 use std::sync::Arc;
 

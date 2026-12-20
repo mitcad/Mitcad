@@ -153,6 +153,9 @@ pub fn fit_source(
             }
         }
         (FeatureDef::Cylinder(c), "side0", None) => direct(c.diameter),
+        // A tube's outside and its bore (mitcad#5761).
+        (FeatureDef::Tube(t), "side0", None) => direct(t.diameter),
+        (FeatureDef::Tube(t), "side1", None) => direct(t.inner_diameter),
         (FeatureDef::Extrude(e), "side", Some(RoleKey::Segment(segment))) => sketch_source(
             features,
             params,

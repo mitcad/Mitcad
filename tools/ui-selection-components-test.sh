@@ -11,7 +11,8 @@
 # design that mitcad-cli makes (tools/ui-scripts/selection-components.json:
 # Base:1 and Lid:1 in the root), in the Floating and the Docked layout:
 # two components selected in the Browser show the Component row with its
-# five buttons, each of which runs its command for both (Ground and
+# five buttons, every label whole at the card's width (mitcad#5574: the
+# tiles wrap onto a second row), each of which runs its command for both (Ground and
 # Unground, Selectable off and on, Material ▸ of their bodies, Move/Copy
 # with both); Copy of both and Paste on the root's row make two new
 # occurrences of their components, placed by Move/Copy, in one undo step;
@@ -51,6 +52,12 @@ selection_components() {
   UI_RUNNER=""
   ui_expect_log 'Selection card component: Copy | Move/Copy | Material | Ground | Selectable (checked)' \
     "$name: two components selected show the Component row's five buttons"
+  # The tiles' labels whole at the card's width (mitcad#5574).
+  ui_expect_log 'Selection card component labels: whole' "$name: every tile's label whole"
+  if grep -q '^Selection card component labels: cut' "$UI_LOG"; then
+    ui_fail "$name: a tile's label is cut: $(grep '^Selection card component labels: cut' "$UI_LOG" | tail -1)"
+    exit 1
+  fi
   ui_expect_log 'Ground Base:1, Lid:1' "$name: Ground grounds both"
   ui_expect_log 'Unselectable: Base:1, Lid:1' "$name: Selectable turns both off"
   ui_expect_log 'Material for 2 components: bodies F2.b0, F4.b0' "$name: Material for both components' bodies"

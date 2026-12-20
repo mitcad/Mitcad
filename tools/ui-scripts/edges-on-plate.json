@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5450, tools/ui-edges-on-plate-test.sh: the plate of edges-behind-plate.json with its stiffener standing on the side in sight, two bodies of the root. Box F1 (Body F1.b0), the plate from (0, 0, -5) to (2000, 1500, 0), 15000000 mm3; box F2 (Body F2.b0), the stiffener from (0, 700, 0) to (2000, 710, 100), 2000000 mm3. The stiffener's foot edges lie on the plate's top face; in the isometric view the one at y 700 is in sight, the plate in front of it."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 2000, "width": 1500, "height": -5, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 700],
+    "length": 2000, "width": 10, "height": 100, "operation": "new_body"}}
+]

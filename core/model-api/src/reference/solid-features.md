@@ -1381,19 +1381,26 @@ with bodies, or made a new body.
   of `profiles`, as an extrusion's `profile_face`: its bounded area, holes
   kept, turned about the axis. The face is found by its topological name
   on every recompute; the feature depends on its body and on the features
-  the name refers to. Extents `angle`, `full`, `symmetric` and `two_sides`
+  the name refers to. Extents `angle`, `full`, `symmetric`, `two_sides`
   (as for profiles: a negative single angle turns the other way, a side of
-  nothing leaves one side); no `profiles`, `surface`, `curves`,
-  `project_axis` or `to_object` (refused: `a revolution of a body face
-  takes no sketch profiles or edges`, `a revolution of a body face has no
-  surface or curves`, `a revolution of a body face does not project its
-  axis`). A face that is gone, not planar, a mesh body's, names several
-  faces, crosses the axis or has the axis through it fails the feature; no
+  nothing leaves one side) and `to_object` (the positive way up to the
+  object as for profiles, with the same plane, face and body
+  rules, `object_links` and refusals; the face's turn is trimmed where it
+  first reaches the object, or with a body's `through` where it leaves the
+  body for the last time, and the object's body is a dependency, so the
+  turn follows a move of that body); no `profiles`, `surface`, `curves`
+  or `project_axis` (refused: `a revolution of a body face takes no
+  sketch profiles or edges`, `a revolution of a body face has no surface
+  or curves`, `a revolution of a body face does not project its axis`).
+  The face may touch the axis. A face that is gone, not planar, a mesh
+  body's, names several faces, crosses the axis or has the axis through it
+  fails the feature, and so does an object the turn does not reach with
+  the whole face (`the target does not cut across the whole profile`); no
   other profile is taken instead. Faces: `side(<edge>)` from each edge of
   the face off the axis (by the edge's name in the body, an edge without
   one by its index among the face's edges), `start(<face>)` and
-  `end(<face>)` keyed by the stored face reference; a full turn has no
-  caps.
+  `end(<face>)` keyed by the stored face reference (up to an object, the
+  end is where the turn meets it); a full turn has no caps.
 - `surface`, `curves`: a surface revolution, walls without caps, a new
   body or component (`a surface revolution is a new body or a new
   component`), of the profiles and of sketch curves or a curve feature's
@@ -1475,7 +1482,13 @@ Code: `core/model/src/features/revolve.rs` (`RevolveDef`,
 is `isProjectAxis` in .f3d designs, and a symmetric angle is measured as
 .f3d designs measure it. Tests: `geometry/tests/test_revolve.cpp`
 (`test_to_object`), and those of the shared options under [Implementation
-of extrude](#implementation-of-extrude).
+of extrude](#implementation-of-extrude). A body face up to an object
+turns as the sketch regions do, almost a full turn trimmed
+with the target's tool (`detail::trimmed` about the axis), in
+`FaceRevolveSpec::target`; tests `geometry/tests/test_face_revolve.cpp`
+(`test_split_tube_up_to_the_turned_end`, `test_up_to_plane_face_and_body`),
+`core/model/src/face_revolve_tests.rs` and
+`cli.revolve_face_to_object_reported`.
 
 ### Patterns
 
@@ -1656,7 +1669,8 @@ others take those their subsections name):
   applies to bodies and patterns of bodies only`); faces refuse it
   (`combine applies to bodies and features only`).
 - `combine_any` (with `combine`; bodies and patterns of bodies;
-  rectangular, circular, path and scale patterns and mirrors): a copy
+  rectangular, circular, path, scale and table patterns, patterns at
+  points and mirrors): a copy
   joins every body of the pattern it touches, not only the body it is a
   copy of: the patterned bodies as the copies before left them (of a
   pattern of patterns of bodies, those of the inner patterns' bodies
@@ -1705,8 +1719,27 @@ others take those their subsections name):
 - `scale_center` (optional, a point reference): the copies are scaled
   about this point carried to each copy instead of the first object's
   centre of mass.
+- `scale_about` (optional, features only; rectangular, circular and path
+  patterns, mirrors and scale patterns): `"center_of_mass"` (the default,
+  not written) or `"contact"`. With `"contact"` copies of features are
+  scaled about where the first original's tool meets the face or sketch
+  plane it starts on, carried to each copy, as a Size per Step without a
+  `scale` scales them: a hole's copy is built again with its start on the
+  face, its own depth and extent and only its diameters scaled, whatever
+  `compute` is (a mirror's reflected copy is moved scaled), a sketch
+  profile's extruded cut still opens the face it starts on and a boss
+  still stands on it, and a copy of a cut that opens no face of the body
+  is left out with a warning (all as for `size_step`). Features without
+  such a point (an extrusion from an object, a revolve, a sweep, patterns
+  among the features) keep their centre of mass. Definitions without
+  `scale_about` scale about the centre of mass: the `.FCStd` import's
+  Scaled transformations, which scale so, write none, and designs saved
+  before keep their copies.
 - Refused with the scales: `scale groups and scale copies need a scale`,
-  `a scale center needs a scale`.
+  `a scale center needs a scale`, `scaling about where the features start
+  needs a scale`, `a scale center cannot be used with scaling about where
+  the features start`, `scaling about where the features start applies to
+  features only`.
 - `skipped_copies` (features and bodies, not faces: `skipped copies apply
   to features and bodies only`): copies the pattern does not make, by
   their numbers j = p + P · e (as for `scale_groups`; never 0, the
@@ -2018,6 +2051,13 @@ row's parameter values:
 - `variables`: columns to parameters, `{"W": "Pocket_W"}`, each under
   the slot `variables.<column>`.
 - `suppressed_elements`: rows left out, by their numbers (from 1).
+- `combine` and `combine_any` (bodies, and patterns of bodies among the
+  features): as a rectangular pattern's
+  ([Patterns](#patterns)): each row's copy that touches its original is
+  joined to it, the body keeps its id, a copy that touches nothing stays
+  a body of its own (`<pattern>.b<k>`). Features refuse `combine`
+  (`combine applies to bodies and patterns of bodies only`);
+  `combine_any` needs `combine`.
 
 Row k's copy is `inst<k>`, its mount frame `row<k>`. Fields, rows that
 fail and limits: [docs/table-patterns.md](../../../../docs/table-patterns.md).
@@ -2044,7 +2084,7 @@ original. Otherwise a [pattern](#patterns) whose elements do not move:
 - `compute`, `original_bodies`, `combine` and `combine_any` (bodies) and
   `suppressed_elements` as for patterns; copies of bodies are new bodies
   `<pattern>.b<k>`, faces `<pattern>:inst<e>(<face>)`.
-- `scale_center`, `scales` (one run per element by default) and
+- `scale_center`, `scale_about`, `scales` (one run per element by default) and
   `skipped_copies` as for patterns.
 
 A pattern or mirror of a scale pattern places its scaled copies, so a
@@ -2102,6 +2142,13 @@ the originals remain.
   feature's component; omitted: its first occurrence. An invalid explicit
   path never falls back to the origin.
 - `compute`: as for patterns.
+- `combine` and `combine_any` (bodies, and patterns of bodies among the
+  features): as a rectangular pattern's
+  ([Patterns](#patterns)): each copy that touches its original is joined
+  to it, one after another, so copies at points that each touch the next
+  are one body. Features refuse `combine` (`combine applies to bodies
+  and patterns of bodies only`), components too (`copies of components
+  cannot be joined`); `combine_any` needs `combine`.
 - `released`: copies of components released from it
   ([Patterns of components](#patterns-of-components)).
 
@@ -2543,6 +2590,65 @@ them reads and saves as one made before.
   alone) and warns `the size per step must be more than 0 %, so the
   pattern makes no copies`. Fillets and chamfers, faces and components
   are not scaled, as with `scale`.
+  Copies of features with no `scale` or `scales` are
+  scaled about where the first original's tool meets the face or sketch
+  plane it starts on, carried to the copy, not about its centre of mass:
+  a hole's start on its face (the middle of its starts), a sketch
+  profile's extrusion's centre of mass put on its start plane (the
+  sketch plane, or that moved by a start offset). A smaller copy of a cut
+  so still opens its face, and a smaller boss still stands on it. A
+  hole's copy is built again where the copy puts it: its start on the
+  face, its own depth and extent (a hole through the plate stays
+  through), its diameter (and a counterbore's, countersink's or
+  counterdrill's) times the copy's factor, whatever `compute` is. So is
+  a hole whose size a thread, a press fit or a nut pocket sets, or with a
+  `cut_scope`: a tapped hole's thread takes the size of its series (UNC
+  stays UNC, a coarse metric pitch the coarse pitch, a fine one the
+  nearest fine pitch) at or below its major diameter times the factor,
+  its bore that size's minor diameter (a custom thread's major diameter
+  times the factor at its pitch); a press fit keeps its `interference`
+  at the scaled nominal diameter; a nut pocket's `across_flats` is
+  scaled, its `depth`, `offset` and `slot` its own; a hole with a
+  `cut_scope` is sized by the bodies of its component the copies cut. A
+  scaled copy that cannot be built at its size (a thread with no size of
+  its series that small) is left out with `copy <n> is left out: …`
+  (`its thread has no standard size as small as the scaled copy in the
+  same series`); the rest builds. The `threads` query lists a scaled
+  copy's cosmetic thread at the size it is built with, so a
+  drawing's hole callout of the copy names that size. Other features (an extrusion from an
+  object, a revolve, a sweep) scale about their centre of mass. A copy of
+  a cut that lies wholly inside the body and opens none of its faces is
+  left out, with the warning `a scaled copy of <feature> lies wholly
+  inside the body and opens none of its faces: it is left out` (`<n>
+  scaled copies of <feature> lie ...: they are left out`), instead of
+  leaving a hidden void. With `scale` the copies keep the centre of mass,
+  as the Scaled transformation of imported designs has it, unless
+  `scale_about` is `"contact"`: then both are scaled as above.
+- **`size_step_mode`** (`rectangular_pattern`, the whole pattern's;
+  `"uniform"`, the default, left out when saved, or `"in_plane"`):
+  `"in_plane"` scales by the Size per Step's factors only
+  across the pattern, in the plane of `direction1` and `direction2` as
+  they resolve (with `direction3` too: its layers take that plane's
+  scale), about the same point as above (where a feature's tool meets
+  its face, a body's centre of mass), each copy keeping its extent along
+  the plane's normal. A fixed-depth cut from the plate's face so stays as
+  deep and goes through the plate as the original does (a plate 3 mm
+  thick, a 4 mm hole cut `distance` 3 and a pattern of it at 90 %: every
+  copy opens both faces, 4 · 0.9^k mm across), and so do two-sided,
+  Through All and To Object cuts; a boss keeps its height. The copies'
+  places, spacing and centres are as without it, and so are the factors
+  (in a grid the directions' multiply; 100 changes nothing, more than
+  100 grows). A hole's copy is built again as above, its diameters times
+  the plane's factor, its depth, extent and thread rules its own. `scale`
+  and `scales` still scale in every direction, besides. A cut's wall at
+  right angles to the plane stays a cylinder. It needs a second direction
+  (`scaling across the pattern only needs a second direction, the plane
+  of the two is scaled in`, when added) not parallel to the first
+  (`scaling across the pattern only needs two directions that are not
+  parallel`, when computed); the directions need not be at right angles
+  nor the plane be one of the origin planes. A pattern or mirror of such
+  a pattern scales its copies of the copies in the same plane (the
+  pattern keeps the plane's normal with what it made, `CopySteps`).
 - **`param_steps`**: `[{"parameter": <name>, "step": <value>}]`, copy k
   along the direction built with the parameter at its value plus k ·
   step, the steps of the directions added (copy (i, j) of a grid has
@@ -2615,6 +2721,12 @@ pattern of such a pattern: `originals` with `stored_stepping`,
 `pattern_of_stepped_5454_tests.rs`, the module's unit tests, and with
 the real kernel `cli.pattern_boundary_rounded_floor_5454` (a boundary on
 a floor face with rounded corners, and a mirror of that pattern).
+`size_step_mode`: `Scaling::plane` and `Transform::scale_in_plane`
+(`in_plane_factor` for the holes built again), the exact image of a
+cylinder in `geometry/src/transform.cpp`; tests
+`in_plane_size_step_5710_tests.rs`, the geometry tests' `transform`
+group (`test_scale_across_keeps_cylinders`) and with the real kernel
+`cli.in_plane_size_step_reported` (the reported plate, every extent).
 
 ### Patterns of components
 
@@ -2670,8 +2782,11 @@ feature's component; omitted: its first placement).
   Z on a tie), then its X, Y and Z planes; so a component symmetric about
   any of its own planes is its exact mirror image on any mirror plane (a
   5 mm extrusion of lettering on XY is reflected in its Z mid-plane). A
-  component symmetric about none is reflected in the plane at right
-  angles to that least aligned axis and comes out turned, not mirrored.
+  component symmetric about none gets a mirrored component of its own
+  from a mirror with `mirror_images` ([Mirrored components of asymmetric
+  components](#mirrored-components-of-asymmetric-components)); from one
+  without it, it is reflected in the plane at right angles to that least
+  aligned axis and comes out turned, not mirrored.
   The copy fills the box the mirror image fills and follows when the
   contents change. A component at (20, 0, 0) with a 10 mm box from its
   origin, mirrored in YZ: the box at x −30..−20, y 0..10, the component
@@ -3009,10 +3124,14 @@ about a plane: a pattern of one copy, element 1, whose faces are named
 - `about_centre` (components): turn each copy about the centre of its
   component's contents ([Mirror of components about the centre of their
   contents](#mirror-of-components-about-the-centre-of-their-contents)).
+- `mirror_images` and `mirrored` (components): a component symmetric
+  about none of its own planes gets a mirrored component of its own, which
+  `mirrored` lists ([Mirrored components of asymmetric
+  components](#mirrored-components-of-asymmetric-components)).
 - `scale` and `scale_groups`: as a pattern's with two elements: the image
   scaled by the factor about its own centre (`scale_groups` 2 at most: the
   original's and the image's run, or one run over the copies of patterns
-  among the features). `scale_copies`, `scales`, `scale_center` and
+  among the features). `scale_copies`, `scales`, `scale_center`, `scale_about` and
   `skipped_copies` as a pattern's.
 - `context` and `released` (components): as a pattern's; a released copy
   of a mirror has the step `[1, 0, 0]`.
@@ -3158,11 +3277,15 @@ down, in YZ it turns half a turn about Y, in XZ about X, as a Mirror of
 its bodies would read. A component symmetric about none of its planes,
 one without bodies, or one the kernel cannot test about any of them (the
 test never fails the feature) is reflected in the plane of step 1 and
-comes out turned,
-not mirrored; a true mirrored component (new bodies) is not made. The
-test runs once per source each time the mirror is evaluated, and only
-for `about_centre` mirrors; a mirror saved with `about_centre: true`
-before this rule takes it on opening.
+comes out turned, not mirrored, unless the mirror has `mirror_images`:
+then a component the kernel tested about at least one of its planes and
+found symmetric about none gets a mirrored component of its own, its
+exact mirror image ([Mirrored components of asymmetric
+components](#mirrored-components-of-asymmetric-components)). The test
+runs once per source each time the mirror is evaluated, only for
+`about_centre` mirrors and not for a source that has a mirrored
+component; a mirror saved with `about_centre: true` before this rule
+takes it on opening.
 
 `about_centre` (`true`, `false` or left out) chooses that rule: a mirror
 of components added or edited by a command without it gets `true`; a
@@ -3289,8 +3412,11 @@ them.
 - `rotate` (`axis`, `angle`, optional `axis_occurrence`): about an axis,
   right-handed.
 - `point_to_point` (`from`, `to`, optional `from_occurrence`,
-  `to_occurrence`, `along`): takes `from` onto `to` ([Point to Point
-  along one axis](#point-to-point-along-one-axis)).
+  `to_occurrence`, `along`, `origin`): takes `from` onto `to` ([Point to
+  Point along one axis](#point-to-point-along-one-axis)); with `"origin":
+  "middle"` from the middle of what moves, without `from` ([Points of a
+  move on edges and faces, and the middle of what
+  moves](#points-of-a-move-on-edges-and-faces-and-the-middle-of-what-moves)).
 - `point_to_position` (`point`, `x`, `y`, `z`, optional
   `point_occurrence`): takes `point` to the position.
 - `frame_to_frame` (`from`, `to`): takes a start frame onto a target
@@ -3386,10 +3512,13 @@ goes to (x, y, z) in the target frame). `move`, `move_occurrence` and
 - `origin` with optional `z_axis` and `x_axis`, read as a
   [coordinate_system](construction-measure.md#coordinate_system) feature
   reads them: `origin` a point (a vertex, a construction, origin or sketch
-  point, a circular edge's center), `z_axis` and `x_axis` an edge, an
-  axis, a plane's or flat face's normal or a round face's axis (a straight
-  edge pointing away from the origin), X turned square to Z, either left
-  out for the component's own;
+  point, a circular edge's center, a sketch circle's center), `z_axis`
+  and `x_axis` an edge, an axis, a plane's or flat face's normal, a round
+  face's axis, a sketch circle's axis, a curve feature's straight curve
+  (`{"feature": "F4"}`) or a point, the direction from `origin` to it
+  (a straight edge pointing away from the origin), X turned
+  square to Z, either left out for the component's own (a frame of Move
+  takes no `y_axis`);
 
 and takes
 
@@ -3862,9 +3991,10 @@ as for any combine.
 | `cut` | the kernel's cut left the target untouched (no piece changed its volume: tools beside the target, or touching its face only) | "The tools remove no material, so the target body is unchanged." With `keep_tools` false: "The tools remove no material, so the target body is unchanged; the tool bodies are removed as Keep Tools is off." |
 | `intersect` | the common volume has the target's box and solid count and its volume within the tolerance (a target lying wholly inside the tools) | "The target body lies wholly inside the tools, so it is unchanged." With `keep_tools` false: "…; the tool bodies are removed as Keep Tools is off." |
 
-- An overlapping join, a join that fuses some of its bodies and not
-  others, and a cut or an intersection that changes the target say
-  nothing. An intersection the tools miss fails (`the target and the tool
+- An overlapping join and a cut or an intersection that changes the
+  target say nothing. A join that fuses some of its bodies and leaves
+  tool bodies apart says which ([Tool bodies a join leaves
+  apart](#tool-bodies-a-join-leaves-apart)). An intersection the tools miss fails (`the target and the tool
   bodies do not intersect`).
 - An equal volume alone is no proof of an unchanged join (a tool inside
   the target unites to the target's volume, but to one solid): the
@@ -4566,7 +4696,8 @@ stay right.
 
 Solid primitives: a box, a cylinder, a cone or frustum, a sphere and a
 torus, placed on a plane or by `at`, made as a new body or joined to, cut
-from or intersected with bodies.
+from or intersected with bodies. A cylinder with a bore is a `tube`
+([The tube primitive](#the-tube-primitive-tube)).
 
 ```json
 {"type": "box", "plane": "xy", "corner": [0, 0],
@@ -5141,7 +5272,12 @@ cannot follow ("the weld cannot follow the joint edge's curve"), one not on
 the other part ("the edge does not lie on the other part"), parts that do
 not meet face to face there, a fillet with no face of the other part under
 its toe ("the other part's face does not reach under the weld's toe; a
-fillet weld needs a corner between the parts"), a side face shorter than
+fillet weld needs a corner between the parts"; a curved face bears a toe
+that lies on it, [Fillet welds round curved
+faces](#fillet-welds-round-curved-faces)), faces lying nearly flat to each
+other ("the parts' faces at the edge lie nearly flat to each other; a fillet
+weld needs a corner between the parts"), a fillet section that cannot be
+laid in the corner, a side face shorter than
 the leg, a groove deeper than the parts ("the groove is deeper than the
 parts"), a spot off the parts' overlap, a joint without an edge on its
 other side; without edges, parts whose edges meet nowhere a weld fits ("no
@@ -6220,3 +6356,373 @@ same way. A body without one splits as it lies in the design (−Z down).
   cylinder with Extend on and off, a line ending halfway into a plate, an
   arc beside a plate, Split Face by a line beside the face),
   `cli.split_open_curves_reported`.
+
+### Mirrored components of asymmetric components
+
+```json
+{"type": "mirror", "objects": {"type": "components", "occurrences": ["O1"]},
+ "plane": "yz", "about_centre": true, "mirror_images": true,
+ "mirrored": [{"source": "O1", "component": "C2", "axis": 0}]}
+```
+
+A copy of a Mirror of components is an occurrence of the same component,
+so it is the exact mirror image only of a component symmetric about one
+of its own planes ([Mirror of components about the centre of their
+contents](#mirror-of-components-about-the-centre-of-their-contents)). A
+mirror with `mirror_images: true` gives a component symmetric about none
+of them (the kernel tested its contents about at least one own plane and
+found every one asymmetric: a plate with its edges rounded on one side
+only) a **mirrored component** of its own, in the same command and undo
+step as the command whose recompute found it (adding or editing the
+mirror, or an edit of the source that made it asymmetric):
+
+- a new component `<source> Mirrored` (made unique, `(1)`), holding a
+  `derive` of the source's bodies made before the mirror, copied in the
+  source's own coordinates (`from_component`: the source; [derive](sketch-projections.md#derive)),
+  a `mirror` of the copies about its origin plane across `axis` (`yz`,
+  `xz` or `xy`) and a `remove_body` of the copies, right after the mirror
+  in the timeline; default names;
+- `axis` (0 X, 1 Y, 2 Z) is the source's own axis most nearly along the
+  mirror plane's normal as it is placed (X before Y before Z on a tie), so
+  a source placed square to the plane gets a mirrored component placed
+  without a turn;
+- a source with occurrences of its own is mirrored as an assembly: each
+  component placed in it gets a mirrored component (once, however often it
+  is placed; one without bodies too), placed in the new component by
+  `S₀ ∘ p ∘ S₁` (`p` its placement in the source at the marker, `S₀` and
+  `S₁` the reflections across the two components' axes): where its image
+  is. The placements follow the source's: the recompute after each edit
+  (a move or turn of a component inside the source, a joint that moves
+  one) places each of these occurrences where its source's image is now,
+  in the same undo step;
+- the mirror lists it in `mirrored` (`source`, the occurrence path;
+  `component`; `axis`; `inner`, the occurrences placed in the mirrored
+  components of an assembly, each with `source`, the occurrence it is the
+  image of, `image`, `across`, the axis of its parent's mirrored
+  component, and `axis`, that of its own; `deleted`, see below), and the
+  copy, the same occurrence with step
+  `[1, 0, 0]` (joints on it keep it, its number 1), becomes an occurrence of
+  it, placed `R ∘ P ∘ S₀` (`S₀` the reflection across `axis` through the
+  origin): the exact mirror image, on any mirror plane, also one of
+  another occurrence (`plane_occurrence`). The mirrored component's bodies
+  follow the source's (a fillet's radius, a size), and the copy follows
+  the source's placement and the plane;
+- the mirror's `infos` say it: `Bracket is symmetric about none of its own
+  planes, so its mirror image is the component Bracket Mirrored, which
+  mirrors its bodies`; the panel's preview (`preview_add`, `preview_edit`)
+  makes the mirrored component in the previewed state and shows it.
+
+A mirrored component goes with its mirror: deleting the mirror (its undo
+step deletes the component, the components only it holds and their
+features), an edit that no longer mirrors its source or `mirror_images:
+false` drops the entry, and the copy is an occurrence of the source again.
+A released copy (`release_pattern_copy`) keeps its component as an
+ordinary one. An edit of the mirror that leaves `mirrored` out (the panel)
+keeps the entries of the sources it still mirrors.
+
+A mirrored component deleted by hand stays deleted: `delete_occurrence`
+of the copy (Delete on `Bracket Mirrored:1` in the browser) deletes the
+component, the components only it holds, their features and what depends
+on them, in one undo step `Delete Bracket Mirrored:1`; so does any other
+edit that leaves it out of the design while the mirror still mirrors its
+source (a released copy deleted). The entry stays with `deleted: true`
+(and no `inner`), the copy is the same occurrence, of the source again
+(joints on it keep it), numbered on from the source's occurrences and
+turned as a mirror without `mirror_images` turns it, and the mirror makes
+no new mirrored component for that source, after a recompute, an edit of
+the mirror or save and reopen. The mirror's `infos` say it: `Bracket is
+symmetric about none of its own planes and its mirrored component was
+deleted, so its copy is turned, not mirrored`. Undo of the deletion brings
+the component back; an edit that takes the source out of the mirror drops
+the entry, so that adding the source again makes a new one.
+
+Refused: `mirrored` on a mirror of bodies, features or faces (`only a
+mirror of components makes mirrored components`), an `axis` or `across`
+other than 0, 1 or 2.
+
+`mirror_images` (`true`, `false` or left out) is a version flag, as
+`about_centre`: a mirror of components added or edited by a command
+without it gets `true`; one read from a design file without it (a design
+written before) keeps its turned copies until it is edited, and an
+explicit `false` stays. A mirror of other objects keeps none. A kernel
+that cannot test the contents about any plane makes no mirrored
+component (the copy comes out turned, as before). Rectangular, Circular
+and Path Pattern and Pattern at Points of components, the `.f3d` import's
+component mirrors and Build's mount mirrors do not use this rule.
+
+#### Implementation of mirrored components
+
+<!-- mcp: internal -->
+
+- `MirrorDef::mirror_images`, `mirrored`, `makes_mirror_images`,
+  `settle_about_centre` (`core/model/src/features/mirror.rs`; the edit
+  keeps `mirrored` in `Document::resolve`).
+- `MirroredComponent`, `Unmirrored`, `mirrored_of`, `along_axis`,
+  `reflection_axis` (which says whether the contents are symmetric),
+  `place_copies` (`core/model/src/features/component_pattern.rs`); the
+  evaluation's `FeatureOutput::unmirrored`.
+- `DocState::take_mirrored_components` after the recompute in
+  `Document::apply_inner` and `Document::preview_state`,
+  `DocState::settle_mirrored_components` before it, the copies' component
+  in `DocState::sync_component_pattern`
+  (`core/model/src/document/mirrored_components.rs`,
+  `document/point_patterns.rs`); `DeriveDef::component`
+  (`core/model/src/features/derive.rs`).
+- Following and deleting by hand: `MirroredOccurrence`,
+  `MirroredComponent::inner` and `deleted`, `declined_mirrored`
+  (`component_pattern.rs`); `DocState::follow_mirrored_placements` beside
+  `take_mirrored_components`, `DocState::mirrored_copy` and
+  `delete_mirrored_component` (`mirrored_components.rs`), called by
+  `Document::delete_occurrence` (`document/components.rs`); the inner
+  ids are renamed with the occurrences in `joints::remap_occurrences`.
+  Tests: `a_mirrored_assembly_follows_moves_inside_its_source`,
+  `a_mirrored_component_deleted_by_hand_stays_deleted`
+  (`component_pattern_3111_tests.rs`).
+- Tests: `core/model-tests/parts/src/component_pattern_3111_tests.rs`
+  (`an_asymmetric_component_mirrors_into_a_mirrored_component_of_its_own`:
+  an L with a one-sided fillet in XY, YZ and XZ, at the origin and turned,
+  reopened; a symmetric L still an occurrence of the same component;
+  `a_mirrored_component_follows_its_source_and_goes_with_its_mirror`: the
+  fillet and a size changed, another plane, undo and redo, delete, another
+  source; `an_asymmetric_assembly_mirrors_into_mirrored_components`;
+  `a_mirror_saved_before_keeps_its_turned_copy_until_edited`;
+  `the_preview_of_a_mirror_shows_the_mirrored_component`),
+  `cli.component_mirror_asymmetric_reported`
+  (`tools/cli/component-mirror-asymmetric-reported-test.py`, the reported
+  design with the real kernel: as saved, edited against a Mirror of Bodies
+  by centre of mass, inertia and box, the fillet's radius changed,
+  reopened).
+
+## Points of a move on edges and faces, and the middle of what moves
+
+The points of a move's motion (`point_to_point`'s `from` and `to`,
+`point_to_position`'s `point`, `free_values`' `pivot_point`) take, besides
+points, vertices, sketch points and circular edges (their centers):
+
+- a straight edge: its middle;
+- a planar face: its middle on its plane, the center of its area (all
+  pieces of a split face), the same point as a joint origin's Face center
+  ([Joint origins](assemblies.md#joint-origins)). A flat face whose surface
+  is stored as a spline (within 1e-6 mm of a plane) is a planar face here
+  too. A face that is not planar is refused when the move is evaluated
+  ("the face is not planar: pick a planar face, an edge or a point").
+
+Each may be picked in another component with its `*_occurrence` path, as
+any point of a motion ([Points and axes picked in other
+components](#points-and-axes-picked-in-other-components)). Other features
+that take points keep their own rules: a face is a point only here.
+
+`point_to_point` takes `origin`: `point` (the default, left
+out of the definition: from `from`) or `middle`: the motion starts from
+the middle of what moves, and `from` (with `from_occurrence`) is left out
+(a definition with both is refused: "a move from the middle of what moves
+has no origin point"). The middle is that of the box around
+
+- a `move`'s bodies, where they are before the motion (curves alone have
+  no middle: "what moves has no extent, so it has no middle: pick an origin
+  point");
+- a `move_occurrence`'s occurrences with what is placed in them, and
+  every occurrence of the same component that a rigid group in effect
+  before the move joins to one of them ([Rigid
+  groups](assemblies.md#rigid-groups)): one panel of a column of four
+  panels in a rigid group, moved from the middle onto a base's top face,
+  takes the column's middle there, and the other three panels with it. A
+  rigid group inserted before the move later, or a change of its members,
+  evaluates the move again from the new middle.
+
+`move_face` has no middle ("faces move from a point, not from the middle
+of what moves: pick an origin point"). `along` keeps only one axis of the
+motion as for picked points: with `"along": "x"` the column centers over
+the face in X alone. A preview's `motion` reports the middle as `from`.
+
+```json
+{"type": "move_occurrence", "occurrences": ["O3"],
+ "transform": {"type": "point_to_point", "origin": "middle",
+   "to": {"body": "F1.b0", "face": "F1:top"}, "to_occurrence": "O1"}}
+```
+
+Move/Copy's panel (app/COMMANDS.md, "Move/Copy: points on edges and
+faces, and the middle of what moves") gives these points and the Origin
+choice. Code: `MoveOrigin`, `Moving`, `middle_of`, `moved_together` and
+`placed_point` (`core/model/src/features/moves.rs`),
+`resolve_move_point` (`geom_ref.rs`), `move_point_in`
+(`point_pattern.rs`). Tests: `move_across_components_tests.rs`
+(`core/model-tests/assembly`, the mock kernel: the pedestal's rigid group
+from its middle onto a face's middle, also along X and saved and opened;
+the middle without the group; a body from an edge's middle and from its
+middle; Point to Position from a face's middle),
+`move_middle_group_5642_tests.rs` (a rigid group inserted before a Middle
+move, then one member taken out), `features::moves`
+(`point_to_point_reads_older_designs_with_origin_point`).
+
+## Tool bodies a join leaves apart
+
+A `combine` join gives one body per disconnected piece of its union.
+Where tool bodies end up in pieces of their own, the combine says which:
+a remark as [above](#combine) (the
+preview's `remarks` and `info` notices, the result of `add_feature` and
+`edit_feature`; no warning, nothing on a recompute), one per kind, each
+with the boxes of the pieces it is about as its places
+(`{"kind": "box"}`), painted while the pointer is over the message. A
+tool belongs to the piece holding most of its named faces; a piece that
+holds no tool (a solid of a target that was several before) is not said.
+Each piece of tools is measured against the target's piece
+(`Kernel::measure_between`):
+
+| Kind | When | Remark (one tool; several: "3 tool bodies …, so they stay separate bodies …") |
+|---|---|---|
+| touching | within 1e-4 mm of the target's piece (or the document's join tolerance where larger) | "A tool body touches the target body only along an edge, a line or at a point, so it stays a separate body: bodies join only where they overlap or share a face. Make it overlap the target body a little to join it." |
+| apart | farther | "A tool body does not touch the target body, so it stays a separate body. Move it onto the target body to join it, or leave it out of the tools." |
+| not measured | a kernel that does not measure, or pieces past the 32nd | "A tool body stays a separate body: it does not overlap the target body or share a face with it." |
+
+- A join that fused nothing and leaves no tool touching says "The bodies
+  do not touch …" as before; one that fused nothing but leaves tools
+  touching says the touching remark (and the apart one for the others).
+- Bodies that are not tools are neither counted nor painted: a body left
+  out of the selection is told from a tool that stayed apart.
+- Nothing changes in the result: no gap is bridged and no tolerance
+  grown; the union fuses what it fuses (bodies within the join tolerance
+  that share a face), and each piece is a body as before. A join kept one
+  body (`one_body`, an import's) and a sheet metal join say nothing of
+  it.
+
+Example: ribs 0.8 thick standing in planes
+through a funnel's axis, with an edge on its outer wall, touch it along a
+line (their faces are tangent to the wall there), and a tab extruded into
+the rim overlaps it. A join of the funnel with three ribs and the tab
+fuses the tab and leaves the ribs apart, each whole: "3 tool bodies touch
+the target body only along an edge, a line or at a point, …", the three
+ribs painted. A rib moved 0.3 mm into the wall fuses.
+
+Code: `tools_left_apart`, `remark_left_apart` and `left_apart_message`
+(`core/model/src/features/combine.rs`). Tests:
+`combine_left_apart_5701_tests.rs` (`core/model-tests/features-solid`, the
+mock kernel: a tool apart in the preview and on apply, with its box;
+touching tools, four and five of them, a body not picked left out; touching
+and distant tools told apart; fully disjoint and fully joined; a kernel
+that does not measure; Keep Tools and `one_body`; recompute, reopening and
+Undo), `cli.combine_partial_join_reported` (the reported funnel, the real
+kernel: contacts, solid counts, volumes and closure before and after;
+the four- and five-tool selections, the ribs alone, the tab alone, an
+overlapping and a disjoint control).
+
+## Fillet welds round curved faces
+
+A [fillet weld](#weld) whose parts' faces are curved, such as a branch
+pipe welded round its seam on a main pipe, follows the faces themselves:
+
+- **A toe on a curved face.** A toe a leg along a tangent lies off a round
+  face by the face's bend (a 3 mm leg on a pipe 70 mm round: up to
+  0.064 mm), more than the 0.01 mm a point may lie off a face, though the
+  face bears it. Where the toe is not on the part's faces, the weld lays
+  the leg on the face itself: the other part's face that runs on from the
+  joint edge along `d1` (the face nearest a point 0.1 mm along, within
+  0.01 mm of it), the first part's side face for the leg along `d2`. The
+  leg goes from the edge in four steps in the plane square to the edge,
+  each step's end taken onto the face (its nearest point, kept in that
+  plane) and the next step going on along the face there. The face bears
+  the toe when every step's end lies straight over or under the face (off
+  to the side of its nearest point by at most 0.01 mm, which a face that
+  ends before it is not) and not farther from it than half a step. The
+  0.01 mm contact tolerance itself is unchanged; a straight or flat
+  joint's toes are checked on the faces as before. The refusals tell the
+  toe without a face ("the other part's face does not reach under the
+  weld's toe; …") from faces lying nearly flat to each other ("the parts'
+  faces at the edge lie nearly flat to each other; …") and from a section
+  that cannot be laid in the corner ("the fillet weld's section cannot be
+  laid in the corner at the edge").
+- **Sections that follow the faces.** Along a joint edge neither straight
+  nor circular, the weld lays its sections on the faces at places at most
+  3 mm apart along the edge (8 to 400 of them, the ends included): at each,
+  `d1` and `d2` from the faces' own normals there, square to the edge, and
+  each leg laid on its face as above, so that the section stands in the
+  corner the faces make there however its angle changes (a branch at 30°
+  meets the main pipe at 30° on one side and 150° on the other). Every
+  place is checked: a toe without a face, a side face too short or a bead
+  inside a part there refuses the weld (or, with no edges picked, leaves the
+  edge out, as a tube's bore is left out). Where the section carried along
+  the edge (as before: the one laid at the edge's middle, keeping its angle
+  to the edge) stays within 0.0001 mm of the laid ones everywhere (an
+  upright face on a flat plate), the weld is built as before; otherwise a
+  solid bead is a smooth solid loft through the laid sections (each the
+  corner, the first leg's four points, the second leg's back), an
+  intermittent weld's pieces each lofted through sections laid along it.
+  Two edges of one loop (a seam split in two) meet in the same section
+  laid at their shared end, so the beads meet without a gap and are united
+  into one body.
+- **Cosmetic and the totals.** A cosmetic bead draws the two toes through
+  the laid sections and closes its ends with the section there, but where
+  the weld goes on along another such edge of the loop. Its volume is each
+  two neighbouring sections' mean area along the way between their
+  centroids, and the row's `section` the sections' mean area along the
+  edge; a solid bead's volume is the kernel's, as before. `length` is the
+  edges' lengths, as before.
+- **Automatic selection.** With no edges picked, a fillet welds every
+  joint edge whose toes the faces bear all along: round a pipe branch the
+  outer seam's edges, not the bore's (its toe lies over the opening). A
+  seam edge of a round face (a face meeting itself) is not looked at.
+
+Code: `Part::face_toward`, `Part::walk`, `Part::bears`, `laid_sections`,
+`along_of`, `drift`, `laid_bead`, `laid_volume` and `laid_outline`
+(`core/model/src/features/weld.rs`). Tests: `weld.rs`'s unit tests (a
+section's drift from the faces, a laid fillet's volume, outline and
+section), `cli.weld_pipe_branch` (the real kernel: a round branch on a
+round pipe, found all round, previewed, one valid bead touching both pipes
+without overlap, its length and volume, recomputed, cosmetic, refused where
+the main pipe ends 1 mm beyond the seam), `cli.weld_branch_reported` (a
+reported design: a branch at 30°, found and picked edge by edge, solid and
+cosmetic, saved and opened again), and `cli.weld` (the
+straight, round and spline welds as before).
+
+## The tube primitive: tube
+
+A tube: a cylinder less a coaxial cylinder of its inner
+diameter, placed, sized and operated as the cylinder of [box, cylinder,
+cone, sphere, torus](#box-cylinder-cone-sphere-torus) is.
+
+```json
+{"type": "tube", "plane": {"type": "origin", "plane": "xy"}, "center": [0, 0],
+ "diameter": 20, "inner_diameter": 16, "height": 30, "symmetric": false, "operation": "new_body"}
+{"type": "tube", "at": {"axis": "z", "offset": 100}, "diameter": 20, "inner_diameter": 16,
+ "height": 30, "operation": "new_body"}
+{"type": "tube", "plane": {"body": "F3.b0", "face": "F3:top"}, "center": [220, 20],
+ "diameter": 20, "inner_diameter": 10, "height": -10, "operation": "cut", "participants": ["F3.b0"]}
+```
+
+- `plane`, `center`, `at`, `links`, `operation`, `participants`: as for
+  the cylinder.
+- `diameter`: the outer diameter, greater than zero.
+- `inner_diameter`: the bore's diameter, above 0 and below `diameter`.
+- `height`: along the plane's normal, a negative height against it; not
+  zero.
+- `symmetric`: the height both ways from the plane.
+
+The three sizes are values (a number, an expression or a parameter) and
+become the feature's dimensions (slots `diameter`, `inner_diameter`,
+`height`); the `feature` query gives their parameters' names. Faces:
+`<feature>:bottom` (the end disc on the plane), `top`, `side0` (the
+outside) and `side1` (the bore); they keep their names when the values
+change, so a fillet on the bore's edge `E{<feature>:top|<feature>:side1}`
+follows a new inner diameter. Refused in words: an `inner_diameter` of 0
+or less or not below `diameter` (*Inner Diameter must be above 0 and below
+Outer Diameter.*), a `diameter` of 0 or less and a zero `height`; a
+parameter changed into one of these fails the feature with the same words.
+
+### Implementation of the tube
+
+<!-- mcp: internal -->
+
+`Kernel::primitive` with `PrimitiveShape::Tube` (outer and inner radius,
+height); the geometry (`geometry/src/primitive.cpp`) cuts a coaxial
+cylinder of the inner radius, reaching a height past both ends, from
+OCCT's cylinder of the outer radius, and names the cylinder of the smaller
+radius `side1`. `core/model/src/features/primitive.rs` (`TubeDef`). Tests:
+`test_primitives_name_their_faces` of the geometry suite (the volume
+`pi (R^2 - r^2) h`, the faces, the refusal), `core.model`
+(`features::primitive`, the diameters' refusal) and
+`core.model.features-construction` (`tube_5761_tests`, the mock kernel:
+faces, parameters, edits, placements, cut and join, refusals),
+`cli.primitive_tube` (OCCT: the volumes, a parameter of the inner diameter,
+the refusal, negative and symmetric heights, cut, join and intersect with
+a box, `at` on an axis and on a plane, a fillet on the bore's edge through
+a new inner diameter) and the UI test `primitive-tube`.

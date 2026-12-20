@@ -3,8 +3,9 @@
 # mitcad/Mitcad#1640) on move-to-user-parameters.json (Sketch1's width k5 is
 # its own ring_od = 60 mm; Extrude1's distance its own depth = 10 mm):
 #   1. Edit Parameters: the ★ cells of the model parameters say why they
-#      have no star; the Form tab's empty text names the User Parameters
-#      tab and the move.
+#      have no star; the ★ and Strict header tooltips and a row's Strict
+#      tooltip say what they do (mitcad#5678); the Form tab's empty text
+#      names the User Parameters tab and the move.
 #   2. depth's row menu (Model Parameters): Move depth to User Parameters,
 #      then Where Used…: depth a user parameter at 10 mm, one undo step,
 #      the body as it was.
@@ -30,6 +31,11 @@ focus-dialog '^Parameters( |$)'
 wait-idle
 expect-parameter-tooltip depth 5 '^Only user parameters are published: move it to User Parameters first [(]its context menu[)]$'
 expect-parameter-tooltip ring_od 5 '^Only user parameters are published: move it to User Parameters first [(]its context menu[)]$'
+# The ★ and Strict tooltips say what they do (mitcad#5678): Published
+# stays in the design; Strict on and off.
+expect-parameter-tooltip @header 5 '^Published: on the design.s form and listed first[.] Other designs do not see it[.]$'
+expect-parameter-tooltip @header 9 '^Refuse a value below Min or above Max[.] Off: such a value is set to Min or Max[.]$'
+expect-parameter-tooltip depth 9 '^Strict: refuse a value below Min or above Max[.] Off: such a value is set to Min or Max[.]$'
 wait-log '^Parameters tab Form at '
 dialog-click-logged '^Parameters tab Form at '
 wait-log '^Parameters tab shown: Form$'
@@ -54,7 +60,7 @@ expect-model-parameter depth 10 user
 expect-model-parameter ring_od 60 model
 expect-model-bodies 1 24000
 expect-undo-depth ${start} 1
-expect-parameter-tooltip depth 5 '^Published: on the design.s form$'
+expect-parameter-tooltip depth 5 '^Published: on the design.s form [(]Form tab, Published Parameters card[)][.] Other designs do not see it[.]$'
 
 # 3. ring_od, the sketch's dimension.
 mark

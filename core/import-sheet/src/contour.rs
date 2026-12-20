@@ -4,7 +4,8 @@
 //! as MitCad's `sheet_contour` with its rules.
 //!
 //! The item names its sketch (`profile`, as an extrusion's), the lines the
-//! chain runs along in order (`curves`, the file's sketch curve ids), the
+//! chain runs along in order (`curves`, the file's sketch curve ids; an arc
+//! between two lines is the bend there, of its radius, mitcad#5489), the
 //! material's `side` of travel (`left`, `right`), its `width` (cm) and how
 //! it runs from the sketch plane (`width_type`: `one` along the sketch's
 //! normal, `reverse` against it, `symmetric` about the plane), the bends'

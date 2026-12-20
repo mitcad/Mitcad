@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-images.mitcad-ui (mitcad#5219): Drawing1 (D1) with one A3 sheet whose model space viewport (view 1) shows the model space's 0,0 to 200,130 at 1:1, its middle at 210,148.5 of the sheet. The wrappers write site.png (tools/ui-scripts/drafting-images-site.png, black, 200 by 100 pixels at 100 dpi) and plan.pdf (tools/ui-scripts/drafting-images-plan.json plotted by mitcad-cli) beside the saved design."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "at": [210, 148.5],
+   "subject": {"type": "model_space", "window": {"min": [0, 0], "max": [200, 130]}, "scale": 1}}
+]

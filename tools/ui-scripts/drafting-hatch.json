@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-hatch.mitcad-ui (mitcad#4746): Drawing1 (D1) with one A3 sheet; in its paper space a rectangle of four lines from 20,50 to 120,150 and a circle of radius 20 at 70,100 inside it."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0,
+   "entities": [{"type": "LINE", "start": [20, 50], "end": [120, 50]},
+                {"type": "LINE", "start": [120, 50], "end": [120, 150]},
+                {"type": "LINE", "start": [120, 150], "end": [20, 150]},
+                {"type": "LINE", "start": [20, 150], "end": [20, 50]},
+                {"type": "CIRCLE", "center": [70, 100], "radius": 20}]}
+]

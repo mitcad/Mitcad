@@ -10,7 +10,9 @@
 # shared input script tools/ui-scripts/form.mitcad-ui (also run by
 # tools/ui-windows-form-test.ps1) in an empty design: a Form from a box
 # cage, opened from the timeline in Edit Form with its cage drawn over the
-# view; a face of the cage picked in the view and moved, then extruded, an
+# view; a face of the cage picked in the view and moved with Display Box
+# (mitcad#5525: the body left out, the cage shaded, the preview the cage
+# alone; Smooth draws the body again), then extruded, an
 # edge creased semi-sharp and symmetry about the YZ plane picked in the
 # Browser, each one undo step whose body is a solid, the last one with its
 # halves equal about the plane; a vertex dragged in the view, one undo
@@ -43,7 +45,11 @@ ui_expect_log '"sharpness":1.5' 'an edge creased semi-sharp'
 ui_expect_log 'Form edit Symmetry in Form1: done' 'symmetry about the picked plane set'
 ui_expect_log 'halves equal about the symmetry plane' 'the symmetric Form'"'"'s halves are equal'
 ui_expect_log 'Form edit Drag in Form1: done' 'a vertex dragged in the view, one undo step'
+ui_expect_log ' lines (cage only)' 'Display Box previews the cage alone'
+ui_expect_log 'Form edit display Box: the bodies of Form1 not drawn' 'Display Box leaves the body out'
+ui_expect_log 'Form cage look: shaded faces' 'Display Box shades the cage'
 ui_expect_log 'Closed Edit Form after 4' 'Close kept the edits'
+ui_expect_log 'Form edit display Smooth: the bodies of Form1 drawn' 'Smooth and Close draw the body again'
 ui_expect_log 'Form cut: body ' 'a Form cut from a box'
 ui_expect_log 'TestDriver: done' 'a box cage edited into a smooth solid'
 # What a person reads names no cage element by its id.

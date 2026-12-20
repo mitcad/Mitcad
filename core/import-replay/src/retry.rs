@@ -27,8 +27,16 @@
 //! item that failed in the file, and the stored bodies at the end. Only the
 //! bodies that differ from the state by more than the tolerance are
 //! replaced.
+//!
+//! A retry that would evaluate the same definitions on the same bodies
+//! again is not made (mitcad#5498): where every definition of the item is
+//! a fillet or chamfer and none of them built a result (each failed or was
+//! cut short by its time), and the retry keeps every body they round or
+//! bevel, it brings in only bodies those definitions do not touch, and
+//! gives each of them less time than they had. The item goes on as without
+//! a retry ([`Importer::retry_on_state`]).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, PoisonError};
@@ -470,15 +478,11 @@ impl<K: ImportKernel> Importer<'_, K> {
                 .map(|b| (b.uid, b.name.clone()))
                 .collect()
         };
-        let (stay, staying): (Stay<'_>, Vec<BodyUid>) = match (bodies, all) {
-            (RetryBodies::Keep, _) => {
-                (Stay::Paired(&pairs), pairs.iter().map(|p| p.body).collect())
-            }
-            (RetryBodies::Replace, true) => (Stay::Nothing, Vec::new()),
-            (RetryBodies::Replace, false) => (
-                Stay::Same,
-                pairs.iter().filter(|p| p.exact).map(|p| p.body).collect(),
-            ),
+        let staying = staying_bodies(&pairs, bodies, all);
+        let stay = match (bodies, all) {
+            (RetryBodies::Keep, _) => Stay::Paired(&pairs),
+            (RetryBodies::Replace, true) => Stay::Nothing,
+            (RetryBodies::Replace, false) => Stay::Same,
         };
         let brought = self.fallback_to_as(q, None, stay);
         let (kept, replaced): (Vec<_>, Vec<_>) = solids
@@ -570,18 +574,37 @@ impl<K: ImportKernel> Importer<'_, K> {
     /// ([`Importer::verified_at`]; `all`: see [`Importer::exact_retries`]):
     /// `attempt` tries it on the bodies brought to the state. The first
     /// retry that gives its state stays; None when no retry was made.
+    /// `unbuilt`: the bodies the item's fillets or chamfers act on where
+    /// none of them built a result ([`Importer::unbuilt_dressups`]); a
+    /// retry that keeps them all is not made (mitcad#5498).
     pub(crate) fn retry_on_state(
         &mut self,
         at: usize,
         s: usize,
         name: &str,
         all: bool,
+        unbuilt: Option<&BTreeSet<String>>,
         attempt: &mut dyn FnMut(&mut Self) -> Result<(), String>,
     ) -> Option<Result<(), String>> {
         let mut result = None;
         for retry in self.exact_retries(all) {
             let depth = self.doc.undo_depth();
             match self.bring_for_retry(at, s, name, retry) {
+                Ok(Some(_))
+                    if unbuilt.is_some_and(|bodies| {
+                        let pairs = self.exact_pairs.clone().unwrap_or_default();
+                        repeats_unbuilt(bodies, &retry_staying(&pairs, retry))
+                    }) =>
+                {
+                    // The same definitions on the same bodies, in less
+                    // time: what they gave before, nothing.
+                    trace!(
+                        "{name}: not tried again on state {s} exactly: the retry keeps the \
+                         bodies its fillets or chamfers act on, none of which built a result"
+                    );
+                    self.undo_to(depth);
+                    self.report.items[at].exact_retry = None;
+                }
                 Ok(Some(uid)) => {
                     trace!("{name}: tried again on state {s} exactly");
                     let tried = attempt(self);
@@ -601,5 +624,123 @@ impl<K: ImportKernel> Importer<'_, K> {
             }
         }
         result
+    }
+}
+
+/// The replay's bodies that stay when the bodies are brought to a state
+/// whose matching bodies are `pairs`: the matching ones where they are
+/// kept, else (replaced) those that are the state's exactly, or none
+/// (`all`).
+fn staying_bodies(pairs: &[Pair], bodies: RetryBodies, all: bool) -> Vec<BodyUid> {
+    match (bodies, all) {
+        (RetryBodies::Keep, _) => pairs.iter().map(|p| p.body).collect(),
+        (RetryBodies::Replace, true) => Vec::new(),
+        (RetryBodies::Replace, false) => pairs.iter().filter(|p| p.exact).map(|p| p.body).collect(),
+    }
+}
+
+/// The bodies that stayed in `retry` once it brought the bodies to the
+/// state ([`Importer::bring_for_retry`]): a question brings them only where
+/// the user chose to replace the matching ones.
+fn retry_staying(pairs: &[Pair], retry: Retry) -> Vec<BodyUid> {
+    match retry {
+        Retry::Keeping => staying_bodies(pairs, RetryBodies::Keep, false),
+        Retry::Replacing { all } | Retry::Asking { all } => {
+            staying_bodies(pairs, RetryBodies::Replace, all)
+        }
+    }
+}
+
+/// Whether a retry in which `staying` stay as they are evaluates the same
+/// definitions on the same bodies again: every body the item's fillets or
+/// chamfers act on (`unbuilt`, by uid, none of them having built a result)
+/// is among them (mitcad#5498).
+fn repeats_unbuilt(unbuilt: &BTreeSet<String>, staying: &[BodyUid]) -> bool {
+    !unbuilt.is_empty()
+        && unbuilt
+            .iter()
+            .all(|b| staying.iter().any(|s| s.to_string() == *b))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Candidate, dressed_bodies};
+    use serde_json::json;
+
+    fn uid(text: &str) -> BodyUid {
+        text.parse().unwrap()
+    }
+
+    fn pair(body: &str, exact: bool) -> Pair {
+        Pair {
+            target: 0,
+            body: uid(body),
+            exact,
+        }
+    }
+
+    fn set(bodies: &[&str]) -> BTreeSet<String> {
+        bodies.iter().map(|b| (*b).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_retry_that_keeps_the_rounded_body_repeats_the_definitions() {
+        // The rounded body matches the state within the tolerance and
+        // stays; only another body, which the rounding does not touch, is
+        // brought in: the same definitions on the same body again.
+        let pairs = [pair("F105.b0", false), pair("F18.b0", true)];
+        let unbuilt = set(&["F105.b0"]);
+        assert!(repeats_unbuilt(
+            &unbuilt,
+            &retry_staying(&pairs, Retry::Keeping)
+        ));
+        // Replaced by the user's choice (all, or the ones not the state's
+        // exactly): the rounding acts on the state's body, which differs.
+        for retry in [
+            Retry::Replacing { all: true },
+            Retry::Replacing { all: false },
+            Retry::Asking { all: false },
+        ] {
+            assert!(
+                !repeats_unbuilt(&unbuilt, &retry_staying(&pairs, retry)),
+                "{retry:?}"
+            );
+        }
+        // Exactly the state's: it stays when the others are replaced too.
+        let exact = [pair("F105.b0", true)];
+        assert!(repeats_unbuilt(
+            &unbuilt,
+            &retry_staying(&exact, Retry::Replacing { all: false })
+        ));
+    }
+
+    #[test]
+    fn a_retry_that_brings_the_rounded_body_in_is_made() {
+        // The rounded body differs from the state (it is brought in), or
+        // one of two rounded bodies does.
+        let pairs = [pair("F18.b0", true), pair("F20.b0", false)];
+        let staying = retry_staying(&pairs, Retry::Keeping);
+        assert!(!repeats_unbuilt(&set(&["F105.b0"]), &staying));
+        assert!(!repeats_unbuilt(&set(&["F18.b0", "F105.b0"]), &staying));
+        assert!(repeats_unbuilt(&set(&["F18.b0", "F20.b0"]), &staying));
+        assert!(!repeats_unbuilt(&BTreeSet::new(), &staying));
+    }
+
+    #[test]
+    fn only_fillets_and_chamfers_that_name_their_bodies_are_counted() {
+        let fillet =
+            |body: &str| Candidate::new(json!({"type": "fillet", "body": body, "sets": []}));
+        let chamfer = Candidate::new(json!({"type": "chamfer", "body": "F7.b1", "sets": []}));
+        assert_eq!(
+            dressed_bodies(&[fillet("F105.b0"), fillet("F105.b0"), chamfer.clone()]),
+            Some(set(&["F105.b0", "F7.b1"]))
+        );
+        // Any other definition, or a rounding without its body: unknown.
+        let extrude = Candidate::new(json!({"type": "extrude", "body": "F105.b0"}));
+        assert_eq!(dressed_bodies(&[fillet("F105.b0"), extrude]), None);
+        let bodiless = Candidate::new(json!({"type": "fillet", "sets": []}));
+        assert_eq!(dressed_bodies(&[chamfer, bodiless]), None);
+        assert_eq!(dressed_bodies(&[]), None);
     }
 }

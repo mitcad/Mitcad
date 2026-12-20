@@ -44,7 +44,7 @@ wait-idle
 # --- 2. Choose Linked Parts... adds Bracket:2; Undo takes it back.
 capture-undo-depth baseline
 mark
-context-menu-logged '^Browser Root/link-parts-source:1 at ' 'Choose Linked Parts'
+context-menu-logged '^Browser Root/link-parts-source:1 at ' 'Link/Choose Linked Parts'
 wait-log '^Choose Parts opened: link-parts-source[.]mitcad, 3 rows$' 60
 focus-dialog '^Choose Linked Parts$' 20
 key down

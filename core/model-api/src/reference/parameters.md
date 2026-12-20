@@ -1589,12 +1589,33 @@ is read as the design keeps it and nothing is configured: a component
 whose values its source cannot be made in still has its options, and its
 card says what is wrong.
 
-Code: `Document::component_has_options` in
-`core/model/src/document/component_options.rs`. Tests:
-`core/model-tests/links` (`component_options_tests.rs`,
+A library part whose design has options, linked without `parameters`
+(placed in its row unchanged: Place Component's card left as it opened),
+is linked as its bodies in its row as before (its name, designation and
+body names, its version and row with `update_library_parts`), and its
+library record says it has options (`"options": true`). It has them all
+the same: `"has_options": true`, and the `configure` and `form` queries
+with `component` answer its library design's options in its row, with no
+values of its own (`parameters` empty). `set_component_parameters` on it
+replaces it, in every place (or in the one `occurrence`), by the same
+library part inserted with the values and the row given, as
+`replace_component` does (its occurrences, the joints on them and its
+name stay), in one undo step `Change Options of …`; from then on it is a
+component with options. A copy (`"link": false`) has the design's own
+parameters and no options.
+
+Code: `Document::component_has_options`, `design_has_options` and
+`Document::linked_library_options` in
+`core/model/src/document/component_options.rs`, the record in
+`Document::insert_library_reusing` and `update_library_parts`
+(`library_parts.rs`). Tests: `core/model-tests/links`
+(`component_options_tests.rs`,
 `the_components_query_says_which_components_have_options`: a library
 part and a linked design with options, a linked design without options,
-a component of the design's own).
+a component of the design's own;
+`a_library_part_inserted_unchanged_keeps_its_options_5555`: the board
+inserted without `parameters`, its `configure` answer, a change of its
+length, and a copy).
 
 ## Properties
 
@@ -1938,31 +1959,39 @@ drawings, read the same texts.
 
 **Own decimals.** A stored property of a number or quantity type
 (`number`, `length`, `area`, `volume`, `mass`, `angle`, and own types
-based on them) may have `decimals` of its own, 0 to 6: an optional field
+based on them) or of a text type (`text` and own types based on it)
+may have `decimals` of its own, 0 to 6: an optional field
 of the property in the file (`properties[].sets[].properties[].decimals`),
 left out when it has none; a file with more than 6, or with decimals on a
-text, whole number, yes/no or date value, is refused. `set_property`
+whole number, yes/no or date value, is refused. A text's decimals are
+those of the numbers its `{param:Name}` references fill in (`Length:
+{param:total_length1}` with 2 reads `Length: 359.63 mm`). `set_property`
 takes `decimals`: a number gives them, `null` takes them away, left out
 keeps the property's (a new value of an occurrence over its component's
 takes the component's). Given without a `value`, the value stays as it is
 and the undo step is named `Decimals of <key>`. Refused in words: `only
-numbers and quantities have decimals of their own, not a text value`, `a
-property is shown with 0 to 6 decimals, not 7`, `print settings have no
-decimals of their own`. The answer has `decimals` when the property has
-them.
+numbers, quantities and texts have decimals of their own, not a date
+value`, `a property is shown with 0 to 6 decimals, not 7`, `print
+settings have no decimals of their own`. The answer has `decimals` when
+the property has them.
 
-Which decimals a value is shown with (`shown_decimals` in
-`core/model-base/src/properties.rs`): its own, else the design's decimals
-of physical quantities for a mass, area or volume, else the automatic
-text (up to 6 decimals, trailing zeros cut). Computed values are never
-stored: the computed Mass, Area and Volume take the design's, the
-computed Length and Thickness (no physical quantity) the automatic text.
-A number written as one parameter reference ([Values that
-refer to other values](#values-that-refer-to-other-values)) takes the
-property's own decimals as a number typed in does. A parameter written
-directly in a text, a note or a title block field has no own decimals:
-an area or volume takes the design's, every other number keeps its
-automatic text, so that existing title blocks and notes read as before.
+Which decimals a value is shown with: a stored property's
+(`stored_decimals` in `core/model-base/src/properties.rs`,
+`DocState::property_decimals`) its own, else the design's
+Decimals, for a number, a length and an angle as for a mass, an area and
+a volume (a text: its parameter references' numbers), else the automatic
+text (up to 6 decimals, trailing zeros cut). So with the design's
+Decimals 3 a length on Automatic reads `359.629 mm`; with its own 1,
+`359.6 mm`; with the design's Automatic, as before (`359.629258 mm`).
+Computed values are never stored (`shown_decimals`): the computed Mass,
+Area and Volume take the design's, the computed Length and Thickness
+the automatic text. A number written as one parameter reference ([Values
+that refer to other values](#values-that-refer-to-other-values)) takes
+the property's decimals as a number typed in does. A parameter written
+directly in a drawing's text, a note or a title block field (not a
+property) has no decimals of its own: an area or volume takes the
+design's, every other number keeps its automatic text, so that existing
+title blocks and notes read as before.
 
 **Thousands separator.** The file keeps `thousands_separator: true`,
 left out while off; any other value is refused as damaged. The `properties` answer (Physical Properties) has
@@ -2025,22 +2054,33 @@ consistent keys, types and allowed values without typing them each time.
 Each field writes one property, named by its `set` and `key`, with an
 `editor`: `text` (kept as typed, leading zeros too), `number` (in the
 property's unit when it is a quantity), `yes_no`, or `choice` (one of its
-`choices`). A field may have a `label` (shown instead of the key), a
-`default` (shown when the owner has no value yet) and be `required`. The
-design keeps its forms (file field `property_forms`, in the order they
-were saved); a forms file takes them to another design.
+`choices`); or, the types Add Property offers, `integer`,
+`length`, `area`, `volume`, `mass`, `angle`, `date`, or `own_type` with
+the design's own type in `own_type`. A field of one of these makes a
+property of that type when the owner has none (one of the same base it
+has keeps its type) and reads its value as `set_property` does: a number
+in the type's unit, a value with its unit (`359.6 mm`), or
+`{param:Name}` of a parameter that fits (an `area` field refuses a length
+parameter: `Face: the parameter is a length, not an area`). A `number`
+field on an existing length still writes the length. A field may have a
+`label` (shown instead of the key), a `default` (shown when the owner has
+no value yet) and be `required`. The design keeps its forms (file field
+`property_forms`, in the order they were saved); a forms file takes them
+to another design. A forms file is written as version 2 when a field
+has an editor other than `text`, `number`, `yes_no` and `choice`, else as version 1 (older MitCad
+versions read it as before); files of both versions are read.
 
 | Command | Fields | Result |
 |---|---|---|
-| `save_property_form` | `name`, `fields`: each `set`, `key`, `editor`, and optionally `label`, `choices` (a `choice` field's, at least one, none twice), `default` (text; a number or numeric text; `true`/`false` or `yes`/`no`; one of the choices), `required` | `name`, `fields` (how many). A new form, or the form of that name (case does not matter) replaced in its place; undo step `Save Property Form <name>` (nothing to recompute), none when nothing changes. Refused: no name, no fields, a set and key twice, the `Computed` set or a print settings set, a `choice` field without choices or another field with them, a default its editor does not take |
+| `save_property_form` | `name`, `fields`: each `set`, `key`, `editor`, and optionally `label`, `own_type` (an `own_type` field's type, only there), `choices` (a `choice` field's, at least one, none twice), `default` (text; a number or numeric text; `true`/`false` or `yes`/`no`; one of the choices), `required` | `name`, `fields` (how many). A new form, or the form of that name (case does not matter) replaced in its place; undo step `Save Property Form <name>` (nothing to recompute), none when nothing changes. Refused: no name, no fields, a set and key twice, the `Computed` set or a print settings set, a `choice` field without choices or another field with them, a default its editor does not take |
 | `remove_property_form` | `name` | `{}`; undo step `Remove Property Form <name>`. The properties it filled in stay |
-| `apply_property_form` | `name`, `owner` (a component, occurrence or body by id or name), `values`: one per field in the form's order (text, a number, `true`/`false`; `null` or blank text for an empty field) | `owner`, `changed` (how many properties changed). Every field is checked first; a blank required field or a value that does not fit refuses the whole form, its message naming each field (`Material number needs a value; Weight needs a number, not “12x”`). Then each value that differs from the one the owner shows is set as an ordinary typed property (`set_property` underneath: the existing property's type when the editor fits it, an own type's allowed values checked, else `text`, `number` or `boolean`), and a blank field removes the owner's own value; all as one undo step `Apply <form>`, none when nothing changes |
+| `apply_property_form` | `name`, `owner` (a component, occurrence or body by id or name), `values`: one per field in the form's order (text, a number, `true`/`false`; `null` or blank text for an empty field) | `owner`, `changed` (how many properties changed). Every field is checked first; a blank required field or a value that does not fit refuses the whole form, its message naming each field (`Material number needs a value; Weight needs a number, not “12x”`). Then each value that differs from the one the owner shows is set as an ordinary typed property (`set_property` underneath: the existing property's type when the editor fits it, an own type's allowed values checked, else the editor's type: `text`, `number`, `boolean`, or the type the editor names; a parameter reference that does not fit says why), and a blank field removes the owner's own value; all as one undo step `Apply <form>`, none when nothing changes |
 | `import_property_forms` | `text`: a forms file's text (the `property_forms` query's `file`) | `names`: its forms, in the file's order, each one new or replacing the design's form of its name. Every form is checked first: one that cannot be kept, or a text that is no forms file, refuses the file. One undo step `Import Property Forms`, none when nothing changes |
 
 | Query | Fields | Result |
 |---|---|---|
-| `property_forms` | `names` (optional: only these forms) | `forms`: `name`, `fields` as saved; `file`: the text of a forms file with them (`{"format": "mitcad-property-forms", "version": 1, "forms": [...]}`) |
-| `property_form` | `name`, `owner`, `values` (optional, as `apply_property_form` takes them) | `name`, `owner`, `fields`: each field's definition with `index`, `label` (the key when none is set), `required`, `value` (the value the owner shows, for `yes_no` true or false, a plain number without its label, a quantity with its unit; else the default; else null), `from` (`value`: the owner's own; `inherited`: its component's on an occurrence, or a library's; `default`; `empty`), `type` (the shown property's). With `values`, also `problems`: `field` (its index), `label`, `message`; empty when the values can be applied |
+| `property_forms` | `names` (optional: only these forms) | `forms`: `name`, `fields` as saved; `file`: the text of a forms file with them (`{"format": "mitcad-property-forms", "version": 1, "forms": [...]}`; version 2 when a field has an editor other than `text`, `number`, `yes_no` and `choice`) |
+| `property_form` | `name`, `owner`, `values` (optional, as `apply_property_form` takes them) | `name`, `owner`, `fields`: each field's definition with `index`, `label` (the key when none is set), `required`, `value` (the value the owner shows, for `yes_no` true or false, a plain number without its label, a quantity with its unit; else the default; else null), `from` (`value`: the owner's own; `inherited`: its component's on an occurrence, or a library's; `default`; `empty`), `type` (the shown property's); a value that refers to others as written and a number shown rounded as its value, so that the form applied unchanged keeps them; an `own_type` field also `base` (its type's) and `values` (the texts of the values its type allows, when it lists them). With `values`, also `problems`: `field` (its index), `label`, `message`; empty when the values can be applied |
 
 - **Required is the form's rule.** `set_property` and Property Sets
   never ask for a required field; only applying the form does.

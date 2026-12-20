@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-spline-edit.mitcad-ui (mitcad#5220): Drawing1 (D1) with one A3 sheet; in its model space a spline drawn on the command line through the fit points 10,10, 20,25, 35,10 and 50,25."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "spl"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "10,10"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "20,25"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "35,10"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "50,25"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}}
+]

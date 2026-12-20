@@ -16,7 +16,9 @@
 # at its end the end point; Undo takes the last one back. Coincident's
 # second pick at a line's middle is its midpoint, after an end point or a
 # midpoint, and Midpoint joins two lines' or a line's and an arc's
-# midpoints (mitcad#4629, GitHub mitcad/Mitcad#1605).
+# midpoints (mitcad#4629, GitHub mitcad/Mitcad#1605). Midpoint takes three
+# points, bare and on a line, clicked and selected, and holds the third
+# halfway as a Symmetry about it (mitcad#5711, GitHub mitcad/Mitcad#1775).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-midpoint-picks-test.sh
@@ -52,5 +54,10 @@ ui_expect_log ' on p31, c3' "Coincident takes the line away from its middle afte
 ui_expect_log 'Dragged p26 to ' "the joined midpoints follow a drag"
 ui_expect_log ' on c34, c37' "Midpoint joins two lines' midpoints (mitcad#4629)"
 ui_expect_log ' on c40, c7' "Midpoint joins a line's and an arc's midpoints (mitcad#4629)"
+ui_expect_log ' on p41, p42, p43' "Midpoint holds a third point at the middle of two bare points (mitcad#5711)"
+ui_expect_log 'Midpoint pick c46 refused: pick a third point' 'Midpoint refuses a curve as the third of three points'
+ui_expect_log ' on p44, p45, p47' "Midpoint holds a point on a line at the middle of its ends"
+ui_expect_log 'Midpoint held p50 at the middle of p48 and p49' 'Midpoint on three selected points holds the middle one'
+ui_expect_log 'Dragged p49 to ' 'the middle point follows a drag'
 ui_expect_log 'TestDriver: done' 'the midpoint picks, the model checks and the undo ran'
 ui_finish 'UI sketch midpoint picks in the constraint tools'

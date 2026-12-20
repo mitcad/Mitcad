@@ -252,7 +252,7 @@ fn check_direction(
 /// evaluation can tell whether a face is planar or an edge circular).
 fn check_geometry(ctx: &CheckContext<'_>, geometry: &GeomRef) -> Result<(), String> {
     match geometry {
-        GeomRef::Body(_) => Err(format!(
+        GeomRef::Body(_) | GeomRef::FeatureCurve(_) => Err(format!(
             "{geometry} gives no frame for a joint (a face, an edge, a point, a plane or an axis)"
         )),
         GeomRef::Datum(uid) => {

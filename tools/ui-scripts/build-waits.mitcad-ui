@@ -83,7 +83,7 @@ wait-log '^Command Timber Frame started' 30
 wait-idle
 focus-main
 key Return
-wait-log '^Timber Frame: OK refused: Select member[.]$' 20
+wait-log '^Timber Frame: OK refused: Select Member[.]$' 20
 expect-no-log '^Inspect Timber Frame: '
 wait-idle
 key Escape
@@ -97,7 +97,7 @@ wait-log '^Command Fasteners started' 30
 wait-idle
 focus-main
 key Return
-wait-log '^Fasteners: OK refused: Select connector[.]$' 20
+wait-log '^Fasteners: OK refused: Select Connector[.]$' 20
 expect-no-log '^Inspect Fasteners: '
 wait-idle
 key Escape
@@ -113,7 +113,7 @@ wait-log '^BUILD swap fastener starts with 0 fastener[(]s[)]' 30
 wait-idle
 focus-main
 key Return
-wait-log '^Swap Fastener: OK refused: Select fasteners[.]$' 20
+wait-log '^Swap Fastener: OK refused: Select Fasteners[.]$' 20
 expect-no-log '^Inspect Swap Fastener: '
 wait-idle
 key Escape
@@ -127,7 +127,7 @@ wait-log '^Command Length started' 30
 wait-idle
 focus-main
 key Return
-wait-log '^Length: OK refused: Select component[.]$' 20
+wait-log '^Length: OK refused: Select Component[.]$' 20
 expect-no-log '^Inspect Length: '
 wait-idle
 key Escape
@@ -160,7 +160,7 @@ wait-log '^Command Rotate 90. started' 30
 wait-idle
 focus-main
 key Return
-wait-log '^Rotate 90.: OK refused: Select components[.]$' 20
+wait-log '^Rotate 90.: OK refused: Select Components[.]$' 20
 expect-no-log '^Inspect Rotate 90.: '
 wait-idle
 key Escape
@@ -174,7 +174,7 @@ wait-log '^Command Flip started' 30
 wait-idle
 focus-main
 key Return
-wait-log '^Flip: OK refused: Select components[.]$' 20
+wait-log '^Flip: OK refused: Select Components[.]$' 20
 expect-no-log '^Inspect Flip: '
 wait-idle
 key Escape
@@ -188,7 +188,7 @@ wait-log '^Command Placement started' 30
 wait-idle
 focus-main
 key Return
-wait-log '^Placement: OK refused: Select component[.]$' 20
+wait-log '^Placement: OK refused: Select Component[.]$' 20
 expect-no-log '^Inspect Placement: '
 wait-idle
 key Escape
@@ -210,7 +210,7 @@ wait-log '^Command Spacing Set started' 30
 wait-idle
 focus-main
 key Return
-wait-log '^Spacing Set: OK refused: Select member[.]$' 20
+wait-log '^Spacing Set: OK refused: Select Member[.]$' 20
 expect-no-log '^Inspect Spacing Set: '
 wait-idle
 key Escape

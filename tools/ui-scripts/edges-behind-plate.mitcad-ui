@@ -27,8 +27,10 @@
 # plate either; nor do the highlights drawn as objects of their own
 # (mitcad#5399): a selected top edge of the stiffener (step 6), a selected
 # side face of it (step 7, its highlight still shown in sight in the Front
-# view) and its faces in the timeline's hover (step 8, logged; the plate's
-# faces in the hover still shown in sight).
+# view) and its faces in the timeline's hover (step 8, in the four styles
+# by pixels, mitcad#5486: only the hover's x-ray of a hidden body and its
+# outline show through, as docs/ui-conventions.md says; the plate's faces
+# in the hover still shown in sight).
 # Run by tools/ui-edges-behind-plate-test.sh, Floating and Docked.
 expect-ever 'View area'
 wait-idle
@@ -414,13 +416,21 @@ expect-colors-near '${faceHiddenPaper}' '${faceHiddenPaperLeft}' 120
 expect-colors-near '${faceHiddenPaper}' '${faceHiddenPaperMiddle}' 120
 expect-colors-near '${faceHiddenPaper}' '${faceHiddenPaperRight}' 120
 
-# 8. The timeline's hover (mitcad#5399): Extrude2's faces drawn in the
-# hover's look take part on the stiffener as a selected face does
-# (logged). Its outline through the other bodies (the faint copy in the
-# Browser hover's layer, without depth) shows through the plate on
-# purpose, so the pixels there are not the plate's: the log says how the
-# faces in sight meet it. Extrude1's faces, in sight, still show: the
-# plate's pixel is nearer the Hover colour than before.
+# 8. The timeline's hover (mitcad#5399, mitcad#5486): Extrude2's faces
+# drawn in the hover's look take part on the stiffener as a selected face
+# does (logged). What a hover of a hidden body shows is the convention's
+# "A hover of something hidden" (docs/ui-conventions.md): where other
+# bodies hide its faces, an x-ray of them (a quarter of the hover colour,
+# without depth) with their outline opaque in the hover colour; the tint
+# in sight (half the hover colour) never shows through. Checked by pixels
+# in the four edge styles: on the stiffener's side faces half way down
+# (z -50, about 4 pixels from its top and bottom outlines at 10 mm per
+# pixel, both side faces over one another there), the plate's own colour
+# captured before the hover goes 0.15 to 0.55 of the way to Hover: the
+# x-ray of one face (0.25) or of two (0.44), never with the tint in sight
+# over it (0.63 or more); and the stiffener's bottom outline under the
+# plate is drawn solid in Hover. Extrude1's faces, in sight, still show:
+# the plate's pixel is nearer the Hover colour than before.
 focus-main
 mark
 key Escape
@@ -437,12 +447,19 @@ wait-idle
 view-scale 10
 wait-idle
 capture-view-point-pixel hoverPlateBefore 1000,400,5
+capture-view-point-pixel hoverLeft 600,700,-50
+capture-view-point-pixel hoverMiddle 1000,700,-50
+capture-view-point-pixel hoverRight 1400,700,-50
 mark
 hover-logged '^Timeline Extrude2 at '
 wait-log '^Timeline hover highlighted: F4 ' 20
 wait-log '^View highlights on bodies: F4[.]b0$' 20
 wait-log '^View highlight lines against other bodies: at the faces. own depth$' 20
 wait-idle
+expect-view-point-pixel 600,700,-50 share '${hoverLeft}' Hover 0.15 0.55
+expect-view-point-pixel 1000,700,-50 share '${hoverMiddle}' Hover 0.15 0.55
+expect-view-point-pixel 1400,700,-50 share '${hoverRight}' Hover 0.15 0.55
+expect-view-line-solid 200,700,-100 1800,700,-100 Hover '${hoverMiddle}'
 timeline-leave
 expect-timeline-hover none
 wait-log '^View highlights on bodies: none$' 20
@@ -456,6 +473,70 @@ expect-view-point-pixel 1000,400,5 nearer Hover '${hoverPlateBefore}'
 timeline-leave
 expect-timeline-hover none
 wait-idle
+
+# The same in Wireframe with Visible Edges Only (the faces in the paper's
+# colour). The hover of a body in sight after a change of the style is
+# tools/ui-hover-after-style-test.sh's.
+mark
+command view.style.wireframe_visible
+wait-log '^Visual style Wireframe with Visible Edges Only$' 10
+wait-idle
+capture-view-point-pixel hoverPaperLeft 600,700,-50
+capture-view-point-pixel hoverPaperMiddle 1000,700,-50
+capture-view-point-pixel hoverPaperRight 1400,700,-50
+mark
+hover-logged '^Timeline Extrude2 at '
+wait-log '^Timeline hover highlighted: F4 ' 20
+wait-idle
+expect-view-point-pixel 600,700,-50 share '${hoverPaperLeft}' Hover 0.15 0.55
+expect-view-point-pixel 1000,700,-50 share '${hoverPaperMiddle}' Hover 0.15 0.55
+expect-view-point-pixel 1400,700,-50 share '${hoverPaperRight}' Hover 0.15 0.55
+expect-view-line-solid 200,700,-100 1800,700,-100 Hover '${hoverPaperMiddle}'
+timeline-leave
+expect-timeline-hover none
+wait-idle
+
+# Shaded with Hidden Edges (the stiffener's hidden edges dashed under its
+# bottom outline, none half way down its side faces).
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel hoverHiddenLeft 600,700,-50
+capture-view-point-pixel hoverHiddenMiddle 1000,700,-50
+capture-view-point-pixel hoverHiddenRight 1400,700,-50
+mark
+hover-logged '^Timeline Extrude2 at '
+wait-log '^Timeline hover highlighted: F4 ' 20
+wait-idle
+expect-view-point-pixel 600,700,-50 share '${hoverHiddenLeft}' Hover 0.15 0.55
+expect-view-point-pixel 1000,700,-50 share '${hoverHiddenMiddle}' Hover 0.15 0.55
+expect-view-point-pixel 1400,700,-50 share '${hoverHiddenRight}' Hover 0.15 0.55
+expect-view-line-solid 200,700,-100 1800,700,-100 Hover '${hoverHiddenMiddle}'
+timeline-leave
+expect-timeline-hover none
+wait-idle
+
+# Wireframe with Hidden Edges.
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel hoverHiddenPaperLeft 600,700,-50
+capture-view-point-pixel hoverHiddenPaperMiddle 1000,700,-50
+capture-view-point-pixel hoverHiddenPaperRight 1400,700,-50
+mark
+hover-logged '^Timeline Extrude2 at '
+wait-log '^Timeline hover highlighted: F4 ' 20
+wait-idle
+expect-view-point-pixel 600,700,-50 share '${hoverHiddenPaperLeft}' Hover 0.15 0.55
+expect-view-point-pixel 1000,700,-50 share '${hoverHiddenPaperMiddle}' Hover 0.15 0.55
+expect-view-point-pixel 1400,700,-50 share '${hoverHiddenPaperRight}' Hover 0.15 0.55
+expect-view-line-solid 200,700,-100 1800,700,-100 Hover '${hoverHiddenPaperMiddle}'
+timeline-leave
+expect-timeline-hover none
+wait-idle
+
 
 # Selection Through Bodies on again and the default style back for the
 # next run (the selection was cleared in step 8).

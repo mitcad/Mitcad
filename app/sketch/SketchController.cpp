@@ -1029,6 +1029,10 @@ bool SketchOp::commit() {
   if (depth > m_depth && !m_aligned.isEmpty()) {
     m_c.flashConstraints(m_aligned);
   }
+  // A point a click placed counts as taken (mitcad#5755).
+  if (depth > m_depth) {
+    m_c.noteActionCommitted();
+  }
   return depth > m_depth;
 }
 
@@ -1444,6 +1448,8 @@ void SketchController::reload() {
     loadTiming.setDetail(QStringLiteral("%1 points, %2 curves").arg(m_model.points.size()).arg(m_model.curves.size()));
     loadTiming.finish();
     if (loaded) {
+      // A deleted source leaves no stale guide (mitcad#5755).
+      releaseGoneAlignPoints();
       ScopedTiming placeTiming("sketch reload place");
       // The frame in the design, where the view shows the component
       // (mitcad#505); the sketch coordinates stay the same.
@@ -1614,6 +1620,20 @@ void SketchController::setStalePreview(const QJsonObject& answer) {
   }
 }
 
+void SketchController::setPreviewOriginal(const std::optional<Curve2>& original, const QString& curve) {
+  const bool was = m_previewOriginal.has_value();
+  if (!was && !original) {
+    return;
+  }
+  m_previewOriginal = original;
+  // For UI tests (mitcad#5550).
+  qDebug().noquote() << QStringLiteral("Preview original: %1")
+                            .arg(original ? curve : QStringLiteral("none"));
+  if (m_overlay != nullptr) {
+    m_overlay->update();
+  }
+}
+
 void SketchController::logSpacings() {
   // "Equal spacing k4 horizontal: p1, c2, c5 (spacing k6 = 12.00)" when a chain
   // changes, for UI tests: the order the model keeps.
@@ -1768,7 +1788,10 @@ void SketchController::logGlyphs() {
   std::map<QString, QStringList> byConstraint;
   for (const auto& [id, place] : m_overlay->constraintGlyphPlaces()) {
     const ConstraintData* k = m_model.constraint(id);
-    if (k == nullptr || (k->active && !everyGlyph)) {
+    // A joint's Coincident symbol (mitcad#5551) as an active constraint's:
+    // "Constraint joint:p5 glyph at 512,300 (coincident by p5)".
+    const bool joint = k == nullptr && m_model.joint(jointPoint(id)) != nullptr;
+    if ((k == nullptr && !joint) || ((joint || k->active) && !everyGlyph)) {
       continue;
     }
     byConstraint[id].prepend(QStringLiteral("Constraint %1 glyph at %2,%3 (%4 by %5)")
@@ -1956,9 +1979,15 @@ bool SketchController::confirm() {
       m_overlay->update();
       return true;
     }
+    // A point Enter places from typed values releases the acquired points
+    // as a click's does (mitcad#5755); off their guides, as the typed
+    // values place it.
+    const ToolProgress before = toolProgress();
     if (!m_tool->confirm()) {
       stopTool();
       hint(tr("Sketch: choose a tool, or %1.").arg(m_registry.shortcutHint(QStringLiteral("sketch.finish"))));
+    } else {
+      releaseAlignPointsAfter(before, false);
     }
     m_overlay->update();
     return true;
@@ -2048,6 +2077,7 @@ void SketchController::deleteSelection() {
   }
   QJsonArray items;
   QJsonArray unfix;
+  QStringList joints;
   for (const SelectionItem& item : m_host.selection()) {
     // The sketch's axes and origin selected (mitcad#899) are left out:
     // they are not the sketch's to delete.
@@ -2063,6 +2093,8 @@ void SketchController::deleteSelection() {
     case SelectKind::SketchConstraint:
       if (item.name.startsWith(QStringLiteral("fix:"))) {
         unfix.append(item.name.mid(4));
+      } else if (const QString point = jointPoint(item.name); !point.isEmpty()) {
+        joints << point;
       } else {
         items.append(item.name);
       }
@@ -2071,7 +2103,7 @@ void SketchController::deleteSelection() {
       break;
     }
   }
-  if (items.isEmpty() && unfix.isEmpty()) {
+  if (items.isEmpty() && unfix.isEmpty() && joints.isEmpty()) {
     hint(tr("Select sketch geometry, constraints or dimensions to delete."));
     return;
   }
@@ -2082,6 +2114,30 @@ void SketchController::deleteSelection() {
     cmd.insert(QStringLiteral("entities"), unfix);
     cmd.insert(QStringLiteral("fixed"), false);
     ok = op.run(cmd);
+  }
+  // A joint's Coincident symbol (mitcad#5551): the curves meeting there get
+  // ends of their own, before anything selected with it is removed.
+  QStringList separatedNotes;
+  QStringList separatedLog;
+  for (const QString& point : joints) {
+    if (!ok) {
+      break;
+    }
+    QJsonObject cmd = op.command(QStringLiteral("sketch.separate_point"));
+    cmd.insert(QStringLiteral("point"), point);
+    QJsonObject result;
+    ok = op.run(cmd, &result);
+    if (ok) {
+      separatedNotes << shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages"));
+      QStringList freed;
+      const QJsonObject separated = result.value(QStringLiteral("separated")).toObject();
+      for (const QJsonValue& v : separated.value(QStringLiteral("freed")).toArray()) {
+        const QJsonObject f = v.toObject();
+        freed << QStringLiteral("%1 at %2").arg(f.value(QStringLiteral("curve")).toString(),
+                                                 f.value(QStringLiteral("point")).toString());
+      }
+      separatedLog << QStringLiteral("%1 (%2)").arg(point, freed.join(QStringLiteral(", ")));
+    }
   }
   if (ok && !items.isEmpty()) {
     QJsonObject cmd = op.command(QStringLiteral("sketch.remove"));
@@ -2103,7 +2159,19 @@ void SketchController::deleteSelection() {
   for (const QJsonValue& v : unfix) {
     names << QStringLiteral("fix:") + v.toString();
   }
+  for (const QString& point : joints) {
+    names << jointItem(point);
+  }
   qDebug().noquote() << QStringLiteral("Deleted %1").arg(names.join(QStringLiteral(", ")));
+  if (!separatedLog.isEmpty()) {
+    // "Separated joint p3 (c4 at p7)", for UI tests.
+    qDebug().noquote() << QStringLiteral("Separated joint %1").arg(separatedLog.join(QStringLiteral("; ")));
+  }
+  // What the separation did, in words (mitcad#5551): which curves got
+  // their own ends, what went with them, what stayed.
+  if (!separatedNotes.isEmpty()) {
+    notice(tr("Delete: %1").arg(separatedNotes.join(QStringLiteral("; "))), NoticeLevel::Information);
+  }
 }
 
 SketchController::SelectedConstruction SketchController::selectedConstruction() const {
@@ -3346,9 +3414,14 @@ void SketchController::acquireAtDwell() {
   }
   const Snap under = m_snap;
   // A point of the sketch (an end, a centre, a Point, a projected point)
-  // or the origin, for its alignment guides (mitcad#4282).
-  if (m_pointAlignment && (under.atPoint() || under.kind == Snap::Kind::Origin)) {
-    const QString point = under.point.isEmpty() ? originPick() : under.point;
+  // or the origin, for its alignment guides (mitcad#4282); the midpoint of
+  // a line or an arc of the sketch too (mitcad#5755), by its midpoint id,
+  // which the Horizontal and Vertical of two points take.
+  const bool atMidpoint = under.kind == Snap::Kind::Midpoint && m_model.isMidpoint(SketchModel::midpointId(under.curve));
+  if (m_pointAlignment && (under.atPoint() || under.kind == Snap::Kind::Origin || atMidpoint)) {
+    const QString point = atMidpoint             ? SketchModel::midpointId(under.curve)
+                          : under.point.isEmpty() ? originPick()
+                                                  : under.point;
     // For UI tests, with the point's id; the view marks it.
     if (m_alignPoints.removeAll(point) > 0) {
       qDebug().noquote() << QStringLiteral("Sketch point %1 released").arg(point);
@@ -3358,7 +3431,10 @@ void SketchController::acquireAtDwell() {
         qDebug().noquote() << QStringLiteral("Sketch point %1 dropped: a third point acquired").arg(oldest);
       }
       m_alignPoints << point;
-      qDebug().noquote() << QStringLiteral("Sketch point %1 acquired: its alignment guides snap").arg(point);
+      // Preferences › Sketch › Snap to alignment guides off (mitcad#5755):
+      // the guides are only shown.
+      qDebug().noquote() << QStringLiteral("Sketch point %1 acquired: its alignment guides %2")
+                                .arg(point, snapToAlignmentGuides() ? QStringLiteral("snap") : QStringLiteral("show"));
     }
     updateCursor(m_cursor);
     if (m_cursorValid) {
@@ -3404,6 +3480,43 @@ void SketchController::releaseAlignPoints(const QString& why) {
                             .arg(why, m_alignPoints.join(QLatin1Char(' ')));
   m_alignPoints.clear();
   m_overlay->update();
+}
+
+SketchController::ToolProgress SketchController::toolProgress() const {
+  ToolProgress progress;
+  progress.held = m_tool ? m_tool->pointsHeld() : 0;
+  progress.committed = m_actionsCommitted;
+  return progress;
+}
+
+void SketchController::releaseAlignPointsAfter(const ToolProgress& before, bool onGuide) {
+  if (m_alignPoints.isEmpty()) {
+    return;
+  }
+  // A point taken: one more held, or an action committed (the shape's last
+  // point, the Point tool's, a line of a chain). A shape given up at its
+  // last click (the model refused it) holds fewer and committed nothing.
+  const bool taken = m_actionsCommitted != before.committed || (m_tool && m_tool->pointsHeld() > before.held);
+  if (!taken) {
+    // For UI tests.
+    qDebug().noquote() << QStringLiteral("Sketch points kept: no point placed");
+    return;
+  }
+  releaseAlignPoints(onGuide ? QStringLiteral("a point placed on a guide") : QStringLiteral("a point placed"));
+}
+
+void SketchController::releaseGoneAlignPoints() {
+  QStringList kept;
+  const QStringList acquired = m_alignPoints;
+  for (const QString& id : acquired) {
+    if (id == originPick() || m_model.pointAt(id).has_value()) {
+      kept << id;
+    } else {
+      // For UI tests: no guide is left from a point that is gone.
+      qDebug().noquote() << QStringLiteral("Sketch point %1 released: the sketch no longer has it").arg(id);
+    }
+  }
+  m_alignPoints = kept;
 }
 
 void SketchController::releaseAcquired(const QString& why) {
@@ -3738,8 +3851,11 @@ void SketchController::showDimensionTooltip(const QString& dimension, const QPoi
   const DimensionData* d = dimension.isEmpty() ? nullptr : m_model.dimension(dimension);
   // An inactive constraint says why it is not applied (mitcad#721).
   const ConstraintData* k = d != nullptr || dimension.isEmpty() ? nullptr : m_model.constraint(dimension);
+  // A joint's Coincident symbol (mitcad#5551) says what Delete does.
+  const bool joint = d == nullptr && k == nullptr && m_model.joint(jointPoint(dimension)) != nullptr;
   const QString text = d != nullptr   ? m_overlay->dimensionTooltip(*d)
                        : k != nullptr ? SketchOverlay::inactiveTooltip(k->active, k->inactiveReason)
+                       : joint        ? tr("Coincident: the curves share this point; Delete separates them")
                                       : QString();
   if (text.isEmpty()) {
     QToolTip::hideText();
@@ -4746,6 +4862,7 @@ void SketchController::setPaused(bool paused) {
   if (!paused) {
     setSpacingPreview({});
     setStalePreview({});
+    setPreviewOriginal(std::nullopt, QString());
   }
   // The axes a command's input held are no longer drawn as selected.
   m_overlay->update();
@@ -4983,11 +5100,31 @@ void SketchController::updateCursor(const QPointF& position) {
     settings.acquired = m_acquired;
     settings.alignment = m_pointAlignment && !hintsPaused;
     settings.alignPoints = m_alignPoints;
+    // Preferences › Sketch › Snap to alignment guides off (mitcad#5755):
+    // the guides near the cursor are drawn, from a snap of their own, and
+    // the tool's snap leaves them out (no position, marker or constraint).
+    Snap guideOnly;
+    if (settings.alignment && !m_alignPoints.isEmpty() && !snapToAlignmentGuides()) {
+      const Snap shown = snap(settings, *raw, position);
+      if (shown.aligned()) {
+        guideOnly = shown;
+      }
+      settings.alignment = false;
+    }
+    m_guideOnlySnap = guideOnly;
+    // For UI tests: the guides shown without a snap, when that changes.
+    const QString guideText = guideOnly.aligned() ? guideOnly.describe() : QString();
+    if (guideText != m_loggedGuideOnly) {
+      m_loggedGuideOnly = guideText;
+      qDebug().noquote() << QStringLiteral("Alignment guides shown without snapping: %1")
+                                .arg(guideText.isEmpty() ? QStringLiteral("none") : guideText);
+    }
     m_snap = snap(settings, *raw, position);
   } else {
     m_snap = Snap();
     m_snap.at = *raw;
     m_snap.screen = position;
+    m_guideOnlySnap = Snap();
   }
   // Snapped to a point (not onto a curve or the grid): the cursor shows it.
   m_viewer.setSketchSnapping(m_tool && m_snap.onGeometry() && !m_snap.alongCurve());
@@ -5289,6 +5426,7 @@ bool SketchController::viewerEvent(QEvent* event) {
       }
       const bool onExtension = m_cursorValid && m_snap.onExtension();
       const bool onGuide = m_cursorValid && m_snap.aligned();
+      const ToolProgress before = toolProgress();
       if (m_cursorValid) {
         // The keys held reach the tool with the place (mitcad#2090).
         m_snap.modifiers = e->modifiers();
@@ -5298,10 +5436,12 @@ bool SketchController::viewerEvent(QEvent* event) {
       if (onExtension) {
         releaseAcquired(QStringLiteral("a point placed on an extension"));
       }
-      // A point placed level or plumb with an acquired point releases the
-      // acquired points (mitcad#4282).
-      if (onGuide) {
-        releaseAlignPoints(QStringLiteral("a point placed on a guide"));
+      // A point the tool took releases the acquired points (mitcad#4282),
+      // on a guide or off them (mitcad#5755: the next point starts afresh;
+      // the tool keeps the snap it took for its commit). A click it
+      // refused keeps them.
+      if (m_cursorValid) {
+        releaseAlignPointsAfter(before, onGuide);
       }
       placeFields();
       m_overlay->update();

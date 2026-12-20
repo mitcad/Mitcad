@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+//! The JSON Schemas of the model space put on a sheet (mitcad#5584): the
+//! commands of `core/model-api/src/drafting_viewports.rs`, written from
+//! their fields as [`super`] writes the others. The drift test
+//! `core/model-tests/api/src/mcp_schema_tests.rs` checks them against the
+//! API.
+
+use serde_json::{Value, json};
+
+/// The commands with a schema here, in the reference's order.
+pub(super) const COMMANDS: &[&str] = &["drafting_add_viewport", "drafting_edit_viewport"];
+
+/// The schema of a command of this family, None for another.
+pub(super) fn spec(name: &str) -> Option<Value> {
+    let drawing = json!({"type": "string", "description": "The drawing, by id (D1) or name"});
+    let corners = |text: &str| json!({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 2, "maxItems": 2, "description": text});
+    let point = |text: &str| json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": text});
+    let scale = |text: &str| json!({"type": "number", "exclusiveMinimum": 0, "description": text});
+    let spec = match name {
+        "drafting_add_viewport" => json!({
+            "description": "Puts a window of a drawing's 2D model space on a sheet as a model space viewport (mitcad#5584), one undo step (Add Model Space View): the window at a scale (sheet millimetres per model millimetre, 0.1 is 1:10) with its frame's middle at place (the sheet's middle when left out), or fitted into a frame on the sheet (fit: the largest scale at which it fits, in the frame's middle); give scale or fit. Its frame is a paper space VIEWPORT on layer (the current layer when left out), written to DXF and DWG as a file's own viewport. Result: drawing, sheet, view, handle (the frame's VIEWPORT), window, scale, place, frame (two corners, sheet millimetres), locked.",
+            "properties": {
+                "drawing": drawing,
+                "sheet": {"type": "integer", "minimum": 0, "description": "The sheet (from 0) the view goes on"},
+                "window": corners("Two opposite corners of the window of the model space it shows, in the drawing's unit"),
+                "place": point("The frame's middle on the sheet, millimetres, with scale; the sheet's middle when left out"),
+                "scale": scale("Sheet millimetres per model millimetre: 0.1 is 1:10, 2 is 2:1"),
+                "fit": corners("Instead of scale: two opposite corners of a frame on the sheet, millimetres, into which the window is fitted"),
+                "layer": {"type": "string", "description": "The paper space layer of its frame, by name (any case) or handle"}
+            },
+            "required": ["drawing", "sheet", "window"],
+            "examples": [
+                {"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0, "window": [[0, 0], [200, 100]], "place": [210, 148.5], "scale": 0.1},
+                {"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0, "window": [[0, 0], [200, 100]], "fit": [[20, 20], [400, 277]]}
+            ]
+        }),
+        "drafting_edit_viewport" => json!({
+            "description": "Changes a model space viewport of a sheet (mitcad#5584), one undo step (Edit Model Space View): window (a new window, the scale kept: the frame follows about its place), scale (the window kept, the frame follows), zoom (a factor about the window's middle, the frame kept), pan (moves the window by model units), frame (a new frame on the sheet, the scale kept: the window follows, the model staying where it is on the sheet), place (moves the frame's middle). A viewport whose display is locked refuses window, scale, zoom, pan and frame; place moves it. Its paper space VIEWPORT follows. Result as drafting_add_viewport's.",
+            "properties": {
+                "drawing": drawing,
+                "sheet": {"type": "integer", "minimum": 0, "description": "The sheet (from 0) the view is on; found by view when left out"},
+                "view": {"type": "integer", "minimum": 1, "description": "The model space viewport's view id"},
+                "window": corners("A new window of the model space (two opposite corners, the drawing's unit)"),
+                "place": point("A new place of the frame's middle on the sheet, millimetres"),
+                "scale": scale("A new scale, sheet millimetres per model millimetre (0.1 is 1:10)"),
+                "frame": corners("A new frame on the sheet (two opposite corners, millimetres)"),
+                "pan": point("Moves the window by these model units"),
+                "zoom": scale("Zooms about the window's middle by this factor: 2 shows half the window twice as large")
+            },
+            "required": ["drawing", "view"],
+            "examples": [
+                {"cmd": "drafting_edit_viewport", "drawing": "D1", "view": 1, "scale": 0.2},
+                {"cmd": "drafting_edit_viewport", "drawing": "D1", "view": 1, "frame": [[100, 100], [160, 140]]},
+                {"cmd": "drafting_edit_viewport", "drawing": "D1", "view": 1, "pan": [10, 0], "zoom": 2}
+            ]
+        }),
+        _ => return None,
+    };
+    Some(spec)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_command_here_has_its_spec() {
+        for name in COMMANDS {
+            assert!(spec(name).is_some(), "{name}");
+        }
+    }
+}

@@ -654,7 +654,8 @@ without `bodies` over more than 1000 pairs adds a `warning` to its answer
 (give `bodies` to check only those that can meet).
 
 **Cancelling a call** (mitcad#1917): while a client's `tools/call` computes
-(a `model_command`, a long analysis `model_query`, an open, an export),
+(a `model_command`, a long analysis `model_query`, a live `model_render`
+(mitcad#5519), an open, an export),
 the client's
 `notifications/cancelled` with that call's `requestId` cancels the
 computation as the progress dialog's Cancel does, also inside a fillet,
@@ -983,6 +984,18 @@ Afterwards, the document is that file. An existing file must have
 - The `path` is the file of a design that another window has open
   (mitcad#1323). The error names that window's document, also as
   `open_document`.
+
+When the design's file changed on the disk since the window read or last
+saved it (another program wrote it, for example `mitcad-cli --force`), Save
+asks the person at the window whether to write over that change, and the
+tool is refused as a save that would ask something (mitcad#5703). An agent
+cannot answer that question; it stays for the person. To keep the agent's
+work without it, call `document_save` with a `path` to a file that is not
+there yet in a folder for designs (`document_list` lists the folders), as
+Save As does. The work is saved there, and from then on the window's
+document is that file: its title, later saves and the answer's `path`
+follow the new file, and the changed file stays as it is for the person to
+compare and decide.
 
 **`document_open`** opens a `.mitcad` design from a folder for designs in
 the window, as File > Open does. It replaces the open document. The tool
@@ -1794,11 +1807,20 @@ required.
 | `model_command` | `document`, `command` (a native JSON object or an array of them), `timeline` (`changed` default, `full`, `none`) | `document`, `applied`, native `result`, `failed_features`, `state`, `changes` (with `full` `timeline` and `bodies` instead); for an array also `ran`, `results`, `stopped_at`. Refer to the command arrays and results under "Live tools" and [failed features](#transport-errors-and-limits). |
 | `model_query` | `document`, `query` (a native JSON object) | `document`, native JSON in `result` |
 | `document_save` | `document`, `path`, `overwrite` (default false) | `document`, canonical `path`, saved `state` |
-| `model_export` | `document`, `path`, `format`. Optional `overwrite` (default false: an existing file is refused). Optional `bodies` (an array of names or UIDs). Optional `sketch`. For DXF, `flat_pattern`. For a drawing, `drawing`. For STL, OBJ, 3MF and USDZ, `refinement`. For 3MF, `plates`, `plate`, `dialect`, `occurrences`, `whole`; on the print bed of 3MF, STL or OBJ, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`; for USDZ, `print_colors` (mitcad#1596); for the bodies' formats, `occurrence`. Refer to the text below the table. | `document`, canonical `path`, native export `result` |
+| `model_export` | `document`, `path`, `format`. Optional `overwrite` (default false: an existing file is refused). Optional `bodies` (an array of names or UIDs; left out, an STL or a 3MF writes the visible bodies, `[]` every body: see below). Optional `sketch`. For DXF, `flat_pattern`. For a drawing, `drawing`. For STL, OBJ, 3MF and USDZ, `refinement`. For 3MF, `plates`, `plate`, `dialect`, `occurrences`, `whole`; on the print bed of 3MF, STL or OBJ, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`; for USDZ, `print_colors` (mitcad#1596); for the bodies' formats, `occurrence`. Refer to the text below the table. | `document`, canonical `path`, native export `result` |
 | `model_insert_board` | `document`, `path` (a `.kicad_pcb` file in the workspace). Optional `holes` (`all` default, `mounting`, `none`), `copper`, `silkscreen` (default false), `stand_ins` (default true), `bom_excluded` (default false; mitcad#3193), `name`. The board is linked with its footprints as components (`insert_board`, reference/manufacturing.md "Circuit boards"); its 3D models are read only from the workspace, a box of its courtyard standing for one outside it (mitcad#2648). | `document`, canonical `path`, native `result` |
 | `model_import` | `document`, and `path` (a file in the workspace) or instead `data` (the file's bytes in base64, at most 4 MiB of file) with `filename` (its extension says the format). Optional `name`, `unit_mm`, `wrap`, passed to `import_file`. Refer to [Mesh and CAD files](#mesh-and-cad-files-model_import). | `document`, canonical `path` or `filename`, native `import_file` `result` |
 | `model_reference` | None, or one of `section`, `query`, `command`, `feature`, `search`. Optional `offset` and `extended` (the whole section instead of the brief one). Refer to [Look up the reference](#look-up-the-reference). | The contents and the permitted names, or one part of the reference, at most 64 kB of text |
 | `model_render` | `document`. Optional `view`, `projection`, `fit`, `bodies`, `hidden`, `size`, `edges`, `background`, `path`, `overwrite`, `max_bytes`, `colors`, `highlight`, `section`, `explode`, `print_colors`, `views`, `format` and `hidden_edges` ([Line art](#line-art-as-svg)), `quality` (`"raytrace"` with `samples`, `time_limit_s`, `denoise`: [Ray-traced pictures](#ray-traced-pictures)). Refer to [Preview images](#preview-images-model_render). | An MCP image block (PNG) after the text: `camera`, `width`, `height`, `bytes`, `bodies`, `timing_ms`, `warnings`, ...; with `views` an image block per view and `views`. With `format: "svg"` no image block: the SVG's text in `svg` and its `paths` |
+
+The headless `document_save` does not write over a design that is open in
+a running MitCad (mitcad#5703): right before the file is replaced it reads
+the lock file that MitCad keeps beside a design it has open, as every
+design write of `mitcad-cli` does (`mitcad-cli --help`, convert). When that
+MitCad still runs, or runs on another computer, or the lock file cannot be
+read, the tool is refused with an error that names the file and a free file
+beside it; nothing is written, and there is no override. Give another
+`path`, or leave the design to the person who has it open.
 
 `document_open` imports a SolidCraft design (`.sc`, `.solidcraft` or
 `.solvecraft`) with its history into a new document without a `path`.
@@ -1866,6 +1888,32 @@ too.
 
 ```json
 {"name":"model_export","arguments":{"document":"D1","path":"wheel.stl","format":"stl","refinement":{"deviation":0.03,"angle":0.052},"overwrite":true}}
+```
+
+`model_export` of an STL or a 3MF without `bodies` writes the bodies the
+design shows (mitcad#5702, GitHub #1788), as File › Export starts with
+its Visible bodies (mitcad#886, mitcad#3191): the plan sends the `export`
+command's `"visible": true` (reference/import-export.md "Export of the
+visible bodies"), in both servers. Hidden bodies, the bodies of hidden
+occurrences and, while something is isolated, what the isolation hides
+are left out, and each body is written at its shown placements; this
+holds with `dialect` and `on_bed` too, so a Print Regions body's hidden
+source no longer goes into a slicer's project beside the painted mesh.
+With nothing shown the export is refused (`there are no visible bodies to
+export`) and no file is created or replaced. A hidden body is written
+when `bodies` lists it; `"bodies": []` writes every body, hidden ones
+too, as before. `plates` and `plate` write the bodies the plates hold,
+and `occurrence`, `occurrences` and `whole` choose the placements
+themselves: those keep every body in their scope. The other formats,
+the model's `export` command and `mitcad-cli export` still write every
+body when none is listed. Code: `shown_bodies_by_default` in
+`core/mcp/src/export_plan.rs`; tests: `core/mcp/src/export_plan_tests.rs`,
+`cli.mcp_export_visible` (`tools/cli/mcp-export-visible-test.py`, the
+headless server on the real kernel) and `tools/ui-mcp-export-visible-test.sh`
+(the live connection).
+
+```json
+{"name":"model_export","arguments":{"document":"D1","path":"all.3mf","format":"3mf","bodies":[]}}
 ```
 
 `model_export` writes the design's print plates and a slicer's 3MF
@@ -2051,7 +2099,7 @@ descriptions of `model_query` and `model_command` point to it.
 |---|---|
 | none | `contents`: the `##` and `###` headings of the reference, one a line (`###` indented); `guides`: each guide topic's `id` and `read_when` (below); `queries`, `commands`, `features`: every query, command and feature type the server permits; `schemas`: the commands with a JSON Schema; `usage` |
 | `section` | One section with its subsections: `section` (its heading), `path` (the headings above it), `text`. In brief by default (below); `"extended": true` gives the whole text. The name is a heading (`"Values"`, `"Sketch commands"`, in any case), a name a heading lists (`"split_body"` finds *Face features: shell, …, split_body, split_face*) or a part of a heading, in that order; `other_sections` names the other matches |
-| `query`, `command` | Its entry (mitcad#1897) in `text`: the reference rows of that query or command, each table with its header and the headings above it; a name without rows gets the section that describes it in prose, whole up to 16 kB, else that section's paragraphs, examples and lists about it. `section` and `path`: the section; `sections`: the headings that list the name; `also_in`: other sections that name it; `brief`; `permitted`. A command also gets `schema`, its JSON Schema, where one exists (below); a query also gets `purpose`, a sentence or two on what it is for (mitcad#2636) |
+| `query`, `command` | Its entry (mitcad#1897) in `text`: the reference rows of that query or command, each table with its header and the headings above it; a name without rows gets the section that describes it in prose, whole up to 16 kB, else that section's paragraphs, examples and lists about it. `section` and `path`: the section; `sections`: the headings that list the name; `also_in`: other sections that name it; `brief`; `permitted`. A command also gets `schema`, its JSON Schema, where one exists (below); a query also gets `purpose`, a sentence or two on what it is for (mitcad#2636), and `example`, a request to start from, where its topic file has no example of it (mitcad#5594) |
 | `feature` | The section of that feature type (the heading that lists it, or the section of its first example definition), as `section` gives it, with `feature`, `example` (its first example definition) and `permitted`; in brief by default like `section` |
 | `search` | `headings` that contain the text, and `hits`: `section` (the headings above the line) and `excerpt` (240 characters around the text) of each line that contains it, in any case; `total` |
 | `guide` | A guide on how to model well (below): `guide` (its id) and `text`. `"index"` gives the index |
@@ -2357,6 +2405,20 @@ it reads while a sketch or command is open and is refused only while the
 model computes. `path` is a new `.png` file in a folder the user allows
 agents to use (`document_list`'s `folders`), and the chat panel asks
 before a chat agent writes one.
+
+The live server draws each picture on the model's worker as a model job
+(mitcad#5519), as it runs a long analysis (mitcad#2540). A large design,
+a large `size` or several `views` can take a while, and the window keeps
+drawing meanwhile. After a moment it shows the progress, with the body
+being drawn and a Cancel. The client's `notifications/cancelled` cancels
+the picture too. A cancelled call answers `the computation was canceled`,
+the picture stopping before its next body or drawing. While a picture is
+drawn the design computes, so another client's `model_query` or
+`model_command` to it is answered busy at once. A finished picture's
+answer is the same as before: the same picture, camera and fields.
+(`app/MainWindowMcp.cpp`, `MainWindow::mcpRender`; the stops in
+`core/model/src/preview.rs`; the UI test
+`tools/ui-mcp-long-render-test.sh`.)
 
 #### Overlays
 

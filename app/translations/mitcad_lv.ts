@@ -1074,6 +1074,14 @@ m/min</translation>
         <translation>Dziļa urbšana ar pilnu instrumenta ievilkšanu</translation>
     </message>
     <message>
+        <source>By Count</source>
+        <translation>Pēc skaita</translation>
+    </message>
+    <message>
+        <source>By Spacing</source>
+        <translation>Pēc atstarpes</translation>
+    </message>
+    <message>
         <source>From Tool Library…</source>
         <translation>No instrumentu bibliotēkas…</translation>
     </message>
@@ -1604,6 +1612,14 @@ m/min</translation>
     <message>
         <source>Points on Faces</source>
         <translation>Punkti uz skaldnēm</translation>
+    </message>
+    <message>
+        <source>Minimum</source>
+        <translation>Minimālais</translation>
+    </message>
+    <message>
+        <source>Maximum</source>
+        <translation>Maksimālais</translation>
     </message>
     <message>
         <source>Fixed</source>
@@ -2304,6 +2320,38 @@ m/min</translation>
     <message>
         <source>Minimum distance</source>
         <translation>Minimālais attālums</translation>
+    </message>
+    <message>
+        <source>Axis distance</source>
+        <translation>Ass attālums</translation>
+    </message>
+    <message>
+        <source>Maximum distance</source>
+        <translation>Maksimālais attālums</translation>
+    </message>
+    <message>
+        <source>Boundary length</source>
+        <translation>Robežas garums</translation>
+    </message>
+    <message>
+        <source>Outer boundary</source>
+        <translation>Ārējā robeža</translation>
+    </message>
+    <message>
+        <source>Inner boundary</source>
+        <translation>Iekšējā robeža</translation>
+    </message>
+    <message>
+        <source>Flat Pattern boundary</source>
+        <translation>Izklājuma robeža</translation>
+    </message>
+    <message>
+        <source>Flat Pattern outer</source>
+        <translation>Izklājums, ārējā</translation>
+    </message>
+    <message>
+        <source>Flat Pattern inner</source>
+        <translation>Izklājums, iekšējā</translation>
     </message>
     <message>
         <source>Center</source>
@@ -4418,6 +4466,10 @@ m/min</translation>
         <translation>Krustveida, iedobti punkti (RGV)</translation>
     </message>
     <message>
+        <source>Transform</source>
+        <translation>Transformācija</translation>
+    </message>
+    <message>
         <source>M3</source>
         <translation>M3</translation>
     </message>
@@ -4480,6 +4532,30 @@ m/min</translation>
     <message>
         <source>Axis Distance</source>
         <translation>Ass attālums</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Jā</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Nē</translation>
+    </message>
+    <message>
+        <source>Selected plane</source>
+        <translation>Atlasītā plakne</translation>
+    </message>
+    <message>
+        <source>XY plane</source>
+        <translation>XY plakne</translation>
+    </message>
+    <message>
+        <source>XZ plane</source>
+        <translation>XZ plakne</translation>
+    </message>
+    <message>
+        <source>YZ plane</source>
+        <translation>YZ plakne</translation>
     </message>
 </context>
 <context>
@@ -5396,6 +5472,350 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>DraftFonts</name>
+    <message>
+        <source>%1 (shapes of line types)</source>
+        <translation>%1 (līniju tipu formas)</translation>
+    </message>
+    <message>
+        <source>%1 (text style %2)</source>
+        <translation>%1 (teksta stils: %2)</translation>
+    </message>
+    <message>
+        <source>%1 (text styles %2)</source>
+        <translation>%1 (teksta stili: %2)</translation>
+    </message>
+    <message>
+        <source>%1: drawn with %2, as the font map says.</source>
+        <translation>%1: attēlots ar %2, kā norādīts fontu kartē.</translation>
+    </message>
+    <message>
+        <source>%1: drawn with %2, a font of its family.</source>
+        <translation>%1: attēlots ar %2, tās pašas saimes fontu.</translation>
+    </message>
+    <message>
+        <source>%1: drawn with %2, the default font.</source>
+        <translation>%1: attēlots ar %2, noklusējuma fontu.</translation>
+    </message>
+    <message>
+        <source>%1: not found; its Asian characters are not drawn.</source>
+        <translation>%1: nav atrasts; tā Āzijas rakstzīmes netiek zīmētas.</translation>
+    </message>
+    <message>
+        <source>%1: not found; the shapes of its line types are not drawn.</source>
+        <translation>%1: nav atrasts; tā līniju tipu formas netiek zīmētas.</translation>
+    </message>
+    <message>
+        <source>Its file could not be read: %1.</source>
+        <translation>Tā failu nevarēja nolasīt: %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n font(s) of the drawing substituted.</source>
+        <translation>
+            <numerusform>Aizstātie rasējuma fonti: %n.</numerusform>
+            <numerusform>Aizstātie rasējuma fonti: %n.</numerusform>
+            <numerusform>Aizstātie rasējuma fonti: %n.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n font(s) of the drawing substituted or not found.</source>
+        <translation>
+            <numerusform>Aizstātie vai neatrastie rasējuma fonti: %n.</numerusform>
+            <numerusform>Aizstātie vai neatrastie rasējuma fonti: %n.</numerusform>
+            <numerusform>Aizstātie vai neatrastie rasējuma fonti: %n.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Nav</translation>
+    </message>
+    <message>
+        <source>Font Substitutions</source>
+        <translation>Fontu aizstāšana</translation>
+    </message>
+    <message>
+        <source>Drawn with other fonts</source>
+        <translation>Attēloti ar citiem fontiem</translation>
+    </message>
+    <message>
+        <source>Not drawn</source>
+        <translation>Netiek zīmēti</translation>
+    </message>
+    <message>
+        <source>Font folders</source>
+        <translation>Fontu mapes</translation>
+    </message>
+</context>
+<context>
+    <name>DraftRecover</name>
+    <message numerus="yes">
+        <source>%n unreadable line(s) skipped</source>
+        <translation>
+            <numerusform>Izlaistās nenolasāmās rindas: %n</numerusform>
+            <numerusform>Izlaistās nenolasāmās rindas: %n</numerusform>
+            <numerusform>Izlaistās nenolasāmās rindas: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) closed where they broke off</source>
+        <translation>
+            <numerusform>Sadaļas, kas aizvērtas tur, kur tās pārtrūka: %n</numerusform>
+            <numerusform>Sadaļas, kas aizvērtas tur, kur tās pārtrūka: %n</numerusform>
+            <numerusform>Sadaļas, kas aizvērtas tur, kur tās pārtrūka: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n table(s) closed where they broke off</source>
+        <translation>
+            <numerusform>Tabulas, kas aizvērtas tur, kur tās pārtrūka: %n</numerusform>
+            <numerusform>Tabulas, kas aizvērtas tur, kur tās pārtrūka: %n</numerusform>
+            <numerusform>Tabulas, kas aizvērtas tur, kur tās pārtrūka: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n block definition(s) closed where they broke off</source>
+        <translation>
+            <numerusform>Bloku definīcijas, kas aizvērtas tur, kur tās pārtrūka: %n</numerusform>
+            <numerusform>Bloku definīcijas, kas aizvērtas tur, kur tās pārtrūka: %n</numerusform>
+            <numerusform>Bloku definīcijas, kas aizvērtas tur, kur tās pārtrūka: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n entry(s) cut short by the end of the file left out</source>
+        <translation>
+            <numerusform>Izlaistie ieraksti, ko pārtrauca faila beigas: %n</numerusform>
+            <numerusform>Izlaistie ieraksti, ko pārtrauca faila beigas: %n</numerusform>
+            <numerusform>Izlaistie ieraksti, ko pārtrauca faila beigas: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n group(s) outside any section left out</source>
+        <translation>
+            <numerusform>Izlaistās grupas ārpus sadaļām: %n</numerusform>
+            <numerusform>Izlaistās grupas ārpus sadaļām: %n</numerusform>
+            <numerusform>Izlaistās grupas ārpus sadaļām: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n missing section(s) made</source>
+        <translation>
+            <numerusform>Izveidotās trūkstošās sadaļas: %n</numerusform>
+            <numerusform>Izveidotās trūkstošās sadaļas: %n</numerusform>
+            <numerusform>Izveidotās trūkstošās sadaļas: %n</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>the missing end of the file made</source>
+        <translation>izveidotas trūkstošās faila beigas</translation>
+    </message>
+    <message>
+        <source>the file is cut short: read up to its end</source>
+        <translation>fails ir pārtraukts: nolasīts līdz tā beigām</translation>
+    </message>
+    <message>
+        <source>the file&apos;s page maps were lost: its pages were found by a search</source>
+        <translation>faila lappušu kartes tika zaudētas: tā lappuses atrastas ar meklēšanu</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged page(s) skipped</source>
+        <translation>
+            <numerusform>Izlaistās bojātās lappuses: %n</numerusform>
+            <numerusform>Izlaistās bojātās lappuses: %n</numerusform>
+            <numerusform>Izlaistās bojātās lappuses: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) read only in part</source>
+        <translation>
+            <numerusform>Tikai daļēji nolasītās lappuses: %n</numerusform>
+            <numerusform>Tikai daļēji nolasītās lappuses: %n</numerusform>
+            <numerusform>Tikai daļēji nolasītās lappuses: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) whose checksum fails read as far as they decode</source>
+        <translation>
+            <numerusform>Lappuses ar nederīgu kontrolsummu, nolasītas, cik tās atkodējas: %n</numerusform>
+            <numerusform>Lappuses ar nederīgu kontrolsummu, nolasītas, cik tās atkodējas: %n</numerusform>
+            <numerusform>Lappuses ar nederīgu kontrolsummu, nolasītas, cik tās atkodējas: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) cut short read up to the end of the file</source>
+        <translation>
+            <numerusform>Pārtrauktās sadaļas, nolasītas līdz faila beigām: %n</numerusform>
+            <numerusform>Pārtrauktās sadaļas, nolasītas līdz faila beigām: %n</numerusform>
+            <numerusform>Pārtrauktās sadaļas, nolasītas līdz faila beigām: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) not found</source>
+        <translation>
+            <numerusform>Neatrastās sadaļas: %n</numerusform>
+            <numerusform>Neatrastās sadaļas: %n</numerusform>
+            <numerusform>Neatrastās sadaļas: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged part(s) of the object map read up to the damage</source>
+        <translation>
+            <numerusform>Objektu kartes bojātās daļas, nolasītas līdz bojājumam: %n</numerusform>
+            <numerusform>Objektu kartes bojātās daļas, nolasītas līdz bojājumam: %n</numerusform>
+            <numerusform>Objektu kartes bojātās daļas, nolasītas līdz bojājumam: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n entry(s) of the object map skipped</source>
+        <translation>
+            <numerusform>Izlaistie objektu kartes ieraksti: %n</numerusform>
+            <numerusform>Izlaistie objektu kartes ieraksti: %n</numerusform>
+            <numerusform>Izlaistie objektu kartes ieraksti: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged object(s) left out</source>
+        <translation>
+            <numerusform>Izlaistie bojātie objekti: %n</numerusform>
+            <numerusform>Izlaistie bojātie objekti: %n</numerusform>
+            <numerusform>Izlaistie bojātie objekti: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) the object map lost found again</source>
+        <translation>
+            <numerusform>Objekti, ko objektu karte zaudēja, atrasti no jauna: %n</numerusform>
+            <numerusform>Objekti, ko objektu karte zaudēja, atrasti no jauna: %n</numerusform>
+            <numerusform>Objekti, ko objektu karte zaudēja, atrasti no jauna: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) that could not be read left out</source>
+        <translation>
+            <numerusform>Izlaistie objekti, kurus nevarēja nolasīt: %n</numerusform>
+            <numerusform>Izlaistie objekti, kurus nevarēja nolasīt: %n</numerusform>
+            <numerusform>Izlaistie objekti, kurus nevarēja nolasīt: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Recovered %n entity(s) of %1</source>
+        <translation>
+            <numerusform>Atgūtās vienības no %1: %n</numerusform>
+            <numerusform>Atgūtās vienības no %1: %n</numerusform>
+            <numerusform>Atgūtās vienības no %1: %n</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>nothing was found damaged</source>
+        <translation>nekas bojāts netika atrasts</translation>
+    </message>
+    <message>
+        <source>Audit found no defects.</source>
+        <translation>Audits neatrada defektus.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Audit found and fixed %n defect(s).</source>
+        <translation>
+            <numerusform>Audits atrada un izlaboja defektus: %n.</numerusform>
+            <numerusform>Audits atrada un izlaboja defektus: %n.</numerusform>
+            <numerusform>Audits atrada un izlaboja defektus: %n.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>DraftSnap</name>
+    <message>
+        <source>Endpoint</source>
+        <translation>Galapunkts</translation>
+    </message>
+    <message>
+        <source>Midpoint</source>
+        <translation>Viduspunkts</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Centrs</translation>
+    </message>
+    <message>
+        <source>Node</source>
+        <translation>Mezgls</translation>
+    </message>
+    <message>
+        <source>Quadrant</source>
+        <translation>Kvadrants</translation>
+    </message>
+    <message>
+        <source>Intersection</source>
+        <translation>Krustpunkts</translation>
+    </message>
+    <message>
+        <source>Apparent intersection</source>
+        <translation>Šķietamais krustpunkts</translation>
+    </message>
+    <message>
+        <source>Extension</source>
+        <translation>Pagarinājums</translation>
+    </message>
+    <message>
+        <source>Insertion</source>
+        <translation>Ievietošanas punkts</translation>
+    </message>
+    <message>
+        <source>Perpendicular</source>
+        <translation>Perpendikulāri</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>Pieskare</translation>
+    </message>
+    <message>
+        <source>Nearest</source>
+        <translation>Tuvākais</translation>
+    </message>
+    <message>
+        <source>Parallel</source>
+        <translation>Paralēli</translation>
+    </message>
+    <message>
+        <source>Polar</source>
+        <translation>Polārs</translation>
+    </message>
+    <message>
+        <source>Ortho</source>
+        <translation>Ortogonāli</translation>
+    </message>
+    <message>
+        <source>Tracking</source>
+        <translation>Izsekošana</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Režģis</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+</context>
+<context>
+    <name>DraftXrefs</name>
+    <message numerus="yes">
+        <source>%n external reference(s) of the drawing not found.</source>
+        <translation>
+            <numerusform>Neatrastās rasējuma ārējās atsauces: %n.</numerusform>
+            <numerusform>Neatrastās rasējuma ārējās atsauces: %n.</numerusform>
+            <numerusform>Neatrastās rasējuma ārējās atsauces: %n.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n external reference(s) of the drawing not loaded: each refers back to a drawing that holds it.</source>
+        <translation>
+            <numerusform>Neielādētās rasējuma ārējās atsauces: %n; katra atsaucas atpakaļ uz rasējumu, kas to satur.</numerusform>
+            <numerusform>Neielādētās rasējuma ārējās atsauces: %n; katra atsaucas atpakaļ uz rasējumu, kas to satur.</numerusform>
+            <numerusform>Neielādētās rasējuma ārējās atsauces: %n; katra atsaucas atpakaļ uz rasējumu, kas to satur.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Drawing</name>
     <message>
         <source>PDF (*.pdf)</source>
@@ -5734,6 +6154,18 @@ m/min</translation>
         <translation>Noklikšķiniet, kur balons iet</translation>
     </message>
     <message>
+        <source>Custom Table</source>
+        <translation>Sava tabula</translation>
+    </message>
+    <message>
+        <source>Places a table whose cells you fill in</source>
+        <translation>Ievieto tabulu, kuras šūnas jūs aizpildāt</translation>
+    </message>
+    <message>
+        <source>Click where the table&apos;s upper left corner goes</source>
+        <translation>Noklikšķiniet, kur jānovieto tabulas augšējais kreisais stūris</translation>
+    </message>
+    <message>
         <source>Horizontal</source>
         <translation>Horizontāli</translation>
     </message>
@@ -5784,6 +6216,14 @@ m/min</translation>
     <message>
         <source>Perpendicular to Edge</source>
         <translation>Perpendikulāri malai</translation>
+    </message>
+    <message>
+        <source>Tangent Near</source>
+        <translation>Tuvākā pieskare</translation>
+    </message>
+    <message>
+        <source>Tangent Far</source>
+        <translation>Tālākā pieskare</translation>
     </message>
     <message>
         <source>Diameter</source>
@@ -6004,6 +6444,18 @@ m/min</translation>
     <message>
         <source>Click where the text goes</source>
         <translation>Noklikšķiniet vietā, kur atrodas teksts</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Treknraksts</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Slīpraksts</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Pasvītrojums</translation>
     </message>
     <message>
         <source>Note</source>
@@ -6653,6 +7105,10 @@ m/min</translation>
         <translation>Pelēks</translation>
     </message>
     <message>
+        <source>Same as Color</source>
+        <translation>Tāda pati kā krāsa</translation>
+    </message>
+    <message>
         <source>Auto</source>
         <translation>Automātiski</translation>
     </message>
@@ -6667,6 +7123,442 @@ m/min</translation>
     <message>
         <source>Only a shaded view can leave out its edges</source>
         <translation>Tikai ēnots skats var izlaist savas malas</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Sākums</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Beigas</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Garums</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Leņķis</translation>
+    </message>
+    <message>
+        <source>Delta X</source>
+        <translation>Delta X</translation>
+    </message>
+    <message>
+        <source>Delta Y</source>
+        <translation>Delta Y</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Centrs</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>Rādiuss</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Diametrs</translation>
+    </message>
+    <message>
+        <source>Circumference</source>
+        <translation>Apkārtmērs</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Platība</translation>
+    </message>
+    <message>
+        <source>Start Angle</source>
+        <translation>Sākuma leņķis</translation>
+    </message>
+    <message>
+        <source>End Angle</source>
+        <translation>Beigu leņķis</translation>
+    </message>
+    <message>
+        <source>Total Angle</source>
+        <translation>Kopējais leņķis</translation>
+    </message>
+    <message>
+        <source>Arc Length</source>
+        <translation>Loka garums</translation>
+    </message>
+    <message>
+        <source>Major Radius</source>
+        <translation>Lielais rādiuss</translation>
+    </message>
+    <message>
+        <source>Minor Radius</source>
+        <translation>Mazais rādiuss</translation>
+    </message>
+    <message>
+        <source>Radius Ratio</source>
+        <translation>Rādiusu attiecība</translation>
+    </message>
+    <message>
+        <source>Position</source>
+        <translation>Pozīcija</translation>
+    </message>
+    <message>
+        <source>Vertices</source>
+        <translation>Virsotnes</translation>
+    </message>
+    <message>
+        <source>Global Width</source>
+        <translation>Globālais platums</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Platums</translation>
+    </message>
+    <message>
+        <source>Base Point</source>
+        <translation>Bāzes punkts</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Saturs</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Augstums</translation>
+    </message>
+    <message>
+        <source>Rotation</source>
+        <translation>Rotācija</translation>
+    </message>
+    <message>
+        <source>Scale X</source>
+        <translation>Mērogs X</translation>
+    </message>
+    <message>
+        <source>Scale Y</source>
+        <translation>Mērogs Y</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nosaukums</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Stils</translation>
+    </message>
+    <message>
+        <source>Justify</source>
+        <translation>Līdzināšana</translation>
+    </message>
+    <message>
+        <source>Width Factor</source>
+        <translation>Platuma koeficients</translation>
+    </message>
+    <message>
+        <source>Obliquing</source>
+        <translation>Slīpinājums</translation>
+    </message>
+    <message>
+        <source>Annotative</source>
+        <translation>Anotatīvs</translation>
+    </message>
+    <message>
+        <source>Line Spacing Factor</source>
+        <translation>Rindstarpu koeficients</translation>
+    </message>
+    <message>
+        <source>Line Spacing Style</source>
+        <translation>Rindstarpu stils</translation>
+    </message>
+    <message>
+        <source>Background Mask</source>
+        <translation>Fona maska</translation>
+    </message>
+    <message>
+        <source>Mask Offset</source>
+        <translation>Maskas nobīde</translation>
+    </message>
+    <message>
+        <source>Column Count</source>
+        <translation>Kolonnu skaits</translation>
+    </message>
+    <message>
+        <source>Column Width</source>
+        <translation>Kolonnas platums</translation>
+    </message>
+    <message>
+        <source>Gutter Width</source>
+        <translation>Starpkolonnu platums</translation>
+    </message>
+    <message>
+        <source>Column Height</source>
+        <translation>Kolonnas augstums</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>Birka</translation>
+    </message>
+    <message>
+        <source>Prompt</source>
+        <translation>Uzvedne</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Noklusējums</translation>
+    </message>
+    <message>
+        <source>Invisible</source>
+        <translation>Neredzams</translation>
+    </message>
+    <message>
+        <source>Constant</source>
+        <translation>Konstanta</translation>
+    </message>
+    <message>
+        <source>Verify</source>
+        <translation>Pārbaudīt</translation>
+    </message>
+    <message>
+        <source>Preset</source>
+        <translation>Iepriekš iestatīts</translation>
+    </message>
+    <message>
+        <source>Degree</source>
+        <translation>Pakāpe</translation>
+    </message>
+    <message>
+        <source>Control Points</source>
+        <translation>Vadības punkti</translation>
+    </message>
+    <message>
+        <source>Fit Points</source>
+        <translation>Interpolācijas punkti</translation>
+    </message>
+    <message>
+        <source>Fit Tolerance</source>
+        <translation>Interpolācijas pielaide</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>Slēgts</translation>
+    </message>
+    <message>
+        <source>Pattern Name</source>
+        <translation>Raksta nosaukums</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>Mērogs</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Atstarpe</translation>
+    </message>
+    <message>
+        <source>Double</source>
+        <translation>Divkāršs</translation>
+    </message>
+    <message>
+        <source>Island Detection</source>
+        <translation>Salu noteikšana</translation>
+    </message>
+    <message>
+        <source>Associative</source>
+        <translation>Asociatīvs</translation>
+    </message>
+    <message>
+        <source>Gradient</source>
+        <translation>Gradients</translation>
+    </message>
+    <message>
+        <source>Gradient Angle</source>
+        <translation>Gradienta leņķis</translation>
+    </message>
+    <message>
+        <source>Color 1</source>
+        <translation>Krāsa 1</translation>
+    </message>
+    <message>
+        <source>Color 2</source>
+        <translation>Krāsa 2</translation>
+    </message>
+    <message>
+        <source>Dim Style</source>
+        <translation>Izmēru stils</translation>
+    </message>
+    <message>
+        <source>Text Override</source>
+        <translation>Teksta aizstāšana</translation>
+    </message>
+    <message>
+        <source>Measurement</source>
+        <translation>Mērījums</translation>
+    </message>
+    <message>
+        <source>Text Height</source>
+        <translation>Teksta augstums</translation>
+    </message>
+    <message>
+        <source>Arrow Size</source>
+        <translation>Bultas izmērs</translation>
+    </message>
+    <message>
+        <source>Ext Line Ext</source>
+        <translation>Palīglīnijas pagarinājums</translation>
+    </message>
+    <message>
+        <source>Ext Line Offset</source>
+        <translation>Palīglīnijas nobīde</translation>
+    </message>
+    <message>
+        <source>Precision</source>
+        <translation>Precizitāte</translation>
+    </message>
+    <message>
+        <source>Arrowhead</source>
+        <translation>Bultas gals</translation>
+    </message>
+    <message>
+        <source>Leader Type</source>
+        <translation>Izvadlīnijas tips</translation>
+    </message>
+    <message>
+        <source>Landing</source>
+        <translation>Horizontālā daļa</translation>
+    </message>
+    <message>
+        <source>Multileader Style</source>
+        <translation>Daudzizvadlīniju stils</translation>
+    </message>
+    <message>
+        <source>Arrowhead Size</source>
+        <translation>Bultas gala izmērs</translation>
+    </message>
+    <message>
+        <source>Dogleg</source>
+        <translation>Lauzums</translation>
+    </message>
+    <message>
+        <source>Landing Gap</source>
+        <translation>Horizontālās daļas sprauga</translation>
+    </message>
+    <message>
+        <source>Overall Scale</source>
+        <translation>Kopējais mērogs</translation>
+    </message>
+    <message>
+        <source>Table Style</source>
+        <translation>Tabulas stils</translation>
+    </message>
+    <message>
+        <source>Rows</source>
+        <translation>Rindas</translation>
+    </message>
+    <message>
+        <source>Columns</source>
+        <translation>Kolonnas</translation>
+    </message>
+    <message>
+        <source>Fade</source>
+        <translation>Izbalēšana</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Spilgtums</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Kontrasts</translation>
+    </message>
+    <message>
+        <source>Show Clipped</source>
+        <translation>Rādīt apgriezto</translation>
+    </message>
+    <message>
+        <source>Custom Scale</source>
+        <translation>Pielāgots mērogs</translation>
+    </message>
+    <message>
+        <source>Display Locked</source>
+        <translation>Attēlojums bloķēts</translation>
+    </message>
+    <message>
+        <source>Frozen Layers</source>
+        <translation>Iesaldētie slāņi</translation>
+    </message>
+    <message>
+        <source>Justification</source>
+        <translation>Līdzinājums</translation>
+    </message>
+    <message>
+        <source>Vertex 1</source>
+        <translation>Virsotne 1</translation>
+    </message>
+    <message>
+        <source>Vertex 2</source>
+        <translation>Virsotne 2</translation>
+    </message>
+    <message>
+        <source>Vertex 3</source>
+        <translation>Virsotne 3</translation>
+    </message>
+    <message>
+        <source>Vertex 4</source>
+        <translation>Virsotne 4</translation>
+    </message>
+    <message>
+        <source>Intersection on Sheet</source>
+        <translation>Krustpunkts lapā</translation>
+    </message>
+    <message>
+        <source>End of Arc on Sheet</source>
+        <translation>Loka gals lapā</translation>
+    </message>
+    <message>
+        <source>End of Line on Sheet</source>
+        <translation>Līnijas gals lapā</translation>
+    </message>
+    <message>
+        <source>Midpoint of Line on Sheet</source>
+        <translation>Līnijas viduspunkts lapā</translation>
+    </message>
+    <message>
+        <source>Center of Arc on Sheet</source>
+        <translation>Loka centrs lapā</translation>
+    </message>
+    <message>
+        <source>Center of Circle on Sheet</source>
+        <translation>Apļa centrs lapā</translation>
+    </message>
+    <message>
+        <source>Quadrant of Arc on Sheet</source>
+        <translation>Loka kvadranta punkts lapā</translation>
+    </message>
+    <message>
+        <source>Quadrant of Circle on Sheet</source>
+        <translation>Apļa kvadranta punkts lapā</translation>
+    </message>
+    <message>
+        <source>Point on Arc on Sheet</source>
+        <translation>Punkts uz loka lapā</translation>
+    </message>
+    <message>
+        <source>Point on Circle on Sheet</source>
+        <translation>Punkts uz apļa lapā</translation>
+    </message>
+    <message>
+        <source>Point on Line on Sheet</source>
+        <translation>Punkts uz līnijas lapā</translation>
+    </message>
+    <message>
+        <source>Arc on Sheet</source>
+        <translation>Loks lapā</translation>
+    </message>
+    <message>
+        <source>Circle on Sheet</source>
+        <translation>Aplis lapā</translation>
+    </message>
+    <message>
+        <source>Line on Sheet</source>
+        <translation>Līnija lapā</translation>
     </message>
 </context>
 <context>
@@ -7040,6 +7932,41 @@ m/min</translation>
     <message>
         <source>The Assembly page of Tools › Preferences asks again</source>
         <translation>Lapas Rīki › Preferences montāžas lapā atkal tiek jautāts</translation>
+    </message>
+</context>
+<context>
+    <name>JointNaming</name>
+    <message>
+        <source>Name new &amp;joints after their type</source>
+        <translation>Nosaukt jaunos &amp;savienojumus pēc to veida</translation>
+    </message>
+    <message>
+        <source>A new joint is named after its type, such as Revolute1</source>
+        <translation>Jauns savienojums tiek nosaukts pēc sava veida, piemēram, Revolute1</translation>
+    </message>
+    <message>
+        <source>Rename a joint when its t&amp;ype changes</source>
+        <translation>Pārdēvēt savienojumu, kad mainās tā &amp;veids</translation>
+    </message>
+    <message>
+        <source>Revolute1 made rigid becomes Rigid1; a name you gave stays</source>
+        <translation>Revolute1, kas padarīts stingrs, kļūst par Rigid1; jūsu dotais nosaukums paliek</translation>
+    </message>
+    <message>
+        <source>Name new &amp;motion links after their type</source>
+        <translation>Nosaukt jaunās &amp;kustības saites pēc to veida</translation>
+    </message>
+    <message>
+        <source>A new motion link is named after its type, such as Gears1</source>
+        <translation>Jauna kustības saite tiek nosaukta pēc sava veida, piemēram, Gears1</translation>
+    </message>
+    <message>
+        <source>Rename a motion lin&amp;k when its type changes</source>
+        <translation>Pārdēvēt kustības saiti, kad mainās tās ve&amp;ids</translation>
+    </message>
+    <message>
+        <source>Gears1 made a rack and pinion becomes RackPinion1; a name you gave stays</source>
+        <translation>Gears1, kas padarīta par zobstieņa un zobrata pāri, kļūst par RackPinion1; jūsu dotais nosaukums paliek</translation>
     </message>
 </context>
 <context>
@@ -10641,6 +11568,14 @@ m/min</translation>
         <translation>Noklikšķiniet uz slēgto apgabalu punktiem, lai aizpildītu skatu.</translation>
     </message>
     <message>
+        <source>Click a closed sketch region: the profile&apos;s section.</source>
+        <translation>Noklikšķiniet uz slēgta skices apgabala: profila šķērsgriezuma.</translation>
+    </message>
+    <message>
+        <source>Custom sketch profile</source>
+        <translation>Pielāgots skices profils</translation>
+    </message>
+    <message>
         <source>Flush with end B</source>
         <translation>Vienā līmenī ar galu B</translation>
     </message>
@@ -10847,6 +11782,10 @@ m/min</translation>
     <message>
         <source>&gt; straight</source>
         <translation>&gt; taisni svārki</translation>
+    </message>
+    <message>
+        <source>Click a closed sketch region</source>
+        <translation>Noklikšķiniet uz slēgta skices apgabala</translation>
     </message>
     <message>
         <source>Adds to: %1</source>
@@ -11143,6 +12082,18 @@ m/min</translation>
     <message>
         <source>Place</source>
         <translation>Novietot</translation>
+    </message>
+    <message>
+        <source>Custom Sketch Profile</source>
+        <translation>Pielāgots skices profils</translation>
+    </message>
+    <message>
+        <source>Uses a closed region of a sketch in this design as the section, instead of a library component</source>
+        <translation>Kā šķērsgriezumu izmanto šī modeļa skices slēgtu apgabalu, nevis bibliotēkas komponentu</translation>
+    </message>
+    <message>
+        <source>The closed sketch region, with its holes, that is the profile&apos;s section</source>
+        <translation>Slēgtais skices apgabals ar tā caurumiem, kas ir profila šķērsgriezums</translation>
     </message>
     <message>
         <source>Method</source>
@@ -12053,6 +13004,38 @@ m/min</translation>
             <numerusform>Elementu skaits: %n: %1</numerusform>
             <numerusform>Elementu skaits: %n: %1</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Profile Frame</source>
+        <translation>Profilu rāmis</translation>
+    </message>
+    <message>
+        <source>Changes the component and size of every profile of a frame along sketch lines</source>
+        <translation>Maina katra rāmja profila komponentu un izmēru gar skices līnijām</translation>
+    </message>
+    <message>
+        <source>The component every profile of the frame is made of; a click (or Enter) opens the component picker</source>
+        <translation>Komponents, no kura izgatavots katrs rāmja profils; klikšķis (vai Enter) atver komponentu izvēli</translation>
+    </message>
+    <message>
+        <source>A profile of the frame along sketch lines</source>
+        <translation>Rāmja profils gar skices līnijām</translation>
+    </message>
+    <message>
+        <source>The profiles&apos; size: every profile of the frame is made in it</source>
+        <translation>Profilu izmērs: katrs rāmja profils tiek izgatavots šajā izmērā</translation>
+    </message>
+    <message>
+        <source>Pick a profile of a frame along sketch lines.</source>
+        <translation>Izvēlieties rāmja profilu gar skices līnijām.</translation>
+    </message>
+    <message>
+        <source>Choose the component the frame&apos;s profiles are made of.</source>
+        <translation>Izvēlieties komponentu, no kura izgatavoti rāmja profili.</translation>
+    </message>
+    <message>
+        <source>The frame&apos;s profiles are of this component and size: choose another.</source>
+        <translation>Rāmja profili ir no šī komponenta un šajā izmērā: izvēlieties citu.</translation>
     </message>
     <message>
         <source>Fills a frame with a sheet, in its slots or on its face</source>
@@ -14116,6 +15099,14 @@ m/min</translation>
         <translation>Gar taisnu malu</translation>
     </message>
     <message>
+        <source>Axis Parallel Through Point</source>
+        <translation>Paralēli asij caur punktu</translation>
+    </message>
+    <message>
+        <source>Through a point, parallel to an axis or straight edge</source>
+        <translation>Caur punktu, paralēli asij vai taisnai šķautnei</translation>
+    </message>
+    <message>
         <source>Axis Perpendicular to Face at Point</source>
         <translation>Ass perpendikulāri skaldnei punktā</translation>
     </message>
@@ -14210,6 +15201,22 @@ m/min</translation>
     <message>
         <source>A plane or a planar face</source>
         <translation>Plakana vai plakana seja</translation>
+    </message>
+    <message>
+        <source>An axis, a straight edge, a sketch line or a curve feature&apos;s straight curve</source>
+        <translation>Ass, taisna mala, skices līnija vai līknes darbības taisnā līkne</translation>
+    </message>
+    <message>
+        <source>A vertex, a point, a sketch point, or the center of a circular edge or a sketch circle</source>
+        <translation>Virsotne, punkts, skices punkts vai apļveida malas vai skices apļa centrs</translation>
+    </message>
+    <message>
+        <source>An edge, axis, straight curve, circle, plane, cylinder or point; the component&apos;s Z when empty</source>
+        <translation>Mala, ass, taisna līkne, aplis, plakne, cilindrs vai punkts; ja tukšs, komponenta Z</translation>
+    </message>
+    <message>
+        <source>As Z Axis takes, turned square to Z; the component&apos;s X when empty</source>
+        <translation>Tāpat kā Z ass, pagriezta perpendikulāri Z; ja tukšs, komponenta X</translation>
     </message>
     <message>
         <source>An axis, a straight edge or a sketch line</source>
@@ -14324,16 +15331,8 @@ m/min</translation>
         <translation>Sākumpunkts</translation>
     </message>
     <message>
-        <source>A vertex, a point, a circle&apos;s center or a sketch point</source>
-        <translation>Virsotne, punkts, apļa centrs vai skices punkts</translation>
-    </message>
-    <message>
         <source>Z Axis</source>
         <translation>Z ass</translation>
-    </message>
-    <message>
-        <source>An edge, an axis, a plane (its normal) or a cylinder (its axis); the component&apos;s Z when empty</source>
-        <translation>Mala, ass, plakne (tās normālais) vai cilindrs (tā ass); komponenta Z, kad tas ir tukšs</translation>
     </message>
     <message>
         <source>Flip Z</source>
@@ -14348,10 +15347,6 @@ m/min</translation>
         <translation>X ass</translation>
     </message>
     <message>
-        <source>An edge, an axis, a plane or a cylinder, turned square to Z; the component&apos;s X when empty</source>
-        <translation>Mala, ass, plakne vai cilindrs, kas pagriezts kvadrātveida uz Z; komponenta X, kad tas ir tukšs</translation>
-    </message>
-    <message>
         <source>Flip X</source>
         <translation>Apgriezt X</translation>
     </message>
@@ -14360,12 +15355,32 @@ m/min</translation>
         <translation>Pagriezt X asi apaļu</translation>
     </message>
     <message>
+        <source>Y Axis</source>
+        <translation>Y ass</translation>
+    </message>
+    <message>
+        <source>Instead of Z or X, as they take; the axis left empty follows from the other two</source>
+        <translation>Z vai X vietā, tāpat kā tie; atstātā tukšā ass izriet no pārējām divām</translation>
+    </message>
+    <message>
+        <source>Flip Y</source>
+        <translation>Apgriezt Y</translation>
+    </message>
+    <message>
+        <source>Turn the Y axis round</source>
+        <translation>Apgriezt Y asi pretējā virzienā</translation>
+    </message>
+    <message>
         <source>Along the Z axis</source>
         <translation>Gar Z asi</translation>
     </message>
     <message>
         <source>About the Z axis</source>
         <translation>Par Z asi</translation>
+    </message>
+    <message>
+        <source>Pick two of Z Axis, X Axis and Y Axis.</source>
+        <translation>Izvēlieties divas no Z ass, X ass un Y ass.</translation>
     </message>
     <message>
         <source>Point Offset from Plane or Face</source>
@@ -15828,10 +16843,6 @@ m/min</translation>
         <translation>Pagriezt ņem plakanvirsmas seju; atlasītā seja nav plakana.</translation>
     </message>
     <message>
-        <source>A revolution of a face turns by angles or a full turn.</source>
-        <translation>Sejas revolūcija pagriežas ar leņķiem vai pilnu pagriezienu.</translation>
-    </message>
-    <message>
         <source>A revolution of a face does not project its axis.</source>
         <translation>Sejas revolūcija neprojektē savu asi.</translation>
     </message>
@@ -17200,6 +18211,18 @@ m/min</translation>
         <translation>Cik tālu izvēlētie pārvietojas pa Z</translation>
     </message>
     <message>
+        <source>How far the picks turn about X through their middle, before the Y and Z turns</source>
+        <translation>Cik daudz izvēlētie objekti griežas ap X asi caur savu vidu pirms Y un Z pagriezieniem</translation>
+    </message>
+    <message>
+        <source>How far the picks turn about Y through their middle, after the X turn</source>
+        <translation>Cik daudz izvēlētie objekti griežas ap Y asi caur savu vidu pēc X pagrieziena</translation>
+    </message>
+    <message>
+        <source>How far the picks turn about Z through their middle, after the X and Y turns</source>
+        <translation>Cik daudz izvēlētie objekti griežas ap Z asi caur savu vidu pēc X un Y pagriezieniem</translation>
+    </message>
+    <message>
         <source>The axis through the picks&apos; middle they turn about</source>
         <translation>Ass, kas iet caur ķīļu vidu, ko tie pagriež</translation>
     </message>
@@ -17270,6 +18293,14 @@ m/min</translation>
     <message>
         <source>The plane the cage is mirrored about: the half on the side it faces is kept</source>
         <translation>Plakana, kurā būris ir spoguļots: puse no tās puses, ar kuru tā saskaras, tiek turēta</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>Attēlojums</translation>
+    </message>
+    <message>
+        <source>Box shows the cage&apos;s faces without the smooth body; Smooth shows the body</source>
+        <translation>Kaste rāda režģa skaldnes bez gludā ķermeņa; Gluds rāda ķermeni</translation>
     </message>
     <message numerus="yes">
         <source>%n edit(s) applied in this panel</source>
@@ -19376,12 +20407,24 @@ m/min</translation>
         <translation>Kopējā platība</translation>
     </message>
     <message>
+        <source>Maximum distance</source>
+        <translation>Maksimālais attālums</translation>
+    </message>
+    <message>
         <source>What a click picks: faces, edges and vertices, whole bodies, sketch geometry or points on faces</source>
         <translation>Ko izvēlas klikšķis: skaldnes, malas un virsotnes, veseli ķermeņi, skices ģeometrija vai punkti uz skaldnēm</translation>
     </message>
     <message>
         <source>A second item: the distance and angle between the two; empty: the first alone</source>
         <translation>Otrs vienums: attālums un leņķis starp abiem; tukšs: tikai pirmais</translation>
+    </message>
+    <message>
+        <source>Main Distance</source>
+        <translation>Galvenais attālums</translation>
+    </message>
+    <message>
+        <source>The distance shown first: between the closest points, the axes or the farthest points</source>
+        <translation>Vispirms rādītais attālums: starp tuvākajiem punktiem, asīm vai tālākajiem punktiem</translation>
     </message>
     <message>
         <source>A second body: the distance between the two; empty: the first alone</source>
@@ -19406,6 +20449,10 @@ m/min</translation>
     <message>
         <source>Design: positions and directions in the design&apos;s coordinates. Sketch: in the sketch&apos;s own</source>
         <translation>Modelis: pozīcijas un virzieni modeļa koordinātās. Skice: skices savās</translation>
+    </message>
+    <message>
+        <source>The farthest points of the two picks across their axes, from %1 to %2</source>
+        <translation>Abu izvēļu tālākie punkti pāri to asīm, no %1 līdz %2</translation>
     </message>
     <message>
         <source>Flat Pattern outer %1</source>
@@ -19746,6 +20793,10 @@ m/min</translation>
     <message>
         <source>Faces colored by their draft from a pull direction, before molding</source>
         <translation>Skaldnes, krāsotas pēc to slīpuma pret izņemšanas virzienu, pirms formēšanas</translation>
+    </message>
+    <message>
+        <source>Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design</source>
+        <translation>Masu, platību, tilpumu un saglabāto vērtību decimāldaļu skaits, ja izvēlēts Automātiski; saglabājas kopā ar modeli</translation>
     </message>
     <message>
         <source>Pull Direction</source>
@@ -20126,10 +21177,6 @@ m/min</translation>
     <message>
         <source>Units</source>
         <translation>Vienības</translation>
-    </message>
-    <message>
-        <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
-        <translation>Masas, tilpuma un platības decimāldaļas, kas saglabātas kopā ar modeli arī tā nosaukuma blokiem</translation>
     </message>
     <message>
         <source>Thousands separator</source>
@@ -20574,6 +21621,10 @@ m/min</translation>
     <message>
         <source>Along the joint&apos;s Y axis as Angle turns it</source>
         <translation>Pa savienojuma Y asi, kā to pagriež leņķis</translation>
+    </message>
+    <message>
+        <source>Z Offset</source>
+        <translation>Z nobīde</translation>
     </message>
     <message>
         <source>Along the joint&apos;s Z axis</source>
@@ -22376,10 +23427,6 @@ m/min</translation>
         <translation>Noklikšķiniet vietā, kur %1 ir uzstādīts: caurums vai vārpsta; Enter to nolaiž sākumā</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Shown where Enter drops it in, at the origin. Click where it mounts to place it there; dropped in, it is joined later with Joint.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Taustiņš Enter ievieto elementu parādītajā koordinātu sākumpunktā. Lai ievietotu to citur, noklikšķiniet uz montāžas vietas. Pēc ievietošanas to var savienot ar komandu “Savienojums”.</translation>
-    </message>
-    <message>
         <source>By its frame %1, %2</source>
         <translation>Ar rāmi %1, %2</translation>
     </message>
@@ -22484,6 +23531,14 @@ m/min</translation>
         <translation>Novieto bibliotēkas komponentu uz skaldnes, plaknes, cauruma vai pamatplāksnes režģa</translation>
     </message>
     <message>
+        <source>Click a hole or a shaft for Place On, or press Enter to drop it in at the origin.</source>
+        <translation>Noklikšķiniet uz cauruma vai vārpstas, lai izmantotu Novietot uz, vai nospiediet Enter, lai novietotu to koordinātu sākumpunktā.</translation>
+    </message>
+    <message>
+        <source>Click a face, a plane, a hole or a baseplate grid for Place On, or press Enter to drop it in at the origin.</source>
+        <translation>Noklikšķiniet uz skaldnes, plaknes, cauruma vai pamatplāksnes režģa, lai izmantotu Novietot uz, vai nospiediet Enter, lai novietotu to koordinātu sākumpunktā.</translation>
+    </message>
+    <message>
         <source>A face, a plane, a hole or a baseplate grid; none drops it in</source>
         <translation>Seja, plakne, caurums vai pamatnes plāksnes režģis; neviens to nesamazina</translation>
     </message>
@@ -22554,10 +23609,6 @@ m/min</translation>
     <message>
         <source>Select the target frame: a coordinate system or a point.</source>
         <translation>Atlasiet mērķa rāmi: koordinātu sistēmu vai punktu.</translation>
-    </message>
-    <message>
-        <source>Select the pivot point: a vertex, a point or a circle&apos;s center.</source>
-        <translation>Atlasiet pivot punktu: virsotni, punktu vai apļa centru.</translation>
     </message>
     <message>
         <source>Select what moves.</source>
@@ -22668,6 +23719,10 @@ m/min</translation>
         <translation>Koordinātu sistēma vai punkts, kurā rāmis ir: virsotne, punkts vai apļa centrs</translation>
     </message>
     <message>
+        <source>As the Z axis takes, turned square to Z; the component&apos;s X when empty</source>
+        <translation>Tāpat kā Z ass, pagriezta perpendikulāri Z; ja tukšs, komponenta X</translation>
+    </message>
+    <message>
         <source>Turn the frame&apos;s Z axis round</source>
         <translation>Pagriezt rāmja Z asi apaļu</translation>
     </message>
@@ -22768,8 +23823,28 @@ m/min</translation>
         <translation>Ap ko griežas leņķi un no kā tiek atlikti attālumi</translation>
     </message>
     <message>
-        <source>A vertex, a point or a circle&apos;s center</source>
-        <translation>Virsotne, punkts vai apļa centrs</translation>
+        <source>Select the pivot point: a point, a vertex, a circle center, an edge midpoint or a planar face center.</source>
+        <translation>Atlasiet griešanās punktu: punkts, virsotne, apļa centrs, malas viduspunkts vai plakanas skaldnes centrs.</translation>
+    </message>
+    <message>
+        <source>A point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Punkts, virsotne, apļa centrs, malas viduspunkts vai plakanas skaldnes centrs</translation>
+    </message>
+    <message>
+        <source>Point: from the Origin Point; Middle: from the middle of what moves</source>
+        <translation>Punkts: no sākumpunkta; Vidējais: no pārvietojamā vidus</translation>
+    </message>
+    <message>
+        <source>The point that moves: a point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Punkts, kas pārvietojas: punkts, virsotne, apļa centrs, malas viduspunkts vai plakanas skaldnes centrs</translation>
+    </message>
+    <message>
+        <source>Where the Origin Point goes: a point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Kur dodas sākumpunkts: punkts, virsotne, apļa centrs, malas viduspunkts vai plakanas skaldnes centrs</translation>
+    </message>
+    <message>
+        <source>Moves to the position: a point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Pārvietojas uz pozīciju: punkts, virsotne, apļa centrs, malas viduspunkts vai plakanas skaldnes centrs</translation>
     </message>
     <message>
         <source>Create Copy</source>
@@ -23282,6 +24357,14 @@ m/min</translation>
     <message>
         <source>Increments</source>
         <translation>Pieaugumi</translation>
+    </message>
+    <message>
+        <source>Scale Across the Pattern Only</source>
+        <translation>Mērogot tikai pa rakstu</translation>
+    </message>
+    <message>
+        <source>Size per Step only across Directions 1 and 2: a cut keeps its depth</source>
+        <translation>Izmērs uz soli tikai pa virzieniem 1 un 2: izgriezums saglabā savu dziļumu</translation>
     </message>
     <message>
         <source>Boundary and overrides</source>
@@ -24576,6 +25659,10 @@ m/min</translation>
         <translation>Konuss</translation>
     </message>
     <message>
+        <source>Tube</source>
+        <translation>Dobs cilindrs</translation>
+    </message>
+    <message>
         <source>Torus</source>
         <translation>Tors</translation>
     </message>
@@ -24662,6 +25749,22 @@ m/min</translation>
     <message>
         <source>0: a cone ending in an apex</source>
         <translation>0: konuss, kas beidzas virsotnē</translation>
+    </message>
+    <message>
+        <source>A tube standing on a face, an axis or a point: a cylinder with a round bore</source>
+        <translation>Caurule, kas stāv uz skaldnes, ass vai punkta: cilindrs ar apaļu urbumu</translation>
+    </message>
+    <message>
+        <source>Outer Diameter</source>
+        <translation>Ārējais diametrs</translation>
+    </message>
+    <message>
+        <source>The outside&apos;s diameter, centered where the tube is placed</source>
+        <translation>Ārpuses diametrs, centrēts tur, kur novietota caurule</translation>
+    </message>
+    <message>
+        <source>The bore&apos;s diameter: above 0 and below Outer Diameter</source>
+        <translation>Urbuma diametrs: lielāks par 0 un mazāks par Ārējais diametrs</translation>
     </message>
     <message>
         <source>An empty component in the active one, or components made of bodies</source>
@@ -25177,7 +26280,7 @@ m/min</translation>
     </message>
     <message>
         <source>The step into both faces beside the bead</source>
-        <translation>Solis uz abām sejām blakus lodītei</translation>
+        <translation>Pakāpe abās skaldnēs blakus valnītim</translation>
     </message>
     <message>
         <source>Cutting Length</source>
@@ -25798,6 +26901,18 @@ m/min</translation>
     <message>
         <source>The edge is curved; a flange goes on straight edges.</source>
         <translation>Mala ir izliekta; atloku var izveidot uz taisnām malām.</translation>
+    </message>
+    <message>
+        <source>A cut does not open a lofted flange&apos;s or a contour roll&apos;s bends yet: draw it on a flat region and leave Across Bends empty.</source>
+        <translation>Griezums vēl neatver pārejas atloka vai kontūras ruļļa līkumus: zīmējiet to uz plakana apgabala un atstājiet Pāri līkumiem tukšu.</translation>
+    </message>
+    <message>
+        <source>Corner Round and Corner Chamfer do not take a lofted flange&apos;s corners yet: edit the lofted flange, or cut the corner with Sheet Cut.</source>
+        <translation>Noapaļot stūri un Stūra nofāze vēl nepieņem pārejas atloka stūrus: rediģējiet pārejas atloku vai nogrieziet stūri ar rīku Lokšņu griešana.</translation>
+    </message>
+    <message>
+        <source>Corner Round and Corner Chamfer do not take a contour roll&apos;s corners yet: edit the contour roll instead.</source>
+        <translation>Noapaļot stūri un Stūra nofāze vēl nepieņem kontūras ruļļa stūrus: tā vietā rediģējiet kontūras rulli.</translation>
     </message>
     <message>
         <source>The edge runs through the sheet&apos;s thickness at a corner; pick an edge along the side of a flat face, or the side face.</source>
@@ -26581,11 +27696,11 @@ m/min</translation>
     </message>
     <message>
         <source>The shape across the bead: round, U, V or trapezoid</source>
-        <translation>Forma pāri lodītei: apaļa, U, V vai trapecveida</translation>
+        <translation>Forma šķērsām stingrības ribai: apaļa, U, V vai trapecveida</translation>
     </message>
     <message>
         <source>Across the bead on the face, between its edges</source>
-        <translation>Pāri lodītei uz sejas, starp tās malām</translation>
+        <translation>Šķērsām stingrības ribai uz skaldnes, starp tās malām</translation>
     </message>
     <message>
         <source>From the face to the bead&apos;s crown</source>
@@ -26597,7 +27712,7 @@ m/min</translation>
     </message>
     <message>
         <source>The bead stands out of the sketch&apos;s face, or is pressed into it</source>
-        <translation>Lodīte izceļas no skices sejas vai tiek iespiesta tajā</translation>
+        <translation>Stingrības riba izvirzās no skices skaldnes vai tiek iespiesta tajā</translation>
     </message>
     <message>
         <source>Round, or a straight ramp from the face up to the crown</source>
@@ -26613,11 +27728,11 @@ m/min</translation>
     </message>
     <message>
         <source>Off: the bead&apos;s bends have the rules&apos; bend radius</source>
-        <translation>Izslēgts: lodītes līkumiem ir likumu lieces rādiuss</translation>
+        <translation>Izslēgts: stingrības ribas līkumiem ir noteikumu lieces rādiuss</translation>
     </message>
     <message>
         <source>The inside radius of the bead&apos;s bends</source>
-        <translation>Lodītes līkumu iekšējais rādiuss</translation>
+        <translation>Stingrības ribas līkumu iekšējais rādiuss</translation>
     </message>
     <message>
         <source>Select lines and arcs of one sketch.</source>
@@ -26908,8 +28023,8 @@ m/min</translation>
         <translation>Sienas un liekumi gar skicētu šķērsgriezumu, pie loksnes malas vai kā jauna loksne</translation>
     </message>
     <message>
-        <source>Lines of one sketch, in the order they run; without an edge, each chain apart makes a sheet</source>
-        <translation>Vienas skices līnijas tādā secībā, kādā tās iet; bez malas katra ķēde atsevišķi veido lapu</translation>
+        <source>Lines of one sketch and arcs between them, in running order; without an edge, a sheet per chain</source>
+        <translation>Vienas skices līnijas un loki starp tām, to gaitas secībā; bez malas viena loksne katrai ķēdei</translation>
     </message>
     <message>
         <source>Straight edges of a sheet; the section starts on the first, at right angles to it</source>
@@ -28732,6 +29847,38 @@ m/min</translation>
         <translation>Papildu atstarpe starp rakstzīmēm, procentos no augstuma; 0: fonta</translation>
     </message>
     <message>
+        <source>Line Spacing</source>
+        <translation>Rindstarpa</translation>
+    </message>
+    <message>
+        <source>From one line&apos;s baseline to the next; 0 or empty: the font&apos;s</source>
+        <translation>No vienas rindas pamatlīnijas līdz nākamajai; 0 vai tukšs: fonta vērtība</translation>
+    </message>
+    <message>
+        <source>Width Scale (%)</source>
+        <translation>Platuma mērogs (%)</translation>
+    </message>
+    <message>
+        <source>How wide the characters are, in percent of the font&apos;s width</source>
+        <translation>Cik platas ir rakstzīmes, procentos no fonta platuma</translation>
+    </message>
+    <message>
+        <source>Frame Margin</source>
+        <translation>Rāmja piemale</translation>
+    </message>
+    <message>
+        <source>Space kept free inside each side of the frame</source>
+        <translation>Brīva vieta rāmja katras malas iekšpusē</translation>
+    </message>
+    <message>
+        <source>Fit to Frame</source>
+        <translation>Pielāgot rāmim</translation>
+    </message>
+    <message>
+        <source>Makes the text smaller where it would not fit the frame, never larger than its height</source>
+        <translation>Samazina tekstu tur, kur tas neietilptu rāmī, bet nekad nepalielina virs tā augstuma</translation>
+    </message>
+    <message>
         <source>Mirrors the text left to right; on a path, along the curve</source>
         <translation>Spoguļo tekstu no kreisās uz labo; uz trajektorijas pa līkni</translation>
     </message>
@@ -28806,6 +29953,78 @@ m/min</translation>
             <numerusform>Seko sākotnējām daļām: %n</numerusform>
             <numerusform>Seko sākotnējām daļām: %n</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Points: %1 before, %2 after</source>
+        <translation>Punkti: %1 pirms, %2 pēc</translation>
+    </message>
+    <message>
+        <source>Deviation %1 of tolerance %2</source>
+        <translation>Novirze %1 no pielaides %2</translation>
+    </message>
+    <message>
+        <source>Nothing to remove: the spline has the fewest points it can have.</source>
+        <translation>Nav ko noņemt: splainam ir vismazākais iespējamais punktu skaits.</translation>
+    </message>
+    <message>
+        <source>Nothing to remove: every point of the spline is kept.</source>
+        <translation>Nav ko noņemt: katrs splaina punkts tiek saglabāts.</translation>
+    </message>
+    <message>
+        <source>Nothing to remove: no point can go within the tolerance.</source>
+        <translation>Nav ko noņemt: nevienu punktu nevar noņemt pielaides robežās.</translation>
+    </message>
+    <message>
+        <source>Removed with the points: %1</source>
+        <translation>Noņemts kopā ar punktiem: %1</translation>
+    </message>
+    <message>
+        <source>Simplify Spline…</source>
+        <translation>Vienkāršot splainu…</translation>
+    </message>
+    <message>
+        <source>Removes the points a spline does not need to keep its shape</source>
+        <translation>Noņem punktus, kas splainam nav vajadzīgi, lai saglabātu savu formu</translation>
+    </message>
+    <message>
+        <source>Simplify Spline takes a spline of this sketch.</source>
+        <translation>Vienkāršot splainu attiecas uz šīs skices splainu.</translation>
+    </message>
+    <message>
+        <source>The spline to simplify</source>
+        <translation>Splains, ko vienkāršot</translation>
+    </message>
+    <message>
+        <source>How far the simplified spline may be from the original</source>
+        <translation>Cik tālu vienkāršotais splains drīkst atrasties no oriģināla</translation>
+    </message>
+    <message>
+        <source>Keep Constrained Points</source>
+        <translation>Saglabāt ierobežotos punktus</translation>
+    </message>
+    <message>
+        <source>Keep points with constraints or dimensions, fixed points and own tangents</source>
+        <translation>Saglabāt punktus ar ierobežojumiem vai izmēriem, fiksētus punktus un savas pieskares</translation>
+    </message>
+    <message>
+        <source>Keep End Directions</source>
+        <translation>Saglabāt galu virzienus</translation>
+    </message>
+    <message>
+        <source>Keep the directions at the ends of an open spline</source>
+        <translation>Saglabāt virzienus atvērta splaina galos</translation>
+    </message>
+    <message>
+        <source>Draw the Curvature Comb of the previewed spline</source>
+        <translation>Zīmēt priekšskatītā splaina izliekuma ķemmi</translation>
+    </message>
+    <message>
+        <source>Pick a spline.</source>
+        <translation>Izvēlieties splainu.</translation>
+    </message>
+    <message>
+        <source>Simplify Spline in %1</source>
+        <translation>Vienkāršot splainu: %1</translation>
     </message>
     <message>
         <source>Lines end to end; drag from an end for an arc, tangent along the curve or normal across it</source>
@@ -31304,8 +32523,16 @@ m/min</translation>
         <translation>Tabulas masīvs</translation>
     </message>
     <message>
-        <source>Copies features to each row of a table, with the row&apos;s sizes</source>
-        <translation>Kopē darbības uz katru tabulas rindu ar rindas izmēriem</translation>
+        <source>Copies features or bodies to each row of a table, features with the row&apos;s sizes</source>
+        <translation>Kopē darbības vai ķermeņus uz katru tabulas rindu, darbības ar rindas izmēriem</translation>
+    </message>
+    <message>
+        <source>Features are built again with each row&apos;s values; bodies are copied as they are</source>
+        <translation>Darbības tiek veidotas no jauna ar katras rindas vērtībām; ķermeņi tiek kopēti tādi, kādi tie ir</translation>
+    </message>
+    <message>
+        <source>The bodies to copy to each row&apos;s place</source>
+        <translation>Ķermeņi, ko kopēt uz katras rindas vietu</translation>
     </message>
     <message numerus="yes">
         <source>%1 (%n row(s))</source>
@@ -31666,7 +32893,7 @@ m/min</translation>
     </message>
     <message>
         <source>Fillet: in the corner. Groove: a butt joint&apos;s V. Spot: nuggets on a lap. Stake: through the other</source>
-        <translation>Kakta šuve: stūrī. Rieva: sadursavienojuma V. Punktmetinājums: metinājuma kodoli uz pārlaiduma. Fiksēšana: cauri otrai</translation>
+        <translation>Kakta šuve: stūrī. Rieva: sadursavienojuma V. Punktmetinājums: metinājuma kodoli uz pārlaiduma. Caurmetinājums: cauri otrai</translation>
     </message>
     <message>
         <source>The part whose edges are welded: a member&apos;s end, a plate&apos;s edge</source>
@@ -32536,6 +33763,30 @@ m/min</translation>
         <source>Bodies:</source>
         <translation>Iestādes:</translation>
     </message>
+    <message numerus="yes">
+        <source>The design&apos;s display (%n body(ies))</source>
+        <translation>
+            <numerusform>Modeļa attēlojums (%n ķermenis)</numerusform>
+            <numerusform>Modeļa attēlojums (%n ķermeņi)</numerusform>
+            <numerusform>Modeļa attēlojums (%n ķermeņu)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n body(ies))</source>
+        <translation>
+            <numerusform>%1 (%n ķermenis)</numerusform>
+            <numerusform>%1 (%n ķermeņi)</numerusform>
+            <numerusform>%1 (%n ķermeņu)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The bodies a Display State shows, exported without applying it</source>
+        <translation>Ķermeņi, ko rāda attēlojuma stāvoklis, eksportēti, to nepiemērojot</translation>
+    </message>
+    <message>
+        <source>Display State:</source>
+        <translation>Attēlojuma stāvoklis:</translation>
+    </message>
     <message>
         <source>Where the design shows them</source>
         <translation>Kur modelis tos parāda</translation>
@@ -32685,6 +33936,10 @@ m/min</translation>
         <translation>USDZ fails saglabā modeļa koordinātas: izvēlieties tos vai cita veida failu.</translation>
     </message>
     <message>
+        <source>The Display State shows no bodies to export. Choose another, or All bodies.</source>
+        <translation>Attēlojuma stāvoklis nerāda nevienu eksportējamu ķermeni. Izvēlieties citu vai Visas struktūrvienības.</translation>
+    </message>
+    <message>
         <source>There are no visible bodies to export. Show a body, or choose All bodies.</source>
         <translation>Eksportējamās struktūras nav redzamas. Rādīt struktūru vai izvēlieties Visas struktūras.</translation>
     </message>
@@ -32753,6 +34008,18 @@ m/min</translation>
         <translation>Slāņi:</translation>
     </message>
     <message>
+        <source>One sketch per layer</source>
+        <translation>Viena skice katram slānim</translation>
+    </message>
+    <message>
+        <source>Each checked layer goes into a new sketch of its own, named as the layer</source>
+        <translation>Katrs atzīmētais slānis nonāk savā jaunā skicē, kas nosaukta slāņa vārdā</translation>
+    </message>
+    <message>
+        <source>%1 goes into a new sketch for each checked layer.</source>
+        <translation>%1 nonāk jaunā skicē katram atzīmētajam slānim.</translation>
+    </message>
+    <message>
         <source>Size:</source>
         <translation>Izmērs:</translation>
     </message>
@@ -32769,44 +34036,8 @@ m/min</translation>
         <translation>Atzīmējiet slāni, lai ievietotu.</translation>
     </message>
     <message>
-        <source>Insert SVG</source>
-        <translation>Ievietot SVG</translation>
-    </message>
-    <message>
-        <source>Millimeters in the sketch per millimeter of the drawing</source>
-        <translation>Milimetri skicē uz zīmējuma milimetru</translation>
-    </message>
-    <message>
         <source>Scale:</source>
         <translation>Mērogs:</translation>
-    </message>
-    <message>
-        <source>Where the drawing&apos;s lower left corner goes in the sketch</source>
-        <translation>Kur zīmējuma apakšējā kreisā stūra iet uz skices</translation>
-    </message>
-    <message>
-        <source>Lower left at X:</source>
-        <translation>Apakšā pa kreisi pie X:</translation>
-    </message>
-    <message>
-        <source>Lower left at Y:</source>
-        <translation>Apakšā pa kreisi pie Y:</translation>
-    </message>
-    <message>
-        <source>Stroked paths as bands of their stroke width</source>
-        <translation>Vilkuma ceļi kā to vilkuma platuma joslas</translation>
-    </message>
-    <message>
-        <source>A stroked path becomes the outline of its stroke, a region to extrude; otherwise its middle line</source>
-        <translation>Vilkts ceļš kļūst par tā vilkšanas kontūru, reģionu, kas jāizspiež; pretējā gadījumā tā vidējā līnija</translation>
-    </message>
-    <message>
-        <source>Contents:</source>
-        <translation>Saturs:</translation>
-    </message>
-    <message>
-        <source>%1 filled shapes, %2 stroked, %3 texts</source>
-        <translation>%1 aizpildītas formas, %2 vilkts, %3 teksti</translation>
     </message>
     <message>
         <source>Insert Points</source>
@@ -34601,6 +35832,10 @@ m/min</translation>
         <translation>DXF zīmējums %1 (*.dxf)</translation>
     </message>
     <message>
+        <source>DXF %1 (*.dxf)</source>
+        <translation>DXF %1 (*.dxf)</translation>
+    </message>
+    <message>
         <source>Drag to share the height; double-click for the automatic split</source>
         <translation>Velciet, lai sadalītu augstumu; veiciet dubultklikšķi, lai automātiski sadalītu</translation>
     </message>
@@ -35897,10 +37132,6 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Pārtraukums: noklikšķiniet uz līknes, lai to sadalītu vietās, kur līknes ap klikšķi šķērso to vai punkti atrodas uz tā.</translation>
     </message>
     <message>
-        <source>Split at Point: click a curve where it is to be split.</source>
-        <translation>Sadalīt punktā: noklikšķiniet uz līknes vietā, kur tā ir jāsadala.</translation>
-    </message>
-    <message>
         <source>Trim: click the part of a curve to remove, or drag across the parts to remove.</source>
         <translation>Apgriešana: noklikšķiniet uz līknes daļas, ko vēlaties noņemt, vai velciet pāri daļām, kuras vēlaties dzēst.</translation>
     </message>
@@ -36077,12 +37308,12 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Izvēlēties līniju vai loku</translation>
     </message>
     <message>
-        <source>a point and a line or arc, or two lines or arcs</source>
-        <translation>punkts un līnija vai loks, vai divas līnijas vai loki</translation>
-    </message>
-    <message>
         <source>pick a line to mirror about or a point as the center</source>
         <translation>Izvēlieties līniju, lai spoguļotu ap vai punktu kā centru</translation>
+    </message>
+    <message>
+        <source>Split at Point: click a curve where it is to be split, or where curves meet to separate them.</source>
+        <translation>Sadalīšana punktā: noklikšķiniet uz līknes tur, kur tā jāsadala, vai tur, kur līknes satiekas, lai tās atdalītu.</translation>
     </message>
     <message>
         <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, a Fit Point Spline&apos;s handle or a control polygon segment, then right-click for Driven.</source>
@@ -36109,12 +37340,24 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>punkts ir izvēlētās līknes gals: izvēlieties citas līknes galu</translation>
     </message>
     <message>
+        <source>pick a third point to hold at the middle of the two</source>
+        <translation>izvēlieties trešo punktu, ko noturēt abu vidū</translation>
+    </message>
+    <message>
+        <source>pick a line, an arc or a second point</source>
+        <translation>izvēlieties līniju, loku vai otru punktu</translation>
+    </message>
+    <message>
         <source>pick a curve of the first one&apos;s kind</source>
         <translation>Izvēlēties līkni, kas ir pirmā sava veida</translation>
     </message>
     <message>
         <source>it does not fit</source>
         <translation>Tas neder</translation>
+    </message>
+    <message>
+        <source>Midpoint added: the middle point is held halfway between the other two, kept as a Symmetry about it.</source>
+        <translation>Viduspunkts pievienots: vidējais punkts tiek noturēts pusceļā starp pārējiem diviem un saglabāts kā simetrija attiecībā pret to.</translation>
     </message>
     <message>
         <source>%1: %2 of %3 added; the others were refused: %4</source>
@@ -36163,6 +37406,14 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>a line or a spline handle, or two points or midpoints</source>
         <translation>Līnija vai spline turētājs, vai divi punkti vai viduspunkti</translation>
+    </message>
+    <message>
+        <source>the point to hold at the middle of the two</source>
+        <translation>punkts, ko noturēt abu vidū</translation>
+    </message>
+    <message>
+        <source>a point and a line or arc, two lines or arcs, or three points</source>
+        <translation>punkts un līnija vai loks, divas līnijas vai loki, vai trīs punkti</translation>
     </message>
     <message>
         <source>a line to mirror about or a point as the center</source>
@@ -36323,6 +37574,14 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Could not paste: %1</source>
         <translation>Nevar ielīmēt: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n drafting entities a sketch has no place for left out</source>
+        <translation>
+            <numerusform>Izlaistās rasēšanas vienības, kurām skicē nav vietas: %n</numerusform>
+            <numerusform>Izlaistās rasēšanas vienības, kurām skicē nav vietas: %n</numerusform>
+            <numerusform>Izlaistās rasēšanas vienības, kurām skicē nav vietas: %n</numerusform>
+        </translation>
     </message>
     <message>
         <source>Pasted: %1.</source>
@@ -38036,6 +39295,26 @@ Kopā turot, komponenti iegūst: %2</translation>
         <source>Roll: check the value.</source>
         <translation>Sānsvere: pārbaudiet vērtību.</translation>
     </message>
+    <message>
+        <source>This feature makes no curve: pick a curve feature&apos;s curve, or geometry in the view.</source>
+        <translation>Šī darbība neveido līkni: izvēlieties līknes darbības līkni vai ģeometriju skatā.</translation>
+    </message>
+    <message>
+        <source>Shows or hides %1</source>
+        <translation>Parāda vai slēpj %1</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s 2D content could not be read: %1</source>
+        <translation>Nevarēja nolasīt rasējuma 2D saturu: %1</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s 3D content could not be read: %1</source>
+        <translation>Nevarēja nolasīt rasējuma 3D saturu: %1</translation>
+    </message>
+    <message>
+        <source>Made smaller to fit the frame: %1 %2 high</source>
+        <translation>Samazināts, lai ietilptu rāmī: augstums %1 %2</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -38116,6 +39395,70 @@ Kopā turot, komponenti iegūst: %2</translation>
 </context>
 <context>
     <name>RenderDevice</name>
+    <message>
+        <source>CPU: %1</source>
+        <translation>CPU: %1</translation>
+    </message>
+    <message>
+        <source>Automatic (%1)</source>
+        <translation>Automātiski (%1)</translation>
+    </message>
+    <message>
+        <source>NVIDIA CUDA GPUs</source>
+        <translation>NVIDIA CUDA GPU</translation>
+    </message>
+    <message>
+        <source>NVIDIA OptiX GPUs</source>
+        <translation>NVIDIA OptiX GPU</translation>
+    </message>
+    <message>
+        <source>AMD HIP GPUs</source>
+        <translation>AMD HIP GPU</translation>
+    </message>
+    <message>
+        <source>Apple Metal GPUs</source>
+        <translation>Apple Metal GPU</translation>
+    </message>
+    <message>
+        <source>Intel oneAPI GPUs</source>
+        <translation>Intel oneAPI GPU</translation>
+    </message>
+    <message>
+        <source>%1 GPUs</source>
+        <translation>%1 GPU</translation>
+    </message>
+    <message>
+        <source>%1, but their driver was not found</source>
+        <translation>%1, bet to draiveris nav atrasts</translation>
+    </message>
+    <message>
+        <source>%1, but this installation lacks the programs that render on them</source>
+        <translation>%1, bet šajā instalācijā nav programmu, kas uz tiem renderē</translation>
+    </message>
+    <message>
+        <source>%1, and none was found</source>
+        <translation>%1, un neviens nav atrasts</translation>
+    </message>
+    <message>
+        <source>Render devices not listed: %1</source>
+        <translation>Neuzskaitītās renderēšanas ierīces: %1</translation>
+    </message>
+    <message>
+        <source>No GPU for rendering was found</source>
+        <translation>Nav atrasts GPU renderēšanai</translation>
+    </message>
+    <message>
+        <source>No GPU for rendering: this MitCad renders on the CPU only</source>
+        <translation>Nav GPU renderēšanai: šis MitCad renderē tikai uz CPU</translation>
+    </message>
+    <message>
+        <source>No GPU for rendering: this MitCad renders on %1</source>
+        <translation>Nav GPU renderēšanai: šis MitCad renderē uz: %1</translation>
+    </message>
+    <message>
+        <source>%1. Rendering uses the CPU.</source>
+        <translation>%1. Renderēšanai tiek izmantots CPU.</translation>
+    </message>
     <message>
         <source>there is no render worker</source>
         <translation>Nav renderēšanas darbinieka</translation>
@@ -38334,12 +39677,20 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Izskati</translation>
     </message>
     <message>
+        <source>Filters</source>
+        <translation>Filtri</translation>
+    </message>
+    <message>
         <source>New Setup</source>
         <translation>Iestatījums</translation>
     </message>
     <message>
         <source>Auto Constrain</source>
         <translation>Autoierobežot</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <translation>Profili</translation>
     </message>
     <message>
         <source>Fasteners</source>
@@ -38376,6 +39727,10 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Insert</source>
         <translation>Ievietot</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Izveidot</translation>
     </message>
     <message>
         <source>Mesh</source>
@@ -38420,10 +39775,6 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>BOM</source>
         <translation>Detaļas</translation>
-    </message>
-    <message>
-        <source>Notes</source>
-        <translation>Piezīmes</translation>
     </message>
     <message>
         <source>Analysis</source>
@@ -38486,8 +39837,56 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Izmērs</translation>
     </message>
     <message>
+        <source>Multiline</source>
+        <translation>Daudzrindu</translation>
+    </message>
+    <message>
+        <source>Multileader</source>
+        <translation>Daudzlīderis</translation>
+    </message>
+    <message>
+        <source>Leader</source>
+        <translation>Līderis</translation>
+    </message>
+    <message>
         <source>Fillet</source>
         <translation>Noapaļot</translation>
+    </message>
+    <message>
+        <source>Layer Off</source>
+        <translation>Izslēgt</translation>
+    </message>
+    <message>
+        <source>Freeze</source>
+        <translation>Iesaldēt</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>Bloķēt</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>Atbloķēt</translation>
+    </message>
+    <message>
+        <source>Merge</source>
+        <translation>Apvienot</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Dzēst</translation>
+    </message>
+    <message>
+        <source>Thaw All</source>
+        <translation>Atkausēt visus</translation>
+    </message>
+    <message>
+        <source>To Sheet</source>
+        <translation>Uz lapas</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Pašreizējais</translation>
     </message>
     <message>
         <source>Horiz/Vert</source>
@@ -38732,6 +40131,10 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Centerline</source>
         <translation>Centra līnija</translation>
+    </message>
+    <message>
+        <source>Custom Table</source>
+        <translation>Sava tabula</translation>
     </message>
     <message>
         <source>Circular Pattern</source>
@@ -39646,14 +41049,6 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Iestatījumi: Git</translation>
     </message>
     <message>
-        <source>Selection Filters</source>
-        <translation>Atlases filtri</translation>
-    </message>
-    <message>
-        <source>Selection Filter</source>
-        <translation>Atlases filtrs</translation>
-    </message>
-    <message>
         <source>Projected Curve</source>
         <translation>Projicēta līkne</translation>
     </message>
@@ -39684,6 +41079,26 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Joints</source>
         <translation>Savienojumi</translation>
+    </message>
+    <message>
+        <source>Simplify Spline</source>
+        <translation>Vienkāršot</translation>
+    </message>
+    <message>
+        <source>2D Sketches</source>
+        <translation>2D skices</translation>
+    </message>
+    <message>
+        <source>Surfaces</source>
+        <translation>Virsmas</translation>
+    </message>
+    <message>
+        <source>Meshes</source>
+        <translation>Tīkli</translation>
+    </message>
+    <message>
+        <source>Annot.</source>
+        <translation>Anot.</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -39798,6 +41213,10 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Plakne gar ceļu</translation>
     </message>
     <message>
+        <source>Annotations</source>
+        <translation>Anotācijas</translation>
+    </message>
+    <message>
         <source>Open Log Folder</source>
         <translation>Žurnāla mape</translation>
     </message>
@@ -39820,6 +41239,10 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Center Point Slot</source>
         <translation>Centra rieva</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Filtrs</translation>
     </message>
 </context>
 <context>
@@ -40121,6 +41544,18 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Kopīgošana</translation>
     </message>
     <message>
+        <source>Drafting</source>
+        <translation>Rasēšana</translation>
+    </message>
+    <message>
+        <source>Draw</source>
+        <translation>Zīmēt</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Slāņi</translation>
+    </message>
+    <message>
         <source>Project / Intersect</source>
         <translation>Projicēt / šķelt</translation>
     </message>
@@ -40221,6 +41656,10 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>a plane that is gone</source>
         <translation>plakne, kuras vairs nav</translation>
+    </message>
+    <message>
+        <source>%1 plane of %2</source>
+        <translation>%1 plakne no %2</translation>
     </message>
     <message>
         <source>offset %1</source>
@@ -42925,6 +44364,10 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Iekļautais leņķis</translation>
     </message>
     <message>
+        <source>Inner Diameter</source>
+        <translation>Iekšējais diametrs</translation>
+    </message>
+    <message>
         <source>Inset</source>
         <translation>Ievilkums</translation>
     </message>
@@ -43391,6 +44834,10 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Text</source>
         <translation>Teksts</translation>
+    </message>
+    <message>
+        <source>Z Offset</source>
+        <translation>Z nobīde</translation>
     </message>
     <message>
         <source>%1 of Side 2</source>
@@ -44091,8 +45538,8 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Pievienot īpašumu</translation>
     </message>
     <message>
-        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
-        <translation>Automātiski: masām, laukumiem un tilpumiem tiek izmantotas modeļa decimāldaļas, citām vērtībām — cik tām ir</translation>
+        <source>Automatic: the design&apos;s Decimals when it has them, else as many as the value has</source>
+        <translation>Automātiski: modeļa decimāldaļas, ja tādas ir, citādi tik, cik ir vērtībai</translation>
     </message>
     <message>
         <source>Level</source>
@@ -44315,6 +45762,10 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Auto</source>
         <translation>Automātiski</translation>
+    </message>
+    <message>
+        <source>Automatic: dark on a light background, light on a dark one</source>
+        <translation>Automātiski: tumšs uz gaiša fona, gaišs uz tumša</translation>
     </message>
     <message numerus="yes">
         <source>%n annotation(s)</source>
@@ -45142,6 +46593,10 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>pozīcija %1</translation>
     </message>
     <message>
+        <source>display state %1</source>
+        <translation>attēlojuma stāvoklis %1</translation>
+    </message>
+    <message>
         <source>purchased item %1</source>
         <translation>iegādātā prece %1</translation>
     </message>
@@ -45604,6 +47059,11 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Animate %1</translation>
     </message>
     <message>
+        <source>Sketches</source>
+        <comment>a component&apos;s context menu: its sketches shown or hidden</comment>
+        <translation>Skices</translation>
+    </message>
+    <message>
         <source>Show in Timeline Only</source>
         <translation>Rādīt tikai laika skalā</translation>
     </message>
@@ -45656,6 +47116,11 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Dēļa opcijas…</translation>
     </message>
     <message>
+        <source>Link</source>
+        <comment>a linked design&apos;s context menu: its file, its parts and its envelope</comment>
+        <translation>Saite</translation>
+    </message>
+    <message>
         <source>Locate Missing File…</source>
         <translation>Atrast trūkstošo failu…</translation>
     </message>
@@ -45691,6 +47156,23 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Reset Pose</source>
         <translation>Atiestatīt pozu</translation>
+    </message>
+    <message>
+        <source>Pose</source>
+        <comment>a component&apos;s context menu: its assembly pose</comment>
+        <translation>Poza</translation>
+    </message>
+    <message>
+        <source>Show in Whole Design</source>
+        <translation>Rādīt visā modelī</translation>
+    </message>
+    <message>
+        <source>Show in Subassembly</source>
+        <translation>Rādīt apakšmezglā</translation>
+    </message>
+    <message>
+        <source>Save Display State</source>
+        <translation>Saglabāt attēlojuma stāvokli</translation>
     </message>
     <message>
         <source>Edit %1</source>
@@ -45803,6 +47285,10 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Edit Named View…</source>
         <translation>Rediģēt nosaukto skatu…</translation>
+    </message>
+    <message>
+        <source>Display State</source>
+        <translation>Attēlojuma stāvoklis</translation>
     </message>
     <message>
         <source>New Section Analysis</source>
@@ -45983,6 +47469,14 @@ Kopā turot, komponenti iegūst: %2</translation>
     <message>
         <source>Capture Again</source>
         <translation>Uzņemt vēlreiz</translation>
+    </message>
+    <message>
+        <source>Apply Display State</source>
+        <translation>Piemērot attēlojuma stāvokli</translation>
+    </message>
+    <message>
+        <source>Update with Current Display</source>
+        <translation>Atjaunināt ar pašreizējo attēlojumu</translation>
     </message>
     <message>
         <source>Add Purchased Item…</source>
@@ -46393,6 +47887,10 @@ Kopā turot, komponenti iegūst: %2</translation>
         <translation>Grupas nosaukums:</translation>
     </message>
     <message>
+        <source>Edit Frame</source>
+        <translation>Rediģēt rāmi</translation>
+    </message>
+    <message>
         <source>The fit changes the parameter %1, which other places use too.</source>
         <translation>Fit maina parametru %1, ko citas vietas izmanto arī.</translation>
     </message>
@@ -46673,6 +48171,10 @@ Atsaukt atceļ rediģēšanu un atdalīšanu kopā.</translation>
         <translation>Šis modelis</translation>
     </message>
     <message>
+        <source>Clear Face Appearances</source>
+        <translation>Notīrīt skaldņu izskatu</translation>
+    </message>
+    <message>
         <source>Default Material…</source>
         <translation>Noklusējuma materiāls…</translation>
     </message>
@@ -46711,6 +48213,58 @@ Atsaukt atceļ rediģēšanu un atdalīšanu kopā.</translation>
     <message>
         <source>Some rows were left as they are: dimmed by Isolate, hidden with a component above them, or following a Show When condition.</source>
         <translation>Dažas rindas atstātas, kā bija: aptumšotas ar Izolēt, paslēptas ar komponentu virs tām vai pakļautas nosacījumam Rādīt, kad.</translation>
+    </message>
+    <message>
+        <source>Origins</source>
+        <translation>Sākumpunkti</translation>
+    </message>
+    <message>
+        <source>Planes</source>
+        <translation>Plaknes</translation>
+    </message>
+    <message>
+        <source>Axes</source>
+        <translation>Asis</translation>
+    </message>
+    <message>
+        <source>Points</source>
+        <translation>Punkti</translation>
+    </message>
+    <message>
+        <source>Curves</source>
+        <translation>Līknes</translation>
+    </message>
+    <message>
+        <source>Planar Sketches</source>
+        <translation>Plaknes skices</translation>
+    </message>
+    <message>
+        <source>3D Sketches</source>
+        <translation>3D skices</translation>
+    </message>
+    <message>
+        <source>Surface Bodies</source>
+        <translation>Virsmas ķermeņi</translation>
+    </message>
+    <message>
+        <source>Mesh Bodies</source>
+        <translation>Tīkla ķermeņi</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>Savienojumi</translation>
+    </message>
+    <message>
+        <source>Model Annotations</source>
+        <translation>Modeļa anotācijas</translation>
+    </message>
+    <message>
+        <source>Hidden in the whole design or in a subassembly above; show it there</source>
+        <translation>Paslēpts visā modelī vai augstākā apakšmezglā; parādiet to tur</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Nav</translation>
     </message>
 </context>
 <context>
@@ -47140,8 +48694,20 @@ Atsaukt atceļ rediģēšanu un atdalīšanu kopā.</translation>
         <translation>Pa labi</translation>
     </message>
     <message>
-        <source>Double-click to look from here</source>
-        <translation>Divreiz noklikšķiniet, lai skatītos no šejienes</translation>
+        <source>Click to look from here</source>
+        <translation>Noklikšķiniet, lai skatītos no šejienes</translation>
+    </message>
+    <message>
+        <source>Click to look from here with the display state %1</source>
+        <translation>Noklikšķiniet, lai skatītos no šejienes ar attēlojuma stāvokli %1</translation>
+    </message>
+    <message>
+        <source>Display States</source>
+        <translation>Attēlojuma stāvokļi</translation>
+    </message>
+    <message>
+        <source>Double-click to apply this display state</source>
+        <translation>Veiciet dubultklikšķi, lai piemērotu šo attēlojuma stāvokli</translation>
     </message>
     <message>
         <source>Selection Sets</source>
@@ -54046,6 +55612,184 @@ Klikšķis: %2</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::DraftLayerList</name>
+    <message>
+        <source>On: click to turn the layer off</source>
+        <translation>Ieslēgts: noklikšķiniet, lai slāni izslēgtu</translation>
+    </message>
+    <message>
+        <source>Off: click to turn the layer on</source>
+        <translation>Izslēgts: noklikšķiniet, lai slāni ieslēgtu</translation>
+    </message>
+    <message>
+        <source>Frozen: click to thaw the layer</source>
+        <translation>Iesaldēts: noklikšķiniet, lai slāni atsaldētu</translation>
+    </message>
+    <message>
+        <source>Thawed: click to freeze the layer</source>
+        <translation>Atsaldēts: noklikšķiniet, lai slāni iesaldētu</translation>
+    </message>
+    <message>
+        <source>Locked: click to unlock the layer</source>
+        <translation>Bloķēts: noklikšķiniet, lai slāni atbloķētu</translation>
+    </message>
+    <message>
+        <source>Unlocked: click to lock the layer</source>
+        <translation>Atbloķēts: noklikšķiniet, lai slāni bloķētu</translation>
+    </message>
+    <message>
+        <source>Frozen in this viewport: click to thaw it here</source>
+        <translation>Iesaldēts šajā skatlogā: noklikšķiniet, lai to atsaldētu šeit</translation>
+    </message>
+    <message>
+        <source>Thawed in this viewport: click to freeze it here</source>
+        <translation>Atsaldēts šajā skatlogā: noklikšķiniet, lai to iesaldētu šeit</translation>
+    </message>
+    <message>
+        <source>The current layer: new entities are drawn on it</source>
+        <translation>Pašreizējais slānis: jaunās vienības tiek zīmētas uz tā</translation>
+    </message>
+    <message>
+        <source>Click to make the layer current</source>
+        <translation>Noklikšķiniet, lai slāni padarītu par pašreizējo</translation>
+    </message>
+    <message>
+        <source>ByLayer</source>
+        <translation>Pēc slāņa</translation>
+    </message>
+    <message>
+        <source>ByBlock</source>
+        <translation>Pēc bloka</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Sarkans</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Dzeltens</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Zaļš</translation>
+    </message>
+    <message>
+        <source>Cyan</source>
+        <translation>Ciānzils</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Zils</translation>
+    </message>
+    <message>
+        <source>Magenta</source>
+        <translation>Fuksīns</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>Balts</translation>
+    </message>
+    <message>
+        <source>Gray</source>
+        <translation>Pelēks</translation>
+    </message>
+    <message>
+        <source>Color %1</source>
+        <translation>Krāsa %1</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Noklusējums</translation>
+    </message>
+    <message>
+        <source>%1 mm</source>
+        <translation>%1 mm</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nosaukums</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Pašreizējais</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Ieslēgt</translation>
+    </message>
+    <message>
+        <source>Freeze</source>
+        <translation>Iesaldēt</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>Bloķēt</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Krāsa</translation>
+    </message>
+    <message>
+        <source>Line Type</source>
+        <translation>Līnijas tips</translation>
+    </message>
+    <message>
+        <source>Line Weight</source>
+        <translation>Līnijas biezums</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Caurspīdīgums</translation>
+    </message>
+    <message>
+        <source>Plot</source>
+        <translation>Drukāt</translation>
+    </message>
+    <message>
+        <source>Plot Style</source>
+        <translation>Drukas stils</translation>
+    </message>
+    <message>
+        <source>VP Freeze</source>
+        <translation>Iesaldēt skatlogā</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::DraftSnapToggles</name>
+    <message>
+        <source>Snaps</source>
+        <translation>Piesaistes</translation>
+    </message>
+    <message>
+        <source>Ortho</source>
+        <translation>Ortogonāli</translation>
+    </message>
+    <message>
+        <source>Polar</source>
+        <translation>Polārs</translation>
+    </message>
+    <message>
+        <source>Tracking</source>
+        <translation>Izsekošana</translation>
+    </message>
+    <message>
+        <source>Turns the running object snaps on or off (%1)</source>
+        <translation>Ieslēdz vai izslēdz pastāvīgās objektu piesaistes (%1)</translation>
+    </message>
+    <message>
+        <source>Turns ortho on or off (%1)</source>
+        <translation>Ieslēdz vai izslēdz ortogonālo režīmu (%1)</translation>
+    </message>
+    <message>
+        <source>Turns polar tracking on or off (%1)</source>
+        <translation>Ieslēdz vai izslēdz polāro izsekošanu (%1)</translation>
+    </message>
+    <message>
+        <source>Turns object snap tracking on or off (%1)</source>
+        <translation>Ieslēdz vai izslēdz objektu piesaistes izsekošanu (%1)</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::DrawingPackDialog</name>
     <message>
         <source>STEP</source>
@@ -58571,6 +60315,10 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Apskatīt</translation>
     </message>
     <message>
+        <source>Inspect</source>
+        <translation>Pārbaude</translation>
+    </message>
+    <message>
         <source>Appearance</source>
         <translation>Izskats</translation>
     </message>
@@ -59562,6 +61310,10 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Modeļa analīze</translation>
     </message>
     <message>
+        <source>Drawing a picture of the design</source>
+        <translation>Dizaina attēla zīmēšana</translation>
+    </message>
+    <message>
         <source>New Design</source>
         <translation>Jauns modelis</translation>
     </message>
@@ -60314,16 +62066,92 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Palīgģeometrija</translation>
     </message>
     <message>
-        <source>Shows or hides the construction planes, axes and points of every component</source>
-        <translation>Rāda vai paslēpj katra komponenta palīgplaknes, asis un punktus</translation>
-    </message>
-    <message>
         <source>Sketches</source>
         <translation>Skices</translation>
     </message>
     <message>
-        <source>Shows or hides the sketches of every component</source>
-        <translation>Parāda vai slēpj katra komponenta skices</translation>
+        <source>Shows or hides the construction planes, axes, points and curves everywhere</source>
+        <translation>Rāda vai paslēpj palīgplaknes, palīgasis, palīgpunktus un palīglīknes visur</translation>
+    </message>
+    <message>
+        <source>Shows or hides the planar and 3D sketches of every component</source>
+        <translation>Rāda vai paslēpj katra komponenta plaknes un 3D skices</translation>
+    </message>
+    <message>
+        <source>Planes</source>
+        <translation>Plaknes</translation>
+    </message>
+    <message>
+        <source>Shows or hides the construction planes of every component</source>
+        <translation>Rāda vai paslēpj katra komponenta palīgplaknes</translation>
+    </message>
+    <message>
+        <source>Axes</source>
+        <translation>Asis</translation>
+    </message>
+    <message>
+        <source>Shows or hides the construction axes and coordinate systems of every component</source>
+        <translation>Rāda vai paslēpj katra komponenta palīgasis un koordinātu sistēmas</translation>
+    </message>
+    <message>
+        <source>Shows or hides the construction points of every component</source>
+        <translation>Rāda vai paslēpj katra komponenta palīgpunktus</translation>
+    </message>
+    <message>
+        <source>Curves</source>
+        <translation>Līknes</translation>
+    </message>
+    <message>
+        <source>Shows or hides the intersection curves and other curve features everywhere</source>
+        <translation>Rāda vai paslēpj šķēluma līknes un citas līkņu darbības visur</translation>
+    </message>
+    <message>
+        <source>Planar Sketches</source>
+        <translation>Plaknes skices</translation>
+    </message>
+    <message>
+        <source>Shows or hides the planar sketches of every component</source>
+        <translation>Rāda vai paslēpj katra komponenta plaknes skices</translation>
+    </message>
+    <message>
+        <source>3D Sketches</source>
+        <translation>3D skices</translation>
+    </message>
+    <message>
+        <source>Shows or hides the 3D sketches of every component</source>
+        <translation>Rāda vai paslēpj katra komponenta 3D skices</translation>
+    </message>
+    <message>
+        <source>Surface Bodies</source>
+        <translation>Virsmas ķermeņi</translation>
+    </message>
+    <message>
+        <source>Shows or hides the surface bodies of every component; the solids stay</source>
+        <translation>Rāda vai paslēpj katra komponenta virsmas ķermeņus; cietie ķermeņi paliek</translation>
+    </message>
+    <message>
+        <source>Mesh Bodies</source>
+        <translation>Tīkla ķermeņi</translation>
+    </message>
+    <message>
+        <source>Shows or hides the mesh bodies of every component</source>
+        <translation>Rāda vai paslēpj katra komponenta tīkla ķermeņus</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>Savienojumi</translation>
+    </message>
+    <message>
+        <source>Shows or hides the frames of the joints of every component</source>
+        <translation>Rāda vai paslēpj katra komponenta savienojumu koordinātu rāmjus</translation>
+    </message>
+    <message>
+        <source>Model Annotations</source>
+        <translation>Modeļa anotācijas</translation>
+    </message>
+    <message>
+        <source>Shows or hides the design&apos;s annotations</source>
+        <translation>Rāda vai paslēpj modeļa anotācijas</translation>
     </message>
     <message>
         <source>Show All Sketches</source>
@@ -62272,6 +64100,10 @@ Nosaukums:</translation>
         <translation>Šo uzstādījumu vēl nevar apstrādāt: %1</translation>
     </message>
     <message>
+        <source>Tab Spacing</source>
+        <translation>Mēlīšu atstarpe</translation>
+    </message>
+    <message>
         <source>A pause of {seconds} or {milliseconds} for the spindle&apos;s spin-up; empty: no dwell</source>
         <translation>Pauze {seconds} vai {milliseconds} vārpstas iegriešanai; tukšs: bez aiztures</translation>
     </message>
@@ -62952,6 +64784,18 @@ Nosaukums:</translation>
         <translation>Atstāj tiltiņus, kas notur detaļu sagatavē</translation>
     </message>
     <message>
+        <source>Tab Layout</source>
+        <translation>Mēlīšu izkārtojums</translation>
+    </message>
+    <message>
+        <source>Gives each outline the same number of tabs, or tabs a set distance apart</source>
+        <translation>Katram kontūram dod vienādu mēlīšu skaitu vai mēlītes noteiktā attālumā viena no otras</translation>
+    </message>
+    <message>
+        <source>About how far apart the tabs are along each outline; every outline gets at least one</source>
+        <translation>Aptuvenais attālums starp mēlītēm gar katru kontūru; katrs kontūrs saņem vismaz vienu</translation>
+    </message>
+    <message>
         <source>Multiple Finishing Passes</source>
         <translation>Vairāki apdares gājieni</translation>
     </message>
@@ -63102,6 +64946,10 @@ Nosaukums:</translation>
     <message>
         <source> (from the tool)</source>
         <translation> (no instrumenta)</translation>
+    </message>
+    <message>
+        <source>Tabs every %1 %2 %3 × %4</source>
+        <translation>Mēlītes ik pēc %1 %2 %3 × %4</translation>
     </message>
     <message>
         <source>%1 tabs %2 %3 × %4</source>
@@ -64648,6 +66496,22 @@ Nosaukums:</translation>
         <translation>Raksta zīmējumu kā %1 failu</translation>
     </message>
     <message>
+        <source>DXF with Model and Layouts…</source>
+        <translation>DXF ar modeli un izkārtojumiem…</translation>
+    </message>
+    <message>
+        <source>Writes the model space, and each sheet as a layout with its viewports, to edit on</source>
+        <translation>Ieraksta modeļa telpu un katru lapu kā izkārtojumu ar tā skatlogiem tālākai rediģēšanai</translation>
+    </message>
+    <message>
+        <source>Write Block…</source>
+        <translation>Ierakstīt bloku…</translation>
+    </message>
+    <message>
+        <source>Writes a block, selected objects or the model space as a drawing file of its own</source>
+        <translation>Saglabā bloku, atlasītos objektus vai modeļa telpu kā atsevišķu rasējuma failu</translation>
+    </message>
+    <message>
         <source>Include View Warnings</source>
         <translation>Iekļaut skata brīdinājumus</translation>
     </message>
@@ -65532,8 +67396,16 @@ Izvēlieties savu failu, lai labotu projekcijas?</translation>
         <translation>MitCad nevar atvērt %1 failus.</translation>
     </message>
     <message>
+        <source>%1 cannot be opened in a tab of its own here.</source>
+        <translation>%1 šeit nevar atvērt savā atsevišķā cilnē.</translation>
+    </message>
+    <message>
         <source>Importing %1</source>
         <translation>Imports %1</translation>
+    </message>
+    <message>
+        <source>Recovering %1</source>
+        <translation>Notiek %1 atgūšana</translation>
     </message>
     <message>
         <source>The imported geometry could not be computed.</source>
@@ -65596,6 +67468,14 @@ Izvēlieties savu failu, lai labotu projekcijas?</translation>
     <message>
         <source>YZ plane</source>
         <translation>YZ plakne</translation>
+    </message>
+    <message>
+        <source>Inserted %1 into a sketch of its layer. Extrude (E) a profile of it.</source>
+        <translation>%1 ievietots sava slāņa skicē. Izspiediet (E) tā profilu.</translation>
+    </message>
+    <message>
+        <source>Inserted %1 into %2 sketches, one per layer. Extrude (E) a profile of them.</source>
+        <translation>%1 ievietots %2 skicēs, pa vienai katram slānim. Izspiediet (E) to profilu.</translation>
     </message>
     <message>
         <source>Inserted %1: its filled regions are selected. Extrude (E) them.</source>
@@ -65698,6 +67578,10 @@ Izvēlieties savu failu, lai labotu projekcijas?</translation>
     <message>
         <source>stopped early, the rest came in as the file&apos;s bodies</source>
         <translation>Apstājās agri, pārējais nāca kā faila ķermeņi</translation>
+    </message>
+    <message>
+        <source>Opened %1 as a drawing.</source>
+        <translation>%1 atvērts kā rasējums.</translation>
     </message>
     <message>
         <source>No temporary directory for the import.</source>
@@ -66814,6 +68698,10 @@ Ievieto saglabāto modeli.</translation>
         <translation>Rasējums kā DWG (*.dwg)</translation>
     </message>
     <message>
+        <source>Drawing&apos;s model and layouts as DXF (*.dxf)</source>
+        <translation>Rasējuma modelis un izkārtojumi kā DXF (*.dxf)</translation>
+    </message>
+    <message>
         <source>Snapshot of the view (*.png)</source>
         <translation>Skats no augšas (*.png)</translation>
     </message>
@@ -67526,8 +69414,20 @@ Ievieto saglabāto modeli.</translation>
         <translation>Nav nekā drukājama: atveriet zīmējumu, skiču ar kaut ko uzzīmētu vai izgriezumu sarakstu.</translation>
     </message>
     <message>
+        <source>Could not plot %1: %2</source>
+        <translation>Nevarēja drukāt %1: %2</translation>
+    </message>
+    <message>
         <source>Could not print %1: %2</source>
         <translation>Nevar drukāt %1: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Plotted %1 on %n page(s).</source>
+        <translation>
+            <numerusform>Izdrukāts %1, lappušu skaits: %n.</numerusform>
+            <numerusform>Izdrukāts %1, lappušu skaits: %n.</numerusform>
+            <numerusform>Izdrukāts %1, lappušu skaits: %n.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>Printed %1 on %n page(s).</source>
@@ -67614,8 +69514,372 @@ Ievieto saglabāto modeli.</translation>
         <translation>Pārdēvēt</translation>
     </message>
     <message>
+        <source>Line</source>
+        <translation>Līnija</translation>
+    </message>
+    <message>
+        <source>Draws straight segments from point to point (alias L)</source>
+        <translation>Zīmē taisnus nogriežņus no punkta uz punktu (alias L)</translation>
+    </message>
+    <message>
+        <source>Polyline</source>
+        <translation>Polilīnija</translation>
+    </message>
+    <message>
+        <source>Draws one entity of straight and arc segments (alias PL)</source>
+        <translation>Zīmē vienu vienību no taisniem un loka segmentiem (alias PL)</translation>
+    </message>
+    <message>
+        <source>Rectangle</source>
+        <translation>Taisnstūris</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle by two corners (alias REC)</source>
+        <translation>Zīmē taisnstūri pēc diviem stūriem (alias REC)</translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <translation>Aplis</translation>
+    </message>
+    <message>
+        <source>Draws a circle by its center and radius, or by points (alias C)</source>
+        <translation>Zīmē apli pēc centra un rādiusa vai pēc punktiem (alias C)</translation>
+    </message>
+    <message>
+        <source>Arc</source>
+        <translation>Loks</translation>
+    </message>
+    <message>
+        <source>Draws an arc through three points, or from its center (alias A)</source>
+        <translation>Zīmē loku caur trim punktiem vai no tā centra (alias A)</translation>
+    </message>
+    <message>
+        <source>Spline</source>
+        <translation>Splains</translation>
+    </message>
+    <message>
+        <source>Draws a smooth curve through points (alias SPL)</source>
+        <translation>Zīmē gludu līkni caur punktiem (alias SPL)</translation>
+    </message>
+    <message>
+        <source>Hatch</source>
+        <translation>Šķērssvītrojums</translation>
+    </message>
+    <message>
+        <source>Fills closed areas with a pattern (alias H)</source>
+        <translation>Aizpilda slēgtus apgabalus ar rakstu (alias H)</translation>
+    </message>
+    <message>
+        <source>Writes texts of one line each (alias DT)</source>
+        <translation>Raksta vienrindas tekstus (alias DT)</translation>
+    </message>
+    <message>
+        <source>Multiline Text</source>
+        <translation>Daudzrindu teksts</translation>
+    </message>
+    <message>
+        <source>Writes a text of several lines in a frame (alias T)</source>
+        <translation>Raksta vairāku rindu tekstu rāmī (alias T)</translation>
+    </message>
+    <message>
         <source>Move</source>
         <translation>Pārvietot</translation>
+    </message>
+    <message>
+        <source>Moves entities from a base point to a second point (alias M)</source>
+        <translation>Pārvieto vienības no bāzes punkta uz otru punktu (alias M)</translation>
+    </message>
+    <message>
+        <source>Copies entities from a base point to other points (alias CO)</source>
+        <translation>Kopē vienības no bāzes punkta uz citiem punktiem (alias CO)</translation>
+    </message>
+    <message>
+        <source>Rotate</source>
+        <translation>Pagriezt</translation>
+    </message>
+    <message>
+        <source>Turns entities about a base point (alias RO)</source>
+        <translation>Pagriež vienības ap bāzes punktu (alias RO)</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>Mērogot</translation>
+    </message>
+    <message>
+        <source>Scales entities about a base point (alias SC)</source>
+        <translation>Mērogo vienības ap bāzes punktu (alias SC)</translation>
+    </message>
+    <message>
+        <source>Mirror</source>
+        <translation>Spoguļot</translation>
+    </message>
+    <message>
+        <source>Mirrors entities across a line (alias MI)</source>
+        <translation>Spoguļo vienības pret līniju (alias MI)</translation>
+    </message>
+    <message>
+        <source>Trim</source>
+        <translation>Apgriezt</translation>
+    </message>
+    <message>
+        <source>Cuts an entity off where other entities cross it (alias TR)</source>
+        <translation>Nogriež vienību tur, kur to šķērso citas vienības (alias TR)</translation>
+    </message>
+    <message>
+        <source>Extend</source>
+        <translation>Pagarināt</translation>
+    </message>
+    <message>
+        <source>Lengthens an entity to meet another (alias EX)</source>
+        <translation>Pagarina vienību līdz citai (alias EX)</translation>
+    </message>
+    <message>
+        <source>Offset</source>
+        <translation>Nobīde</translation>
+    </message>
+    <message>
+        <source>Draws an entity again at a distance beside it (alias O)</source>
+        <translation>Zīmē vienību vēlreiz attālumā tai blakus (alias O)</translation>
+    </message>
+    <message>
+        <source>Fillet</source>
+        <translation>Noapaļot</translation>
+    </message>
+    <message>
+        <source>Rounds the corner between two entities (alias F)</source>
+        <translation>Noapaļo stūri starp divām vienībām (alias F)</translation>
+    </message>
+    <message>
+        <source>Erase</source>
+        <translation>Dzēst</translation>
+    </message>
+    <message>
+        <source>Erases entities (alias E)</source>
+        <translation>Dzēš vienības (alias E)</translation>
+    </message>
+    <message>
+        <source>Linear Dimension</source>
+        <translation>Lineārais izmērs</translation>
+    </message>
+    <message>
+        <source>Dimensions a horizontal or vertical distance (alias DLI)</source>
+        <translation>Izmēro horizontālu vai vertikālu attālumu (alias DLI)</translation>
+    </message>
+    <message>
+        <source>Aligned Dimension</source>
+        <translation>Izlīdzinātais izmērs</translation>
+    </message>
+    <message>
+        <source>Dimensions a distance along the line it measures (alias DAL)</source>
+        <translation>Izmēro attālumu pa līniju, ko mēra (alias DAL)</translation>
+    </message>
+    <message>
+        <source>Angular Dimension</source>
+        <translation>Leņķa izmērs</translation>
+    </message>
+    <message>
+        <source>Dimensions the angle between two lines or of an arc (alias DAN)</source>
+        <translation>Izmēro leņķi starp divām līnijām vai loka leņķi (alias DAN)</translation>
+    </message>
+    <message>
+        <source>Radius Dimension</source>
+        <translation>Rādiusa izmērs</translation>
+    </message>
+    <message>
+        <source>Dimensions the radius of a circle or an arc (alias DRA)</source>
+        <translation>Izmēro apļa vai loka rādiusu (alias DRA)</translation>
+    </message>
+    <message>
+        <source>Diameter Dimension</source>
+        <translation>Diametra izmērs</translation>
+    </message>
+    <message>
+        <source>Dimensions the diameter of a circle or an arc (alias DDI)</source>
+        <translation>Izmēro apļa vai loka diametru (alias DDI)</translation>
+    </message>
+    <message>
+        <source>Arc Length Dimension</source>
+        <translation>Loka garuma izmērs</translation>
+    </message>
+    <message>
+        <source>Dimensions the length along an arc (alias DAR)</source>
+        <translation>Izmēro garumu pa loku (alias DAR)</translation>
+    </message>
+    <message>
+        <source>Ordinate Dimension</source>
+        <translation>Ordinātu izmērs</translation>
+    </message>
+    <message>
+        <source>Dimensions a point&apos;s distance from the origin along an axis (alias DOR)</source>
+        <translation>Izmēro punkta attālumu no sākumpunkta pa asi (alias DOR)</translation>
+    </message>
+    <message>
+        <source>Baseline Dimension</source>
+        <translation>Bāzlīnijas izmērs</translation>
+    </message>
+    <message>
+        <source>Dimensions further points from the last dimension&apos;s start (alias DBA)</source>
+        <translation>Izmēro tālākus punktus no pēdējā izmēra sākuma (alias DBA)</translation>
+    </message>
+    <message>
+        <source>Continue Dimension</source>
+        <translation>Turpināt izmēru</translation>
+    </message>
+    <message>
+        <source>Dimensions on from the last dimension&apos;s end (alias DCO)</source>
+        <translation>Izmēro tālāk no pēdējā izmēra beigām (alias DCO)</translation>
+    </message>
+    <message>
+        <source>Leader</source>
+        <translation>Līderis</translation>
+    </message>
+    <message>
+        <source>Draws an arrow on a line to a text (alias LE)</source>
+        <translation>Zīmē bultiņu uz līnijas līdz tekstam (alias LE)</translation>
+    </message>
+    <message>
+        <source>Multileader</source>
+        <translation>Daudzlīderis</translation>
+    </message>
+    <message>
+        <source>Draws a leader of the multileader style, its text in place (alias MLD)</source>
+        <translation>Zīmē daudzlīdera stila līderi, tā tekstu ievadot uz vietas (alias MLD)</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Tabula</translation>
+    </message>
+    <message>
+        <source>Draws a table of rows and columns and fills its cells (alias TB)</source>
+        <translation>Zīmē tabulu ar rindām un kolonnām un aizpilda tās šūnas (alias TB)</translation>
+    </message>
+    <message>
+        <source>Layer</source>
+        <translation>Slānis</translation>
+    </message>
+    <message>
+        <source>Makes, sets and lists the drawing&apos;s layers by its options (alias LA)</source>
+        <translation>Izveido, iestata un uzskaita rasējuma slāņus pēc tā opcijām (alias LA)</translation>
+    </message>
+    <message>
+        <source>Turn Layer Off</source>
+        <translation>Izslēgt slāni</translation>
+    </message>
+    <message>
+        <source>Turns off the layers of the entities picked</source>
+        <translation>Izslēdz izvēlēto objektu slāņus</translation>
+    </message>
+    <message>
+        <source>Freeze Layer</source>
+        <translation>Iesaldēt slāni</translation>
+    </message>
+    <message>
+        <source>Freezes the layers of the entities picked</source>
+        <translation>Iesaldē izvēlēto objektu slāņus</translation>
+    </message>
+    <message>
+        <source>Lock Layer</source>
+        <translation>Bloķēt slāni</translation>
+    </message>
+    <message>
+        <source>Locks the layers of the entities picked</source>
+        <translation>Bloķē izvēlēto objektu slāņus</translation>
+    </message>
+    <message>
+        <source>Unlock Layer</source>
+        <translation>Atbloķēt slāni</translation>
+    </message>
+    <message>
+        <source>Unlocks the layer of the entity picked</source>
+        <translation>Atbloķē izvēlētā objekta slāni</translation>
+    </message>
+    <message>
+        <source>Change to Current Layer</source>
+        <translation>Mainīt uz pašreizējo slāni</translation>
+    </message>
+    <message>
+        <source>Moves the entities picked to the current layer</source>
+        <translation>Pārvieto izvēlētos objektus uz pašreizējo slāni</translation>
+    </message>
+    <message>
+        <source>Merge Layers</source>
+        <translation>Apvienot slāņus</translation>
+    </message>
+    <message>
+        <source>Moves the entities of picked layers to another layer</source>
+        <translation>Pārvieto izvēlēto slāņu objektus uz citu slāni</translation>
+    </message>
+    <message>
+        <source>Delete Layer</source>
+        <translation>Dzēst slāni</translation>
+    </message>
+    <message>
+        <source>Deletes the layer of the entity picked with its entities</source>
+        <translation>Dzēš izvēlētā objekta slāni kopā ar tā objektiem</translation>
+    </message>
+    <message>
+        <source>Thaw All Layers</source>
+        <translation>Atkausēt visus slāņus</translation>
+    </message>
+    <message>
+        <source>Thaws every frozen layer</source>
+        <translation>Atkausē katru iesaldēto slāni</translation>
+    </message>
+    <message>
+        <source>Turn All Layers On</source>
+        <translation>Ieslēgt visus slāņus</translation>
+    </message>
+    <message>
+        <source>Turns on every layer that is off</source>
+        <translation>Ieslēdz katru izslēgto slāni</translation>
+    </message>
+    <message>
+        <source>Insert Block</source>
+        <translation>Ievietot bloku</translation>
+    </message>
+    <message>
+        <source>Places a block of the drawing or a drawing file (alias I)</source>
+        <translation>Ievieto rasējuma bloku vai rasējuma failu (alias I)</translation>
+    </message>
+    <message>
+        <source>Create Block</source>
+        <translation>Izveidot bloku</translation>
+    </message>
+    <message>
+        <source>Makes a block of entities by a name and a base point (alias B)</source>
+        <translation>Izveido objektu bloku ar nosaukumu un bāzes punktu (alias B)</translation>
+    </message>
+    <message>
+        <source>Plot to Sheet</source>
+        <translation>Drukāt uz lapas</translation>
+    </message>
+    <message>
+        <source>Puts an area of the model space on a sheet as a model space view (alias PTS)</source>
+        <translation>Novieto modeļa telpas apgabalu uz lapas kā modeļa telpas skatu (alias PTS)</translation>
+    </message>
+    <message>
+        <source>it works on the Model tab</source>
+        <translation>tā darbojas cilnē Modelis</translation>
+    </message>
+    <message>
+        <source>Model Space View</source>
+        <translation>Modeļa telpas skats</translation>
+    </message>
+    <message>
+        <source>Shows the drawing&apos;s model space in a frame drawn on the sheet (alias MSV)</source>
+        <translation>Rāda rasējuma modeļa telpu uz lapas uzzīmētā rāmī (alias MSV)</translation>
+    </message>
+    <message>
+        <source>it works on a sheet, not on the Model tab</source>
+        <translation>tā darbojas uz lapas, nevis cilnē Modelis</translation>
+    </message>
+    <message>
+        <source>Current Layer</source>
+        <translation>Pašreizējais slānis</translation>
+    </message>
+    <message>
+        <source>Current Layer: the layer new entities are drawn on</source>
+        <translation>Pašreizējais slānis: slānis, uz kura zīmē jaunus objektus</translation>
     </message>
     <message>
         <source>Renamed %1 to %2.</source>
@@ -68360,6 +70624,114 @@ Vienmēr izdzēst visas izmaiņas? Šīs izmaiņas tiks zaudētas.</translation>
         <source>%1 is shown moved (Play): nothing is kept, and Measure and other picks use where the components are built. Reset Pose or leaving Play shows them there again.</source>
         <translation>%1 ir parādīts pārvietots (Izmēģinājums): nekas netiek saglabāts, un Mērīt un citas izvēles izmanto vietu, kur komponenti ir uzbūvēti. Atiestatīt pozu vai iziešana no režīma Izmēģinājums tos atkal parāda tur.</translation>
     </message>
+    <message>
+        <source>Recover</source>
+        <translation>Atgūt</translation>
+    </message>
+    <message>
+        <source>Could not open %1.</source>
+        <translation>Nevar atvērt %1.</translation>
+    </message>
+    <message>
+        <source>The file is damaged.</source>
+        <translation>Fails ir bojāts.</translation>
+    </message>
+    <message>
+        <source>The file is damaged: %1.</source>
+        <translation>Fails ir bojāts: %1.</translation>
+    </message>
+    <message>
+        <source>%1
+
+Recover reads what can be read of the file into a new design and fixes the defects Audit finds. The file itself is not changed.</source>
+        <translation>%1
+
+Atgūšana nolasa no faila visu, ko var nolasīt, jaunā modelī un izlabo defektus, ko atrod Audit. Pats fails netiek mainīts.</translation>
+    </message>
+    <message>
+        <source>Places the chosen SVG drawing by its corners, then inserts it</source>
+        <translation>Novieto izvēlēto SVG zīmējumu pēc tā stūriem un pēc tam to ievieto</translation>
+    </message>
+    <message>
+        <source>%1 goes into a new sketch.</source>
+        <translation>%1 tiek ievietots jaunā skicē.</translation>
+    </message>
+    <message>
+        <source>%1 goes into the edited sketch.</source>
+        <translation>%1 tiek ievietots rediģētajā skicē.</translation>
+    </message>
+    <message>
+        <source>The plane of the new sketch the drawing goes into</source>
+        <translation>Jaunās skices plakne, kurā tiek ievietots zīmējums</translation>
+    </message>
+    <message>
+        <source>Millimeters in the sketch per millimeter of the drawing; a corner&apos;s handle drags it</source>
+        <translation>Milimetri skicē uz vienu zīmējuma milimetru; to maina, velkot stūra turi</translation>
+    </message>
+    <message>
+        <source>Lower left at X</source>
+        <translation>Apakšējais kreisais pie X</translation>
+    </message>
+    <message>
+        <source>Where the drawing&apos;s lower left corner goes in the sketch, along its x axis</source>
+        <translation>Kur skicē atrodas zīmējuma apakšējais kreisais stūris, pa tās x asi</translation>
+    </message>
+    <message>
+        <source>Lower left at Y</source>
+        <translation>Apakšējais kreisais pie Y</translation>
+    </message>
+    <message>
+        <source>Where the drawing&apos;s lower left corner goes in the sketch, along its y axis</source>
+        <translation>Kur skicē atrodas zīmējuma apakšējais kreisais stūris, pa tās y asi</translation>
+    </message>
+    <message>
+        <source>Stroked paths as bands of their stroke width</source>
+        <translation>Apvilktie ceļi kā joslas to vilciena platumā</translation>
+    </message>
+    <message>
+        <source>A stroked path becomes the outline of its stroke, a region to extrude; otherwise its middle line</source>
+        <translation>Apvilkts ceļš kļūst par sava vilciena kontūru, izvelkamu apgabalu; citādi par tā viduslīniju</translation>
+    </message>
+    <message>
+        <source>%1 × %2 mm</source>
+        <translation>%1 × %2 mm</translation>
+    </message>
+    <message>
+        <source>%1 filled shapes, %2 stroked, %3 texts</source>
+        <translation>Aizpildītas formas: %1, apvilktas: %2, teksti: %3</translation>
+    </message>
+    <message>
+        <source>(too large to draw whole while it is placed)</source>
+        <translation>(pārāk liels, lai to novietošanas laikā uzzīmētu pilnībā)</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Saturs</translation>
+    </message>
+    <message>
+        <source>Choose the drawing again: it is not open any more.</source>
+        <translation>Izvēlieties zīmējumu vēlreiz: tas vairs nav atvērts.</translation>
+    </message>
+    <message>
+        <source>Scale: a number greater than zero.</source>
+        <translation>Mērogs: skaitlis, kas lielāks par nulli.</translation>
+    </message>
+    <message>
+        <source>Lower left: check the values.</source>
+        <translation>Apakšējais kreisais: pārbaudiet vērtības.</translation>
+    </message>
+    <message>
+        <source>The chosen plane is not there: choose another one.</source>
+        <translation>Izvēlētās plaknes vairs nav: izvēlieties citu.</translation>
+    </message>
+    <message>
+        <source>Finish the open command first, then insert the drawing.</source>
+        <translation>Vispirms pabeidziet atvērto komandu, pēc tam ievietojiet zīmējumu.</translation>
+    </message>
+    <message>
+        <source>The drawing cannot be placed here.</source>
+        <translation>Zīmējumu nevar novietot šeit.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -68893,6 +71265,10 @@ Vienmēr izdzēst visas izmaiņas? Šīs izmaiņas tiks zaudētas.</translation>
         <translation>Stiepes izturība</translation>
     </message>
     <message>
+        <source>Elongation at break</source>
+        <translation>Relatīvais pagarinājums pārrāvumā</translation>
+    </message>
+    <message>
         <source>Stress–strain curve</source>
         <translation>Sprieguma-deformācijas līkne</translation>
     </message>
@@ -68907,6 +71283,10 @@ Vienmēr izdzēst visas izmaiņas? Šīs izmaiņas tiks zaudētas.</translation>
     <message>
         <source>Thermal conductivity</source>
         <translation>Siltuma vadītspēja</translation>
+    </message>
+    <message>
+        <source>Specific heat capacity</source>
+        <translation>Īpatnējā siltumietilpība</translation>
     </message>
     <message>
         <source>Extruder temperature</source>
@@ -71019,16 +73399,8 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
         <translation>Slīdnis</translation>
     </message>
     <message>
-        <source>Delete a user parameter (when nothing uses it)</source>
-        <translation>Dzēst lietotāja parametru (ja nekas to neizmanto)</translation>
-    </message>
-    <message>
         <source>Number for a number without a unit; Text for a text</source>
         <translation>Skaitlis skaitlim bez vienības; Teksts tekstam</translation>
-    </message>
-    <message>
-        <source>Published: on the design&apos;s form and listed first</source>
-        <translation>Publicēts: modeļa veidlapā un pirmais sarakstā</translation>
     </message>
     <message>
         <source>Published</source>
@@ -71045,10 +73417,6 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
     <message>
         <source>Values are rounded to steps counted from the minimum</source>
         <translation>Vērtības tiek noapaļotas līdz soļiem, kas skaitīti no minimuma</translation>
-    </message>
-    <message>
-        <source>Refuse a value outside the limits instead of limiting it</source>
-        <translation>Noraidīt vērtību ārpus robežām, nevis ierobežot to</translation>
     </message>
     <message>
         <source>Between the minimum and the maximum</source>
@@ -71091,6 +73459,10 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
         <translation>Standarta skats rāda saglabātās grupas un īpašniekus; pārējie divi rāda, kur parametri tiek izmantoti</translation>
     </message>
     <message>
+        <source>Delete a user parameter; dimmed while something uses it (its tooltip says what)</source>
+        <translation>Dzēst lietotāja parametru; pelēcīgs, kamēr kaut kas to izmanto (tā padoms norāda, kas)</translation>
+    </message>
+    <message>
         <source>&amp;Edit Formula…</source>
         <translation>&amp;Rediģēt formulu…</translation>
     </message>
@@ -71107,8 +73479,12 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
         <translation>Mērīts ar virzītu dimensiju; padariet to par braukšanu, lai to iestatītu</translation>
     </message>
     <message>
-        <source>Published: on the design&apos;s form</source>
-        <translation>Publicēts: uz modeļa veidlapas</translation>
+        <source>from %1</source>
+        <translation>no %1</translation>
+    </message>
+    <message>
+        <source>%1 measures %2 of the linked component %3</source>
+        <translation>%1 mēra saistītā komponenta %3 parametru %2</translation>
     </message>
     <message>
         <source>Only user parameters are published: move it to User Parameters first (its context menu)</source>
@@ -71125,10 +73501,6 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
     <message>
         <source>Fixed by %1 (%2): %3</source>
         <translation>Fiksēts ar %1 (%2): %3</translation>
-    </message>
-    <message>
-        <source>Strict: refuse a value outside the limits instead of limiting it</source>
-        <translation>Stingri: noraidiet vērtību ārpus robežām, nevis ierobežojiet to</translation>
     </message>
     <message>
         <source>A text: %1</source>
@@ -71317,6 +73689,22 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
     <message>
         <source>Delete</source>
         <translation>Dzēst</translation>
+    </message>
+    <message>
+        <source>Published: on the design&apos;s form and listed first. Other designs do not see it.</source>
+        <translation>Publicēts: modeļa formā un sarakstā pirmais. Citi modeļi to neredz.</translation>
+    </message>
+    <message>
+        <source>Refuse a value below Min or above Max. Off: such a value is set to Min or Max.</source>
+        <translation>Noraidīt vērtību zem Min vai virs Maks. Izslēgts: šāda vērtība tiek iestatīta uz Min vai Maks.</translation>
+    </message>
+    <message>
+        <source>Published: on the design&apos;s form (Form tab, Published Parameters card). Other designs do not see it.</source>
+        <translation>Publicēts: modeļa formā (cilne Forma, kartīte Publicētie parametri). Citi modeļi to neredz.</translation>
+    </message>
+    <message>
+        <source>Strict: refuse a value below Min or above Max. Off: such a value is set to Min or Max.</source>
+        <translation>Stingri: noraidīt vērtību zem Min vai virs Maks. Izslēgts: šāda vērtība tiek iestatīta uz Min vai Maks.</translation>
     </message>
     <message>
         <source>Form Properties…</source>
@@ -72594,8 +74982,8 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
         <translation>%1 decimāldaļas</translation>
     </message>
     <message>
-        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
-        <translation>Automātiski: masām, laukumiem un tilpumiem tiek izmantotas modeļa decimāldaļas, citām vērtībām — cik tām ir</translation>
+        <source>Automatic: the design&apos;s Decimals when it has them, else as many as the value has</source>
+        <translation>Automātiski: modeļa decimāldaļas, ja tādas ir, citādi tik, cik ir vērtībai</translation>
     </message>
     <message>
         <source>Decimals</source>
@@ -72609,12 +74997,40 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
         <translation>Teksts</translation>
     </message>
     <message>
+        <source>Integer</source>
+        <translation>Vesels skaitlis</translation>
+    </message>
+    <message>
         <source>Number</source>
         <translation>Skaitlis</translation>
     </message>
     <message>
+        <source>Length</source>
+        <translation>Garums</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Platība</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Tilpums</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Masa</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Leņķis</translation>
+    </message>
+    <message>
         <source>Yes/No</source>
         <translation>Jā/nē</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Datums</translation>
     </message>
     <message>
         <source>Choice</source>
@@ -72673,8 +75089,8 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
         <translation>Nepieciešams</translation>
     </message>
     <message>
-        <source>Choices are separated by commas. A yes/no default is yes or no.</source>
-        <translation>Izvēles ir atdalītas ar komatiem. Jā/nē noklusējums ir jā vai nē.</translation>
+        <source>Choices are separated by commas. A yes/no default is yes or no; a length or another quantity may have its unit, a date is YYYY-MM-DD.</source>
+        <translation>Izvēles atdala ar komatiem. Noklusējuma vērtība jā/nē ir yes vai no; garumam vai citam lielumam var būt mērvienība, datums ir YYYY-MM-DD.</translation>
     </message>
     <message>
         <source>Add Field</source>
@@ -72804,6 +75220,18 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
         <translation>Skaitlis</translation>
     </message>
     <message>
+        <source>A whole number</source>
+        <translation>Vesels skaitlis</translation>
+    </message>
+    <message>
+        <source>A number, a value with its unit or {param:Name}</source>
+        <translation>Skaitlis, vērtība ar mērvienību vai {param:Name}</translation>
+    </message>
+    <message>
+        <source>YYYY-MM-DD</source>
+        <translation>YYYY-MM-DD</translation>
+    </message>
+    <message>
         <source>%1 (required)</source>
         <translation>%1 (nepieciešams)</translation>
     </message>
@@ -72857,10 +75285,6 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
     <message>
         <source>Decimals</source>
         <translation>Decimāldaļas</translation>
-    </message>
-    <message>
-        <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
-        <translation>Masu, tilpumu un laukumu decimāldaļas, kas tiek saglabātas kopā ar modeli arī tā nosaukuma blokiem</translation>
     </message>
     <message>
         <source>Thousands separator</source>
@@ -72923,12 +75347,96 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
         <translation>Datu griezēja noklusējums</translation>
     </message>
     <message>
+        <source>Text</source>
+        <translation>Teksts</translation>
+    </message>
+    <message>
+        <source>Integer</source>
+        <translation>Vesels skaitlis</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>Skaitlis</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Garums</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Platība</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Tilpums</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Masa</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Leņķis</translation>
+    </message>
+    <message>
+        <source>Yes/No</source>
+        <translation>Jā/Nē</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Datums</translation>
+    </message>
+    <message>
+        <source>Entered</source>
+        <translation>Ievadīts</translation>
+    </message>
+    <message>
+        <source>Computed</source>
+        <translation>Aprēķināts</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Bibliotēka</translation>
+    </message>
+    <message>
+        <source>Imported (.rvt)</source>
+        <translation>Importēts (.rvt)</translation>
+    </message>
+    <message>
+        <source>Imported (.ifc)</source>
+        <translation>Importēts (.ifc)</translation>
+    </message>
+    <message>
+        <source>Imported (.ipt)</source>
+        <translation>Importēts (.ipt)</translation>
+    </message>
+    <message>
+        <source>Imported (.f3d)</source>
+        <translation>Importēts (.f3d)</translation>
+    </message>
+    <message>
+        <source>Imported (.3mf)</source>
+        <translation>Importēts (.3mf)</translation>
+    </message>
+    <message>
+        <source>Circuit board</source>
+        <translation>Iespiedshēmas plate</translation>
+    </message>
+    <message>
+        <source>Linked design</source>
+        <translation>Saistīts modelis</translation>
+    </message>
+    <message>
         <source>Occurrence %1</source>
         <translation>Raksturojums %1</translation>
     </message>
     <message>
         <source>Component %1</source>
         <translation>Komponents %1</translation>
+    </message>
+    <message>
+        <source>Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design</source>
+        <translation>Masu, platību, tilpumu un saglabāto vērtību decimāldaļu skaits, ja izvēlēts Automātiski; saglabājas kopā ar modeli</translation>
     </message>
     <message>
         <source>No properties</source>
@@ -73027,8 +75535,8 @@ Noklikšķiniet, lai skatītu šīs sesijas ziņojumus.</translation>
         <translation>Decimāldaļas…</translation>
     </message>
     <message>
-        <source>Only a number or quantity stored on this level has decimals of its own</source>
-        <translation>Tikai šajā līmenī saglabātam skaitlim vai lielumam ir savas decimāldaļas</translation>
+        <source>Only a number, quantity or text stored on this level has decimals of its own</source>
+        <translation>Tikai šajā līmenī saglabātam skaitlim, lielumam vai tekstam ir savas decimāldaļas</translation>
     </message>
 </context>
 <context>
@@ -74669,6 +77177,10 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Tekstūras attēls netiek zīmēts (%1).</translation>
     </message>
     <message>
+        <source>The shot&apos;s Display State was deleted: the image shows what the design shows.</source>
+        <translation>Kadra attēlojuma stāvoklis ir izdzēsts: attēls rāda to, ko rāda modelis.</translation>
+    </message>
+    <message>
         <source>%1: not rendered</source>
         <translation>%1: nav atveidots</translation>
     </message>
@@ -75055,6 +77567,22 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Renderē katru atzīmēto kadru vai skatu pēc kārtas un saglabā tā attēlu mapē</translation>
     </message>
     <message>
+        <source>The bodies a render through the shot shows, without applying the state</source>
+        <translation>Ķermeņi, ko rāda renderēšana caur kadru, nepiemērojot stāvokli</translation>
+    </message>
+    <message>
+        <source>Display State</source>
+        <translation>Attēlojuma stāvoklis</translation>
+    </message>
+    <message>
+        <source>GPU where available (%1)</source>
+        <translation>GPU, ja pieejams (%1)</translation>
+    </message>
+    <message>
+        <source>Its Display State was deleted: Render shows what the design shows</source>
+        <translation>Tā attēlojuma stāvoklis ir izdzēsts: Renderēt rāda to, ko rāda modelis</translation>
+    </message>
+    <message>
         <source>Render renders this shot; Render All Shots renders it when checked</source>
         <translation>„Renderēt“ renderē šo kadru; ja atzīmēts, to renderē arī „Atveidot visus kadrus“</translation>
     </message>
@@ -75065,6 +77593,18 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
     <message>
         <source>Render All Shots renders this view, fitted to the shown bodies, when checked</source>
         <translation>Ja atzīmēts, „Atveidot visus kadrus“ renderē šo skatu, pielāgotu parādītajiem ķermeņiem</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Nav</translation>
+    </message>
+    <message>
+        <source>%1 (deleted)</source>
+        <translation>%1 (izdzēsts)</translation>
+    </message>
+    <message>
+        <source>Its Display State was deleted: Render shows what the design shows; choose another or None</source>
+        <translation>Tā attēlojuma stāvoklis ir izdzēsts: Renderēt rāda to, ko rāda modelis; izvēlieties citu vai Nav</translation>
     </message>
     <message>
         <source>Check</source>
@@ -76191,6 +78731,10 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
     <message>
         <source>Cut Sheet: the tools of the cut sheet open</source>
         <translation>Cut Sheet: atvērtie rīki no griezuma loksnes</translation>
+    </message>
+    <message>
+        <source>Drafting: the 2D drafting commands of the drawing&apos;s model space</source>
+        <translation>Rasēšana: rasējuma modeļa telpas 2D rasēšanas komandas</translation>
     </message>
     <message>
         <source>Drawing: the tools of the drawing open</source>
@@ -77555,40 +80099,20 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Resursi</translation>
     </message>
     <message>
-        <source>Component Libraries</source>
-        <translation>Komponentu bibliotēkas</translation>
-    </message>
-    <message>
         <source>Standard components to place</source>
         <translation>Standarta komponenti, lai novietotu</translation>
-    </message>
-    <message>
-        <source>User Guide</source>
-        <translation>Lietotāja rokasgrāmata</translation>
     </message>
     <message>
         <source>Tools and workflows</source>
         <translation>Rīki un darbplūsmas</translation>
     </message>
     <message>
-        <source>Tutorials</source>
-        <translation>Apmācības</translation>
-    </message>
-    <message>
         <source>Learn step by step in a design</source>
         <translation>Uzziniet soli pa solim modeli</translation>
     </message>
     <message>
-        <source>Keyboard Shortcuts</source>
-        <translation>Īsinājumtaustiņi</translation>
-    </message>
-    <message>
         <source>Every key and the mouse</source>
         <translation>Katrs taustiņš un pele</translation>
-    </message>
-    <message>
-        <source>Connect AI Assistant</source>
-        <translation>Connect AI palīgs</translation>
     </message>
     <message>
         <source>Set up your preferred agent</source>
@@ -77651,8 +80175,28 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Noņemt no saraksta</translation>
     </message>
     <message>
+        <source>Rename…</source>
+        <translation>Pārdēvēt…</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Dzēst</translation>
+    </message>
+    <message>
         <source>Tags…</source>
         <translation>Atslēgvārdi…</translation>
+    </message>
+    <message>
+        <source>Rename Design</source>
+        <translation>Pārdēvēt modeli</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Nosaukums:</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be a name: it may not be empty, start or end with a dot, or hold / \ &lt; &gt; : &quot; | ? *.</source>
+        <translation>“%1” nevar būt nosaukums: tas nedrīkst būt tukšs, sākties vai beigties ar punktu vai saturēt / \ &lt; &gt; : &quot; | ? *.</translation>
     </message>
     <message>
         <source>MitCad Cloud</source>
@@ -80183,6 +82727,38 @@ Versijas, kuras vēl nav nosūtītas (gaidīšanas laiks sekundēs: %n), nosūt�
         <translation>Parāda katru komponentu atšķirīgā krāsā</translation>
     </message>
     <message>
+        <source>For Each Component</source>
+        <translation>Katrai komponentei</translation>
+    </message>
+    <message>
+        <source>Component Colors gives every occurrence of a component the component&apos;s color</source>
+        <translation>Komponentu krāsas piešķir katram komponentes gadījumam komponentes krāsu</translation>
+    </message>
+    <message>
+        <source>For Each Occurrence</source>
+        <translation>Katram gadījumam</translation>
+    </message>
+    <message>
+        <source>Component Colors gives every occurrence a color of its own</source>
+        <translation>Komponentu krāsas piešķir katram gadījumam savu krāsu</translation>
+    </message>
+    <message>
+        <source>For Each Top-Level Component</source>
+        <translation>Katrai augšējā līmeņa komponentei</translation>
+    </message>
+    <message>
+        <source>Component Colors colors each body by its top-level component</source>
+        <translation>Komponentu krāsas krāso katru ķermeni pēc tā augšējā līmeņa komponentes</translation>
+    </message>
+    <message>
+        <source>For Each Top-Level Occurrence</source>
+        <translation>Katram augšējā līmeņa gadījumam</translation>
+    </message>
+    <message>
+        <source>Component Colors colors each body by its top-level occurrence</source>
+        <translation>Komponentu krāsas krāso katru ķermeni pēc tā augšējā līmeņa gadījuma</translation>
+    </message>
+    <message>
         <source>Anaglyph 3D</source>
         <translation>Anaglifs 3D</translation>
     </message>
@@ -80967,10 +83543,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>&amp;Pielāgot tālummaiņu:</translation>
     </message>
     <message>
-        <source>Auto: diameter for circles, radius for arcs</source>
-        <translation>Automātiski: diametrs apļiem, rādiuss lokiem</translation>
-    </message>
-    <message>
         <source>Radius</source>
         <translation>Rādiuss</translation>
     </message>
@@ -81005,6 +83577,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Pause align&amp;ment hints with:</source>
         <translation>Apturēt izlīdzināšanas &amp;norādes ar:</translation>
+    </message>
+    <message>
+        <source>Snap to alignment guides</source>
+        <translation>Piesaistīt līdzināšanas vadlīnijām</translation>
+    </message>
+    <message>
+        <source>Point alignment&apos;s guides move the cursor and add constraints; off, they are only shown</source>
+        <translation>Punktu līdzināšanas vadlīnijas pārvieto kursoru un pievieno ierobežojumus; izslēgtas tās tikai tiek rādītas</translation>
     </message>
     <message>
         <source>Custom style for fully &amp;constrained curves</source>
@@ -81556,10 +84136,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Automātiski (labākais GPU, citādi CPU)</translation>
     </message>
     <message>
-        <source>CPU: %1</source>
-        <translation>CPU: %1</translation>
-    </message>
-    <message>
         <source>Supports rendering and denoising on this device</source>
         <translation>Šajā ierīcē atbalsta atveidošanu un trokšņu samazināšanu</translation>
     </message>
@@ -82032,6 +84608,78 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Stūra punkta i&amp;zmērs:</translation>
     </message>
     <message>
+        <source>Classic drafting selection</source>
+        <translation>Klasiskā rasēšanas atlase</translation>
+    </message>
+    <message>
+        <source>In 2D drafting a click adds to the selection, Shift+click removes, Esc clears</source>
+        <translation>2D rasēšanā klikšķis pievieno atlasei, Shift+klikšķis noņem, Esc notīra</translation>
+    </message>
+    <message>
+        <source>Model space background:</source>
+        <translation>Modeļa telpas fons:</translation>
+    </message>
+    <message>
+        <source>Follow the theme</source>
+        <translation>Sekot tēmai</translation>
+    </message>
+    <message>
+        <source>What the Model tab&apos;s drawing area is drawn on: the theme&apos;s background or a color of your own</source>
+        <translation>Uz kā tiek zīmēts cilnes Modelis zīmēšanas apgabals: tēmas fons vai jūsu izvēlēta krāsa</translation>
+    </message>
+    <message>
+        <source>The color of the Model tab&apos;s drawing area</source>
+        <translation>Cilnes Modelis zīmēšanas apgabala krāsa</translation>
+    </message>
+    <message>
+        <source>Sheet paper:</source>
+        <translation>Lapas papīrs:</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>Balts</translation>
+    </message>
+    <message>
+        <source>The color of a sheet&apos;s paper on the screen; plots are always on white paper</source>
+        <translation>Lapas papīra krāsa ekrānā; drukājot vienmēr tiek izmantots balts papīrs</translation>
+    </message>
+    <message>
+        <source>The color of a sheet&apos;s paper on the screen</source>
+        <translation>Lapas papīra krāsa ekrānā</translation>
+    </message>
+    <message>
+        <source>Around the sheet:</source>
+        <translation>Ap lapu:</translation>
+    </message>
+    <message>
+        <source>What a sheet lies on in the Drawing workspace: the theme&apos;s background or a color of your own</source>
+        <translation>Uz kā atrodas lapa rasēšanas darbvietā: tēmas fons vai jūsu izvēlēta krāsa</translation>
+    </message>
+    <message>
+        <source>The color around a sheet in the Drawing workspace</source>
+        <translation>Krāsa ap lapu rasēšanas darbvietā</translation>
+    </message>
+    <message>
+        <source>Model Space Background</source>
+        <translation>Modeļa telpas fons</translation>
+    </message>
+    <message>
+        <source>Sheet Paper</source>
+        <translation>Lapas papīrs</translation>
+    </message>
+    <message>
+        <source>Around the Sheet</source>
+        <translation>Ap lapu</translation>
+    </message>
+    <message>
+        <source>Use drop-down lists for Extrude options</source>
+        <translation>Izmantot nolaižamos sarakstus Izvilkšanas opcijām</translation>
+    </message>
+    <message>
+        <source>Extrude&apos;s Start, Direction and Extent show their options&apos; names in lists instead of icon buttons</source>
+        <translation>Izvilkšanas Sākums, Virziens un Apjoms rāda savu opciju nosaukumus sarakstos ikonu pogu vietā</translation>
+    </message>
+    <message>
         <source>Warnings at cursor</source>
         <translation>Brīdinājumi pie kursora</translation>
     </message>
@@ -82059,6 +84707,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>Auto</source>
         <extracomment>The 3D view&apos;s anti-aliasing: the usual choice for this computer&apos;s graphics.</extracomment>
         <translation>Automātiski</translation>
+    </message>
+    <message>
+        <source>Auto: diameter for circles and slot ends, radius for arcs</source>
+        <translation>Auto: diametrs riņķiem un rievu galiem, rādiuss lokiem</translation>
     </message>
     <message>
         <source>As close to the pointer as it fits</source>
@@ -85381,6 +88033,28 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     </message>
 </context>
 <context>
+    <name>mitcad::drawings::DraftTextEditor</name>
+    <message>
+        <source>Drafting text</source>
+        <translation>Rasēšanas teksts</translation>
+    </message>
+    <message>
+        <source>Enter starts a new line; %1 gives the text; Esc closes</source>
+        <translation>Enter sāk jaunu rindu; %1 iesniedz tekstu; Esc aizver</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::drawings::DraftingCanvas</name>
+    <message>
+        <source>Model space</source>
+        <translation>Modeļa telpa</translation>
+    </message>
+    <message>
+        <source>Constraint expression</source>
+        <translation>Ierobežojuma izteiksme</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::drawings::DrawingBookDialog</name>
     <message>
         <source>Drawing Book</source>
@@ -85481,6 +88155,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
 </context>
 <context>
     <name>mitcad::drawings::DrawingSheetView</name>
+    <message>
+        <source>The cell&apos;s text: Enter keeps it, Esc leaves the cell as it was</source>
+        <translation>Šūnas teksts: Enter to saglabā, Esc atstāj šūnu tādu, kāda tā bija</translation>
+    </message>
     <message>
         <source>View %1: %2</source>
         <translation>Skatīt %1: %2</translation>
@@ -86061,8 +88739,52 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Zīmējuma režģa solis ir no %1 līdz %2.</translation>
     </message>
     <message>
+        <source>Click on a view, or on a line or a circle drawn on the sheet.</source>
+        <translation>Noklikšķiniet uz skata vai uz lapā uzzīmētas līnijas vai apļa.</translation>
+    </message>
+    <message>
+        <source>Hole Table</source>
+        <translation>Caurumu tabula</translation>
+    </message>
+    <message>
+        <source>Bend Table</source>
+        <translation>Locījumu tabula</translation>
+    </message>
+    <message>
+        <source>Bill of Materials</source>
+        <translation>Materiālu saraksts</translation>
+    </message>
+    <message>
+        <source>This sheet&apos;s template keeps no format for a %1: use Save Format to Template on one first.</source>
+        <translation>Lapas veidne neglabā formātu priekš %1: vispirms izmantojiet Saglabāt formātu veidnē uz formatētas tabulas.</translation>
+    </message>
+    <message>
+        <source>The format of this %1 is kept in the sheet&apos;s template: new ones on the sheet start with it. Save as Template… keeps it for other drawings.</source>
+        <translation>Šīs tabulas (%1) formāts ir saglabāts lapas veidnē: jaunas tabulas lapā sākas ar to. Saglabāt kā veidni… to saglabā citiem zīmējumiem.</translation>
+    </message>
+    <message>
+        <source>The %1 has the template&apos;s format.</source>
+        <translation>Tabulai (%1) ir veidnes formāts.</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click the edge that sets the direction (Enter: keep the marked one, Esc: cancel)</source>
+        <translation>Pievienot %1 %2 no jauna: noklikšķiniet uz malas, kas nosaka virzienu (Enter: paturēt atzīmēto, Esc: atcelt)</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click the edge that sets the direction (Esc: cancel)</source>
+        <translation>Pievienot %1 %2 no jauna: noklikšķiniet uz malas, kas nosaka virzienu (Esc: atcelt)</translation>
+    </message>
+    <message>
         <source>Click on the view its other picks are on.</source>
         <translation>Noklikšķiniet uz skata, kurā ir tā pārējās izvēles.</translation>
+    </message>
+    <message>
+        <source>Which ends have an arrow and an extension line</source>
+        <translation>Kuriem galiem ir bulta un palīglīnija</translation>
+    </message>
+    <message>
+        <source>Ends</source>
+        <translation>Gali</translation>
     </message>
     <message>
         <source>A text height is a size in millimeters, not %1.</source>
@@ -86075,6 +88797,58 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>ISO</source>
         <translation>ISO</translation>
+    </message>
+    <message>
+        <source>Frame, upper left corner</source>
+        <translation>Rāmis, augšējais kreisais stūris</translation>
+    </message>
+    <message>
+        <source>Frame, upper right corner</source>
+        <translation>Rāmis, augšējais labais stūris</translation>
+    </message>
+    <message>
+        <source>Frame, lower left corner</source>
+        <translation>Rāmis, apakšējais kreisais stūris</translation>
+    </message>
+    <message>
+        <source>Frame, lower right corner</source>
+        <translation>Rāmis, apakšējais labais stūris</translation>
+    </message>
+    <message>
+        <source>Frame, top edge</source>
+        <translation>Rāmis, augšmala</translation>
+    </message>
+    <message>
+        <source>Frame, bottom edge</source>
+        <translation>Rāmis, apakšmala</translation>
+    </message>
+    <message>
+        <source>Frame, left edge</source>
+        <translation>Rāmis, kreisā mala</translation>
+    </message>
+    <message>
+        <source>Frame, right edge</source>
+        <translation>Rāmis, labā mala</translation>
+    </message>
+    <message>
+        <source>Title block, upper left corner</source>
+        <translation>Virsraksta bloks, augšējais kreisais stūris</translation>
+    </message>
+    <message>
+        <source>Title block, upper right corner</source>
+        <translation>Virsraksta bloks, augšējais labais stūris</translation>
+    </message>
+    <message>
+        <source>Title block, lower left corner</source>
+        <translation>Virsraksta bloks, apakšējais kreisais stūris</translation>
+    </message>
+    <message>
+        <source>Title block, top edge</source>
+        <translation>Virsraksta bloks, augšmala</translation>
+    </message>
+    <message>
+        <source>Title block, left edge</source>
+        <translation>Virsraksta bloks, kreisā mala</translation>
     </message>
     <message>
         <source>Intersection of two edges of %1</source>
@@ -86109,12 +88883,36 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Līnijas gals skatā</translation>
     </message>
     <message>
+        <source>End Line of Thread %1 of %2</source>
+        <translation>Vītnes %1 gala līnija no %2</translation>
+    </message>
+    <message>
         <source>Edge-on circle of %1</source>
         <translation>No sāniem redzams %1 aplis</translation>
     </message>
     <message>
+        <source>DXF with Model and Layouts…</source>
+        <translation>DXF ar modeli un izkārtojumiem…</translation>
+    </message>
+    <message>
+        <source>Writes the model space, and each sheet as a layout with its viewports, to edit on</source>
+        <translation>Ieraksta modeļa telpu un katru lapu kā izkārtojumu ar tā skatlogiem, lai turpinātu rediģēt citur</translation>
+    </message>
+    <message>
+        <source>Write Block…</source>
+        <translation>Rakstīt bloku…</translation>
+    </message>
+    <message>
+        <source>Writes a block, selected objects or the model space as a drawing file of its own</source>
+        <translation>Ieraksta bloku, izvēlētos objektus vai modeļa telpu kā atsevišķu rasējuma failu</translation>
+    </message>
+    <message>
         <source>Click a straight edge</source>
         <translation>Noklikšķiniet uz taisnas malas</translation>
+    </message>
+    <message>
+        <source>%1 works on a sheet: choose a sheet&apos;s tab first.</source>
+        <translation>%1 darbojas uz lapas: vispirms izvēlieties lapas cilni.</translation>
     </message>
     <message>
         <source>Finding what can be picked on the views…</source>
@@ -86127,6 +88925,18 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Click the two edges, circles or corners to dimension, then the edge that sets the direction</source>
         <translation>Noklikšķiniet uz divām malām, apļiem vai stūriem, kam jāliek izmērs, pēc tam uz malas, kas nosaka virzienu</translation>
+    </message>
+    <message>
+        <source>Click a straight edge or a corner and a circle, an arc or a rounded face: to its near side</source>
+        <translation>Noklikšķiniet uz taisnas malas vai stūra un uz apļa, loka vai noapaļotas skaldnes: līdz tā tuvākajai pusei</translation>
+    </message>
+    <message>
+        <source>Click a straight edge or a corner and a circle, an arc or a rounded face: to its far side</source>
+        <translation>Noklikšķiniet uz taisnas malas vai stūra un uz apļa, loka vai noapaļotas skaldnes: līdz tā tālākajai pusei</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Modelis</translation>
     </message>
     <message>
         <source>ASME</source>
@@ -86379,6 +89189,26 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Orient In</source>
         <translation>Orientēt</translation>
+    </message>
+    <message>
+        <source>%1 (deleted)</source>
+        <translation>%1 (izdzēsts)</translation>
+    </message>
+    <message>
+        <source>Its Display State was deleted: choose another or None</source>
+        <translation>Tā attēlojuma stāvoklis ir izdzēsts: izvēlieties citu vai Nav</translation>
+    </message>
+    <message>
+        <source>Draws the bodies a Display State shows, without applying it</source>
+        <translation>Zīmē ķermeņus, ko rāda attēlojuma stāvoklis, to nepiemērojot</translation>
+    </message>
+    <message>
+        <source>Display State</source>
+        <translation>Attēlojuma stāvoklis</translation>
+    </message>
+    <message>
+        <source>It draws the bodies the Display State %1 shows. A change in Shows leaves the state.</source>
+        <translation>Tas zīmē ķermeņus, ko rāda attēlojuma stāvoklis %1. Izmaiņa laukā Rāda atsaista skatu no stāvokļa.</translation>
     </message>
     <message>
         <source>Update from Model</source>
@@ -87237,6 +90067,94 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Pasvītrojums</translation>
     </message>
     <message>
+        <source>Cell</source>
+        <translation>Šūna</translation>
+    </message>
+    <message>
+        <source>Row %1, Column %2</source>
+        <translation>Rinda %1, kolonna %2</translation>
+    </message>
+    <message>
+        <source>A double-click on the cell types it there too</source>
+        <translation>Dubultklikšķis uz šūnas arī ļauj tur rakstīt</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Stils</translation>
+    </message>
+    <message>
+        <source>Column&apos;s</source>
+        <translation>Kolonnas</translation>
+    </message>
+    <message>
+        <source>Column Alignment</source>
+        <translation>Kolonnas līdzinājums</translation>
+    </message>
+    <message>
+        <source>A column&apos;s width is a size in millimeters, not %1.</source>
+        <translation>Kolonnas platums ir izmērs milimetros, nevis %1.</translation>
+    </message>
+    <message>
+        <source>A row&apos;s height is a size in millimeters, not %1.</source>
+        <translation>Rindas augstums ir izmērs milimetros, nevis %1.</translation>
+    </message>
+    <message>
+        <source>Insert Row Above</source>
+        <translation>Ievietot rindu augšpusē</translation>
+    </message>
+    <message>
+        <source>Adds an empty row above the cell&apos;s</source>
+        <translation>Pievieno tukšu rindu virs šūnas</translation>
+    </message>
+    <message>
+        <source>Insert Row Below</source>
+        <translation>Ievietot rindu apakšā</translation>
+    </message>
+    <message>
+        <source>Adds an empty row below the cell&apos;s</source>
+        <translation>Pievieno tukšu rindu zem šūnas</translation>
+    </message>
+    <message>
+        <source>Insert Column Left</source>
+        <translation>Ievietot kolonnu pa kreisi</translation>
+    </message>
+    <message>
+        <source>Adds an empty column left of the cell&apos;s</source>
+        <translation>Pievieno tukšu kolonnu pa kreisi no šūnas</translation>
+    </message>
+    <message>
+        <source>Insert Column Right</source>
+        <translation>Ievietot kolonnu pa labi</translation>
+    </message>
+    <message>
+        <source>Adds an empty column right of the cell&apos;s</source>
+        <translation>Pievieno tukšu kolonnu pa labi no šūnas</translation>
+    </message>
+    <message>
+        <source>Delete Row</source>
+        <translation>Dzēst rindu</translation>
+    </message>
+    <message>
+        <source>Deletes the cell&apos;s row</source>
+        <translation>Dzēš šūnas rindu</translation>
+    </message>
+    <message>
+        <source>Delete Column</source>
+        <translation>Dzēst kolonnu</translation>
+    </message>
+    <message>
+        <source>Deletes the cell&apos;s column</source>
+        <translation>Dzēš šūnas kolonnu</translation>
+    </message>
+    <message>
+        <source>A table keeps one row at least</source>
+        <translation>Tabulā jāpaliek vismaz vienai rindai</translation>
+    </message>
+    <message>
+        <source>A table keeps one column at least</source>
+        <translation>Tabulā jāpaliek vismaz vienai kolonnai</translation>
+    </message>
+    <message>
         <source>Header Style</source>
         <translation>Galvenes stils</translation>
     </message>
@@ -87307,6 +90225,42 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Set the color of the selected annotations of %1</source>
         <translation>Uzstādīt krāsu atlasītajām anotācijām %1</translation>
+    </message>
+    <message>
+        <source>Varies</source>
+        <translation>Dažādi</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n selected item(s) not changed: %1</source>
+        <translation>
+            <numerusform>%n atlasīts vienums nav mainīts: %1</numerusform>
+            <numerusform>%n atlasīti vienumi nav mainīti: %1</numerusform>
+            <numerusform>%n atlasītu vienumu nav mainīts: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Edit %n item(s) of %1</source>
+        <translation>
+            <numerusform>Rediģēt %n vienumu no %1</numerusform>
+            <numerusform>Rediģēt %n vienumus no %1</numerusform>
+            <numerusform>Rediģēt %n vienumus no %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>How far the views are turned on the sheet, degrees counter-clockwise</source>
+        <translation>Par cik skati ir pagriezti uz lapas, grādos pretēji pulksteņrādītāja virzienam</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n selected item(s)</source>
+        <translation>
+            <numerusform>%n atlasīts vienums</numerusform>
+            <numerusform>%n atlasīti vienumi</numerusform>
+            <numerusform>%n atlasītu vienumu</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>it has no weld on that side.</source>
+        <translation>šajā pusē nav metinājuma.</translation>
     </message>
     <message>
         <source>Delete %1 items of %2</source>
@@ -87571,6 +90525,78 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>View Label Height (%1)</source>
         <translation>Skata uzraksta augstums (%1)</translation>
+    </message>
+    <message>
+        <source>Text Color</source>
+        <translation>Teksta krāsa</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Nav</translation>
+    </message>
+    <message>
+        <source>Blank: one block; else a new block beside the last after that many rows</source>
+        <translation>Tukšs: viens bloks; citādi pēc tik rindām jauns bloks blakus pēdējam</translation>
+    </message>
+    <message>
+        <source>Split After Rows is a whole number of rows, 1 or more, not %1.</source>
+        <translation>Sadalīt pēc rindām ir vesels rindu skaits, 1 vai vairāk, nevis %1.</translation>
+    </message>
+    <message>
+        <source>Split After Rows</source>
+        <translation>Sadalīt pēc rindām</translation>
+    </message>
+    <message>
+        <source>Off: only the first block has the header row</source>
+        <translation>Izslēgts: tikai pirmajam blokam ir galvenes rinda</translation>
+    </message>
+    <message>
+        <source>Repeat Header</source>
+        <translation>Atkārtot galveni</translation>
+    </message>
+    <message>
+        <source>The side each next block goes, from the block before it</source>
+        <translation>Puse, uz kuru iet katrs nākamais bloks, no iepriekšējā bloka</translation>
+    </message>
+    <message>
+        <source>Split Direction</source>
+        <translation>Sadalīšanas virziens</translation>
+    </message>
+    <message>
+        <source>Blank or 0: the blocks share their border line</source>
+        <translation>Tukšs vai 0: bloki koplieto savu robežlīniju</translation>
+    </message>
+    <message>
+        <source>A gap between blocks is a size in millimeters, not %1.</source>
+        <translation>Sprauga starp blokiem ir izmērs milimetros, nevis %1.</translation>
+    </message>
+    <message>
+        <source>Split Gap (mm)</source>
+        <translation>Sadalīšanas sprauga (mm)</translation>
+    </message>
+    <message>
+        <source>Set the text color of the selected annotations of %1</source>
+        <translation>Iestatīt %1 atlasīto anotāciju teksta krāsu</translation>
+    </message>
+    <message>
+        <source>Second</source>
+        <translation>Otrais</translation>
+    </message>
+    <message>
+        <source>First</source>
+        <translation>Pirmais</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>Abi</translation>
+    </message>
+    <message>
+        <source>Save Format to Template</source>
+        <translation>Saglabāt formātu veidnē</translation>
+    </message>
+    <message>
+        <source>Apply Template Format</source>
+        <translation>Lietot veidnes formātu</translation>
     </message>
     <message>
         <source>The design&apos;s name</source>
@@ -87953,6 +90979,14 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Izlīdzināt</translation>
     </message>
     <message>
+        <source>Label Style</source>
+        <translation>Etiķetes stils</translation>
+    </message>
+    <message>
+        <source>Text Style</source>
+        <translation>Teksta stils</translation>
+    </message>
+    <message>
         <source>Deletes the selected line, field or image</source>
         <translation>Dzēst atlasīto rindu, lauku vai attēlu</translation>
     </message>
@@ -88029,6 +91063,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Atcelt</translation>
     </message>
     <message>
+        <source>Tangent Near and Tangent Far measure to a circle, an arc or a rounded face: click one.</source>
+        <translation>Tuvākā pieskare un Tālākā pieskare mēra līdz aplim, lokam vai noapaļotai skaldnei: noklikšķiniet uz kāda no tiem.</translation>
+    </message>
+    <message>
         <source>Leaves the title block as it was</source>
         <translation>Atstāj virsraksta bloku tādu, kāds tas bija</translation>
     </message>
@@ -88059,6 +91097,34 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>DWG (*.dwg)</source>
         <translation>DWG (*.dwg)</translation>
+    </message>
+    <message>
+        <source>Export DXF with Model and Layouts</source>
+        <translation>Eksportēt DXF ar modeli un izkārtojumiem</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %1 (%n layout(s)).</source>
+        <translation>
+            <numerusform>Eksportēts %1 (izkārtojumu skaits: %n).</numerusform>
+            <numerusform>Eksportēts %1 (izkārtojumu skaits: %n).</numerusform>
+            <numerusform>Eksportēts %1 (izkārtojumu skaits: %n).</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n constraint(s) not written: an object they hold is gone.</source>
+        <translation>
+            <numerusform>Neierakstīti ierobežojumi: %n; objekts, ko tie satur, ir zudis.</numerusform>
+            <numerusform>Nav ierakstīts %n ierobežojums: objekts, ko tas satur, ir zudis.</numerusform>
+            <numerusform>Neierakstīti ierobežojumi: %n; objekts, ko tie satur, ir zudis.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) left out: DXF %1 has none of their kind.</source>
+        <translation>
+            <numerusform>Izlaisti objekti: %n; DXF %1 tādu veidu nav.</numerusform>
+            <numerusform>Izlaisti objekti: %n; DXF %1 tādu veidu nav.</numerusform>
+            <numerusform>Izlaisti objekti: %n; DXF %1 tādu veidu nav.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>Exported %1 (%n component(s)%2).</source>
@@ -88167,6 +91233,774 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Draws it on the sheet again, as it was</source>
         <translation>Zīmē to uz lapas atkal, kā tas bija</translation>
+    </message>
+    <message>
+        <source>A group of constraints does not hold: its constraints are marked as conflicting.</source>
+        <translation>Ierobežojumu grupa nav izpildāma: tās ierobežojumi ir atzīmēti kā konfliktējoši.</translation>
+    </message>
+    <message>
+        <source>%1 groups of constraints do not hold: their constraints are marked as conflicting.</source>
+        <translation>Ierobežojumu grupas nav izpildāmas (skaits: %1): to ierobežojumi ir atzīmēti kā konfliktējoši.</translation>
+    </message>
+    <message>
+        <source>ByLayer</source>
+        <translation>ByLayer</translation>
+    </message>
+    <message>
+        <source>ByBlock</source>
+        <translation>ByBlock</translation>
+    </message>
+    <message>
+        <source>Layer Properties</source>
+        <translation>Slāņa īpašības</translation>
+    </message>
+    <message>
+        <source>Quick Select</source>
+        <translation>Ātrā atlase</translation>
+    </message>
+    <message>
+        <source>Selects the entities of a type whose property matches a value, on the command line</source>
+        <translation>Komandrindā atlasa viena veida objektus, kuru īpašība atbilst vērtībai</translation>
+    </message>
+    <message>
+        <source>Select Objects</source>
+        <translation>Atlasīt objektus</translation>
+    </message>
+    <message>
+        <source>Makes the entities picked in the view the selection; Enter ends</source>
+        <translation>Padara skatā izvēlētos objektus par atlasi; Enter beidz</translation>
+    </message>
+    <message>
+        <source>Narrows the selection to the entities of one type</source>
+        <translation>Sašaurina atlasi līdz viena veida objektiem</translation>
+    </message>
+    <message>
+        <source>All (%1)</source>
+        <translation>Visi (%1)</translation>
+    </message>
+    <message>
+        <source>New Entities</source>
+        <translation>Jauni objekti</translation>
+    </message>
+    <message>
+        <source>Shows or hides what new entities are drawn with</source>
+        <translation>Rāda vai slēpj, ar ko tiek zīmēti jauni objekti</translation>
+    </message>
+    <message>
+        <source>Layer</source>
+        <translation>Slānis</translation>
+    </message>
+    <message>
+        <source>Line Type</source>
+        <translation>Līnijas tips</translation>
+    </message>
+    <message>
+        <source>Scales the dashes of new entities&apos; line types</source>
+        <translation>Mērogo jauno objektu līnijas tipu svītras</translation>
+    </message>
+    <message>
+        <source>Line Type Scale</source>
+        <translation>Līnijas tipa mērogs</translation>
+    </message>
+    <message>
+        <source>Line Weight</source>
+        <translation>Līnijas biezums</translation>
+    </message>
+    <message>
+        <source>ByLayer, ByBlock or a percent from 0 (opaque) to 90</source>
+        <translation>ByLayer, ByBlock vai procenti no 0 (necaurspīdīgs) līdz 90</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Caurspīdīgums</translation>
+    </message>
+    <message>
+        <source>The height of new texts whose style has none of its own</source>
+        <translation>Jaunu tekstu augstums, ja to stilam nav sava</translation>
+    </message>
+    <message>
+        <source>Text Height</source>
+        <translation>Teksta augstums</translation>
+    </message>
+    <message>
+        <source>Dimension Style</source>
+        <translation>Izmēru stils</translation>
+    </message>
+    <message>
+        <source>Plot Style</source>
+        <translation>Drukas stils</translation>
+    </message>
+    <message>
+        <source>Open a drawing to type drafting commands.</source>
+        <translation>Atveriet rasējumu, lai ievadītu rasēšanas komandas.</translation>
+    </message>
+    <message>
+        <source>Shows the drawing&apos;s model space</source>
+        <translation>Rāda rasējuma modeļa telpu</translation>
+    </message>
+    <message>
+        <source>The sheet of that view is not in the drawing.</source>
+        <translation>Šī skata lapas nav rasējumā.</translation>
+    </message>
+    <message>
+        <source>Index Color…</source>
+        <translation>Indeksa krāsa…</translation>
+    </message>
+    <message>
+        <source>True Color…</source>
+        <translation>Īstā krāsa…</translation>
+    </message>
+    <message>
+        <source>Index Color</source>
+        <translation>Indeksa krāsa</translation>
+    </message>
+    <message>
+        <source>Color index (1 to 255):</source>
+        <translation>Krāsas indekss (no 1 līdz 255):</translation>
+    </message>
+    <message>
+        <source>True Color</source>
+        <translation>Īstā krāsa</translation>
+    </message>
+    <message>
+        <source>Delete Layer</source>
+        <translation>Dzēst slāni</translation>
+    </message>
+    <message>
+        <source>Layer “%1” has 1 entity.</source>
+        <translation>Slānī „%1“ ir 1 objekts.</translation>
+    </message>
+    <message>
+        <source>Layer “%1” has %2 entities.</source>
+        <translation>Slānī „%1“ ir objekti: %2.</translation>
+    </message>
+    <message>
+        <source>Move it to another layer, or erase it with the layer. Undo takes it back.</source>
+        <translation>Pārvietojiet to uz citu slāni vai dzēsiet kopā ar slāni. Atsaukšana to atgriež.</translation>
+    </message>
+    <message>
+        <source>Move them to another layer, or erase them with the layer. Undo takes it back.</source>
+        <translation>Pārvietojiet tos uz citu slāni vai dzēsiet kopā ar slāni. Atsaukšana tos atgriež.</translation>
+    </message>
+    <message>
+        <source>Move To</source>
+        <translation>Pārvietot uz</translation>
+    </message>
+    <message>
+        <source>Move and Delete</source>
+        <translation>Pārvietot un dzēst</translation>
+    </message>
+    <message>
+        <source>Erase and Delete</source>
+        <translation>Dzēst objektus un slāni</translation>
+    </message>
+    <message>
+        <source>Merge Layers</source>
+        <translation>Apvienot slāņus</translation>
+    </message>
+    <message>
+        <source>Layers to merge</source>
+        <translation>Apvienojamie slāņi</translation>
+    </message>
+    <message>
+        <source>Into</source>
+        <translation>Slānī</translation>
+    </message>
+    <message>
+        <source>Merge</source>
+        <translation>Apvienot</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Slāņi</translation>
+    </message>
+    <message>
+        <source>Shows or hides the drawing&apos;s layers</source>
+        <translation>Rāda vai slēpj rasējuma slāņus</translation>
+    </message>
+    <message>
+        <source>Current Layer: the layer new entities are drawn on</source>
+        <translation>Pašreizējais slānis: slānis, uz kura zīmē jaunus objektus</translation>
+    </message>
+    <message>
+        <source>Current Layer</source>
+        <translation>Pašreizējais slānis</translation>
+    </message>
+    <message>
+        <source>New Layer</source>
+        <translation>Jauns slānis</translation>
+    </message>
+    <message>
+        <source>Adds a layer with the next free name</source>
+        <translation>Pievieno slāni ar nākamo brīvo nosaukumu</translation>
+    </message>
+    <message>
+        <source>Layer Properties…</source>
+        <translation>Slāņa īpašības…</translation>
+    </message>
+    <message>
+        <source>Shows every layer with all its columns, to change any of them</source>
+        <translation>Rāda katru slāni ar visām tā kolonnām, lai varētu mainīt jebkuru no tām</translation>
+    </message>
+    <message>
+        <source>Make Current</source>
+        <translation>Padarīt pašreizējo</translation>
+    </message>
+    <message>
+        <source>Makes the selected layer the one new entities are drawn on</source>
+        <translation>Padara izvēlēto slāni par slāni, uz kura zīmē jaunus objektus</translation>
+    </message>
+    <message>
+        <source>Deletes the selected layer, asking first what becomes of its entities</source>
+        <translation>Dzēš izvēlēto slāni, vispirms jautājot, kas notiks ar tā objektiem</translation>
+    </message>
+    <message>
+        <source>Merge Layers…</source>
+        <translation>Apvienot slāņus…</translation>
+    </message>
+    <message>
+        <source>Moves the entities of chosen layers to another layer and deletes them</source>
+        <translation>Pārvieto izvēlēto slāņu objektus uz citu slāni un dzēš šos slāņus</translation>
+    </message>
+    <message>
+        <source>Isolate Layer</source>
+        <translation>Izolēt slāni</translation>
+    </message>
+    <message>
+        <source>Turns every other layer off and locks it, keeping their states</source>
+        <translation>Izslēdz un bloķē katru citu slāni, saglabājot to stāvokļus</translation>
+    </message>
+    <message>
+        <source>Unisolate</source>
+        <translation>Atcelt izolāciju</translation>
+    </message>
+    <message>
+        <source>Gives the layers back the states they had before Isolate Layer</source>
+        <translation>Atgriež slāņiem stāvokļus, kādi tiem bija pirms komandas Izolēt slāni</translation>
+    </message>
+    <message>
+        <source>Thaw All</source>
+        <translation>Atkausēt visus</translation>
+    </message>
+    <message>
+        <source>Thaws every frozen layer</source>
+        <translation>Atkausē katru iesaldēto slāni</translation>
+    </message>
+    <message>
+        <source>Turn All On</source>
+        <translation>Ieslēgt visus</translation>
+    </message>
+    <message>
+        <source>Turns every layer that is off on</source>
+        <translation>Ieslēdz katru izslēgto slāni</translation>
+    </message>
+    <message>
+        <source>Unlock All</source>
+        <translation>Atbloķēt visus</translation>
+    </message>
+    <message>
+        <source>Unlocks every locked layer</source>
+        <translation>Atbloķē katru bloķēto slāni</translation>
+    </message>
+    <message>
+        <source>Layer Previous</source>
+        <translation>Iepriekšējais slāņu stāvoklis</translation>
+    </message>
+    <message>
+        <source>Gives the layers back their states before the last change</source>
+        <translation>Atgriež slāņiem stāvokļus pirms pēdējās izmaiņas</translation>
+    </message>
+    <message>
+        <source>A percent from 0 (opaque) to 90</source>
+        <translation>Procenti no 0 (necaurspīdīgs) līdz 90</translation>
+    </message>
+    <message>
+        <source>Plot</source>
+        <translation>Drukāt</translation>
+    </message>
+    <message>
+        <source>Prints the layer&apos;s entities; off, they are drawn but not printed</source>
+        <translation>Drukā slāņa objektus; ja izslēgts, tie tiek zīmēti, bet netiek drukāti</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Apraksts</translation>
+    </message>
+    <message>
+        <source>Type the transparency as a percent from 0 to 90.</source>
+        <translation>Ievadiet caurspīdīgumu procentos no 0 līdz 90.</translation>
+    </message>
+    <message>
+        <source>Loads a line type of the library into the drawing</source>
+        <translation>Ielādē bibliotēkas līnijas tipu rasējumā</translation>
+    </message>
+    <message>
+        <source>Choose a line type</source>
+        <translation>Izvēlieties līnijas tipu</translation>
+    </message>
+    <message>
+        <source>Load Line Type</source>
+        <translation>Ielādēt līnijas tipu</translation>
+    </message>
+    <message>
+        <source>Scales the dashes of every line type of the drawing</source>
+        <translation>Mērogo visu rasējuma līnijas tipu svītras</translation>
+    </message>
+    <message>
+        <source>Type the line type scale as a number more than 0.</source>
+        <translation>Ievadiet līnijas tipa mērogu kā skaitli, kas ir lielāks par 0.</translation>
+    </message>
+    <message>
+        <source>Show Line Weights</source>
+        <translation>Rādīt līniju biezumus</translation>
+    </message>
+    <message>
+        <source>Draws the lines in their weights on the screen; they are printed in them either way</source>
+        <translation>Zīmē līnijas ekrānā to biezumā; drukājot tās tik un tā tiek drukātas šādā biezumā</translation>
+    </message>
+    <message>
+        <source>1 Entity Selected</source>
+        <translation>1 objekts atlasīts</translation>
+    </message>
+    <message>
+        <source>%1 Entities Selected</source>
+        <translation>Atlasīti objekti: %1</translation>
+    </message>
+    <message>
+        <source>Shows or hides the selected entities&apos; properties</source>
+        <translation>Rāda vai slēpj atlasīto objektu īpašības</translation>
+    </message>
+    <message>
+        <source>On a locked layer: unlock the layer to change it.</source>
+        <translation>Uz bloķēta slāņa: atbloķējiet slāni, lai to mainītu.</translation>
+    </message>
+    <message>
+        <source>Make Its Layer Current</source>
+        <translation>Padarīt tā slāni pašreizējo</translation>
+    </message>
+    <message>
+        <source>Makes the layer of the selection the one new entities are drawn on</source>
+        <translation>Padara atlases slāni par slāni, uz kura zīmē jaunus objektus</translation>
+    </message>
+    <message>
+        <source>Isolate Its Layers</source>
+        <translation>Izolēt tā slāņus</translation>
+    </message>
+    <message>
+        <source>Turns every layer but those of the selection off and locks it</source>
+        <translation>Izslēdz un bloķē katru slāni, izņemot atlases slāņus</translation>
+    </message>
+    <message>
+        <source>Selected Entity %1</source>
+        <translation>Atlasītais objekts %1</translation>
+    </message>
+    <message>
+        <source>Item %1</source>
+        <translation>Vienums %1</translation>
+    </message>
+    <message>
+        <source>Choose the entity</source>
+        <translation>Izvēlieties objektu</translation>
+    </message>
+    <message>
+        <source>Gives the other selected entities this one&apos;s layer, color, line type and other properties</source>
+        <translation>Piešķir pārējiem atlasītajiem objektiem šī objekta slāni, krāsu, līnijas tipu un citas īpašības</translation>
+    </message>
+    <message>
+        <source>Match Properties From</source>
+        <translation>Saskaņot īpašības no</translation>
+    </message>
+    <message>
+        <source>Moves the other selected entities to this one&apos;s layer</source>
+        <translation>Pārvieto pārējos atlasītos objektus uz šī objekta slāni</translation>
+    </message>
+    <message>
+        <source>Match Layer From</source>
+        <translation>Saskaņot slāni no</translation>
+    </message>
+    <message>
+        <source>The drawing has no sheet to plot: add a sheet first.</source>
+        <translation>Rasējumā nav lapas, ko drukāt: vispirms pievienojiet lapu.</translation>
+    </message>
+    <message>
+        <source>Takes the plot settings of a page setup of the drawing&apos;s file</source>
+        <translation>Ņem drukas iestatījumus no rasējuma faila lapas iestatījumiem</translation>
+    </message>
+    <message>
+        <source>Page Setup</source>
+        <translation>Lapas iestatījumi</translation>
+    </message>
+    <message>
+        <source>The plot style table the sheet plots with</source>
+        <translation>Drukas stilu tabula, ar kuru lapa tiek drukāta</translation>
+    </message>
+    <message>
+        <source>Load…</source>
+        <translation>Ielādēt…</translation>
+    </message>
+    <message>
+        <source>Load Plot Style Table</source>
+        <translation>Ielādēt drukas stilu tabulu</translation>
+    </message>
+    <message>
+        <source>Plot style tables (*.ctb *.stb);;All files (*)</source>
+        <translation>Drukas stilu tabulas (*.ctb *.stb);;Visi faili (*)</translation>
+    </message>
+    <message>
+        <source>Plot Style Table</source>
+        <translation>Drukas stilu tabula</translation>
+    </message>
+    <message>
+        <source>Plot with Plot Styles</source>
+        <translation>Drukāt ar drukas stiliem</translation>
+    </message>
+    <message>
+        <source>Plots with the plot style table&apos;s colors and line weights</source>
+        <translation>Drukā ar drukas stilu tabulas krāsām un līniju biezumiem</translation>
+    </message>
+    <message>
+        <source>Plot Line Weights</source>
+        <translation>Drukāt līniju biezumus</translation>
+    </message>
+    <message>
+        <source>Plots the objects&apos; line weights; off, every line the thinnest</source>
+        <translation>Drukā objektu līniju biezumus; ja izslēgts, katra līnija ir pēc iespējas plānāka</translation>
+    </message>
+    <message>
+        <source>Scale Line Weights</source>
+        <translation>Mērogot līniju biezumus</translation>
+    </message>
+    <message>
+        <source>Scales the line weights with a sheet fitted to its paper</source>
+        <translation>Mērogo līniju biezumus lapai, kas ietilpināta savā papīrā</translation>
+    </message>
+    <message>
+        <source>Display Plot Styles</source>
+        <translation>Rādīt drukas stilus</translation>
+    </message>
+    <message>
+        <source>Shows the sheet as it plots, with its plot style table</source>
+        <translation>Rāda lapu tādu, kādu to drukās, ar tās drukas stilu tabulu</translation>
+    </message>
+    <message>
+        <source>The plot style new entities take</source>
+        <translation>Drukas stils, ko pieņem jauni objekti</translation>
+    </message>
+    <message>
+        <source>Current Plot Style</source>
+        <translation>Pašreizējais drukas stils</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s model space has nothing to put on a sheet.</source>
+        <translation>Rasējuma modeļa telpā nav nekā, ko novietot uz lapas.</translation>
+    </message>
+    <message>
+        <source>First corner of the area</source>
+        <translation>Apgabala pirmais stūris</translation>
+    </message>
+    <message>
+        <source>Extents</source>
+        <translation>Robežas</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Skats</translation>
+    </message>
+    <message>
+        <source>Opposite corner of the area</source>
+        <translation>Apgabala pretējais stūris</translation>
+    </message>
+    <message>
+        <source>Name of the view</source>
+        <translation>Skata nosaukums</translation>
+    </message>
+    <message>
+        <source>Sheet to put it on</source>
+        <translation>Lapa, uz kuras to novietot</translation>
+    </message>
+    <message>
+        <source>New Sheet</source>
+        <translation>Jauna lapa</translation>
+    </message>
+    <message>
+        <source>Size of the new sheet</source>
+        <translation>Jaunās lapas izmērs</translation>
+    </message>
+    <message>
+        <source>Scale, such as 1:10 or 2:1</source>
+        <translation>Mērogs, piemēram, 1:10 vai 2:1</translation>
+    </message>
+    <message>
+        <source>Fit</source>
+        <translation>Ietilpināt</translation>
+    </message>
+    <message>
+        <source>Center of the view at %1</source>
+        <translation>Skata centrs mērogā %1</translation>
+    </message>
+    <message>
+        <source>Center of the view, fitted at %1</source>
+        <translation>Skata centrs, ietilpināts mērogā %1</translation>
+    </message>
+    <message>
+        <source>Center of the view</source>
+        <translation>Skata centrs</translation>
+    </message>
+    <message>
+        <source>First corner of the view&apos;s frame</source>
+        <translation>Skata rāmja pirmais stūris</translation>
+    </message>
+    <message>
+        <source>First corner of the view&apos;s frame at %1</source>
+        <translation>Skata rāmja pirmais stūris mērogā %1</translation>
+    </message>
+    <message>
+        <source>Opposite corner of the frame</source>
+        <translation>Rāmja pretējais stūris</translation>
+    </message>
+    <message>
+        <source>Pick the area&apos;s corners on the Model tab.</source>
+        <translation>Izvēlieties apgabala stūrus cilnē Modelis.</translation>
+    </message>
+    <message>
+        <source>The area has no width or no height: pick another corner.</source>
+        <translation>Apgabalam nav platuma vai augstuma: izvēlieties citu stūri.</translation>
+    </message>
+    <message>
+        <source>Click on the sheet where the view goes.</source>
+        <translation>Noklikšķiniet uz lapas vietā, kur novietot skatu.</translation>
+    </message>
+    <message>
+        <source>Pick the frame&apos;s corners on the sheet.</source>
+        <translation>Izvēlieties rāmja stūrus uz lapas.</translation>
+    </message>
+    <message>
+        <source>The frame has no width or no height: pick another corner.</source>
+        <translation>Rāmim nav platuma vai augstuma: izvēlieties citu stūri.</translation>
+    </message>
+    <message>
+        <source>Choose one of the options first.</source>
+        <translation>Vispirms izvēlieties vienu no opcijām.</translation>
+    </message>
+    <message>
+        <source>“%1” is not an answer to this step.</source>
+        <translation>„%1“ nav atbilde uz šo soli.</translation>
+    </message>
+    <message>
+        <source>Click where the view&apos;s center goes, or type a scale such as 1:10.</source>
+        <translation>Noklikšķiniet vietā, kur novietot skata centru, vai ievadiet mērogu, piemēram, 1:10.</translation>
+    </message>
+    <message>
+        <source>That view shows no area.</source>
+        <translation>Šis skats nerāda nevienu apgabalu.</translation>
+    </message>
+    <message>
+        <source>The drawing has no view of its model space by that name.</source>
+        <translation>Rasējumā nav modeļa telpas skata ar šādu nosaukumu.</translation>
+    </message>
+    <message>
+        <source>Choose one of the sizes.</source>
+        <translation>Izvēlieties vienu no izmēriem.</translation>
+    </message>
+    <message>
+        <source>The drawing has no named views of its model space.</source>
+        <translation>Rasējuma modeļa telpā nav nosauktu skatu.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such sheet.</source>
+        <translation>Rasējumā nav šādas lapas.</translation>
+    </message>
+    <message>
+        <source>Choose one of the options.</source>
+        <translation>Izvēlieties vienu no opcijām.</translation>
+    </message>
+    <message>
+        <source>No area was picked: the whole drawing is taken. Click on the sheet to place it.</source>
+        <translation>Apgabals nav izvēlēts: tiek ņemts viss rasējums. Noklikšķiniet uz lapas, lai to novietotu.</translation>
+    </message>
+    <message>
+        <source>The area does not fit the sheet: type a scale such as 1:10.</source>
+        <translation>Apgabals neietilpst lapā: ievadiet mērogu, piemēram, 1:10.</translation>
+    </message>
+    <message>
+        <source>Plot to Sheet</source>
+        <translation>Drukāt uz lapas</translation>
+    </message>
+    <message>
+        <source>Click the first corner of the view&apos;s frame on the sheet.</source>
+        <translation>Noklikšķiniet uz lapas, lai norādītu skata rāmja pirmo stūri.</translation>
+    </message>
+    <message>
+        <source>Click the first corner of the view&apos;s frame on the sheet. At %1 the frame takes the whole drawing&apos;s size.</source>
+        <translation>Noklikšķiniet uz lapas, lai norādītu skata rāmja pirmo stūri. Mērogā %1 rāmis ir tikpat liels kā viss rasējums.</translation>
+    </message>
+    <message>
+        <source>Click the opposite corner: the whole drawing is fitted into the frame.</source>
+        <translation>Noklikšķiniet uz pretējā stūra: viss rasējums tiek ietilpināts rāmī.</translation>
+    </message>
+    <message>
+        <source>Click the opposite corner: the whole drawing at %1 goes between the two corners.</source>
+        <translation>Noklikšķiniet uz pretējā stūra: viss rasējums mērogā %1 tiek novietots starp abiem stūriem.</translation>
+    </message>
+    <message>
+        <source>Choose the scale, or Fit to the Frame.</source>
+        <translation>Izvēlieties mērogu vai Ietilpināt rāmī.</translation>
+    </message>
+    <message>
+        <source>Step 1 of 4, Area: press Enter or go to a sheet for the whole drawing, or click the area&apos;s first corner on the Model tab.</source>
+        <translation>1. solis no 4, apgabals: nospiediet Enter vai pārejiet uz lapu, lai ņemtu visu rasējumu, vai noklikšķiniet uz apgabala pirmā stūra cilnē Modelis.</translation>
+    </message>
+    <message>
+        <source>Step 1 of 4, Area: click the area&apos;s opposite corner on the Model tab.</source>
+        <translation>1. solis no 4, apgabals: noklikšķiniet uz apgabala pretējā stūra cilnē Modelis.</translation>
+    </message>
+    <message>
+        <source>Step 1 of 4, Area: type the name of a view of the model space.</source>
+        <translation>1. solis no 4, apgabals: ievadiet modeļa telpas skata nosaukumu.</translation>
+    </message>
+    <message>
+        <source>Step 2 of 4, Sheet: choose the sheet the view goes on, or press Enter for the sheet shown.</source>
+        <translation>2. solis no 4, lapa: izvēlieties lapu, uz kuras novietot skatu, vai nospiediet Enter, lai izmantotu parādīto lapu.</translation>
+    </message>
+    <message>
+        <source>Step 2 of 4, Sheet: choose the new sheet&apos;s size.</source>
+        <translation>2. solis no 4, lapa: izvēlieties jaunās lapas izmēru.</translation>
+    </message>
+    <message>
+        <source>Step 3 of 4, Scale: choose a scale, or Fit to the Sheet.</source>
+        <translation>3. solis no 4, mērogs: izvēlieties mērogu vai Ietilpināt lapā.</translation>
+    </message>
+    <message>
+        <source>Step 4 of 4: click on the sheet to place it (Enter places it fitted to the sheet).</source>
+        <translation>4. solis no 4: noklikšķiniet uz lapas, lai to novietotu (Enter novieto to, ietilpinot lapā).</translation>
+    </message>
+    <message>
+        <source>Step 4 of 4: click on the sheet to place it at %1.</source>
+        <translation>4. solis no 4: noklikšķiniet uz lapas, lai to novietotu mērogā %1.</translation>
+    </message>
+    <message>
+        <source>Model Space View</source>
+        <translation>Modeļa telpas skats</translation>
+    </message>
+    <message>
+        <source>Whole Drawing (Extents)</source>
+        <translation>Viss rasējums (robežas)</translation>
+    </message>
+    <message>
+        <source>Pick on the Model Tab</source>
+        <translation>Izvēlēties cilnē Modelis</translation>
+    </message>
+    <message>
+        <source>What of the model space the view shows</source>
+        <translation>Ko no modeļa telpas rāda skats</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Apgabals</translation>
+    </message>
+    <message>
+        <source>%1 × %2</source>
+        <translation>%1 × %2</translation>
+    </message>
+    <message>
+        <source>Area size</source>
+        <translation>Apgabala izmērs</translation>
+    </message>
+    <message>
+        <source>The sheet the view goes on; its tab opens when placing starts</source>
+        <translation>Lapa, uz kuras tiks novietots skats; tās cilne tiek atvērta, kad sākas novietošana</translation>
+    </message>
+    <message>
+        <source>The new sheet&apos;s size</source>
+        <translation>Jaunās lapas izmērs</translation>
+    </message>
+    <message>
+        <source>Fit to the Frame</source>
+        <translation>Ietilpināt rāmī</translation>
+    </message>
+    <message>
+        <source>Fit to the Sheet</source>
+        <translation>Ietilpināt lapā</translation>
+    </message>
+    <message>
+        <source>The whole drawing fitted into the frame, or the scale it is shown at whole</source>
+        <translation>Viss rasējums, ietilpināts rāmī, vai mērogs, kādā tas tiek rādīts pilnībā</translation>
+    </message>
+    <message>
+        <source>Fitted into the sheet&apos;s free area, or the scale it is placed at</source>
+        <translation>Ietilpināts lapas brīvajā apgabalā vai mērogs, kādā tas tiek novietots</translation>
+    </message>
+    <message>
+        <source>Fitted</source>
+        <translation>Ietilpināts</translation>
+    </message>
+    <message>
+        <source>1. Scale: Fit to the Frame shows the whole drawing in the frame; a scale shows it whole at that scale.
+2. Click two corners of the view&apos;s frame on the sheet.
+Esc cancels.</source>
+        <translation>1. Mērogs: Ietilpināt rāmī rāda visu rasējumu rāmī; mērogs rāda to pilnībā šajā mērogā.
+2. Noklikšķiniet uz lapas, lai norādītu skata rāmja divus stūrus.
+Esc atceļ.</translation>
+    </message>
+    <message>
+        <source>1. Area: the whole drawing, or two corners picked on the Model tab.
+2. Sheet: the sheet the view goes on.
+3. Scale: fitted to the sheet, or a scale from the list.
+4. Click on the sheet to place it.
+Esc cancels.</source>
+        <translation>1. Apgabals: viss rasējums vai divi stūri, kas izvēlēti cilnē Modelis.
+2. Lapa: lapa, uz kuras novieto skatu.
+3. Mērogs: ietilpināts lapā vai mērogs no saraksta.
+4. Noklikšķiniet uz lapas, lai to novietotu.
+Esc atceļ.</translation>
+    </message>
+    <message>
+        <source>Model Space View %1</source>
+        <translation>Modeļa telpas skats %1</translation>
+    </message>
+    <message>
+        <source>The scale the model is shown at in the frame; the frame grows or shrinks with it</source>
+        <translation>Mērogs, kādā modelis tiek rādīts rāmī; rāmis kopā ar to palielinās vai samazinās</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s model space has nothing to fit into the frame.</source>
+        <translation>Rasējuma modeļa telpā nav nekā, ko ietilpināt rāmī.</translation>
+    </message>
+    <message>
+        <source>Display Locked: its scale and the model in it stay as they are.</source>
+        <translation>Rādījums bloķēts: tā mērogs un tajā redzamais modelis paliek nemainīgi.</translation>
+    </message>
+    <message>
+        <source>Drag its handles to resize the frame; double-click inside it to pan and zoom the model.</source>
+        <translation>Velciet tā turus, lai mainītu rāmja izmēru; veiciet dubultklikšķi tā iekšpusē, lai panoramētu un tālummainītu modeli.</translation>
+    </message>
+    <message>
+        <source>Inside the view: the wheel zooms, a drag pans the model (Esc or a click outside ends)</source>
+        <translation>Skata iekšpusē: ritenis tālummaina, vilkšana panoramē modeli (Esc vai klikšķis ārpusē beidz)</translation>
+    </message>
+    <message>
+        <source>Named views</source>
+        <translation>Nosauktie skati</translation>
+    </message>
+    <message>
+        <source>Shows or hides the drawing&apos;s named views</source>
+        <translation>Rāda vai slēpj rasējuma nosauktos skatus</translation>
+    </message>
+    <message>
+        <source>Shows a view on its Model tab or sheet</source>
+        <translation>Rāda skatu tā cilnē Modelis vai lapā</translation>
+    </message>
+    <message>
+        <source>Write Block</source>
+        <translation>Rakstīt bloku</translation>
+    </message>
+    <message>
+        <source>Nothing drawn there: click a line, a circle or a corner drawn on the sheet.</source>
+        <translation>Tur nekas nav uzzīmēts: noklikšķiniet uz lapā uzzīmētas līnijas, apļa vai stūra.</translation>
+    </message>
+    <message>
+        <source>One annotation&apos;s picks are all on one view or all drawn on the sheet: click the view again, or press Esc and start on the sheet.</source>
+        <translation>Vienas anotācijas atlases ir visas vienā skatā vai visas uzzīmētas lapā: vēlreiz noklikšķiniet skatā vai nospiediet Esc un sāciet lapā.</translation>
     </message>
 </context>
 <context>
@@ -88278,6 +92112,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>%1: out of date, as the view it is made from</source>
         <translation>%1: novecojis, jo skats tas ir izgatavots no</translation>
+    </message>
+    <message>
+        <source>%1: its Display State was deleted, it shows what the 3D view shows</source>
+        <translation>%1: tā attēlojuma stāvoklis ir izdzēsts, tas rāda to, ko rāda 3D skats</translation>
     </message>
     <message>
         <source>Hide it on the sheet</source>
@@ -91255,6 +95093,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Noņem %1</translation>
     </message>
     <message>
+        <source>A source was not found: the sketch keeps its definition and nothing was detached. Replace or Detach the failed reference to recover, or put its source back.</source>
+        <translation>Avots nav atrasts: skice patur savu definīciju, un nekas netika atvienots. Lai atjaunotu, izmantojiet Aizvietot vai Atvienot uz nederīgās atsauces, vai atjaunojiet tās avotu.</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;Linked references&lt;/b&gt;&lt;br&gt;A source was not found: the sketch keeps its definition and nothing was detached. Replace or Detach the failed reference to recover, or put its source back.</source>
         <translation>&lt;b&gt;Saistītās atsauces&lt;/b&gt;&lt;br&gt;Avots nav atrasts. Skice patur savu definīciju, un neviena atsauce netika atvienota. Lai atjaunotu skici, aizstājiet vai atvienojiet nederīgo atsauci vai atjaunojiet avotu.</translation>
     </message>
@@ -91338,6 +95180,14 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
         <translation>Nevar izgriezt: %1</translation>
     </message>
     <message>
+        <source>Could not paste: %1</source>
+        <translation>Nevar ielīmēt: %1</translation>
+    </message>
+    <message>
+        <source>The drafting entities on the clipboard have nothing a sketch can hold.</source>
+        <translation>Starpliktuvē esošajos rasēšanas objektos nav nekā, ko skice var saturēt.</translation>
+    </message>
+    <message>
         <source>The clipboard holds no sketch geometry: copy some first (%1).</source>
         <translation>Starpliktuvē nav skices ģeometrijas: vispirms kopējiet kādu (%1).</translation>
     </message>
@@ -91372,6 +95222,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Could not delete: %1</source>
         <translation>Nevar izdzēst: %1</translation>
+    </message>
+    <message>
+        <source>Delete: %1</source>
+        <translation>Dzēst: %1</translation>
     </message>
     <message>
         <source>New geometry is construction geometry (X).</source>
@@ -91452,6 +95306,10 @@ Izrakstoties arī izrakstās no citām Codex programmām uz šī datora, kas izm
     <message>
         <source>Explode Text: %1</source>
         <translation>Teksta izmērs: %1</translation>
+    </message>
+    <message>
+        <source>Coincident: the curves share this point; Delete separates them</source>
+        <translation>Sakritība: līknes koplieto šo punktu; Dzēst tās atdala</translation>
     </message>
     <message>
         <source>%1: %2 and %3 do not take it</source>
@@ -91946,6 +95804,14 @@ Accept saglabā %1 bez tiem; Cancel ņem to atpakaļ.</translation>
         <translation>Konvertēt uz līkni</translation>
     </message>
     <message>
+        <source>Separate Joint</source>
+        <translation>Atdalīt savienojumu</translation>
+    </message>
+    <message>
+        <source>Simplify Spline</source>
+        <translation>Vienkāršot splainu</translation>
+    </message>
+    <message>
         <source>Sketch Step</source>
         <translation>Skices solis</translation>
     </message>
@@ -92140,16 +96006,16 @@ Accept saglabā %1 bez tiem; Cancel ņem to atpakaļ.</translation>
         <translation>Līnijas paplašinājumi</translation>
     </message>
     <message>
-        <source>Rest the pointer on a line to snap onto its extension and to where two such extensions meet</source>
-        <translation>Novietot rādītāju uz līnijas, lai piestiprinātu to pie paplašinājuma un vietā, kur divi šādi paplašinājumi satiekas</translation>
-    </message>
-    <message>
         <source>Point alignment</source>
         <translation>Punktu izlīdzināšana</translation>
     </message>
     <message>
-        <source>Hover over a point, then place a point on its guide to add a Horizontal or Vertical constraint</source>
-        <translation>Pārvietojiet kursoru virs punkta, lai to nofiksētu horizontāli vai vertikāli. Novietojot punktu šādā veidā, starp punktiem tiek pievienots horizontāls vai vertikāls ierobežojums</translation>
+        <source>Rest the pointer on a line to continue it along its slope beyond its ends</source>
+        <translation>Paturiet rādītāju uz līnijas, lai turpinātu to pa tās slīpumu aiz tās galiem</translation>
+    </message>
+    <message>
+        <source>Rest the pointer on a point or a line&apos;s or arc&apos;s midpoint to follow it horizontally or vertically</source>
+        <translation>Paturiet rādītāju uz punkta vai līnijas vai loka viduspunkta, lai sekotu tam horizontāli vai vertikāli</translation>
     </message>
     <message>
         <source>Snap to grid</source>
@@ -92310,6 +96176,18 @@ Accept saglabā %1 bez tiem; Cancel ņem to atpakaļ.</translation>
     <message>
         <source>%1; its corner opens %2</source>
         <translation>%1; tās stūra atveras %2</translation>
+    </message>
+    <message>
+        <source>More Modify commands</source>
+        <translation>Vairāk pārveides komandu</translation>
+    </message>
+    <message>
+        <source>More constraints</source>
+        <translation>Vairāk ierobežojumu</translation>
+    </message>
+    <message>
+        <source>More Create commands</source>
+        <translation>Vairāk izveides komandu</translation>
     </message>
     <message>
         <source>&lt;b&gt;Sketch Palette&lt;/b&gt; &lt;span style=&apos;color:%2&apos;&gt;%1&lt;/span&gt;</source>
@@ -92613,6 +96491,10 @@ Accept saglabā %1 bez tiem; Cancel ņem to atpakaļ.</translation>
     <message>
         <source>Only on this computer</source>
         <translation>Tikai šajā datorā</translation>
+    </message>
+    <message>
+        <source>Remote: %1</source>
+        <translation>Tālvadība: %1</translation>
     </message>
 </context>
 </TS>

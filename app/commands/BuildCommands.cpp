@@ -375,6 +375,18 @@ struct Shared {
     }
     return std::nullopt;
   }
+  // The occurrence paths that place these components (mitcad#5579: a
+  // frame's profiles, previewed where they are).
+  QStringList pathsOf(const QStringList& placed) const {
+    const std::lock_guard<std::mutex> lock(mutex);
+    QStringList paths;
+    for (auto it = components.cbegin(); it != components.cend(); ++it) {
+      if (placed.contains(it.value())) {
+        paths << it.key();
+      }
+    }
+    return paths;
+  }
 
   // Reads the junctions and the design's parts again (a command starts, a
   // part was placed or connected).
@@ -446,7 +458,44 @@ const QString kSearch = QStringLiteral("search");
 const QString kSystem = QStringLiteral("system");
 const QString kPart = QStringLiteral("part");
 
+// Profile's Custom Sketch Profile (mitcad#5762, GitHub #1807; app/COMMANDS.md,
+// "Profile: Custom Sketch Profile"): a closed region of a sketch of the
+// design is the section instead of the Component, one of the two at a time;
+// no library needed. Its pick is Section's own, apart from Place On and
+// Lines.
+const QString kSketchSection = QStringLiteral("sketch_section");
+const QString kSectionPick = QStringLiteral("section_pick");
+
+// Custom Sketch Profile is on and no region is picked yet.
+bool waitsForSection(const CommandState& state) {
+  return state.checked(kSketchSection) && state.items(kSectionPick).isEmpty();
+}
+
+QString sectionAskText() { return QObject::tr("Click a closed sketch region: the profile's section."); }
+
+// The picked region as the part placed: a profile cut to length, 1000 mm
+// unless a length is typed (the model makes its source, build_place's
+// `part.section`).
+bool sectionPart(const CommandState& state, Part& part) {
+  const Selection& picked = state.items(kSectionPick);
+  if (picked.isEmpty() || picked.first().kind != SelectKind::Profile) {
+    return false;
+  }
+  const SelectionItem& region = picked.first();
+  part = Part();
+  part.key = QStringLiteral("section:%1|%2").arg(region.owner, region.name);
+  part.name = QObject::tr("Custom sketch profile");
+  part.section = {{QStringLiteral("sketch"), region.owner}, {QStringLiteral("region"), region.name}};
+  part.build = {{QStringLiteral("role"), QStringLiteral("profile")},
+                {QStringLiteral("length"), QJsonObject{{QStringLiteral("parameter"), QStringLiteral("L")},
+                                                       {QStringLiteral("default"), QStringLiteral("1000 mm")}}}};
+  return true;
+}
+
 bool chosenPart(const Shared& shared, const CommandState& state, Part& part) {
+  if (state.checked(kSketchSection)) {
+    return sectionPart(state, part);
+  }
   return shared.catalog.find(state.choice(kPart), part);
 }
 
@@ -875,6 +924,12 @@ QString noPartsText(const Shared& shared, const QString& role) {
     text += QLatin1Char(' ') + problem;
   }
   return text;
+}
+
+// Profile's: the region still to pick while Custom Sketch Profile is on
+// (mitcad#5762), else noPartsText().
+QString noPartsText(const Shared& shared, const QString& role, const CommandState& state) {
+  return state.checked(kSketchSection) ? sectionAskText() : noPartsText(shared, role);
 }
 
 // --- Placing a part (Profile, Linear Component)
@@ -1910,7 +1965,12 @@ Inspection inspectPlacement(const SharedPtr& shared, const QString& role, const 
   Inspection result;
   Part part;
   if (!chosenPart(*shared, state, part)) {
-    result.error = noPartsText(*shared, role);
+    result.error = noPartsText(*shared, role, state);
+    // A wait for the section's region, not a failure (mitcad#5762).
+    if (waitsForSection(state)) {
+      result.asks = true;
+      result.viewHint = QObject::tr("Click a closed sketch region");
+    }
     shared->clearPreview();
     return result;
   }
@@ -2689,7 +2749,11 @@ bool placeNow(Shared& shared, DocumentHost& host, const QString& role, const Par
   state.setObject(kHoverPick, {});
   state.setObject(kEndPick, {});
   state.setChecked(kOffsetTyped, false);
-  shared.lastPart.insert(role, part.key);
+  // A sketch's section (mitcad#5762) is no catalog part to start with next
+  // time; the region stays picked for the next one.
+  if (part.section.isEmpty()) {
+    shared.lastPart.insert(role, part.key);
+  }
   if (role == QStringLiteral("timber")) {
     shared.timber.part = part.key; // mitcad#485
   }
@@ -2828,6 +2892,40 @@ CommandDef placeCommand(const SharedPtr& shared, DocumentHost& host, const QStri
   };
   def.inputs = pickerInputs(shared, role);
   if (profile) {
+    // Custom Sketch Profile (mitcad#5762) right below Component: on, a
+    // closed region of a sketch is the section and Component stays shown
+    // but off, so one source is active at a time.
+    for (InputDef& input : def.inputs) {
+      if (input.id == kPart) {
+        input.enabled = [](const CommandState& state) { return !state.checked(kSketchSection); };
+      }
+    }
+    def.inputs.append(
+        checkInput(kSketchSection, QObject::tr("Custom Sketch Profile"), false)
+            .withTooltip(QObject::tr("Uses a closed region of a sketch in this design as the section, instead of a "
+                                     "library component"))
+            .withOnChange([shared](CommandState& state, const CommandContext& context) {
+              qInfo().noquote() << QStringLiteral("BUILD profile: Custom Sketch Profile %1")
+                                       .arg(state.checked(kSketchSection) ? QStringLiteral("on")
+                                                                          : QStringLiteral("off"));
+              followPart(*shared, state, context);
+            }));
+    InputDef sectionPick =
+        selectionInput(kSectionPick, QObject::tr("Section"), SelectKind::Profile, 1, 1)
+            .withVisible([](const CommandState& state) { return state.checked(kSketchSection); })
+            .withOnPick(
+                [](const SelectionItem& item, CommandState&, const CommandContext&) {
+                  qInfo().noquote() << QStringLiteral("BUILD profile section: %1 picked").arg(item.logDescription());
+                },
+                false)
+            .withOnChange([shared](CommandState& state, const CommandContext& context) {
+              followPart(*shared, state, context);
+            })
+            .withTooltip(QObject::tr("The closed sketch region, with its holes, that is the profile's section"));
+    // Not Profile's first selection: a face or a plane selected before the
+    // command is still where the part goes (Place On).
+    sectionPick.notPrimary = true;
+    def.inputs.append(sectionPick);
     // Method (mitcad#1965): by clicks, or along sketch lines.
     def.inputs.append(choiceInput(kProfileHow, QObject::tr("Method"), kProfileHows, kByClicks)
                           .withTooltip(QObject::tr("Where the profiles go: by clicks, or one along each sketch line")));
@@ -2887,7 +2985,7 @@ CommandDef placeCommand(const SharedPtr& shared, DocumentHost& host, const QStri
     }
     Part part;
     if (!chosenPart(*shared, state, part)) {
-      host.showStatus(noPartsText(*shared, role), NoticeLevel::Error);
+      host.showStatus(noPartsText(*shared, role, state), NoticeLevel::Error);
       return false;
     }
     // Enter (or Place) before the click on a chosen plane: at the plane's
@@ -3768,7 +3866,8 @@ Inspection inspectLines(const SharedPtr& shared, const CommandState& state, cons
   Inspection result;
   Part part;
   if (!chosenPart(*shared, state, part)) {
-    result.error = noPartsText(*shared, QStringLiteral("profile"));
+    result.error = noPartsText(*shared, QStringLiteral("profile"), state);
+    result.asks = waitsForSection(state); // a wait for the region (mitcad#5762)
     return result;
   }
   const build::Host host = build::buildHost(context);
@@ -3874,7 +3973,7 @@ Inspection inspectLines(const SharedPtr& shared, const CommandState& state, cons
 bool placeLines(const SharedPtr& shared, DocumentHost& host, CommandState& state, const CommandContext& context) {
   Part part;
   if (!chosenPart(*shared, state, part)) {
-    host.showStatus(noPartsText(*shared, QStringLiteral("profile")), NoticeLevel::Error);
+    host.showStatus(noPartsText(*shared, QStringLiteral("profile"), state), NoticeLevel::Error);
     return false;
   }
   const LinesPlacement placed = linesPlacement(state, context, part);
@@ -4441,8 +4540,11 @@ QVector<InputDef> woodInputs(const SharedPtr& shared, const QString& command,
   };
 }
 
-// The lead of the frame a BUILD part is a member of (empty: none).
-QString frameLeadOf(const BuildPart& part) { return str(part.raw, "frame"); }
+// The lead of the timber frame a BUILD part is a member of (empty: none). A
+// frame along sketch lines' profiles (mitcad#5579) are Profile Frame's.
+QString frameLeadOf(const BuildPart& part) {
+  return str(part.raw, "frame_kind") == QStringLiteral("lines") ? QString() : str(part.raw, "frame");
+}
 
 // A frame's definition as its lead's record keeps it.
 QJsonObject frameDefinition(const BuildPart& lead) {
@@ -6450,6 +6552,269 @@ CommandDef frameCommand(const SharedPtr& shared, DocumentHost& host, const Comma
     logJointsByComponent(model);
     shared->refreshDesign(model);
     return true;
+  };
+  return def;
+}
+
+// --- A frame along sketch lines edited as one (mitcad#5579; app/COMMANDS.md,
+// "Profile Frame")
+//
+// Profile's Along sketch lines makes its profiles one frame: a component of
+// its own and one folded timeline group. Profile Frame picks a profile of
+// such a frame (or starts from its timeline group's Edit Frame) and gives
+// every profile of the frame the Component and Size chosen (build_edit with
+// `set`), previewed where they would be (the command applied and taken
+// back); one undo step. One profile's row stays Derived Component's.
+
+const QString kLineFrameCommand = QStringLiteral("build.line_frame");
+const QString kLineFrameMember = QStringLiteral("frame_member");
+const QString kLineFrameSize = QStringLiteral("frame_size");
+const QString kLineFrameStart = QStringLiteral("frame_start");
+const QString kLineFrameRole = QStringLiteral("profile");
+
+// Whether a BUILD part is a profile of a frame along sketch lines.
+bool inLineFrame(const BuildPart& part) { return str(part.raw, "frame_kind") == QStringLiteral("lines"); }
+
+// The lead of the frame along sketch lines the profile an occurrence path
+// places is in.
+std::optional<BuildPart> lineFrameAt(const Shared& shared, const QString& occurrence) {
+  const std::optional<BuildPart> picked = shared.partAt(occurrence);
+  const QString lead = picked && inLineFrame(*picked) ? str(picked->raw, "frame") : QString();
+  if (lead.isEmpty()) {
+    return std::nullopt;
+  }
+  for (const BuildPart& part : shared.designParts()) {
+    if (part.component == lead) {
+      return part;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<BuildPart> lineFrameOfPick(const Shared& shared, const CommandState& state) {
+  const Selection& items = state.items(kLineFrameMember);
+  return items.isEmpty() ? std::nullopt : lineFrameAt(shared, items.first().occurrence);
+}
+
+// The profiles of the frame `lead` leads, in the order of their lines.
+QVector<BuildPart> lineFrameMembers(const Shared& shared, const BuildPart& lead) {
+  QVector<BuildPart> members;
+  for (const BuildPart& part : shared.designParts()) {
+    if (str(part.raw, "frame") == lead.component) {
+      members.append(part);
+    }
+  }
+  return members;
+}
+
+// Whether two catalog parts are rows of one component.
+bool sameComponent(const Part& a, const Part& b) {
+  return (!a.source.isEmpty() && a.source == b.source) ||
+         (!a.component.isEmpty() && a.library == b.library && a.component == b.component);
+}
+
+// The rows of the component chosen, as the Size choice lists them.
+Choices lineFrameSizes(const Shared& shared, const CommandState& state) {
+  Choices sizes;
+  Part chosen;
+  if (!chosenPart(shared, state, chosen)) {
+    return sizes;
+  }
+  QStringList seen;
+  for (const Part& part : shared.catalog.parts(kLineFrameRole)) {
+    if (sameComponent(part, chosen) && !part.config.isEmpty() && !seen.contains(part.config)) {
+      seen << part.config;
+      sizes.append({part.config, part.lessCommon() ? QObject::tr("%1 (less common)").arg(part.config) : part.config});
+    }
+  }
+  const QJsonObject start = state.object(kLineFrameStart);
+  const QJsonValue rows = start.value(QStringLiteral("rows"));
+  if (chosen.source.isEmpty() || chosen.source != str(start, "source") || !rows.isArray()) {
+    return sizes;
+  }
+  // Changes to the same component use the saved source's rows. Keep the
+  // picker labels for rows that also exist in the current catalog.
+  Choices pinned;
+  for (const QJsonValue& row : rows.toArray()) {
+    const QString name = row.toString();
+    const auto listed = std::find_if(sizes.cbegin(), sizes.cend(), [&name](const auto& option) {
+      return option.first == name;
+    });
+    pinned.append({name, listed == sizes.cend() ? name : listed->second});
+  }
+  return pinned;
+}
+
+// The Component and the Size the frame's lead is made in, as the panel's
+// values.
+void followLineFrame(const Shared& shared, CommandState& state, const CommandContext& context) {
+  const std::optional<BuildPart> lead = lineFrameOfPick(shared, state);
+  if (!lead) {
+    state.setObject(kLineFrameStart, {});
+    return;
+  }
+  // The catalog can list a newer version of this component. Use the
+  // configurations from the placed profile's saved source.
+  QJsonObject configure;
+  try {
+    configure = context.queryObject({{QStringLiteral("query"), QStringLiteral("configure")},
+                                     {QStringLiteral("component"), lead->component}});
+  } catch (const std::exception& error) {
+    qWarning().noquote() << QStringLiteral("BUILD profile frame %1: its rows not read: %2")
+                               .arg(lead->component, errorText(error));
+  }
+  const QString size = lead->config.isEmpty() ? str(configure, "default_row") : lead->config;
+  state.setObject(kLineFrameStart, {{QStringLiteral("source"), lead->source},
+                                    {QStringLiteral("size"), size},
+                                    {QStringLiteral("rows"), configure.value(QStringLiteral("rows"))}});
+  const QVector<Part> parts = shared.catalog.parts(kLineFrameRole);
+  QString any;
+  QString key;
+  for (const Part& part : parts) {
+    if (part.source.isEmpty() || part.source != lead->source) {
+      continue;
+    }
+    if (any.isEmpty()) {
+      any = part.key;
+    }
+    if (part.config == size) {
+      key = part.key;
+      break;
+    }
+  }
+  if (key.isEmpty()) {
+    key = any;
+  }
+  state.setChoice(kPart, key);
+  state.setChoice(kLineFrameSize, size);
+  qInfo().noquote() << QStringLiteral("BUILD profile frame %1: %2 profile(s) of %3")
+                           .arg(str(lead->raw, "frame_name"))
+                           .arg(lineFrameMembers(shared, *lead).size())
+                           .arg(lead->designation.isEmpty() ? lead->shownName() : lead->designation);
+}
+
+CommandDef lineFrameCommand(const SharedPtr& shared, const CommandContext& context) {
+  CommandDef def;
+  def.id = kLineFrameCommand;
+  def.name = QObject::tr("Profile Frame");
+  // Under its button one word, the frame's profiles it changes: the name
+  // (and two words) are too wide there in some languages.
+  def.shortLabel = QCoreApplication::translate("RibbonLabel", "Profiles");
+  def.icon = QStringLiteral("build-profile");
+  def.tooltip = QObject::tr("Changes the component and size of every profile of a frame along sketch lines");
+  def.keywords = {QStringLiteral("frame"), QStringLiteral("weldment"), QStringLiteral("profile"),
+                  QStringLiteral("tube"),  QStringLiteral("size"),     QStringLiteral("swap"),
+                  QStringLiteral("build")};
+  def.okLabel = QObject::tr("Change");
+  // The view's context menu offers it for a frame's profiles only.
+  def.offeredFor = [&context](const Selection& selection) {
+    return !selection.isEmpty() && std::all_of(selection.begin(), selection.end(), [&context](const SelectionItem& item) {
+      const std::optional<BuildPart> part = build::partOf(item, context);
+      return part && inLineFrame(*part);
+    });
+  };
+  QVector<InputDef> picker = pickerInputs(shared, kLineFrameRole, kLineFrameCommand);
+  // Another component chosen: its own row is the Size.
+  InputDef& component = picker.last();
+  component.label = QObject::tr("Component");
+  component.tooltip = QObject::tr("The component every profile of the frame is made of; a click (or Enter) opens "
+                                  "the component picker");
+  const auto chosen = component.onChange;
+  component.onChange = [shared, chosen](CommandState& state, const CommandContext& model) {
+    if (chosen) {
+      chosen(state, model);
+    }
+    Part part;
+    if (chosenPart(*shared, state, part)) {
+      state.setChoice(kLineFrameSize, part.config);
+    }
+  };
+  def.inputs = {
+      memberInput(kLineFrameMember, QObject::tr("Frame"), 1, 1)
+          .withOnPick([shared](const SelectionItem&, CommandState& state, const CommandContext& model) {
+            shared->refreshDesign(model);
+            followLineFrame(*shared, state, model);
+          },
+                      false)
+          .withTooltip(QObject::tr("A profile of the frame along sketch lines")),
+  };
+  def.inputs += picker;
+  def.inputs.append(choiceInput(kLineFrameSize, QObject::tr("Size"), {}, QString())
+                        .withChoices([shared](const CommandState& state) { return lineFrameSizes(*shared, state); })
+                        .withTooltip(QObject::tr("The profiles' size: every profile of the frame is made in it")));
+  def.enabled = [&context] {
+    const QVector<BuildPart> parts = build::buildParts(context);
+    return std::any_of(parts.begin(), parts.end(), [](const BuildPart& part) { return inLineFrame(part); });
+  };
+  // A profile selected before it (the view's context menu, the timeline
+  // group's Edit Frame) is its Frame.
+  def.preselect = [shared](const Selection& selection, CommandState& state, const CommandContext& model) {
+    shared->refreshDesign(model);
+    Selection items;
+    for (const SelectionItem& item : selection) {
+      if (lineFrameAt(*shared, item.occurrence)) {
+        items.append(item);
+        break;
+      }
+    }
+    state.setItems(kLineFrameMember, items);
+  };
+  def.init = [shared](CommandState& state, const CommandContext& model) {
+    shared->refreshDesign(model);
+    shared->catalog.refresh(kLineFrameRole, model);
+    followLineFrame(*shared, state, model);
+  };
+  def.ended = pickerEnded(shared, def.id);
+  // build_edit with `set` of the frame's lead, previewed where the
+  // profiles would be (mitcad#4606's model commands, applied and taken
+  // back): one undo step.
+  def.modelCommand = true;
+  def.previewModelCommands = true;
+  def.previewModelOccurrences = [shared](const CommandState& state) {
+    const std::optional<BuildPart> lead = lineFrameOfPick(*shared, state);
+    QStringList members;
+    if (lead) {
+      for (const BuildPart& member : lineFrameMembers(*shared, *lead)) {
+        members << member.component;
+      }
+    }
+    return shared->pathsOf(members);
+  };
+  def.build = [shared](const CommandState& state, const CommandContext&) {
+    const std::optional<BuildPart> lead = lineFrameOfPick(*shared, state);
+    if (!lead) {
+      return Built::failure(QObject::tr("Pick a profile of a frame along sketch lines."), kLineFrameMember);
+    }
+    Part part;
+    if (!chosenPart(*shared, state, part)) {
+      return Built::failure(QObject::tr("Choose the component the frame's profiles are made of."), kPart);
+    }
+    const QString size = state.choice(kLineFrameSize);
+    const QString config = size.isEmpty() ? part.config : size;
+    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("build_edit")},
+                        {QStringLiteral("component"), lead->component},
+                        {QStringLiteral("set"), true}};
+    if (!part.source.isEmpty() && part.source == lead->source) {
+      // The same component: its row, the profiles' option values kept.
+      if (size.isEmpty() || size == str(state.object(kLineFrameStart), "size")) {
+        return Built::failure(QObject::tr("The frame's profiles are of this component and size: choose another."),
+                              kPart);
+      }
+      command.insert(QStringLiteral("config"), config);
+    } else {
+      QJsonObject ref = part.ref();
+      ref.remove(QStringLiteral("config"));
+      if (!config.isEmpty()) {
+        ref.insert(QStringLiteral("config"), config);
+      }
+      command.insert(QStringLiteral("part"), ref);
+    }
+    qInfo().noquote() << QStringLiteral("BUILD profile frame %1: %2 profile(s) become %3%4")
+                             .arg(str(lead->raw, "frame_name"))
+                             .arg(lineFrameMembers(*shared, *lead).size())
+                             .arg(part.name, config.isEmpty() ? QString() : QStringLiteral(" ") + config);
+    return Built::of({{QStringLiteral("commands"), QJsonArray{command}},
+                      {QStringLiteral("label"), QStringLiteral("Profile Frame")}});
   };
   return def;
 }
@@ -9132,6 +9497,9 @@ void registerBuildCommands(CommandRegistry& registry, const CommandContext& cont
   // OUTPUT: Add Purchased Item…, a row of the Bill of Materials for
   // something bought but not modeled (mitcad#5005).
   registry.add(build::purchasedItemCommand(host, window));
+  // MODIFY: Profile Frame, every profile of a frame along sketch lines made
+  // of another component or size (mitcad#5579).
+  registry.add(lineFrameCommand(shared, context));
 }
 
 } // namespace mitcad

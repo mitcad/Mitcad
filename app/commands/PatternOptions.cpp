@@ -143,6 +143,10 @@ QString patternOptionsText(const QJsonObject& def) {
     if (def.contains(QStringLiteral("boundary"))) {
       directions << QStringLiteral("inside a boundary");
     }
+    // Scale Across the Pattern Only (mitcad#5710).
+    if (scalesAcrossPatternOnly(def)) {
+      directions << QStringLiteral("sized across the pattern only");
+    }
     return directions.join(QStringLiteral("; ")) + overrideWords(def);
   }
   if (type == QStringLiteral("circular_pattern")) {
@@ -191,6 +195,16 @@ void setPatternOperation(QJsonObject& def, const QString& objectType, const QStr
   } else {
     def.remove(QStringLiteral("combine"));
   }
+}
+
+InputDef patternOperationInput(const QString& tooltip) {
+  return choiceInput(QStringLiteral("operation"), QObject::tr("Operation"),
+                     {{newBodyOperation(), QStringLiteral("New Body")}, {joinOperation(), QStringLiteral("Join")}},
+                     newBodyOperation())
+      .withTooltip(tooltip)
+      .withVisible([](const CommandState& state) {
+        return state.choice(QStringLiteral("object_type")) == QStringLiteral("bodies");
+      });
 }
 
 void loadCellNames(const QJsonObject& feature, CommandState& state) {
@@ -339,6 +353,18 @@ QString toggledNumbers(const QString& text, int element) {
     texts << QString::number(number);
   }
   return texts.join(QStringLiteral(", "));
+}
+
+bool scalesAcrossPatternOnly(const QJsonObject& def) {
+  return def.value(QStringLiteral("size_step_mode")).toString() == QStringLiteral("in_plane");
+}
+
+void setSizeStepMode(QJsonObject& def, bool inPlane) {
+  if (inPlane) {
+    def.insert(QStringLiteral("size_step_mode"), QStringLiteral("in_plane"));
+  } else {
+    def.remove(QStringLiteral("size_step_mode"));
+  }
 }
 
 } // namespace mitcad::cmd

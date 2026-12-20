@@ -196,7 +196,7 @@ wait-log '^Last design closed: Start page$' 30
 # Opened from the Start page, the design comes into the same window.
 mark
 open-file '${MITCAD_TEST_WORK}/fillet-chamfer-bodies.mitcad'
-wait-log '^Design shown again after the last design closed$' 30
+wait-log '^Design shown from the Start page$' 30
 wait-idle 60
 expect-model-text '{"query":"feature","uid":"F3"}' 'def.body' '^F1[.]b0$'
 expect-model-text '{"query":"feature","uid":"F4"}' 'def.body' '^F2[.]b0$'

@@ -25,7 +25,9 @@ $output = Ui-Run $Cli @('run', (Join-Path $PSScriptRoot 'ui-scripts/movement-lev
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli design: $($output -join ' / ')" }
 if (-not (Test-Path $design)) { Ui-Fail 'the design was not made' }
 
-$env:MITCAD_TEST_WORK = $work
+# Forward slashes: the file dialog's chosen path, which the app logs
+# ("Open Read-Only: ..."), has them on Windows too.
+$env:MITCAD_TEST_WORK = $work -replace '\\', '/'
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/movement-levels.mitcad-ui'
 Ui-StartApp 'movement-levels' @('--ui=qt', '--no-mcp', '--open', $design)

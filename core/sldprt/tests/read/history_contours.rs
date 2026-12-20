@@ -11,7 +11,11 @@
 //! nothing to cut (the second fell back, the third was skipped). Each now
 //! takes the regions its instance node lists: the border band (the outer
 //! outline less the inner one), the logo (its outline less its 31
-//! islands) and the 23 letters (each with its counters).
+//! islands) and the 23 letters (each with its counters). The plate's own
+//! extrusion lists one contour, an outline of five curves of its own,
+//! which goes to the replay to be checked against the stored bodies
+//! (mitcad#5499). The contours each cut lists besides its regions go to the
+//! replay too, as the regions they bound (mitcad#5769).
 
 use std::path::{Path, PathBuf};
 
@@ -122,6 +126,33 @@ fn a_shared_sketch_s_three_cuts_take_the_regions_they_list() {
     // The border band: the outer outline (35 curves) less the inner one
     // (27 curves).
     assert_eq!(loops(item("Cut-Extrude1")), [vec![35, 27]], "{id}");
+    // The plate (mitcad#5499): its first use of the sketch lists one
+    // contour, an outline of five curves of its own (none of them a curve
+    // of the band's loops), whole (no hole), which goes to the replay to be
+    // taken where the stored bodies agree (`_profile_listed_check`); the
+    // choice by the stored bodies stays for where they do not.
+    let plate = &item("Boss-Extrude1")["detail"];
+    assert_eq!(plate["_profile_by_stored_bodies"], true, "{id}");
+    let check = &plate["_profile_listed_check"];
+    assert_eq!(check["kind"], "contours", "{id}: {check}");
+    let listed = check["value"].as_array().expect("the contours' regions");
+    assert_eq!(listed.len(), 1, "{id}: {check}");
+    let outline = listed[0]["loops"].as_array().expect("its loops");
+    assert_eq!(outline.len(), 1, "{id}: one outline, no hole: {check}");
+    let curves = |l: &Value| -> std::collections::BTreeSet<u64> {
+        l["curves"]
+            .as_array()
+            .expect("a loop's curves")
+            .iter()
+            .filter_map(|c| c["primary"].as_u64())
+            .collect()
+    };
+    let own = curves(&outline[0]);
+    assert_eq!(own.len(), 5, "{id}: {check}");
+    let band = &item("Cut-Extrude1")["detail"]["_f3d_profile_loops"][0]["loops"];
+    for l in band.as_array().expect("the band's loops") {
+        assert!(curves(l).is_disjoint(&own), "{id}: {check}");
+    }
     // The logo: its outline (20 curves) less its 31 islands.
     let logo = loops(item("Cut-Extrude3"));
     assert_eq!(logo.len(), 1, "{id}");
@@ -136,4 +167,31 @@ fn a_shared_sketch_s_three_cuts_take_the_regions_they_list() {
         ],
         "{id}"
     );
+    // The contours each cut's chooser lists besides its regions
+    // (mitcad#5769), as the regions they bound, for the replay to add where
+    // the stored bodies agree with them: the band cut's outer outline
+    // whole (35 curves), the logo cut's one contour (5 curves), and the
+    // letters cut's three (52, 40 and 36 curves), the three regions it
+    // empties besides its letters.
+    for (name, outlines) in [
+        ("Cut-Extrude1", vec![35]),
+        ("Cut-Extrude3", vec![5]),
+        ("Cut-Extrude4", vec![36, 40, 52]),
+    ] {
+        let detail = &item(name)["detail"];
+        assert_eq!(
+            detail["_profile_listed_contours_besides"],
+            outlines.len(),
+            "{id} {name}"
+        );
+        let contours = detail["_profile_listed_contours"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{id} {name}: no contours' regions: {detail}"));
+        let mut outer: Vec<usize> = contours
+            .iter()
+            .map(|p| p["loops"][0]["curves"].as_array().map_or(0, Vec::len))
+            .collect();
+        outer.sort_unstable();
+        assert_eq!(outer, outlines, "{id} {name}");
+    }
 }

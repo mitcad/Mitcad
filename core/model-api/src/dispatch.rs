@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 68];
+    fn command_families() -> [CommandFamily<K>; 95];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 68] {
+    fn command_families() -> [CommandFamily<K>; 95] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -702,6 +702,242 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                 prefix: None,
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
                     super::movement_levels::run(doc, parse(value, "command")?)
+                },
+            },
+            // 2D drafting in a drawing's spaces (mitcad#4734, `drafting.rs`).
+            CommandFamily {
+                names: super::drafting::DraftingCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting::run(doc, parse(value, "command")?)
+                },
+            },
+            // The drafting command line on a drawing's spaces (mitcad#4735,
+            // `drafting_line.rs`).
+            CommandFamily {
+                names: super::drafting_line::DraftingLineCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_line::run(doc, parse(value, "command")?)
+                },
+            },
+            // A DXF file's 2D content as a drawing (mitcad#4736,
+            // `drafting_dxf.rs`).
+            CommandFamily {
+                names: super::drafting_dxf::DraftingDxfCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_dxf::run(doc, parse(value, "command")?)
+                },
+            },
+            // A drawing's snaps and tracking (mitcad#4738,
+            // `drafting_snap.rs`).
+            CommandFamily {
+                names: super::drafting_snap::DraftingSnapCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_snap::run(doc, parse(value, "command")?)
+                },
+            },
+            // Layers and the Properties palette of 2D drafting (mitcad#4743,
+            // `drafting_layers.rs`).
+            CommandFamily {
+                names: super::drafting_layers::DraftingLayerCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_layers::run(doc, parse(value, "command")?)
+                },
+            },
+            // Selection in a drawing's spaces (mitcad#4739,
+            // `drafting_select.rs`).
+            CommandFamily {
+                names: super::drafting_select::DraftingSelectCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_select::run(doc, parse(value, "command")?)
+                },
+            },
+            // Text styles of 2D drafting (mitcad#4744, `drafting_text.rs`).
+            CommandFamily {
+                names: super::drafting_text::DraftingTextCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_text::run(doc, parse(value, "command")?)
+                },
+            },
+            // Blocks of 2D drafting (mitcad#4747, `drafting_blocks.rs`).
+            CommandFamily {
+                names: super::drafting_blocks::DraftingBlockCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_blocks::run(doc, parse(value, "command")?)
+                },
+            },
+            // The drafting clipboard (mitcad#4750, `drafting_clip.rs`).
+            CommandFamily {
+                names: super::drafting_clip::DraftingClipCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_clip::run(doc, parse(value, "command")?)
+                },
+            },
+            // Annotation scaling of 2D drafting (mitcad#4901,
+            // `drafting_annotation.rs`).
+            CommandFamily {
+                names: super::drafting_annotation::DraftingAnnotationCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_annotation::run(doc, parse(value, "command")?)
+                },
+            },
+            // The font folders and font map of 2D drafting's shape fonts
+            // (mitcad#4903, `drafting_fonts.rs`).
+            CommandFamily {
+                names: super::drafting_fonts::DraftingFontCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_fonts::run(doc, parse(value, "command")?)
+                },
+            },
+            // Plotting of 2D drafting: a sheet's plot settings and plot
+            // style tables (mitcad#4749, `drafting_plot.rs`).
+            CommandFamily {
+                names: super::drafting_plot::DraftingPlotCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_plot::run(doc, parse(value, "command")?)
+                },
+            },
+            // A dimension style's own variables in 2D drafting
+            // (mitcad#5031, `drafting_dim_styles.rs`).
+            CommandFamily {
+                names: super::drafting_dim_styles::DraftingDimStyleCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_dim_styles::run(doc, parse(value, "command")?)
+                },
+            },
+            // A `.dwg` drawing's 2D content as a drawing (mitcad#4752,
+            // `drafting_dwg.rs`).
+            CommandFamily {
+                names: super::drafting_dwg::DraftingDwgCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_dwg::run(doc, parse(value, "command")?)
+                },
+            },
+            // Optional constraints of 2D drafting (mitcad#4753,
+            // `drafting_constraints.rs`).
+            CommandFamily {
+                names: super::drafting_constraints::DraftingConstraintCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_constraints::run(doc, parse(value, "command")?)
+                },
+            },
+            // Sketch interop of 2D drafting (mitcad#4754,
+            // `drafting_sketch.rs`).
+            CommandFamily {
+                names: super::drafting_sketch::DraftingSketchCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_sketch::run(doc, parse(value, "command")?)
+                },
+            },
+            // External references of 2D drafting (mitcad#4755,
+            // `drafting_xref.rs`).
+            CommandFamily {
+                names: super::drafting_xref::DraftingXrefCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_xref::run(doc, parse(value, "command")?)
+                },
+            },
+            // Purge, Audit and Overkill of 2D drafting (mitcad#4757,
+            // `drafting_purge.rs`).
+            CommandFamily {
+                names: super::drafting_purge::DraftingPurgeCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_purge::run(doc, parse(value, "command")?)
+                },
+            },
+            // A dynamic block reference's values of 2D drafting
+            // (mitcad#5191, `drafting_dynamic.rs`).
+            CommandFamily {
+                names: super::drafting_dynamic::DraftingDynamicCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_dynamic::run(doc, parse(value, "command")?)
+                },
+            },
+            // Regions of 2D drafting (mitcad#5218, `drafting_region.rs`).
+            CommandFamily {
+                names: super::drafting_region::DraftingRegionCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_region::run(doc, parse(value, "command")?)
+                },
+            },
+            // Raster images and PDF underlays of 2D drafting (mitcad#5219,
+            // `drafting_images.rs`).
+            CommandFamily {
+                names: super::drafting_images::DraftingImageCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_images::run(doc, parse(value, "command")?)
+                },
+            },
+            // Edit Spline of 2D drafting (mitcad#5220,
+            // `drafting_spline.rs`).
+            CommandFamily {
+                names: super::drafting_spline::DraftingSplineCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_spline::run(doc, parse(value, "command")?)
+                },
+            },
+            // Edit Polyline of 2D drafting (mitcad#5221,
+            // `drafting_pedit.rs`).
+            CommandFamily {
+                names: super::drafting_pedit::DraftingPeditCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_pedit::run(doc, parse(value, "command")?)
+                },
+            },
+            // External references clipped, opened and edited in place in 2D
+            // drafting (mitcad#5215, `drafting_xref_edit.rs`).
+            CommandFamily {
+                names: super::drafting_xref_edit::DraftingXrefEditCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_xref_edit::run(doc, parse(value, "command")?)
+                },
+            },
+            // Named views of 2D drafting (mitcad#5226, `drafting_views.rs`).
+            CommandFamily {
+                names: super::drafting_views::DraftingViewsCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_views::run(doc, parse(value, "command")?)
+                },
+            },
+            // The model space put on a sheet (mitcad#5584,
+            // `drafting_viewports.rs`).
+            CommandFamily {
+                names: super::drafting_viewports::DraftingViewportCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::drafting_viewports::run(doc, parse(value, "command")?)
+                },
+            },
+            // Display States (mitcad#5530, `display_states.rs`).
+            CommandFamily {
+                names: super::display_states::DisplayStateCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::display_states::run(doc, parse(value, "command")?)
                 },
             },
         ]

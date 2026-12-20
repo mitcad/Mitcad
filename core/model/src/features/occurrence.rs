@@ -19,7 +19,7 @@ use std::marker::PhantomData;
 use serde::{Deserialize, Serialize};
 
 use super::mapping::map_params;
-use super::moves::{MoveSpec, check_bodies};
+use super::moves::{MoveSpec, Moving, check_bodies};
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath,
     PlacementChange, References,
@@ -169,9 +169,11 @@ impl FeatureInfo for MoveOccurrenceDef {
 
 impl<K: Kernel> Evaluate<K> for MoveOccurrenceDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        let transform = self
-            .transform
-            .resolve(ctx, self.parent_occurrence.as_ref())?;
+        let transform = self.transform.resolve(
+            ctx,
+            self.parent_occurrence.as_ref(),
+            Moving::Occurrences(&self.occurrences),
+        )?;
         if !transform.is_rigid() {
             return Err("an occurrence moves only by a rotation and a translation".to_owned());
         }

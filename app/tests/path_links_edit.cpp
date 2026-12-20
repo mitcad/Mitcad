@@ -6,7 +6,9 @@
 // component's own curves and edges write none. An edited Loft puts the
 // picks back where their links were made, so that it is written again as
 // saved. An edited Sweep whose auxiliary curve (a frame the panel keeps
-// without showing) is another component's keeps that curve's link.
+// without showing) is another component's keeps that curve's link. The
+// Surface Loft's rails and centre line and the Surface Sweep's path and
+// frame alike (mitcad#5487).
 #include "UnitTests.hpp"
 #include "commands/PathLinks.hpp"
 
@@ -164,6 +166,63 @@ void frameTests() {
   CHECK(picked.value(QStringLiteral("F8")).toObject() == link(QStringLiteral("O1"), QStringLiteral("O2")));
 }
 
+// The Surface Loft and Surface Sweep panels (mitcad#5487): a surface
+// loft's rails and centre line, and a surface sweep's path, link as the
+// solid panels' do; a free edge of a surface body links nothing; an edited
+// surface sweep's frame is written again with its auxiliary curve's link
+// while it stays perpendicular.
+void surfaceTests() {
+  // A surface loft in Part (seen at Part:1) with two rails: the
+  // skeleton's spline picked at Skeleton:1 and a free edge of a surface
+  // body of Part's own; and its centre line along the same spline.
+  const SelectionItem freeEdge{SelectKind::Edge, QStringLiteral("F7.b0"), QStringLiteral("open:0"),
+                               QStringLiteral("line"), QString()};
+  QJsonObject links;
+  addPickLinks(Selection{spline(QStringLiteral("O1"))}, QStringLiteral("C2"), QStringLiteral("O2"), componentOf,
+               links);
+  addPickLinks(Selection{freeEdge}, QStringLiteral("C2"), QStringLiteral("O2"), componentOf, links);
+  addPickLinks(Selection{spline(QStringLiteral("O1"))}, QStringLiteral("C2"), QStringLiteral("O2"), componentOf,
+               links);
+  const QJsonObject saved{{QStringLiteral("F12"), link(QStringLiteral("O1"), QStringLiteral("O2"))}};
+  CHECK(links == saved);
+  // Edited: each rail's picks back where they were picked, the free edge
+  // as it was; written again the same.
+  Selection first{spline(QString())};
+  Selection second{freeEdge};
+  CHECK(relinkPicks(first, saved));
+  CHECK(!relinkPicks(second, saved));
+  CHECK(first.value(0).occurrence == QStringLiteral("O1"));
+  CHECK(second.value(0).occurrence.isEmpty());
+  QJsonObject again;
+  addPickLinks(first, QStringLiteral("C2"), QStringLiteral("O2"), componentOf, again);
+  addPickLinks(second, QStringLiteral("C2"), QStringLiteral("O2"), componentOf, again);
+  CHECK(again == saved);
+
+  // A surface sweep in the root along the spline whose auxiliary curve is
+  // the skeleton's 3D sketch's line c5, both linked.
+  const QJsonObject frame{{QStringLiteral("type"), QStringLiteral("auxiliary")},
+                          {QStringLiteral("curve"), QJsonObject{{QStringLiteral("spatial_sketch"), QStringLiteral("F8")},
+                                                                {QStringLiteral("curves"),
+                                                                 QJsonArray{QStringLiteral("c5")}}}}};
+  const QJsonObject sweepLinks{{QStringLiteral("F12"), link(QStringLiteral("O1"))},
+                               {QStringLiteral("F8"), link(QStringLiteral("O1"))}};
+  Selection path{spline(QString())};
+  relinkPicks(path, sweepLinks);
+  QJsonObject written;
+  addPickLinks(path, QStringLiteral("C0"), QString(), componentOf, written);
+  CHECK(keptFrame(frame, true, sweepLinks, written) == frame);
+  CHECK(written == sweepLinks);
+  // Turned parallel: the frame goes, and its curve's link with it.
+  QJsonObject parallel;
+  addPickLinks(path, QStringLiteral("C0"), QString(), componentOf, parallel);
+  CHECK(keptFrame(frame, false, sweepLinks, parallel).isEmpty());
+  CHECK(parallel == (QJsonObject{{QStringLiteral("F12"), link(QStringLiteral("O1"))}}));
+  // No frame saved: none written, no link added.
+  QJsonObject none;
+  CHECK(keptFrame(QJsonObject(), true, sweepLinks, none).isEmpty());
+  CHECK(none.isEmpty());
+}
+
 } // namespace
 
 int pathLinksEditTests() {
@@ -172,6 +231,7 @@ int pathLinksEditTests() {
   pickTests();
   editTests();
   frameTests();
+  surfaceTests();
   return failures;
 }
 MITCAD_UNIT_TEST(pathLinksEditTests);

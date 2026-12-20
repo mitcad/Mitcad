@@ -32,15 +32,23 @@
 //! ultimate strengths, in its file; the entries without one are
 //! [`TENSILE_STRENGTH_MISSING`] and the woods and panels, whose sources
 //! give none. No entry has a stress–strain curve: no source gives one.
+//!
+//! mitcad#5713: the elongation at break is the third-party dataset's too,
+//! in its file; every other property an entry's file does not give is
+//! MitCad's own where a public source gives it ([`SUPPLEMENTS`], one file
+//! per property, each value with its source, an entry without one listed
+//! as missing). The built-in materials take their values from here
+//! (`crate::material::BUILT_IN_DATASET`), five of them from MitCad's own
+//! entries of their ids ([`own_entries`]), which the search does not list.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::material::Material;
+use crate::material::{Material, property_def};
 use crate::material_exchange::{self, FileFormat, MaterialRow};
-use crate::material_units::{Quantity, parse_unit};
+use crate::material_units::{model_unit, parse_unit, significant};
 
 /// The dataset as the exchange format writes it, in its own units.
 const DATA: &str = include_str!("../../../third_party/material-properties/materials.json");
@@ -78,11 +86,11 @@ pub fn sources() -> [(&'static str, &'static str); 2] {
 
 /// The dataset's materials, each with its entry id (`aluminum/2014/t6`,
 /// `wood/oak`), in its order (the third-party ones, then the woods and
-/// panels), in the model's units, with MitCad's thermal conductivities
-/// (mitcad#3333, [`conductivities`]).
+/// panels), in the model's units, with MitCad's own values of the
+/// properties their files do not give ([`SUPPLEMENTS`]: the thermal
+/// conductivities of mitcad#3333, the values of mitcad#5713).
 pub fn entries() -> &'static [MaterialRow] {
     static ENTRIES: LazyLock<Vec<MaterialRow>> = LazyLock::new(|| {
-        let values = conductivities();
         [DATA, WOOD_DATA]
             .into_iter()
             .flat_map(|text| {
@@ -90,64 +98,230 @@ pub fn entries() -> &'static [MaterialRow] {
                     .map(|read| read.rows)
                     .unwrap_or_default()
             })
-            .map(|mut row| {
-                if row.properties.thermal_conductivity.is_none() {
-                    row.properties.thermal_conductivity =
-                        row.id.as_deref().and_then(|id| values.get(id)).copied();
-                }
-                row
-            })
+            .map(supplemented)
             .collect()
     });
     &ENTRIES
 }
 
-/// MitCad's thermal conductivities of the dataset's entries (mitcad#3333,
-/// `core/model/data/thermal_conductivity.json`, MIT): the third-party
-/// dataset gives none, so they are kept beside it, by entry id, each from a
-/// public source (`docs/material-files.md`, "Thermal conductivities"). An
-/// entry no public source gives a value for is listed as missing there and
-/// has none.
-const CONDUCTIVITY_DATA: &str = include_str!("../data/thermal_conductivity.json");
+/// A row with MitCad's own values of the properties it does not give,
+/// by its id ([`SUPPLEMENTS`]); a value the row gives stays.
+fn supplemented(mut row: MaterialRow) -> MaterialRow {
+    let Some(id) = row.id.clone() else {
+        return row;
+    };
+    for (key, _) in SUPPLEMENTS {
+        if row.properties.get(key).is_none()
+            && let Some(value) = supplement_values(key).get(&id)
+        {
+            row.properties.set(key, Some(*value));
+        }
+    }
+    row
+}
 
-/// The conductivities file as it is written.
+/// MitCad's own values of the dataset's entries and of the built-in
+/// materials ([`own_entries`]), one property per file, by entry id (MIT;
+/// `docs/material-files.md`): the third-party dataset gives no thermal
+/// conductivity (mitcad#3333), no specific heat, and its thermal expansion,
+/// Young's modulus and Poisson's ratio only for some entries (mitcad#5713).
+/// Each value is a public source's, which the file names with it; an entry
+/// no public source gives a value for is listed as missing there and has
+/// none. The property's key and its file.
+pub const SUPPLEMENTS: [(&str, &str); 9] = [
+    (
+        "thermal_conductivity",
+        include_str!("../data/thermal_conductivity.json"),
+    ),
+    (
+        "thermal_expansion",
+        include_str!("../data/thermal_expansion.json"),
+    ),
+    ("specific_heat", include_str!("../data/specific_heat.json")),
+    (
+        "max_service_temperature",
+        include_str!("../data/max_service_temperature.json"),
+    ),
+    (
+        "youngs_modulus",
+        include_str!("../data/youngs_modulus.json"),
+    ),
+    (
+        "poissons_ratio",
+        include_str!("../data/poissons_ratio.json"),
+    ),
+    (
+        "yield_strength",
+        include_str!("../data/yield_strength.json"),
+    ),
+    ("elongation", include_str!("../data/elongation.json")),
+    (
+        "tensile_strength",
+        include_str!("../data/tensile_strength.json"),
+    ),
+];
+
+/// A value of a supplement file: a number in the file's unit (the thermal
+/// conductivities of mitcad#3333, whose sources `docs/material-files.md`
+/// lists by alloy) or the number with the key of its source in the file's
+/// `sources` and, when the source gives it in another unit, that unit
+/// (`uin/(in*F)`), as the source writes it.
 #[derive(Deserialize)]
-struct ConductivityFile {
-    /// The values' unit, as the materials files write it (`W/(m*K)`).
-    unit: String,
+#[serde(untagged)]
+enum SupplementValue {
+    Plain(f64),
+    Sourced {
+        value: f64,
+        #[serde(default)]
+        unit: Option<String>,
+        source: String,
+    },
+}
+
+impl SupplementValue {
+    fn value(&self) -> f64 {
+        match self {
+            SupplementValue::Plain(value) | SupplementValue::Sourced { value, .. } => *value,
+        }
+    }
+
+    fn unit(&self) -> Option<&str> {
+        match self {
+            SupplementValue::Plain(_) => None,
+            SupplementValue::Sourced { unit, .. } => unit.as_deref(),
+        }
+    }
+
+    fn source(&self) -> Option<&str> {
+        match self {
+            SupplementValue::Plain(_) => None,
+            SupplementValue::Sourced { source, .. } => Some(source),
+        }
+    }
+}
+
+/// A supplement file as it is written.
+#[derive(Deserialize)]
+struct SupplementFile {
+    /// The property it gives (a key of `crate::material::PROPERTY_DEFS`).
+    #[serde(default)]
+    property: Option<String>,
+    /// The values' unit, as the materials files write it (`W/(m*K)`);
+    /// none for a ratio.
+    #[serde(default)]
+    unit: Option<String>,
+    /// The sources by a short key: the publisher, the document and its
+    /// address.
+    #[serde(default)]
+    sources: BTreeMap<String, String>,
     /// The values by entry id, in `unit`.
-    values: BTreeMap<String, f64>,
+    values: BTreeMap<String, SupplementValue>,
     /// The entries no public source gives a value for.
     #[serde(default)]
     missing: Vec<String>,
 }
 
-fn conductivity_file() -> Option<ConductivityFile> {
-    serde_json::from_str(CONDUCTIVITY_DATA).ok()
+/// A property's supplement file; none when it names another property.
+fn supplement_file(key: &str) -> Option<SupplementFile> {
+    let (_, text) = SUPPLEMENTS.iter().find(|(k, _)| *k == key)?;
+    serde_json::from_str::<SupplementFile>(text)
+        .ok()
+        .filter(|file| file.property.as_deref().is_none_or(|p| p == key))
 }
 
-/// The dataset entries' thermal conductivities by entry id, W/(m·K) (the
-/// model's unit): those a public source gives.
-pub fn conductivities() -> &'static BTreeMap<String, f64> {
-    static VALUES: LazyLock<BTreeMap<String, f64>> = LazyLock::new(|| {
-        let Some(file) = conductivity_file() else {
-            return BTreeMap::new();
-        };
-        let Some(unit) = parse_unit(Quantity::Conductivity, &file.unit) else {
-            return BTreeMap::new();
-        };
-        file.values
-            .into_iter()
-            .map(|(id, value)| (id, unit.to_model(value)))
+/// MitCad's own values of a property ([`SUPPLEMENTS`]) by entry id, in
+/// the model's unit: those a public source gives. Empty for a property
+/// without a file.
+pub fn supplement_values(key: &str) -> &'static BTreeMap<String, f64> {
+    static VALUES: LazyLock<BTreeMap<&'static str, BTreeMap<String, f64>>> = LazyLock::new(|| {
+        SUPPLEMENTS
+            .iter()
+            .map(|(key, _)| {
+                let values = supplement_file(key)
+                    .and_then(|file| {
+                        let quantity = property_def(key)?.quantity;
+                        let unit = |word: Option<&str>| match word {
+                            Some(word) => parse_unit(quantity, word),
+                            None => Some(model_unit(quantity)),
+                        };
+                        let file_unit = unit(file.unit.as_deref())?;
+                        Some(
+                            file.values
+                                .iter()
+                                .filter_map(|(id, v)| {
+                                    let unit = match v.unit() {
+                                        Some(word) => unit(Some(word))?,
+                                        None => file_unit,
+                                    };
+                                    let converted = unit.to_model(v.value());
+                                    // Without the noise of the
+                                    // conversion, as the files' values.
+                                    let value =
+                                        significant(converted, 12).parse().unwrap_or(converted);
+                                    Some((id.clone(), value))
+                                })
+                                .collect(),
+                        )
+                    })
+                    .unwrap_or_default();
+                (*key, values)
+            })
             .collect()
     });
-    &VALUES
+    static EMPTY: BTreeMap<String, f64> = BTreeMap::new();
+    VALUES.get(key).unwrap_or(&EMPTY)
+}
+
+/// The entries no public source gives a property's value for: listed, not
+/// guessed.
+pub fn supplement_missing(key: &str) -> Vec<String> {
+    supplement_file(key).map(|f| f.missing).unwrap_or_default()
+}
+
+/// The source a supplement file names for an entry's value, in words
+/// (`Publisher, document, address`); none for a value without one.
+pub fn supplement_source(key: &str, id: &str) -> Option<String> {
+    let file = supplement_file(key)?;
+    let source = file.values.get(id)?.source()?;
+    file.sources.get(source).cloned()
+}
+
+/// The dataset entries' thermal conductivities by entry id, W/(m·K)
+/// (mitcad#3333): those a public source gives.
+pub fn conductivities() -> &'static BTreeMap<String, f64> {
+    supplement_values("thermal_conductivity")
 }
 
 /// The dataset entries no public source gives a thermal conductivity for
 /// (mitcad#3333): listed, not guessed.
 pub fn conductivities_missing() -> Vec<String> {
-    conductivity_file().map(|f| f.missing).unwrap_or_default()
+    supplement_missing("thermal_conductivity")
+}
+
+/// MitCad's own materials behind the built-in ones the third-party dataset
+/// has none of (mitcad#5713, `core/model/data/built_in_materials.json`,
+/// MIT): copper, brass, glass, water and standard resin, by the built-in's
+/// id, with their density and source; their other values are the
+/// supplements' ([`SUPPLEMENTS`]). Not entries of the dataset's search.
+const BUILT_IN_DATA: &str = include_str!("../data/built_in_materials.json");
+
+/// MitCad's own materials behind the built-in ones (mitcad#5713), in the
+/// model's units with their supplements' values.
+pub fn own_entries() -> &'static [MaterialRow] {
+    static OWN: LazyLock<Vec<MaterialRow>> = LazyLock::new(|| {
+        material_exchange::read(BUILT_IN_DATA, FileFormat::Json)
+            .map(|read| read.rows)
+            .unwrap_or_default()
+            .into_iter()
+            .map(supplemented)
+            .collect()
+    });
+    &OWN
+}
+
+/// One of [`own_entries`] by its id (the built-in material's).
+pub fn own_entry(id: &str) -> Option<&'static MaterialRow> {
+    own_entries().iter().find(|r| r.id.as_deref() == Some(id))
 }
 
 /// An entry by its id.
@@ -236,6 +410,20 @@ mod tests {
     use super::*;
     use crate::material::MaterialClass;
 
+    /// How many of the dataset's 136 entries have each property
+    /// (mitcad#5713), in `crate::material::PROPERTY_DEFS`' order.
+    const EXPECTED_COUNTS: [(&str, usize); 9] = [
+        ("youngs_modulus", 136),
+        ("poissons_ratio", 123),
+        ("yield_strength", 112),
+        ("tensile_strength", 116),
+        ("elongation", 114),
+        ("max_service_temperature", 60),
+        ("thermal_expansion", 115),
+        ("thermal_conductivity", 119),
+        ("specific_heat", 107),
+    ];
+
     #[test]
     fn the_dataset_reads_whole_in_the_models_units() {
         let read = material_exchange::read(DATA, FileFormat::Json).unwrap();
@@ -288,38 +476,98 @@ mod tests {
         );
     }
 
-    /// mitcad#3333: every entry of the dataset either has its thermal
-    /// conductivity from MitCad's file or is listed there as missing, never
-    /// both; the file names no entry the dataset lacks.
+    /// Every row the dataset's and the built-ins' files give, before
+    /// MitCad's supplements: the third-party entries, the woods and panels
+    /// and MitCad's own entries behind built-in materials.
+    fn raw_rows() -> Vec<MaterialRow> {
+        [DATA, WOOD_DATA, BUILT_IN_DATA]
+            .into_iter()
+            .flat_map(|text| {
+                material_exchange::read(text, FileFormat::Json)
+                    .unwrap()
+                    .rows
+            })
+            .collect()
+    }
+
+    /// mitcad#3333, mitcad#5713: for each property of MitCad's supplement
+    /// files, every entry of the dataset and every own entry of a built-in
+    /// material either has its value (from its file or the supplement) or
+    /// is listed there as missing, never both; a supplement gives no value
+    /// the entry's own file gives, names no entry there is not, gives each
+    /// value in a unit it reads and names a source of its list for each
+    /// value it adds (the conductivities of mitcad#3333 excepted, whose
+    /// sources the documentation lists by alloy), and uses every source.
     #[test]
-    fn every_entry_has_its_conductivity_or_is_listed_as_missing() {
-        let file = conductivity_file().expect("the conductivities file reads");
-        assert_eq!(file.unit, "W/(m*K)");
-        let missing = conductivities_missing();
-        assert_eq!(missing.len(), file.missing.len());
-        for id in file.values.keys().chain(&missing) {
-            assert!(entry(id).is_some(), "{id} is no dataset entry");
-        }
-        for row in entries() {
-            let id = row.id.as_deref().unwrap();
-            let listed = missing.iter().any(|m| m == id);
-            match row.properties.thermal_conductivity {
-                Some(value) => {
-                    assert!(!listed, "{id} has a value and is listed as missing");
-                    assert!(value > 0.0 && value < 500.0, "{id}: {value}");
-                    assert_eq!(conductivities().get(id), Some(&value), "{id}");
-                    row.material("x")
-                        .check()
-                        .unwrap_or_else(|e| panic!("{id}: {e}"));
+    fn every_entry_has_each_supplemented_value_or_is_listed_as_missing() {
+        let raw = raw_rows();
+        assert_eq!(raw.len(), 119 + 17 + own_entries().len());
+        let all: Vec<&MaterialRow> = entries().iter().chain(own_entries()).collect();
+        for (key, text) in SUPPLEMENTS {
+            let file: SupplementFile =
+                serde_json::from_str(text).unwrap_or_else(|e| panic!("{key}: {e}"));
+            assert_eq!(file.property.as_deref(), Some(key), "{key}");
+            assert_eq!(
+                supplement_values(key).len(),
+                file.values.len(),
+                "{key}: a value in a unit that does not read"
+            );
+            let missing = supplement_missing(key);
+            for id in file.values.keys().chain(&missing) {
+                assert!(
+                    all.iter().any(|r| r.id.as_deref() == Some(id.as_str())),
+                    "{key}: {id} is no entry"
+                );
+            }
+            let mut used = std::collections::BTreeSet::new();
+            for (id, value) in &file.values {
+                match value.source() {
+                    Some(source) => {
+                        assert!(
+                            file.sources.contains_key(source),
+                            "{key}: {id} names the source {source}, which the file does not list"
+                        );
+                        used.insert(source.to_owned());
+                    }
+                    None => assert_eq!(key, "thermal_conductivity", "{id} names no source"),
                 }
-                None => assert!(listed, "{id} has no value and is not listed as missing"),
+                let own = raw.iter().find(|r| r.id.as_deref() == Some(id.as_str()));
+                assert!(
+                    own.is_some_and(|r| r.properties.get(key).is_none()),
+                    "{key}: {id} has its own value and MitCad's"
+                );
+            }
+            for source in file.sources.keys() {
+                assert!(
+                    used.contains(source),
+                    "{key}: the source {source} is unused"
+                );
+            }
+            for row in &all {
+                let id = row.id.as_deref().unwrap();
+                let listed = missing.iter().any(|m| m == id);
+                match row.properties.get(key) {
+                    Some(_) => assert!(!listed, "{key}: {id} has a value and is listed as missing"),
+                    None => assert!(listed, "{key}: {id} has none and is not listed as missing"),
+                }
+                row.material("x")
+                    .check()
+                    .unwrap_or_else(|e| panic!("{id}: {e}"));
             }
         }
-        // A few values as the file gives them, in the model's unit.
-        let value = |id: &str| entry(id).unwrap().properties.thermal_conductivity;
-        assert_eq!(value("aluminum/6061/t6"), Some(167.0));
-        assert_eq!(value("titanium/ti-6al-4v/grade_5"), Some(6.7));
-        // A material made from an entry takes it.
+        // A few values as the files give them, in the model's unit.
+        let value = |id: &str, key: &str| entry(id).unwrap().properties.get(key);
+        assert_eq!(
+            value("aluminum/6061/t6", "thermal_conductivity"),
+            Some(167.0)
+        );
+        assert_eq!(
+            value("titanium/ti-6al-4v/grade_5", "thermal_conductivity"),
+            Some(6.7)
+        );
+        assert_eq!(conductivities().get("aluminum/6061/t6"), Some(&167.0));
+        assert!(conductivities_missing().len() < 80);
+        // A material made from an entry takes them.
         assert_eq!(
             material("aluminum/6061/t6")
                 .unwrap()
@@ -327,6 +575,33 @@ mod tests {
                 .thermal_conductivity,
             Some(167.0)
         );
+        // A source in words.
+        assert!(supplement_source("specific_heat", "aluminum/6061/t6").is_some());
+    }
+
+    /// mitcad#5713: how many entries of the dataset (the third-party ones
+    /// and the woods and panels) have each property, by its key: a value
+    /// that disappears from a file, or one added without its count here,
+    /// fails.
+    #[test]
+    fn the_dataset_has_its_count_of_values_per_property() {
+        let count = |key: &str| {
+            entries()
+                .iter()
+                .filter(|r| r.properties.get(key).is_some())
+                .count()
+        };
+        let counts: Vec<(&str, usize)> = crate::material::PROPERTY_DEFS
+            .iter()
+            .map(|d| (d.key, count(d.key)))
+            .collect();
+        assert_eq!(counts, EXPECTED_COUNTS);
+        // The elongation is the source's (a share of 1) in %: 7 % for
+        // aluminum 2014-T6, 21 % for ASTM A36.
+        let elongation = |id: &str| entry(id).unwrap().properties.elongation;
+        assert_eq!(elongation("aluminum/2014/t6"), Some(7.0));
+        assert_eq!(elongation("carbonsteel/astm_a36/default"), Some(21.0));
+        assert_eq!(elongation("3dprinting/pla/default"), Some(6.0));
     }
 
     /// mitcad#3353: every third-party entry has its tensile strength, at
@@ -382,41 +657,47 @@ mod tests {
     }
 
     /// mitcad#1552: the woods and panels, each in the class Wood with its
-    /// own look, its density, a wood's Young's modulus and nothing else
-    /// (no value the source does not give), and its source.
+    /// own look, its density, its Young's modulus (a panel's from MitCad's
+    /// supplement, mitcad#5713), no yield strength, and its source.
     #[test]
     fn the_woods_and_panels_are_wood_with_their_values_and_looks() {
         // (id, name, kg/m³, GPa, source)
         let expected: [(&str, &str, f64, Option<f64>, &str); 17] = [
-            ("panel/chipboard", "Chipboard", 611.0, None, "OEKOBAUDAT"),
-            ("panel/mdf_raw", "MDF - raw", 736.0, None, "OEKOBAUDAT"),
-            ("panel/osb3", "OSB/3", 610.0, None, "EGGER"),
+            (
+                "panel/chipboard",
+                "Chipboard",
+                611.0,
+                Some(1.6),
+                "OEKOBAUDAT",
+            ),
+            ("panel/mdf_raw", "MDF - raw", 736.0, Some(2.2), "OEKOBAUDAT"),
+            ("panel/osb3", "OSB/3", 610.0, Some(4.93), "EGGER"),
             (
                 "panel/plywood_birch",
                 "Plywood - birch",
                 680.0,
-                None,
+                Some(10.048),
                 "WISA",
             ),
             (
                 "panel/plywood_eucalyptus",
                 "Plywood - eucalyptus",
                 600.0,
-                None,
+                Some(4.922),
                 "S&J Woods",
             ),
             (
                 "panel/plywood_pine",
                 "Plywood - pine",
                 500.0,
-                None,
+                Some(10.5),
                 "Plytech",
             ),
             (
                 "panel/plywood_spruce",
                 "Plywood - spruce",
                 460.0,
-                None,
+                Some(8.17),
                 "WISA",
             ),
             (
@@ -512,10 +793,11 @@ mod tests {
                 ),
                 None => assert_eq!(row.properties.youngs_modulus, None, "{id}"),
             }
-            assert_eq!(row.properties.poissons_ratio, None, "{id}");
+            // No yield strength: no source gives one; the other values
+            // are MitCad's supplements' (mitcad#5713), which
+            // `every_entry_has_each_supplemented_value_or_is_listed_as_missing`
+            // checks.
             assert_eq!(row.properties.yield_strength, None, "{id}");
-            assert_eq!(row.properties.max_service_temperature, None, "{id}");
-            assert_eq!(row.properties.thermal_expansion, None, "{id}");
             assert!(row.filament.is_empty(), "{id}");
             assert_eq!(row.reference.as_ref().unwrap().source, source, "{id}");
             // Its own look, of the class Wood.

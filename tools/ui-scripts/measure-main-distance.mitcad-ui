@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: MIT
+# Measure's Main Distance (mitcad#5531, GitHub mitcad/Mitcad#1761), on the
+# synthetic plate of tools/cli/tests/measure_guides.json: two parallel
+# 8.5 mm holes 35 mm apart, 10 mm deep. The two hole walls picked:
+#   1. Main Distance shows (the pair has an Axis distance) with Minimum,
+#      Axis and Maximum offered; Minimum, the default, is today's readout:
+#      Minimum distance 26.5 mm first with its Δx, Δy, Δz, then the Axis
+#      distance 35 mm with its own callout;
+#   2. Axis: the Axis distance 35 mm is the main row with Δx 35 mm between
+#      the axis points (0, 0, 5) and (35, 0, 5), the dimension line and the
+#      main callout on it, the Minimum distance an ordinary row after the
+#      components, no second Axis distance row or callout;
+#   3. Maximum: the Maximum distance 43.5 mm (35 + 4.25 + 4.25) from
+#      (-4.25, 0, 5) to (39.25, 0, 5) with its Δx, the farthest points in
+#      its tooltip, the Minimum and the Axis distance after it, the log's
+#      maximum distance;
+#   4. Minimum again: today's readout;
+#   5. the History's row names the main value chosen last;
+#   6. the plate's top face and a hole's rim (no Axis distance): no Main
+#      Distance;
+#   7. (mitcad#5597) the History's row 1 shown again in a new panel: Main
+#      Distance shows with Maximum chosen, the Maximum distance the main
+#      row;
+#   8. Make Parameter… on the main Maximum distance row and, with Axis
+#      chosen, on the main Axis distance row: maximum_distance1 = 43.5 mm
+#      and axis_distance1 = 35 mm, listed by Edit Parameters.
+# Run by tools/ui-measure-main-distance-test.sh.
+wait-idle
+command view.fit
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+expect-log '^Panel Measure choices: .*main_distance=minimum'
+click-pick 'face F2[.]b0/F4:side[(]c1[)]'
+expect-log '^Measure Selection 1: 1 face'
+mark
+click-pick 'face F2[.]b0/F4:side[(]c3[)]'
+wait-log '^Measure Main Distance offers: minimum, axis, maximum$'
+wait-log '^Panel Measure result values: Minimum distance = 26[.]5 mm, .x = 26[.]5 mm, .y = -?0 mm, .z = -?0 mm, Angle = 0°, Axis distance = 35 mm'
+expect-widget-property input_main_distance visible true
+expect-widget-property input_main_distance currentText Minimum
+wait-log '^Measure readout: 0 lines [(][)], 4 callouts [(]distance: Minimum distance = 26[.]5 mm, .x = 26[.]5 mm [|] axis: Axis distance = 35 mm [|] pick1: '
+screenshot '${MITCAD_TEST_WORK}/measure-main-minimum.png'
+# Axis: the axes' distance drives the main row, Δx Δy Δz, the dimension
+# and the main callout.
+mark
+qt-choice input_main_distance 'Axis'
+wait-log '^Panel Measure result values: Axis distance = 35 mm, .x = 35 mm, .y = -?0 mm, .z = -?0 mm, Minimum distance = 26[.]5 mm, Angle = 0°'
+expect-no-log '^Panel Measure result values: Axis distance = 35 mm, .*, Axis distance = '
+expect-log 'distance 35, main axis, minimum distance 26[.]5, angle 0 deg, axis distance 35, axis lines 2'
+wait-log '^Preview measurement wire lines: from 0[.]000,0[.]000,5[.]000 to 35[.]000,0[.]000,5[.]000; end marks 2$'
+wait-log '^Measure readout: 0 lines [(][)], 3 callouts [(]distance: Axis distance = 35 mm, .x = 35 mm [|] pick1: '
+expect-widget-property input_main_distance currentText Axis
+screenshot '${MITCAD_TEST_WORK}/measure-main-axis.png'
+# The Minimum distance's row paints its own points.
+mark
+hover-logged '^Panel Measure result Minimum distance at '
+wait-log '^Panel Measure result Minimum distance hovered: 1 places$'
+wait-log '^Notice hover highlighted: panel: segment 4[.]250,0[.]000,[0-9.]+ to 30[.]750,0[.]000,[0-9.]+ [(]1 drawn[)]$'
+# Maximum: the farthest points across the axes.
+mark
+qt-choice input_main_distance 'Maximum'
+wait-log '^Panel Measure result values: Maximum distance = 43[.]5 mm, .x = 43[.]5 mm, .y = -?0 mm, .z = -?0 mm, Minimum distance = 26[.]5 mm, Angle = 0°, Axis distance = 35 mm'
+expect-log 'distance 43[.]5, main maximum, minimum distance 26[.]5, angle 0 deg, axis distance 35, maximum distance 43[.]5'
+wait-log '^Preview measurement wire lines: from -4[.]250,0[.]000,5[.]000 to 39[.]250,0[.]000,5[.]000; end marks 2$'
+wait-log '^Measure readout: 0 lines [(][)], 4 callouts [(]distance: Maximum distance = 43[.]5 mm, .x = 43[.]5 mm [|] axis: Axis distance = 35 mm [|] pick1: '
+screenshot '${MITCAD_TEST_WORK}/measure-main-maximum.png'
+# Minimum again: today's readout.
+mark
+qt-choice input_main_distance 'Minimum'
+wait-log '^Panel Measure result values: Minimum distance = 26[.]5 mm, .x = 26[.]5 mm, .y = -?0 mm, .z = -?0 mm, Angle = 0°, Axis distance = 35 mm'
+wait-log '^Preview measurement wire lines: from 4[.]250,0[.]000,[0-9.]+ to 30[.]750,0[.]000,[0-9.]+; end marks 2$'
+mark
+qt-choice input_main_distance 'Maximum'
+wait-log '^Panel Measure result values: Maximum distance = 43[.]5 mm'
+key Escape
+expect-log '^Command Measure cancelled$'
+# The History's row names the main value chosen.
+mark
+command inspect.measure
+wait-log '^Measure history row 1: .*, Maximum distance 43[.]5 mm, Minimum distance 26[.]5 mm'
+# A pair without an Axis distance: the top face and a hole's rim, square
+# to it. No Main Distance; the Minimum distance as before.
+click-pick 'face F2[.]b0/F2:end[(]'
+expect-log '^Measure Selection 1: 1 face'
+mark
+click-pick 'edge F2[.]b0/E[{]F2:end[(][^|]*[|]F4:side[(]c1[)][}]'
+wait-log '^Panel Measure result values: '
+expect-no-log '^Panel Measure result values: .*Axis distance'
+expect-widget-property input_main_distance visible false
+key Escape
+expect-log '^Command Measure cancelled$'
+# 7. History row 1 shown again (mitcad#5597): the two walls with Maximum
+# chosen. Its picks ask what Main Distance offers: the row shows with
+# Maximum chosen and the Maximum distance the main row.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+wait-idle
+click-logged '^Measure history at '
+wait-log '^Measure history opened$'
+reveal-widget measureHistoryMenu
+wait-idle
+mark
+click-logged '^Measure history row 1 at '
+wait-log '^Measure history showed row 1$'
+wait-log '^Measure Main Distance offers: minimum, axis, maximum$'
+wait-log '^Panel Measure result values: Maximum distance = 43[.]5 mm, .x = 43[.]5 mm, .y = -?0 mm, .z = -?0 mm, Minimum distance = 26[.]5 mm'
+expect-widget-property input_main_distance visible true
+expect-widget-property input_main_distance currentText Maximum
+# 8. Make Parameter… on the main Maximum distance row, then on the main
+# Axis distance row (mitcad#5597): maximum_distance1 (F5) and
+# axis_distance1 (F6), measured parameters of the two walls.
+wait-idle
+mark
+context-menu-logged '^Panel Measure result Maximum distance at ' 'Make Parameter…'
+wait-log '^Context menu: Copy [|] Make Parameter…$'
+wait-log '^Panel Measure result Maximum distance: Make Parameter…$'
+focus-dialog '^Make Parameter$'
+key Return
+focus-main
+wait-log '^Make Parameter: maximum_distance1 = 43[.]5 mm added as F5$' 60
+wait-idle 60
+mark
+qt-choice input_main_distance 'Axis'
+wait-log '^Panel Measure result values: Axis distance = 35 mm, .x = 35 mm'
+wait-idle
+mark
+context-menu-logged '^Panel Measure result Axis distance at ' 'Make Parameter…'
+wait-log '^Context menu: Copy [|] Make Parameter…$'
+wait-log '^Panel Measure result Axis distance: Make Parameter…$'
+focus-dialog '^Make Parameter$'
+key Return
+focus-main
+wait-log '^Make Parameter: axis_distance1 = 35 mm added as F6$' 60
+wait-idle 60
+key Escape
+expect-log '^Command Measure cancelled$'
+wait-idle
+# Edit Parameters lists both with the values Measure showed.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-log '^Parameters: .*\bmaximum_distance1 = [^;]*[(]43[.]5 mm[)]'
+wait-log '^Parameters: .*\baxis_distance1 = [^;]*[(]35 mm[)]'
+key Escape
+expect-dialog-gone '^Parameters( |$)'
+focus-main
+wait-idle

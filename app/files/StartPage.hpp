@@ -66,7 +66,9 @@
 // succeeds, so the card has no state between. It follows CloudConsent's enabledChanged (signed out, by Preferences or by
 // the service, the cloud is off again) and the account
 // (cloudAccountChanged). Where the window is too low for the right column,
-// the card leaves out its three rows (fitCloud). Signed in with an account,
+// the card leaves out its three rows, and where it is too low without them,
+// the Resources' rows show their titles alone, their lines in their
+// tooltips (fitSide, mitcad#5502). Signed in with an account,
 // the card shows the account's Activity under the storage bar
 // (StartActivity.hpp, mitcad#2347).
 //
@@ -137,6 +139,7 @@
 #include "RecentDesigns.hpp"
 #include "StartAddCard.hpp"
 #include "StartBrowser.hpp"
+#include "StartResources.hpp"
 
 class QAbstractButton;
 class QCheckBox;
@@ -188,6 +191,9 @@ public:
     std::function<void(const QString& id)> trigger;
     // A command's key as the menus show it ("Ctrl+N"), empty: none.
     std::function<QString(const QString& id)> shortcutText;
+    // A command's name and icon as its definition has them (mitcad#5576:
+    // Resources' rows show them); an empty name: no such command.
+    std::function<StartCommandLook(const QString& id)> commandLook;
     // Opens a recent design or a project's as File › Open Recent does (it
     // joins the recent list).
     std::function<void(const QString& path)> open;
@@ -278,6 +284,14 @@ public:
     // tutorials/TutorialChoice.hpp), made the first time the page shows
     // them; `back` shows the designs' browser again. Null: no tutorials.
     std::function<QWidget*(std::function<void()> back)> tutorials;
+    // A Local or git project's design card's Rename… and Delete
+    // (mitcad#5673), as the Projects panel's (paths relative to the project
+    // at `root`): true when it was renamed or deleted. A rename's refusal of
+    // the name (there already, not a valid name) is put in `nameRefused` in
+    // words for the page to ask again; other refusals are told by the window.
+    std::function<bool(const QString& root, const QString& from, const QString& to, QString* nameRefused)>
+        renameDesign;
+    std::function<bool(const QString& root, const QString& path)> deleteDesign;
     QString version;    // "0.43.0"
     QString issuesUrl;  // the issue list
     QString releaseUrl; // this version's release page
@@ -381,6 +395,11 @@ private:
   void togglePin(const start::Card& card);
   void removeDesign(const start::Card& card);
   void showCardMenu(const start::Card& card, const QPoint& global);
+  // A Local or git project's design renamed (its name asked, again with
+  // the refusal while the name is refused) or deleted (mitcad#5673): its pin
+  // follows it or goes, and the cards and projects are read again.
+  void renameProjectDesign(const start::Card& card);
+  void deleteProjectDesign(const start::Card& card);
   // A cloud working copy's designs' tags on their cards (mitcad#2387), as
   // the project card read them; Tags… of a design card edits them in place.
   void showDesignTags();
@@ -429,8 +448,12 @@ private:
   // column fits the page's height with them (once the layout is done).
   void buildCloudCard(QVBoxLayout* side);
   void fillCloud();
-  void fitCloud();
-  void fitCloudSoon();
+  // The right column fitted to the page's height (mitcad#5502): the cloud
+  // card's rows left out first, then the Resources' lines.
+  void fitSide();
+  void fitSideSoon();
+  // "Start page vertical scroll: none" or "…: <n> px", as it changes.
+  void logScroll();
   // The Community row and its view (mitcad#2335): built into the left
   // column (before Add project) and the right one; the row shown only
   // while MitCad Cloud is on; showCommunity() is rebuildList's part for it
@@ -501,6 +524,7 @@ private:
   QLabel* m_empty = nullptr;         // no designs, or none match
   QWidget* m_dropArea = nullptr;
   QWidget* m_resources = nullptr;
+  QVector<QAbstractButton*> m_resourceTiles; // its rows (StartTile), for fitSide
   // The MitCad Cloud card (null: no cloud): its "On", its contents while
   // off (the rows among them) and once on.
   QWidget* m_cloudCard = nullptr;
@@ -519,7 +543,8 @@ private:
   QLabel* m_cloudUsageText = nullptr;
   StartActivity* m_activity = nullptr;     // the account's activity (mitcad#2347)
   QString m_loggedCloud;
-  bool m_cloudFitQueued = false;
+  bool m_sideFitQueued = false;
+  QString m_loggedScroll;
   bool m_addRevealQueued = false; // revealAddCardSoon
   // The Community row and view (null: no cloud).
   QAbstractButton* m_communityRow = nullptr;

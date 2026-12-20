@@ -670,6 +670,29 @@ pub fn shown_decimals(base: BaseType, own: Option<u8>, design: Option<u8>) -> Op
         .or_else(|| design.filter(|_| is_physical_quantity(base)))
 }
 
+/// Whether a stored property of a type may have decimals of its own: a
+/// number or a quantity ([`takes_own_decimals`], mitcad#4791), or a text
+/// (mitcad#5675), whose decimals are those of the numbers its
+/// `{param:Name}` references fill in.
+pub fn has_own_decimals(base: BaseType) -> bool {
+    takes_own_decimals(base) || base == BaseType::Text
+}
+
+/// The decimals a stored property of type `base` is shown with
+/// (mitcad#5675): its `own` decimals, else the design's Decimals
+/// (`design`), for every type that has decimals of its own
+/// ([`has_own_decimals`]): a number, a length or an angle on Automatic
+/// follows the design's Decimals as a mass, an area or a volume does; a
+/// text's are those of the numbers its parameter references fill in.
+/// None: the automatic text. Values worked out take [`shown_decimals`].
+pub fn stored_decimals(base: BaseType, own: Option<u8>, design: Option<u8>) -> Option<u8> {
+    if has_own_decimals(base) {
+        own.or(design)
+    } else {
+        None
+    }
+}
+
 /// A value as [`format_value`] writes it, except a number of a number or
 /// quantity type with exactly `decimals` decimals when they are given
 /// (mitcad#4791): a quantity rounded in the unit it is shown in, a plain
@@ -1119,12 +1142,13 @@ pub fn check_set_name(name: &str) -> Result<(), String> {
 }
 
 /// Why a property of type `base` cannot have `decimals` of its own
-/// (mitcad#4791), if it cannot: only numbers and quantities have them, 0
+/// (mitcad#4791), if it cannot: only numbers, quantities and texts
+/// ([`has_own_decimals`], mitcad#5675) have them, 0
 /// to [`MAX_PHYSICAL_DECIMALS`].
 pub fn check_own_decimals(base: BaseType, decimals: u8) -> Result<(), String> {
-    if !takes_own_decimals(base) {
+    if !has_own_decimals(base) {
         return Err(format!(
-            "only numbers and quantities have decimals of their own, not a {} value",
+            "only numbers, quantities and texts have decimals of their own, not a {} value",
             base.as_str()
         ));
     }
@@ -1347,21 +1371,41 @@ mod own_decimals_4791_tests {
         assert_eq!(shown_decimals(BaseType::Length, Some(1), Some(3)), Some(1));
         assert_eq!(shown_decimals(BaseType::Mass, Some(1), Some(3)), Some(1));
         assert_eq!(shown_decimals(BaseType::Mass, None, Some(3)), Some(3));
-        // The design's decimals are of masses, areas and volumes only.
+        // The design's decimals of values worked out are of masses, areas
+        // and volumes only.
         assert_eq!(shown_decimals(BaseType::Length, None, Some(3)), None);
         assert_eq!(shown_decimals(BaseType::Number, Some(2), None), Some(2));
-        // Text, whole numbers, yes/no and dates have none.
-        for base in [
-            BaseType::Text,
-            BaseType::Integer,
-            BaseType::Boolean,
-            BaseType::Date,
-        ] {
+        // A shown text has none; whole numbers, yes/no and dates have
+        // none of their own either.
+        assert_eq!(shown_decimals(BaseType::Text, Some(2), Some(3)), None);
+        for base in [BaseType::Integer, BaseType::Boolean, BaseType::Date] {
             assert_eq!(shown_decimals(base, Some(2), Some(3)), None);
             assert!(check_own_decimals(base, 2).is_err());
         }
         assert!(check_own_decimals(BaseType::Angle, 6).is_ok());
         assert!(check_own_decimals(BaseType::Length, 7).is_err());
+    }
+
+    #[test]
+    fn a_stored_value_on_automatic_follows_the_designs_decimals_5675() {
+        // Its own decimals win; on Automatic the design's, for a length,
+        // an angle and a plain number as for a mass.
+        assert_eq!(stored_decimals(BaseType::Length, Some(1), Some(3)), Some(1));
+        assert_eq!(stored_decimals(BaseType::Length, None, Some(3)), Some(3));
+        assert_eq!(stored_decimals(BaseType::Angle, None, Some(0)), Some(0));
+        assert_eq!(stored_decimals(BaseType::Number, None, Some(2)), Some(2));
+        assert_eq!(stored_decimals(BaseType::Mass, None, Some(3)), Some(3));
+        // The design's Automatic: the automatic text.
+        assert_eq!(stored_decimals(BaseType::Length, None, None), None);
+        // A text's decimals are its parameter references'.
+        assert!(has_own_decimals(BaseType::Text));
+        assert!(check_own_decimals(BaseType::Text, 2).is_ok());
+        assert_eq!(stored_decimals(BaseType::Text, None, Some(3)), Some(3));
+        assert_eq!(stored_decimals(BaseType::Text, Some(2), Some(3)), Some(2));
+        // Whole numbers, yes/no and dates never.
+        for base in [BaseType::Integer, BaseType::Boolean, BaseType::Date] {
+            assert_eq!(stored_decimals(base, Some(2), Some(3)), None);
+        }
     }
 
     #[test]

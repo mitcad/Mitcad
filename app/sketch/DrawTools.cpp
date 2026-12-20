@@ -14,6 +14,7 @@
 #include "DrawingConstraints.hpp"
 #include "LineArcs.hpp"
 #include "LineAxisAngle.hpp"
+#include "PointerDirection.hpp"
 #include "SketchController.hpp"
 #include "SketchTool.hpp"
 #include "SplineDegree.hpp"
@@ -229,22 +230,15 @@ Snap at(const Snap& snap, const V2& position) {
 // straight slots, mitcad#5470), as the Line tool infers: within 6 px of
 // level (or plumb) while the cursor snapped onto nothing (or the grid) or
 // a length is typed, exactly otherwise; nothing within 4 px of `from`.
+// On the grid, measured at the pointer's own place too (mitcad#5638):
+// zoomed out, the grid node the end snapped to lies up to half a step off
+// the level the pointer keeps to (PointerDirection.hpp); levelOrPlumb then
+// keeps the node's coordinate along the axis.
 QString stepAxisInference(const SketchController& c, const Snap& snap, const V2& from, const V2& p,
                           bool lengthTyped) {
   const bool free = snap.kind == Snap::Kind::None || snap.kind == Snap::Kind::Grid;
-  const V2 d = p - from;
-  const double px = c.pixel();
-  if (norm(d) < 4.0 * px) {
-    return QString();
-  }
-  const double tolerance = (free || lengthTyped ? 6.0 : 1e-6) * px;
-  if (std::abs(d.y) <= tolerance && std::abs(d.y) <= std::abs(d.x)) {
-    return QStringLiteral("horizontal");
-  }
-  if (std::abs(d.x) <= tolerance) {
-    return QStringLiteral("vertical");
-  }
-  return QString();
+  const V2 pointer = dist(p, snap.at) <= 1e-9 ? snap.pointerAt() : p;
+  return axisDirection(from, p, pointer, c.pixel(), free || lengthTyped ? 6.0 : 1e-6);
 }
 
 // `p` moved level (horizontal) or plumb (vertical) with `from`.
@@ -335,6 +329,10 @@ public:
   AutoKind autoKind() const override { return AutoKind::Line; }
 
   void start() override { m_c.hint(QObject::tr("Line: click the start point.")); }
+
+  // The chain's start once it has one (mitcad#5755); each line it adds
+  // commits an action.
+  int pointsHeld() const override { return m_state == State::First ? 0 : 1; }
 
   void move(const Snap& snap) override {
     m_snap = snap;
@@ -657,7 +655,11 @@ private:
     return std::acos(std::clamp(dot(unit(d), m_prevDir), -1.0, 1.0));
   }
 
-  std::optional<Inference> infer(const V2& p) const {
+  // A direction for the end `p` within 6 px, measured at the end and at
+  // the pointer's own place `pointer`, which differ when the end snapped
+  // to the grid (mitcad#5638, PointerDirection.hpp): the end then goes on
+  // the direction with its grid coordinate along it.
+  std::optional<Inference> infer(const V2& p, const V2& pointer) const {
     const V2 d = p - m_start;
     const double px = m_c.pixel();
     if (norm(d) < 4.0 * px) {
@@ -691,15 +693,10 @@ private:
     std::optional<Inference> best;
     double bestOffset = 6.0;
     for (const Option& o : options) {
-      const double along = dot(d, o.dir);
-      if (std::abs(along) < 4.0 * px || (o.forward && along <= 0.0)) {
-        continue;
-      }
-      const V2 projected = m_start + o.dir * along;
-      const double offset = dist(projected, p) / px;
-      if (offset <= bestOffset) {
-        bestOffset = offset - 1e-9; // the first of equal options wins
-        best = Inference{o.type, o.other, projected, std::nullopt};
+      const auto offset = directionOffset(m_start, o.dir, p, pointer, px, o.forward);
+      if (offset && *offset <= bestOffset) {
+        bestOffset = *offset - 1e-9; // the first of equal options wins
+        best = Inference{o.type, o.other, onDirection(m_start, o.dir, p), std::nullopt};
       }
     }
     return best;
@@ -743,11 +740,11 @@ private:
       end = touch->at;
     } else {
       if (free || length) {
-        if (const auto inference = infer(end)) {
+        if (const auto inference = infer(end, m_snap.pointerAt())) {
           m_inference = inference;
           end = inference->at;
         }
-      } else if (const auto inference = infer(end); inference && lineSnap) {
+      } else if (const auto inference = infer(end, end); inference && lineSnap) {
         // Onto a sketch line with a direction near (mitcad#2771, GitHub
         // mitcad/Mitcad#846): the end goes to where the direction crosses
         // the line, which the preview shows and the click holds on the
@@ -1072,6 +1069,9 @@ public:
     m_clicks.clear();
     m_c.hint(prompt(0));
   }
+
+  // The clicks taken so far (mitcad#5755); the last one commits.
+  int pointsHeld() const override { return static_cast<int>(m_clicks.size()); }
 
   void move(const Snap& snap) override {
     m_snap = snap;
@@ -3404,6 +3404,9 @@ public:
     m_closing = closing;
   }
 
+  // Its points so far (mitcad#5755); finishing commits.
+  int pointsHeld() const override { return static_cast<int>(m_points.size()); }
+
   void press(const Snap& snap) override {
     if (closes(snap)) {
       finish(true);
@@ -3927,6 +3930,9 @@ public:
   }
 
   void move(const Snap& snap) override { m_cursor = snap.at; }
+
+  // Its place, from the press that starts it (mitcad#5755); Enter commits.
+  int pointsHeld() const override { return m_pressed || m_placed ? 1 : 0; }
 
   void press(const Snap& snap) override {
     if (m_placed) {

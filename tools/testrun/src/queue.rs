@@ -122,6 +122,13 @@ const UI_UNKNOWN_WALL: f64 = 600.0;
 /// waits until one of those two is free again, or starts on the machine of
 /// the runs when it is calm there (`World::here`), never on a third node.
 const SENSITIVE_NODES: usize = 2;
+/// An entry that books at least this share of what the CPU gate lets a
+/// node book is heavy (`World::heavy`, mitcad#5544): a node takes it only
+/// while the entries there keep less than the rest busy, so a node is held
+/// for it as for a long entry (`World::hold_for_long`). Half: the corpus
+/// step's `f3d.corpus_designs` parts book 5.7 to 7.0 of a node's 9 to 10,
+/// `iam.corpus` (3.8) and the plain tests (1 to 3) stay below it.
+const HEAVY_SHARE: f64 = 0.5;
 /// How long a client keeps trying to reach a queue whose socket does not
 /// take the connection (mitcad#4054): the service ends when its program has
 /// been replaced and its user service starts the new one at once, so that
@@ -255,6 +262,12 @@ pub struct Entry {
     /// reading does not show an entry started just before it).
     #[serde(skip)]
     pub ago: Option<f64>,
+    /// The predicted wall time the queue placed a running entry with (the
+    /// service's own, from the entry as it was ready, mitcad#5631): the
+    /// check script reports its running UI entries without one
+    /// (`parse_ui`), and `World::frees_in` would count them as ended.
+    #[serde(skip)]
+    pub placed_wall: Option<f64>,
 }
 
 impl Entry {
@@ -434,6 +447,7 @@ impl Rules {
             pair_weight: 0.5,
             memory_floor: self.memory_floor,
             full_cores: self.full_cores,
+            whole_core_from: 0.0,
         }
     }
 }
@@ -517,6 +531,62 @@ pub struct NodeView {
     pub ip: String,
     pub reading: Option<Reading>,
     pub age: Duration,
+    /// The smallest available memory its readings showed while it ran no
+    /// entry of the queue, within `IDLE_KEPT` (`Service::note_idle`,
+    /// mitcad#5656); None while none is known. What a test may predict
+    /// there for "a node could take it" is at most the budget it gives
+    /// (`cluster::idle_cap`).
+    pub idle_available: Option<u64>,
+}
+
+/// How long the service keeps a node's smallest idle reading
+/// (`NodeView::idle_available`, mitcad#5656) without a reading as small:
+/// then the next idle reading takes its place, and a node busy all that
+/// time has none (its cap counts until it is idle again). So a reading
+/// taken while something outside the queue held its memory for a moment
+/// keeps the larger tests off it for at most this long.
+const IDLE_KEPT: Duration = Duration::from_secs(10 * 60);
+
+/// A node's idle readings as the service keeps them (`Service::note_idle`):
+/// the smallest available memory and when it was read, and when the node
+/// was last seen running an entry of the queue.
+#[derive(Clone, Copy, Debug, Default)]
+struct IdleMemory {
+    smallest: Option<(u64, Instant)>,
+    busy: Option<Instant>,
+}
+
+impl IdleMemory {
+    /// Notes a reading of `available` taken at `at`, seen at `now` with
+    /// the node running `entries` of the queue's entries: an idle one
+    /// taken after the node was last seen busy is kept when it is the
+    /// smallest, or when the one kept is older than `IDLE_KEPT`.
+    fn note(&mut self, available: u64, at: Instant, entries: usize, now: Instant) {
+        if entries > 0 {
+            self.busy = Some(now);
+            return;
+        }
+        if self.busy.is_some_and(|busy| at <= busy) {
+            return;
+        }
+        let replace = match self.smallest {
+            None => true,
+            Some((smallest, since)) => {
+                available <= smallest || now.saturating_duration_since(since) >= IDLE_KEPT
+            }
+        };
+        if replace {
+            self.smallest = Some((available, at));
+        }
+    }
+
+    /// The smallest idle reading kept at `now`: None once older than
+    /// `IDLE_KEPT`.
+    fn smallest(&self, now: Instant) -> Option<u64> {
+        self.smallest
+            .filter(|&(_, since)| now.saturating_duration_since(since) < IDLE_KEPT)
+            .map(|(available, _)| available)
+    }
 }
 
 /// Where an entry runs.
@@ -733,13 +803,22 @@ impl<'a> World<'a> {
             && e.lonely()
             && (0..self.nodes.len()).any(|n| {
                 self.usable(c, n)
-                    && self.nodes[n].reading.is_some_and(|r| {
-                        cluster::may_leave(
-                            &e.movable(),
-                            cluster::node_cap(r.total, rules.node_reserve),
-                        )
-                    })
+                    && self.nodes[n]
+                        .reading
+                        .is_some_and(|r| cluster::may_leave(&e.movable(), self.cap_of(c, n, &r)))
             })
+    }
+
+    /// What a test of the client may predict at most on node `n` with its
+    /// `reading` for "a node could take it" (`cluster::idle_cap`,
+    /// mitcad#5656): its cap, or the budget it gave while idle where lower
+    /// (`NodeView::idle_available`).
+    fn cap_of(&self, c: usize, n: usize, reading: &Reading) -> u64 {
+        cluster::idle_cap(
+            reading,
+            self.asks[c].rules.node_reserve,
+            self.nodes[n].idle_available,
+        )
     }
 
     /// The UI entries, the timing-sensitive entries and all the entries
@@ -802,13 +881,15 @@ impl<'a> World<'a> {
     }
 
     /// A node for each waiting long entry (mitcad#4038,
-    /// `schedule::long_entry`), the older check's first, the higher rank
-    /// first within a client: the first node listed that takes it now, else
-    /// the one `cluster::drain_for` chooses (tests running, a budget that
-    /// holds the entry once they end, the most memory free); at most
-    /// `cluster::long_holds` of the nodes. A held node takes nothing else of
-    /// its check's clients or the newer checks' until the entry starts
-    /// (`node_host`, `place_client`, which places it there first); the older
+    /// `schedule::long_entry`), node-only entry (mitcad#4759) and heavy
+    /// entry that waits for a node (`heavy`, mitcad#5544), the older check's
+    /// first, the higher rank first within a client: the first node listed
+    /// that takes it now, else the one `drain_node` chooses (tests running,
+    /// a budget that holds the entry once they end, the tests there
+    /// predicted to end first); at most `cluster::long_holds` of the nodes.
+    /// A held node takes nothing else of its check's clients or the newer
+    /// checks' until the entry starts (`node_host`, `place_client`, which
+    /// places it there first); the older
     /// checks still go first. `cluster::place` holds such a node within one
     /// client's decision only, so the clients placed before it (the older
     /// checks, and of its check the corpus runner before the ctest runner)
@@ -829,11 +910,13 @@ impl<'a> World<'a> {
             let none = vec![false; ask.ready.len()];
             let lane_waiting = self.lane_waiting(c, &none);
             // A node-only entry (a check's heavy step, mitcad#4759) is held
-            // for whatever its wall: no other host runs it.
+            // for whatever its wall: no other host runs it. So is an entry
+            // that only a nearly idle node takes (`heavy`, mitcad#5544),
+            // while it waits for a node.
             let mut long: Vec<usize> = (0..ask.ready.len())
                 .filter(|&k| {
                     let e = &ask.ready[k];
-                    (e.wall >= schedule::LONG_WALL || e.node_only)
+                    (e.wall >= schedule::LONG_WALL || e.node_only || self.heavy(c, e))
                         && !e.rerun
                         && !e.lonely()
                         && !e.sensitive
@@ -853,17 +936,112 @@ impl<'a> World<'a> {
                     .collect();
                 let candidate = e.node_candidate();
                 let movable = e.movable_under(&ask.rules, &hosts, &caps);
+                // A heavy entry that is neither long nor node-only is held
+                // for only while it waits for a node (`Movable::for_a_node`):
+                // else the machine of the runs may take it.
+                if e.wall < schedule::LONG_WALL && !e.node_only && !movable.for_a_node {
+                    continue;
+                }
                 let now = open
                     .iter()
                     .find(|&&(n, host)| cluster::takes(&candidate, &movable, host, caps[n]))
                     .map(|&(n, _)| n);
-                let held =
-                    now.or_else(|| cluster::drain_for(&candidate, &movable, &open, &caps, &[]));
+                let held = now.or_else(|| self.drain_node(&candidate, &movable, &open, &caps));
                 if let Some(n) = held {
                     self.drains.push((c, k, n));
                 }
             }
         }
+    }
+
+    /// Whether the entry books so many cores that a node takes it only
+    /// while that node is nearly idle (mitcad#5544): an entry that is not a
+    /// UI entry, of `cluster::NODE_WALL` or more, whose predicted cores are
+    /// at least `HEAVY_SHARE` of what the CPU gate lets a node book (the
+    /// largest node the client may use, by the cores it counts for the
+    /// entry, `schedule::whole_cores`). Such an entry starts on a node only
+    /// while the tests there keep the rest below the gate
+    /// (`schedule::books_cpu`), which a node of a check's ctest step never
+    /// is while hundreds of its entries wait: in bundle-dev-1064 and -1068
+    /// the corpus step's `f3d.corpus_designs` parts 3, 5 and 8 (5.7 to 7.0
+    /// cores, 170 to 250 s) had no node held for them once the run's
+    /// node-only time had ended (none of them a long entry but part 8), and
+    /// each started only when the part before it ended on the one node
+    /// that part had kept nearly free: the step ended about 620 and 860 s
+    /// after its other tests.
+    fn heavy(&self, c: usize, e: &Entry) -> bool {
+        if e.ui || e.wall < cluster::NODE_WALL {
+            return false;
+        }
+        let rules = &self.asks[c].rules;
+        let base = rules.limits(0, 1);
+        let candidate = e.node_candidate();
+        let largest = (0..self.nodes.len())
+            .filter(|&n| self.usable(c, n))
+            .filter_map(|n| self.nodes[n].reading)
+            .map(|reading| {
+                let limits = cluster::node_limits(&base, 0, &reading);
+                let (_, limits) = schedule::whole_cores(
+                    &candidate,
+                    &Running::default(),
+                    &Now::default(),
+                    &limits,
+                );
+                limits.cores
+            })
+            .fold(0.0, f64::max);
+        largest > 0.0 && e.cores >= HEAVY_SHARE * rules.cpu_gate * largest
+    }
+
+    /// The node held for an entry that no node takes now (mitcad#5544, in
+    /// place of `cluster::drain_for` here): of the nodes in `open` that could
+    /// be held for it (`cluster::drains_to`), the one whose running entries
+    /// are predicted to end first (`frees_in`), then the most memory free
+    /// (its budget less its running entries' predictions), then the fewer
+    /// entries running, then the first listed. By the most memory free
+    /// first, the node of a heavy entry that kept the others off was held
+    /// for the next one, which so started there only when the first ended,
+    /// while the nodes of short tests would have been free in a minute.
+    /// A held node takes nothing new, so its time to free only falls, and
+    /// the hold stays on it from one decision to the next.
+    fn drain_node(
+        &self,
+        candidate: &Candidate,
+        movable: &Movable,
+        open: &[(usize, &Host)],
+        caps: &[u64],
+    ) -> Option<usize> {
+        let free = |host: &Host| host.limits.budget.saturating_sub(host.running.memory);
+        open.iter()
+            .filter(|&&(n, host)| cluster::drains_to(candidate, movable, host, caps[n]))
+            .min_by(|&&(a, x), &&(b, y)| {
+                self.frees_in(a)
+                    .total_cmp(&self.frees_in(b))
+                    .then_with(|| free(y).cmp(&free(x)))
+                    .then_with(|| x.running.count.cmp(&y.running.count))
+                    .then_with(|| a.cmp(&b))
+            })
+            .map(|&(n, _)| n)
+    }
+
+    /// The seconds until the entries running on node `n`, of every check,
+    /// are predicted to have ended (mitcad#5544): the most of their
+    /// predicted walls less the time since the queue placed them
+    /// (`Entry::ago`; an entry placed before this service knew it counts as
+    /// ended, one without a time as just placed), at least 0. An entry its
+    /// client reports without a wall (a UI entry of the check script) has
+    /// the one the queue placed it with (`Entry::placed_wall`, mitcad#5631):
+    /// counted as ended, the nodes full of a check's UI entries all looked
+    /// free at once, and the hold chose among them by memory alone.
+    fn frees_in(&self, n: usize) -> f64 {
+        self.running
+            .iter()
+            .filter(|(_, _, at)| *at == Place::Node(n))
+            .map(|(_, e, _)| {
+                let wall = e.wall.max(e.placed_wall.unwrap_or(0.0));
+                (wall - e.ago.unwrap_or(0.0)).max(0.0)
+            })
+            .fold(0.0, f64::max)
     }
 
     /// The run's node-only entries that no node could take (mitcad#4852,
@@ -896,12 +1074,11 @@ impl<'a> World<'a> {
     /// once those entries have ended. Whatever holds the node now (a UI
     /// entry's, a long entry's, a timing-sensitive entry): those pass.
     fn could_take(&self, c: usize, e: &Entry) -> bool {
-        let rules = &self.asks[c].rules;
         let movable = e.movable();
         (0..self.nodes.len()).any(|n| {
             self.uses(c, n).is_some()
                 && self.nodes[n].reading.is_some_and(|reading| {
-                    let cap = cluster::node_cap(reading.total, rules.node_reserve);
+                    let cap = self.cap_of(c, n, &reading);
                     let running = self.running_on(c, Place::Node(n));
                     cluster::may_leave(&movable, cap)
                         && self
@@ -1032,7 +1209,7 @@ impl<'a> World<'a> {
             lane_waiting,
         };
         let limits = cluster::node_limits(&rules.limits(budget, 1), budget, &reading);
-        let cap = cluster::node_cap(reading.total, rules.node_reserve);
+        let cap = self.cap_of(c, n, &reading);
         Some((
             Host {
                 running,
@@ -1364,11 +1541,12 @@ impl<'a> World<'a> {
 }
 
 /// A client the service knows: its last question, when it asked, and when
-/// each of its running entries was placed.
+/// each of its running entries was placed, with the wall time predicted
+/// for it then (`Entry::placed_wall`).
 struct Client {
     ask: Ask,
     seen: Instant,
-    started: HashMap<String, Instant>,
+    started: HashMap<String, (Instant, f64)>,
 }
 
 /// The queue's state between requests.
@@ -1380,9 +1558,44 @@ pub struct Service {
     /// Until when it places nothing while a node has no reading yet
     /// (`WARM_UP`; None: it places at once).
     pub warm_until: Option<Instant>,
+    /// Each node's idle readings, by its address (`note_idle`,
+    /// mitcad#5656).
+    idle: HashMap<String, IdleMemory>,
 }
 
 impl Service {
+    /// Notes each node's reading with the queue's entries running there,
+    /// over every client (`IdleMemory::note`, mitcad#5656), and gives the
+    /// nodes with the smallest idle reading kept of each
+    /// (`NodeView::idle_available`), for "a node could take it"
+    /// (`cluster::idle_cap`).
+    fn note_idle(&mut self, nodes: &[NodeView], now: Instant) -> Vec<NodeView> {
+        nodes
+            .iter()
+            .map(|node| {
+                let entries = self
+                    .clients
+                    .iter()
+                    .flat_map(|k| &k.ask.running)
+                    .filter(|e| host_name(nodes, e.host.as_deref()) == node.name)
+                    .count();
+                let memory = self.idle.entry(node.ip.clone()).or_default();
+                match node.reading {
+                    Some(reading) => {
+                        let at = now.checked_sub(node.age).unwrap_or(now);
+                        memory.note(reading.available, at, entries, now);
+                    }
+                    None if entries > 0 => memory.busy = Some(now),
+                    None => {}
+                }
+                NodeView {
+                    idle_available: memory.smallest(now),
+                    ..node.clone()
+                }
+            })
+            .collect()
+    }
+
     /// Whether no client is known: the service may end without leaving a
     /// check's runs without their queue (`serve`, a replaced program).
     pub fn idle(&self) -> bool {
@@ -1488,6 +1701,9 @@ impl Service {
         // Just started (its program replaced, or its service restarted):
         // a node without a reading of its agent yet takes nothing, so the
         // entries wait for the readings rather than all starting here.
+        // Each node's idle readings, for what it can give once idle
+        // (mitcad#5656).
+        let nodes = &self.note_idle(nodes, now);
         if self.warming(nodes, now) {
             return Vec::new();
         }
@@ -1497,10 +1713,12 @@ impl Service {
             .map(|k| {
                 let mut ask = k.ask.clone();
                 for e in &mut ask.running {
-                    let ago = k.started.get(&e.name).map_or(f64::MAX, |at| {
+                    let placed = k.started.get(&e.name);
+                    let ago = placed.map_or(f64::MAX, |(at, _)| {
                         now.saturating_duration_since(*at).as_secs_f64()
                     });
                     e.ago = Some(ago);
+                    e.placed_wall = placed.map(|&(_, wall)| wall);
                 }
                 ask
             })
@@ -1509,13 +1727,15 @@ impl Service {
         let k = &mut self.clients[index];
         let mut grants = Vec::new();
         for p in placed.into_iter().filter(|p| p.client == index) {
+            let mut wall = 0.0;
             if let Some(at) = k.ask.ready.iter().position(|e| e.name == p.name) {
                 let mut entry = k.ask.ready.remove(at);
+                wall = entry.wall;
                 entry.host = Some(p.host.clone());
                 entry.current = None;
                 k.ask.running.push(entry);
             }
-            k.started.insert(p.name.clone(), now);
+            k.started.insert(p.name.clone(), (now, wall));
             grants.push(Grant {
                 name: p.name,
                 host: p.host,
@@ -2193,6 +2413,7 @@ impl Agents {
                     ip: node.ip.clone(),
                     reading,
                     age,
+                    idle_available: None,
                 }
             })
             .collect()
@@ -2435,8 +2656,10 @@ mod tests {
                 load: 0.0,
                 cores: threads as f64,
                 full_cores: threads as f64,
+                whole_core_from: 0.0,
             }),
             age: Duration::ZERO,
+            idle_available: None,
         }
     }
 
@@ -3913,5 +4136,385 @@ mod tests {
             Some(&("cli.f3d_edit_reported".to_owned(), LOCAL.to_owned())),
             "{placed:?}"
         );
+    }
+
+    #[test]
+    fn the_last_corpus_parts_wait_on_the_nodes_that_free_first() {
+        // mitcad#5544: in bundle-dev-1064 and -1068 the corpus step's
+        // `f3d.corpus_designs` parts 3, 5 and 8 (5.7 to 7.0 cores, 170 to
+        // 250 s) waited past the run's node-only time while the check's
+        // ctest step kept every other node busy, and each started only when
+        // the part before it ended on the one node it had kept nearly free.
+        // Now a node is held for each such heavy part, the one whose tests
+        // end first, not the one of the running part with the most memory
+        // free.
+        let hybrid = |name: &str| {
+            let mut n = node(name, 12, 20);
+            if let Some(r) = n.reading.as_mut() {
+                r.cores = 11.5;
+                r.full_cores = 10.0;
+                r.whole_core_from = cluster::NODE_WALL;
+            }
+            n
+        };
+        let nodes = vec![
+            hybrid("node-a"),
+            hybrid("node-b"),
+            hybrid("node-c"),
+            hybrid("node-d"),
+        ];
+        let hosts: Vec<String> = nodes.iter().map(|n| n.name.clone()).collect();
+        let part = |name: &str, cores: f64, wall: f64| Entry {
+            cores,
+            ..entry(name, 3, wall)
+        };
+        let running =
+            |host: &str, name: &str, cores: f64, memory: u64, wall: f64, ago: f64| Entry {
+                host: Some(host.to_owned()),
+                cores,
+                ago: Some(ago),
+                ..entry(name, memory, wall)
+            };
+        // Past its node-only time: the waiting parts are plain entries, and
+        // neither is a long one.
+        let mut corpus = ask(
+            "bundle-1",
+            100,
+            "corpus",
+            vec![
+                part("f3d.corpus_designs.5", 7.0, 176.0),
+                part("f3d.corpus_designs.3", 5.7, 170.0),
+            ],
+        );
+        corpus.hosts = hosts.clone();
+        nothing_here(&mut corpus);
+        // Part 7 runs on node-a, 150 s left, the node with the most memory
+        // free; node-b's tests end in 30 s, node-c's in 60 s, node-d's in
+        // 270 s.
+        corpus.running.push(running(
+            "node-a",
+            "f3d.corpus_designs.7",
+            7.6,
+            3,
+            160.0,
+            10.0,
+        ));
+        let mut ctest = ask(
+            "bundle-1",
+            100,
+            "ctest",
+            (0..6)
+                .map(|i| entry(&format!("short.{i}"), 1, 30.0))
+                .collect(),
+        );
+        ctest.hosts = hosts;
+        nothing_here(&mut ctest);
+        for (host, wall) in [("node-b", 60.0), ("node-c", 90.0), ("node-d", 300.0)] {
+            for i in 0..4 {
+                ctest.running.push(running(
+                    host,
+                    &format!("{host}.run.{i}"),
+                    1.0,
+                    2,
+                    wall,
+                    30.0,
+                ));
+            }
+        }
+        let placed = decide(&[corpus.clone(), ctest.clone()], &nodes);
+        // Neither part fits a busy node now: both wait, none here.
+        assert!(names(&placed, 0).is_empty(), "{placed:?}");
+        // node-b and node-c are held for them: the short tests go to node-a,
+        // beside part 7, and to node-d.
+        let ctest_hosts: Vec<String> = names(&placed, 1).into_iter().map(|(_, h)| h).collect();
+        assert!(
+            ctest_hosts.iter().all(|h| h != "node-b" && h != "node-c"),
+            "{placed:?}"
+        );
+        assert!(ctest_hosts.iter().any(|h| h == "node-a"), "{placed:?}");
+        // node-b's tests have ended: part 5, the higher rank, starts there,
+        // while node-c stays held for part 3.
+        ctest
+            .running
+            .retain(|e| e.host.as_deref() != Some("node-b"));
+        let placed = decide(&[corpus, ctest], &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("f3d.corpus_designs.5".to_owned(), "node-b".to_owned())],
+            "{placed:?}"
+        );
+        assert!(
+            names(&placed, 1).iter().all(|(_, h)| h != "node-c"),
+            "{placed:?}"
+        );
+    }
+
+    #[test]
+    fn the_last_corpus_parts_hold_nodes_full_of_ui_entries() {
+        // mitcad#5631: in bundle-dev-1078 to -1082 the corpus step's
+        // `f3d.corpus_designs` parts 3, 5 and 8 started 290 to 630 s after
+        // its other tests had ended, all once the check's UI step had no
+        // entries left to place: their profiles marked them
+        // timing-sensitive, so no node was held for them and none with UI
+        // entries took them. Unmarked, each heavy part has a node held, the
+        // one whose UI entries end first by the walls the queue placed them
+        // with (the check script reports its running UI entries without
+        // one).
+        let hybrid = |name: &str| {
+            let mut n = node(name, 12, 20);
+            if let Some(r) = n.reading.as_mut() {
+                r.cores = 11.5;
+                r.full_cores = 10.0;
+                r.whole_core_from = cluster::NODE_WALL;
+            }
+            n
+        };
+        // Seconds left of each node's UI entries.
+        let left = [
+            ("node-a", 200.0),
+            ("node-b", 40.0),
+            ("node-c", 150.0),
+            ("node-d", 20.0),
+            ("node-e", 90.0),
+            ("node-f", 60.0),
+        ];
+        let nodes: Vec<NodeView> = left.iter().map(|&(name, _)| hybrid(name)).collect();
+        let hosts: Vec<String> = nodes.iter().map(|n| n.name.clone()).collect();
+        let part = |name: &str, cores: f64, memory: u64, wall: f64| Entry {
+            cores,
+            lane: true,
+            ..entry(name, memory, wall)
+        };
+        // Past the run's node-only time: plain entries, none a long one.
+        let mut corpus = ask(
+            "bundle-1",
+            100,
+            "corpus",
+            vec![
+                part("f3d.corpus_designs.8", 6.1, 3, 216.0),
+                part("f3d.corpus_designs.5", 6.4, 4, 181.0),
+                part("f3d.corpus_designs.3", 5.1, 3, 121.0),
+            ],
+        );
+        corpus.hosts = hosts.clone();
+        nothing_here(&mut corpus);
+        let mut ui = ask(
+            "bundle-1",
+            100,
+            "ui",
+            (0..20)
+                .map(|i| Entry {
+                    ui: true,
+                    ..entry(&format!("ui-ready.{i}"), 1, 60.0)
+                })
+                .collect(),
+        );
+        ui.hosts = hosts;
+        ui.rules.ui_max = 12;
+        nothing_here(&mut ui);
+        // Eight UI entries on each node, as the service hands them to the
+        // decision: no wall from the script, the one placed with, placed 30 s
+        // ago.
+        for &(host, seconds) in &left {
+            for i in 0..8 {
+                ui.running.push(Entry {
+                    ui: true,
+                    host: Some(host.to_owned()),
+                    ago: Some(30.0),
+                    placed_wall: Some(seconds + 30.0),
+                    ..entry(&format!("{host}.ui.{i}"), 1, 0.0)
+                });
+            }
+        }
+        let placed = decide(&[corpus.clone(), ui.clone()], &nodes);
+        // No node takes a part now: they wait, none here.
+        assert!(names(&placed, 0).is_empty(), "{placed:?}");
+        // node-d, node-b and node-f, whose UI entries end first, are held:
+        // the new UI entries go to the other three.
+        let ui_hosts: Vec<String> = names(&placed, 1).into_iter().map(|(_, h)| h).collect();
+        assert!(!ui_hosts.is_empty(), "{placed:?}");
+        assert!(
+            ui_hosts
+                .iter()
+                .all(|h| h == "node-a" || h == "node-c" || h == "node-e"),
+            "{placed:?}"
+        );
+        // node-d's UI entries have ended: part 8, the highest rank, starts
+        // there; node-b and node-f stay held for parts 5 and 3.
+        let mut ended = ui.clone();
+        ended
+            .running
+            .retain(|e| e.host.as_deref() != Some("node-d"));
+        let placed = decide(&[corpus.clone(), ended], &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("f3d.corpus_designs.8".to_owned(), "node-d".to_owned())],
+            "{placed:?}"
+        );
+        assert!(
+            names(&placed, 1)
+                .iter()
+                .all(|(_, h)| h != "node-b" && h != "node-f"),
+            "{placed:?}"
+        );
+        // Marked timing-sensitive, as their profiles had them: no node is
+        // held, and the UI entries fill every node, node-d too.
+        for e in &mut corpus.ready {
+            e.sensitive = true;
+        }
+        let placed = decide(&[corpus, ui], &nodes);
+        assert!(names(&placed, 0).is_empty(), "{placed:?}");
+        assert!(
+            names(&placed, 1).iter().any(|(_, h)| h == "node-d"),
+            "{placed:?}"
+        );
+    }
+
+    #[test]
+    fn the_service_keeps_the_wall_it_placed_an_entry_with() {
+        // mitcad#5631: the check script reports its running UI entries
+        // without a wall (`parse_ui`); the service keeps the one it placed
+        // each with (`Entry::placed_wall`, `World::frees_in`).
+        let nodes = vec![node("node-a", 14, 20)];
+        let mut service = Service::default();
+        let now = Instant::now();
+        let alive = |_: u32| true;
+        let mut ui = ask(
+            "bundle-1",
+            100,
+            "ui",
+            vec![Entry {
+                ui: true,
+                ..entry("ui-sketch", 1, 120.0)
+            }],
+        );
+        ui.hosts = vec!["node-a".to_owned()];
+        ui.rules.ui_max = 12;
+        nothing_here(&mut ui);
+        let reply = service.handle(Request::from(ui.clone()), &nodes, now, &alive);
+        assert_eq!(
+            reply.start,
+            vec![Grant {
+                name: "ui-sketch".to_owned(),
+                host: "node-a".to_owned()
+            }]
+        );
+        ui.ready.clear();
+        ui.running.push(Entry {
+            ui: true,
+            host: Some("node-a".to_owned()),
+            ..entry("ui-sketch", 1, 0.0)
+        });
+        let later = now + Duration::from_secs(50);
+        service.handle(Request::from(ui), &nodes, later, &alive);
+        let (at, wall) = service.clients[0].started["ui-sketch"];
+        assert_eq!(at, now);
+        assert_eq!(wall, 120.0);
+    }
+
+    #[test]
+    fn a_rerun_above_what_an_idle_node_gives_starts_here_at_the_first_decision() {
+        // mitcad#5656: a check's last test, set to rerun alone after going
+        // over its memory limit, was predicted 12.2 GiB: within a 16 GiB
+        // node's cap (13.6 GiB) but above the budget an idle one gives
+        // (13.3 GiB available less the 2 GiB reserve: 11.3 GiB). It waited
+        // for an idle node (`cluster::here_first`) that never admitted it.
+        let tenths = |gib: u64| gib * GIB / 10;
+        let mut nodes = vec![node("node-a", 13, 20)];
+        if let Some(reading) = &mut nodes[0].reading {
+            reading.available = tenths(133);
+        }
+        let rerun = |name: &str, memory: u64| Entry {
+            rerun: true,
+            memory,
+            ..entry(name, 0, 120.0)
+        };
+        let mut service = Service::default();
+        let now = Instant::now();
+        let alive = |_: u32| true;
+        let mut last = ask(
+            "bundle-1",
+            100,
+            "ctest",
+            vec![rerun("big.rerun", tenths(122))],
+        );
+        last.hosts = vec!["node-a".to_owned()];
+        let reply = service.handle(Request::from(last), &nodes, now, &alive);
+        assert_eq!(
+            reply.start,
+            vec![Grant {
+                name: "big.rerun".to_owned(),
+                host: LOCAL.to_owned()
+            }],
+            "{reply:?}"
+        );
+        // A rerun within that budget still goes to the idle node, alone.
+        let mut fits = ask(
+            "bundle-2",
+            200,
+            "ctest",
+            vec![rerun("fits.rerun", 11 * GIB)],
+        );
+        fits.hosts = vec!["node-a".to_owned()];
+        let reply = service.handle(Request::from(fits), &nodes, now, &alive);
+        assert_eq!(
+            reply.start,
+            vec![Grant {
+                name: "fits.rerun".to_owned(),
+                host: "node-a".to_owned()
+            }],
+            "{reply:?}"
+        );
+        // With the node busy now (its reading shows the rerun's memory in
+        // use), its idle reading is kept: another rerun of 12.2 GiB starts
+        // here at once rather than holding the node until it is idle.
+        if let Some(reading) = &mut nodes[0].reading {
+            reading.available = tenths(23);
+        }
+        let later = now + Duration::from_secs(5);
+        let mut next = ask(
+            "bundle-3",
+            300,
+            "ctest",
+            vec![rerun("next.rerun", tenths(122))],
+        );
+        next.hosts = vec!["node-a".to_owned()];
+        let reply = service.handle(Request::from(next), &nodes, later, &alive);
+        assert_eq!(
+            reply.start,
+            vec![Grant {
+                name: "next.rerun".to_owned(),
+                host: LOCAL.to_owned()
+            }],
+            "{reply:?}"
+        );
+    }
+
+    #[test]
+    fn a_nodes_smallest_idle_reading_is_kept_for_a_while() {
+        // mitcad#5656, `IdleMemory`: only readings taken while the node ran
+        // no entry, the smallest of them, forgotten after `IDLE_KEPT`.
+        let start = Instant::now();
+        let at = |seconds: u64| start + Duration::from_secs(seconds);
+        let mut memory = IdleMemory::default();
+        memory.note(13 * GIB, at(0), 0, at(0));
+        assert_eq!(memory.smallest(at(0)), Some(13 * GIB));
+        // A larger idle reading does not replace it, a smaller one does.
+        memory.note(14 * GIB, at(10), 0, at(10));
+        assert_eq!(memory.smallest(at(10)), Some(13 * GIB));
+        memory.note(12 * GIB, at(20), 0, at(20));
+        assert_eq!(memory.smallest(at(20)), Some(12 * GIB));
+        // A busy node's reading, and an idle one taken before it was last
+        // seen busy, are not idle readings.
+        memory.note(2 * GIB, at(30), 1, at(30));
+        memory.note(3 * GIB, at(29), 0, at(31));
+        assert_eq!(memory.smallest(at(31)), Some(12 * GIB));
+        // Kept for `IDLE_KEPT` from its reading, then forgotten; the next
+        // idle reading takes its place.
+        let kept = 20 + IDLE_KEPT.as_secs();
+        assert_eq!(memory.smallest(at(kept - 1)), Some(12 * GIB));
+        assert_eq!(memory.smallest(at(kept)), None);
+        memory.note(14 * GIB, at(kept + 1), 0, at(kept + 1));
+        assert_eq!(memory.smallest(at(kept + 1)), Some(14 * GIB));
     }
 }

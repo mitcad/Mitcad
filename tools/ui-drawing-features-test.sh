@@ -123,9 +123,18 @@ sheet_drag() {
 
 # settled "logged place": waits until the place logged last for it stays
 # the same over a sync and a short wait (a panel just built is laid out
-# again once).
+# again once). A row of the drawing panel that its page has scrolled out of
+# sight is brought into sight first (panel_reveal).
+# The shared wheeling comes first (ui_drawing_panel_reveal: the Drawing
+# settings reach below the page above the 2D drafting's command line,
+# mitcad#5618); panel_reveal then fails with its cause where the row is
+# still out of sight.
 settled() {
   local before after
+  case $1 in "Drawing panel "*) ui_drawing_panel_reveal "$1" ;; esac
+  case $1 in
+    "Drawing panel "*) panel_reveal "${1#Drawing panel }" ;;
+  esac
   for _ in $(seq 1 20); do
     before=$(grep -F "$1 at " "$UI_LOG" | tail -1)
     ui_sync
@@ -134,6 +143,41 @@ settled() {
     [ -n "$after" ] && [ "$before" = "$after" ] && return 0
   done
   ui_fail "the place of '$1' did not settle"
+}
+
+# panel_reveal name: the drawing panel's field in sight on its page. Its
+# drop-downs go under their labels where their longest choices do not fit
+# beside them (mitcad#5501), so the sheet's panel may be taller than its
+# room: the wheel over the page's scroll bar scrolls it down, or up once the
+# page is at its end.
+panel_reveal() {
+  local last page bar button height inSight scrolled
+  for _ in $(seq 1 40); do
+    ui_sync
+    sleep 0.2
+    last=$(grep -E "^Drawing panel $1 (at -?[0-9]+,-?[0-9]+|out of sight)$" "$UI_LOG" | tail -1)
+    [[ $last == *" out of sight" ]] || return 0
+    page=$(grep -E "^Drawing panel page height " "$UI_LOG" | tail -1)
+    [[ $page =~ height\ ([0-9]+),\ in\ sight\ ([0-9]+),\ scrolled\ ([0-9]+)$ ]] ||
+      ui_fail "the panel's page was not logged"
+    height=${BASH_REMATCH[1]} inSight=${BASH_REMATCH[2]} scrolled=${BASH_REMATCH[3]}
+    button=5
+    [ "$scrolled" -ge $((height - inSight)) ] && button=4
+    bar=$(grep -E "^Drawing panel page bar at [0-9]+,[0-9]+$" "$UI_LOG" | tail -1)
+    [[ $bar =~ \ at\ ([0-9]+),([0-9]+)$ ]] || ui_fail "$1 is out of sight and the panel's page has no scroll bar"
+    xdotool mousemove $((X + BASH_REMATCH[1] * UI_SCALE)) $((Y + BASH_REMATCH[2] * UI_SCALE)) sleep 0.08 \
+      click "$button"
+  done
+  ui_fail "$1 did not come into sight on the panel's page"
+}
+
+# panel_in_sight "Drawing panel <field>" "message": the field's place logged
+# since the mark, wheeled into sight when the page put it below the part
+# above the 2D drafting's command line (mitcad#5618).
+panel_in_sight() {
+  ui_expect_new "$1 " "$2: its row laid out"
+  ui_drawing_panel_reveal "$1"
+  ui_expect_new "$1 at" "$2"
 }
 
 # no_refusal: no drawing command refused since the mark.
@@ -239,7 +283,7 @@ ui_step "end the tool (Esc)"               ui_key Escape
 ui_mark
 ui_step "select the dimension"             click_apart "Drawing annotation 1"
 ui_expect_new "Drawing annotation 1 selected" "the dimension selected"
-ui_expect_new "Drawing panel drawingAnnotationHeight at" "its own text height in its panel"
+panel_in_sight "Drawing panel drawingAnnotationHeight" "its own text height in its panel"
 ui_mark
 ui_step "its Text Height: 2.5"             field_text "Drawing panel drawingAnnotationHeight" "2.5"
 ui_expect_new '"height":2.5' "its own letters"
@@ -252,7 +296,7 @@ ui_step "its Replace Value: SEE NOTE"      lines_text "Drawing panel drawingAnno
 ui_expect_new '"format":{"replace":"SEE NOTE"}' "the text sent as its format's replace"
 ui_expect_new "Drawing annotations drawn: 1 = SEE NOTE" "drawn with the text only"
 ui_expect_new "Drawing panel Replace Value: SEE NOTE, measured 60.0 beside it" "the measured value beside the field"
-ui_expect_new "Drawing panel drawingAnnotationMeasured at" "its Measured row"
+panel_in_sight "Drawing panel drawingAnnotationMeasured" "its Measured row"
 no_refusal
 # The sheet takes the keyboard back from the field (a click on the
 # dimension), so that Ctrl+Z is the design's undo, not the field's.
@@ -354,7 +398,10 @@ ui_expect_new "Drawing option attach: view" "in the view"
 ui_step "where it goes, on the view"       sheet_click 130 165
 ui_expect_new '"type":"text"' "a text asked for"
 ui_expect_new '"view":1' "in the view"
-ui_expect_new "6 = KEEP CLEAR" "drawn"
+# Its number is not 6: the arc drawn on the sheet made the
+# drawing's 2D drafting, whose own handles share the annotations'
+# numbers and come before the text's (mitcad#4734).
+ui_expect_new " = KEEP CLEAR" "drawn"
 no_refusal
 ui_step "end the tool (Esc)"               ui_key Escape
 # The view dragged 10 mm right: the line drawn in it goes along. Pressed
@@ -400,7 +447,7 @@ ui_mark
 # Inside the centre pattern's circle again (its middle now at 160, 150).
 ui_step "select the view"                  sheet_click 167 143
 ui_expect_new "Drawing view 1 selected" "the view selected"
-ui_expect_new "Drawing panel drawingViewRotation at" "its Rotation in its panel"
+panel_in_sight "Drawing panel drawingViewRotation" "its Rotation in its panel"
 ui_mark
 ui_step "Rotation: 90"                     field_text "Drawing panel drawingViewRotation" "90"
 ui_expect_new '"rotation":90' "a quarter turn asked for"

@@ -18,7 +18,9 @@
 #include <BRep_Tool.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_BezierCurve.hxx>
+#include <Geom2d_Circle.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom2d_Ellipse.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
 #include <Geom_BSplineCurve.hxx>
@@ -26,6 +28,7 @@
 #include <Geom_BezierCurve.hxx>
 #include <Geom_BezierSurface.hxx>
 #include <Geom_Circle.hxx>
+#include <Geom_CylindricalSurface.hxx>
 #include <Geom_Ellipse.hxx>
 #include <Geom_Line.hxx>
 #include <Geom_Plane.hxx>
@@ -47,6 +50,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Ax22d.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Dir2d.hxx>
 #include <gp_Pnt2d.hxx>
@@ -356,6 +360,29 @@ struct ParameterMap {
   }
 };
 
+// The image of a p-curve conic centre + r1 cos(t) x + r2 sin(t) y under a
+// face's parameter map, with the same parameter, as mapped_conic's: a
+// circle, or an ellipse whose major axis is x's image (mitcad#5710: the
+// circle a cut's wall meets a plane in, on the plane's parameters a scale
+// across a pattern scales). None as mapped_conic's.
+occ::handle<Geom2d_Curve> mapped_conic2d(const ParameterMap& map, const gp_Ax22d& frame, double r1, double r2) {
+  const gp_XY x = map.apply(frame.XDirection().XY()) * r1;
+  const gp_XY y = map.apply(frame.YDirection().XY()) * r2;
+  const double lx = x.Modulus();
+  const double ly = y.Modulus();
+  if (!(lx > 0.0) || !(ly > 0.0) || std::abs(x.Dot(y)) > kExactImage * lx * ly) {
+    return {};
+  }
+  const gp_Ax22d axes(gp_Pnt2d(map.apply(frame.Location().XY())), gp_Dir2d(x), gp_Dir2d(y));
+  if (as_long(lx, ly)) {
+    return occ::handle<Geom2d_Curve>(new Geom2d_Circle(axes, lx));
+  }
+  if (lx > ly) {
+    return occ::handle<Geom2d_Curve>(new Geom2d_Ellipse(axes, lx, ly));
+  }
+  return {};
+}
+
 // The image of a p-curve under a face's parameter map, or none. Its
 // parameter is the p-curve's times `scale`, as mapped_curve's: a line's by
 // its stretch, a B-spline's or a Bezier's (their poles mapped) kept; any
@@ -377,6 +404,12 @@ occ::handle<Geom2d_Curve> mapped_pcurve(const occ::handle<Geom2d_Curve>& pcurve,
   }
   if (map.identity()) {
     return occ::down_cast<Geom2d_Curve>(pcurve->Copy());
+  }
+  if (const occ::handle<Geom2d_Circle> circle = occ::down_cast<Geom2d_Circle>(pcurve); !circle.IsNull()) {
+    return mapped_conic2d(map, circle->Position(), circle->Radius(), circle->Radius());
+  }
+  if (const occ::handle<Geom2d_Ellipse> ellipse = occ::down_cast<Geom2d_Ellipse>(pcurve); !ellipse.IsNull()) {
+    return mapped_conic2d(map, ellipse->Position(), ellipse->MajorRadius(), ellipse->MinorRadius());
   }
   if (const occ::handle<Geom2d_Line> line = occ::down_cast<Geom2d_Line>(pcurve); !line.IsNull()) {
     const gp_XY direction = map.apply(line->Position().Direction().XY());
@@ -463,6 +496,36 @@ std::optional<SurfaceImage> mapped_sphere(const Geom_SphericalSurface& sphere, c
   return image;
 }
 
+// A cylinder centre + r (cos(u) x + sin(u) y) + v z whose x, y and z the
+// map keeps at right angles, x and y as long (a): the cylinder of radius
+// a r about z's image, the same u, v scaled by the length c of z's image
+// (mitcad#5710: a Size per Step across a pattern only scales a cut's wall
+// about its axis and keeps its depth; before, the wall went through
+// B-splines). Its frame is left-handed where the original's or the map's
+// is, so that the image is the map's image point for point.
+std::optional<SurfaceImage> mapped_cylinder(const Geom_CylindricalSurface& cylinder, const AffineImage& map) {
+  const gp_Ax3& frame = cylinder.Position();
+  const gp_Vec x = map.vector(gp_Vec(frame.XDirection()));
+  const gp_Vec y = map.vector(gp_Vec(frame.YDirection()));
+  const gp_Vec z = map.vector(gp_Vec(frame.Direction()));
+  const double a = x.Magnitude();
+  const double c = z.Magnitude();
+  if (!(a > 0.0) || !(c > 0.0) || !at_right_angles(x, y) || !at_right_angles(x, z) || !at_right_angles(y, z) ||
+      !as_long(a, y.Magnitude())) {
+    return std::nullopt;
+  }
+  gp_Ax3 axes(map.point(frame.Location()), gp_Dir(z), gp_Dir(x));
+  if (axes.YDirection().Dot(gp_Dir(y)) < 0.0) {
+    axes.YReverse();
+  }
+  SurfaceImage image;
+  image.surface = new Geom_CylindricalSurface(axes, a * cylinder.Radius());
+  if (!as_long(c, 1.0)) {
+    image.parameters.uv[1][1] = c;
+  }
+  return image;
+}
+
 std::optional<SurfaceImage> mapped_surface(const occ::handle<Geom_Surface>& surface, const AffineImage& map) {
   if (surface.IsNull()) {
     return std::nullopt;
@@ -542,6 +605,10 @@ std::optional<SurfaceImage> mapped_surface(const occ::handle<Geom_Surface>& surf
   if (const occ::handle<Geom_SphericalSurface> sphere = occ::down_cast<Geom_SphericalSurface>(surface);
       !sphere.IsNull()) {
     return mapped_sphere(*sphere, map);
+  }
+  if (const occ::handle<Geom_CylindricalSurface> cylinder = occ::down_cast<Geom_CylindricalSurface>(surface);
+      !cylinder.IsNull()) {
+    return mapped_cylinder(*cylinder, map);
   }
   return std::nullopt;
 }

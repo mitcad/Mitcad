@@ -1341,7 +1341,13 @@ rises above the thread's root (the M6x1 row's corner reaches 5.6 mm
 across at the shoulder, the root lies below 4.92 mm). A bottom that lies
 on the crest's side of the root (a custom diameter) has no such point:
 the grooves run along it up to the corner. Past such an end they neither
-run out by a pitch nor along a chamfer's or a fade's cone. With `flat`
+run out by a pitch nor along a chamfer's or a fade's cone. Where the face
+lies beyond the thread's crest (a shaft drawn at the nominal diameter
+under a thread of a tolerance class, a bore at the basic minor diameter
+under a 6H thread), what lies beyond the crest is cut away into the
+transition, to a tenth of a pitch past where the transition reaches the
+crest, so that no thin fin of the face is left above the first turn's
+crest beside the transition. With `flat`
 they stop flat at the thread's end inside the face, and run on through
 the whole groove (into its corner) where the thread reaches the face's
 end. A command without `grooves` gives a modelled thread `run_in`
@@ -1717,6 +1723,22 @@ and end on, the end line's pen in the `drawing` query (which the sheet and
 File › Print draw), in the PDF (its line width) and in the DXF (its
 layer); the same thread in a bore of 36, not drawn, with the warning).
 
+The line across a thread's end, which a view draws from the side where no
+face ends the thread (a tapped hole's or a Thread feature's thread ending
+inside its bore, a shaft's ending short of the shaft's end), is a pick too
+(the `drawn` kind `thread_end` with the end of the thread's
+axis): a Linear dimension from a face's line to it reads the thread's
+length and follows it when the thread changes; Auto on it alone makes the
+thread's dimension. Gone with the thread, or where a face now ends it, the
+dimension is broken, saying so. Code: `seen_thread`, `resolve_end`,
+`end_alone` and `nearest_end` in `thread_picks.rs`, `Drawn::ThreadEnd` in
+`annotate_def.rs`. Tests: `core/model-tests/drawing-views/src/thread_end_5472_tests.rs`
+(mock kernel: a shaft's M10x1.5 ending short of the shaft's end, Linear
+and Auto from the block's side to its end line, a new length, the thread
+removed, the end the block's side ends, a bore's thread dashed where a
+wall hides it) and `cli.drawing_thread_dimension` (real kernel: the
+section's end line picked and a Linear of 25 from the mouth's face line).
+
 #### A thread whose face does not fit it
 
 A cosmetic thread whose face does not fit it (an M40x3 in a bore of 36:
@@ -1771,16 +1793,21 @@ and off the bore, the bore's lines hidden with and without hidden edges).
 Switches that change the geometry a definition gives without changing the
 definition (compare with the result store off, `MITCAD_RESULT_STORE=off`):
 
-- `MITCAD_THREAD_JOIN_ARCS=1` (`ThreadOptions::join_arcs`,
-  `geometry/src/thread_options.hpp`) joins a rounded profile's crests' and
-  roots' arcs as the flanks are, rational B-spline pieces of one surface
+- `MITCAD_THREAD_JOIN_ARCS=0` (`ThreadOptions::join_arcs`,
+  `geometry/src/thread_options.hpp`) leaves a rounded profile's crests'
+  and roots' arcs a face a turn. By default a thread with `whole_faces`
+  joins them as the flanks are, rational B-spline pieces of one surface
   (`same_surface` and `join_surface_pieces` with `rational`,
-  `geometry/src/face_join.cpp`), so that one build compares the import
-  with and without the join (the thread's `thread-trace:` line then names
-  `whole=arcs`). Nothing else sets it: joined, the arcs keep the volume
-  and the area, but the bodies' centres of mass, as measured, move 0.13
-  to 0.16 mm across the axis, so a design's two rounded threads no longer
-  match the file's history.
+  `geometry/src/face_join.cpp`; the thread's `thread-trace:` line then
+  names `whole=arcs`); the switch compares the import
+  with and without that join in one build. The joined arcs keep the body's
+  volume, area and centre of mass as measured: the measure integrates a
+  B-spline face span by span between its own knots, also along a helix of
+  high degree. The geometry kernel's offset of a body carrying them, as an
+  imported thread's sizing offsets another face of the body, ends as soon
+  as with the arcs a face a turn (OCCT port patch 5517: the corner of a
+  split crease is searched near its vertex first, not over a joined arc's
+  whole surface).
 - `MITCAD_THREAD_WHOLE=0` (`ThreadOptions::whole`) leaves every modelled
   thread a face a turn, `whole_faces` or not: the import with and without
   whole faces, for the operations after the threads.
@@ -3610,3 +3637,142 @@ The `.ipt` import writes a flat hole up to a planar face so
 Tests: `geometry.suite.hole` (`test_follow_target`: a hole down to a plane
 tilted 10 degrees, its end on the plane) and the import's
 `a_flat_hole_up_to_a_face_ends_on_it`.
+
+## Cosmetic taper pipe threads measured on their cone
+
+Even a cosmetic tapering taper pipe thread (`taper`) cuts its cone out
+of the face along its part (`<feature>:thread_taper(<face>)`). What is
+left of the face at the marker lies past the cone, and the original
+face's name stays on it; over a whole face the cone can take the face
+entirely. So the `threads` query does not measure such a thread on the
+face at the marker: its `start` and `end` lie over the cone, not on the
+plain bore or shaft past it.
+
+- **The face as it was.** As for a thread with an undercut, the query
+  measures a cosmetic tapering thread on the face as it was before the
+  thread: a thread feature's on the body before it (`thread_taper` is
+  among the faces that show the thread was made there), a tapped hole's
+  on the wall the hole measured before threading it (`ThreadedWall`,
+  kept for a cosmetic tapering thread too, with the end of the wall's
+  axis the hole starts at, `start_high`). A tapped hole's part is
+  measured from that start, as the hole asks the kernel for it.
+- **Copies.** A mirror's or a pattern's copy of the face, which the
+  query lists with the thread (`F7:inst1(F3:hole0.wall)`), has its cone
+  cut too, and what is left of it lies past the cone. It gets the
+  original's span carried over: what is left of the copy at the marker
+  is the image of what is left of the original, its cylinder's axis the
+  image of the original's, so each of `start` and `end` keeps its place
+  along that axis, and `taper_from_end` is the original's. A copy whose
+  leftover piece has another length or radius than the original's (no
+  image of it) is measured on itself.
+- **Where it starts.** A tapering thread's entry has `taper_from_end`:
+  true when it starts at `end`, where its `start_major_diameter` and
+  `start_minor_diameter` are, false at `start`. As the kernel takes it:
+  the end its part is measured from; over the whole face its one free
+  end (no material of the body before the thread just past it, read
+  with `points_inside`), else a tapped hole's start or a thread
+  feature's `location`.
+- **The view's rings** follow the cone: from the end it starts at, at
+  the crest's start diameter (an internal thread's minor one, an
+  external one's major one), narrowing into a hole and widening along
+  a shaft by `taper` per length, on the face where the cone has reached
+  it.
+- **Drawing views** read the same `start` and `end`, so their thread
+  lines and callouts lie over the cone too. Which end the thread starts
+  at they take from the radii of its cut cone in the view's lines
+  (`model-drawing`'s `convention.rs`); where those do not tell, from
+  `taper_from_end`, not from a face that ends the thread (the opening of
+  a bore it starts away from). Its lines start there from its start
+  diameters, and a dimension of it measures the major diameter at its
+  gauge plane, an internal thread's at that end. A pick of the line
+  across one of its ends (`thread_end`) still names the query's `start`
+  or `end`.
+
+Straight threads, modelled ones (straight or tapered) and every thread
+that does not taper are measured as before; `taper_from_end` is only on
+tapering threads. The mock kernel takes a partial cosmetic tapering
+thread's part off the face, as the OCCT facade does.
+Tests: `cosmetic_taper_pipe_threads_span_their_cone` in
+`core/model-tests/features-profile`; the copies in
+`core/model-tests/features-holes`'s `taper_thread_copies_5546_tests.rs`
+(mirrored, patterned, a body mirrored upside down, the body of a tapped
+hole mirrored: a tapering hole has no tool body to repeat as a feature); a drawing view in `core/model-tests/drawing-views`'s
+`taper_thread_span_5546_tests.rs` (Low End and High End: the roots over
+the cone, from where the thread starts, the dimension's extension lines
+from there); the view's rings in `tools/ui-thread-taper-rings-test.sh`.
+
+## Cosmetic threads on a sheet shown flat
+
+While a sheet-metal body is shown flat (its Flat Pattern item `shown` and
+`valid`: the view shows the developed solid in the folded body's place),
+the `threads` query also gives each of its threads where the Flat
+Pattern puts it: `flat` with its `start` and `end` on the developed solid, in the body's coordinates as `start` and `end`
+are. The thread's axis is carried with the planar panel whose material
+it crosses, as that panel is laid out flat (`FlatPattern::placed_axis`:
+its chart coordinates and depth on the folded panel give the same point
+of the developed panel), so a tapped hole square to a flange lies at the
+hole in the flat sheet. `flat` is null where the Flat Pattern has no
+place for the thread: the material around it (5 % past a tapped hole's
+wall, inside a shaft's) is not all on one planar panel (a thread on a
+bend, or across a panel's edge), it runs along the sheet, or the pattern
+is laid flat by triangulation, whose points have no exact place. A body not shown flat (no Flat Pattern, one not shown or
+not valid) has no `flat`, and its threads are as before.
+
+```json
+{"query": "threads", "cosmetic": true}
+```
+
+```json
+[{"feature": "F5", "body": "F3.b0", "face": "F5:hole0.wall", "start": [5, 10, 10],
+  "end": [3, 10, 10], "flat": {"start": [12.654866776461628, 10, -2],
+  "end": [12.654866776461628, 10, 0]}}]
+```
+
+(the other fields of a thread left out). The view draws a thread's rings
+on a body shown flat from `flat` (none where it is null), at every
+placement of the body, and from `start` and `end` on a folded body; its
+log line `Cosmetic thread rings …` ends `, on the Flat Pattern` for rings
+drawn there. Modelled threads, punched forms on the Flat Pattern,
+drawings' Flat Pattern views and the Flat Pattern's geometry and DXF are
+unchanged. A body developed by Unfold in the timeline is measured on the
+body at the marker, as before: its threads are where their faces are
+found there.
+
+Code: `core/model/src/sheet/flat.rs` (`placed_axis`),
+`core/model/src/document/flat_patterns.rs` (`flat_shown_axis`),
+`core/model-api/src/threads.rs` (`threads_json_of`), `app/MainWindow.cpp`
+(`showThreads`; `BodyDisplay::flat` in `app/OcctViewer.hpp`). Tests:
+`cli.sheet_flat_cosmetic_thread_5757` (a tapped hole through a flange: no
+`flat` without a Flat Pattern, with one not shown or hidden again; shown
+with the base fixed, at the hole in the flat sheet; with the flange
+fixed, where it is; null for a hole whose thread's material reaches the
+flange's edge) and `tools/ui-sheet-flat-thread-rings-test.sh` (the
+view's rings on the flat sheet while shown, on the folded hole while
+hidden).
+
+## Tapped holes in a sheet laid flat by Unfold
+
+Unfold and Refold rebuild a sheet body from its sheet: the walls of a
+hole cut into the sheet are then named by the sheet's curves the hole
+made (`F4:sheet_side0(F7:sheet_curve(0))`), not as the hole named them
+(`F7:hole0.wall`). Where none of a tapped hole's own walls is on a body
+the hole cut, the `threads` query lists its thread on each internal
+cylindrical wall of that body along a sheet curve of the hole, measured
+on the body at the marker: where the flange lies flat after an Unfold,
+on the folded hole again after a Refold, never in a place the body no
+longer has.
+
+- **From where the hole started.** The thread starts at the end of the
+  wall nearer the face the hole was placed on (`face` and
+  `face_offsets` placements: a panel's `sheet_front` or `sheet_back`
+  keeps its name through Unfold and Refold); for other placements, at
+  the front or back of the wall's panel that the hole's start lay on
+  as the hole left the body. A part along the wall is measured from
+  there, as on the hole's own wall.
+- **What is not listed.** A modelled thread, a tapering one or one with
+  a recess: the sheet does not keep their faces.
+
+Test: `cli.sheet_unfold_tapped_hole`
+(`tools/cli/tests/sheet_unfold_tapped_hole.json`, an M6x1 cosmetic
+tapped hole in the flange of the contract L, folded, unfolded with the
+base fixed, refolded and rolled back to the Unfold).

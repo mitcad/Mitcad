@@ -39,7 +39,14 @@ mark
 click-logged '^Panel Timber input along_edge at '
 wait-log '^Pick places:' 20
 # The loaded view already leaves this long edge clear of the command card.
+# Zoomed in about the edge's middle: the plate is 9 thick, and Docked on
+# the Windows VM's 1024 x 768 screen (a view 460 px wide, 2789 mm high)
+# its top and bottom edges along y = 0 lay under 2 px apart, so the top
+# one had no place of its own (0.94.0-rc3).
 wait-idle
+wheel-view-point 900,0,9 12
+wait-idle
+sleep 500
 click-pick 'edge F1[.]b0/E[{](?:F1:side0[|]F1:top|F1:top[|]F1:side0)[}] at '
 wait-log '^Inspect Timber: asks: Click the face beside the edge that the member lies on[.]$' 30
 expect-no-log '^Inspect Timber: failed: '

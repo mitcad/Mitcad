@@ -625,3 +625,8 @@ pub const PCB_FEATURE: &str = "B0EEF272-DF39-419E-905C-38FDB5032817";
 pub const MIRROR_COMPONENT: &str = "71BBEDD5-81F8-4585-816B-05908C207204";
 /// A component creation: names the component made (through one object).
 pub const CREATE_COMPONENT: &str = "78B9DEFC-DA1C-4ED0-A395-40890BDAE590";
+/// A component's origin (mitcad#5112): its origin point, axes ([`ORIGIN_AXIS`])
+/// and planes ([`ORIGIN_PLANE`]); the [`COMPONENT`] refers to it. A
+/// component's feature may name another component's origin entities (a
+/// plane at an angle about the root's Y axis picked in the assembly).
+pub const ORIGIN_SET: &str = "2972A3B8-3627-49BC-8C3D-18707605EC44";

@@ -257,6 +257,10 @@ struct FileOut<'a> {
     // when on.
     #[serde(skip_serializing_if = "is_false")]
     thousands_separator: bool,
+    // Display States (mitcad#5530), when there are any: in the design for
+    // everyone who opens it, not per user as `display` is in a project.
+    #[serde(skip_serializing_if = "<[crate::document::SavedDisplay]>::is_empty")]
+    display_states: &'a [crate::document::SavedDisplay],
     // The design's statistics (mitcad#1088), when anything of them is
     // known. Read apart from the definition (`file/mod.rs`, `load_parts`,
     // which takes it out before the unknown fields), so not in
@@ -564,7 +568,22 @@ pub(super) fn save_with_conversation(
     preview: Option<&super::DesignPreview>,
     conversation: Option<&Value>,
 ) -> String {
-    let looks = library_looks_out(state);
+    save_with_shown(state, statistics, preview, conversation, None)
+}
+
+/// [`save_with_conversation`] by a document that knows whether a body
+/// shows the default material's look (mitcad#5654,
+/// `Document::default_look_shown`): when none does, the set of that look
+/// is left out as one nothing names. None: not known, the look counts as
+/// shown (a state read from a file alone).
+pub(super) fn save_with_shown(
+    state: &DocState,
+    statistics: &super::DesignStatistics,
+    preview: Option<&super::DesignPreview>,
+    conversation: Option<&Value>,
+    default_look_shown: Option<bool>,
+) -> String {
+    let looks = library_looks_out(state, default_look_shown);
     write_file(state, statistics, preview, conversation, &looks, |file| {
         let mut json =
             serde_json::to_string_pretty(file).expect("the design file schema always serializes");
@@ -579,7 +598,7 @@ pub(super) fn save_with_conversation(
 /// without any set). A set whose look nothing uses any more stays in the
 /// open design (an undo can bring the look back) but not in the file, and
 /// its images go with it unless something else refers to them.
-fn library_looks_out(state: &DocState) -> Vec<&Appearance> {
+fn library_looks_out(state: &DocState, default_look_shown: Option<bool>) -> Vec<&Appearance> {
     if state.library_looks.is_empty() {
         return Vec::new();
     }
@@ -592,7 +611,7 @@ fn library_looks_out(state: &DocState) -> Vec<&Appearance> {
         |file| serde_json::to_value(file),
     );
     match rest {
-        Ok(rest) => state.library_looks_in_use(&rest),
+        Ok(rest) => state.library_looks_in_use(&rest, default_look_shown),
         // Never: the schema always serializes. Nothing is left out then.
         Err(_) => state.library_looks.iter().collect(),
     }
@@ -881,6 +900,7 @@ fn write_file<T>(
         name_formulas: state.name_formulas.to_json(),
         library_textures,
         thousands_separator: state.thousands_separator,
+        display_states: &state.display_states,
         statistics,
         preview,
         conversation,
@@ -1339,7 +1359,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 71] = [
+const TOP_FIELDS: [&str; 72] = [
     "format",
     "version",
     "units",
@@ -1457,6 +1477,8 @@ const TOP_FIELDS: [&str; 71] = [
     "library_textures",
     // Property values with their digits grouped by three (mitcad#4791).
     "thousands_separator",
+    // Display States (mitcad#5530).
+    "display_states",
 ];
 
 fn schema(message: impl Into<String>) -> FileError {
@@ -2513,6 +2535,28 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             ));
         }
     };
+    // Display States (mitcad#5530): names once each; none in designs saved
+    // before.
+    let display_states = array(&mut top, "display_states", false)?
+        .into_iter()
+        .enumerate()
+        .map(|(i, value)| {
+            let saved = serde_json::from_value::<crate::document::SavedDisplay>(value)
+                .map_err(|e| schema(format!("display_states[{i}]: {e}")))?;
+            saved
+                .check()
+                .map_err(|e| invalid(format!("display_states[{i}]: {e}")))?;
+            Ok(saved)
+        })
+        .collect::<Result<Vec<_>, FileError>>()?;
+    for (i, saved) in display_states.iter().enumerate() {
+        if display_states[..i].iter().any(|s| s.name == saved.name) {
+            return Err(invalid(format!(
+                "display_states[{i}]: display state {} is listed more than once",
+                saved.name
+            )));
+        }
+    }
     // Drawings (mitcad#707): definitions only; their views are projected
     // when they are asked for, so one whose subject is gone loads and says
     // why.
@@ -2520,8 +2564,14 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         .into_iter()
         .enumerate()
         .map(|(i, d)| {
-            let drawing = serde_json::from_value::<crate::drawing::def::Drawing>(d)
+            let mut drawing = serde_json::from_value::<crate::drawing::def::Drawing>(d)
                 .map_err(|e| schema(format!("drawings[{i}]: {e}")))?;
+            // A drawing of before brought up to date (mitcad#4734): its
+            // sheets' lines, arcs, texts and hatches into their paper
+            // spaces. That fails only for a drafting whose chunk files are
+            // not read yet, which a file of the older form does not have;
+            // the items then stay as read, and the check below judges them.
+            let _ = drawing.upgrade_drafting();
             drawing
                 .check()
                 .map_err(|e| invalid(format!("drawings[{i}]: {e}")))?;
@@ -3135,6 +3185,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     }
     state.name_formulas = name_formulas;
     state.thousands_separator = thousands_separator;
+    state.display_states = display_states;
     state.prune_construction_sets();
     for (i, drawing) in drawings.iter().enumerate() {
         if !state.assembly.exists(drawing.component) {

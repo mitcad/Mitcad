@@ -337,6 +337,7 @@ impl<K: Kernel> SwapCrateOps<K> for Document<K> {
             config: part.config.clone(),
             source: None,
             parameters: part.parameters.clone(),
+            section: None,
         }
     }
 
@@ -355,9 +356,18 @@ impl<K: Kernel> SwapCrateOps<K> for Document<K> {
 }
 
 /// The design's source of `source`: added the first time.
-fn source_id(state: &mut DocState, source: &SourceUse) -> SourceId {
+pub(crate) fn source_id(state: &mut DocState, source: &SourceUse) -> SourceId {
     if !source.new {
         return source.def.id;
+    }
+    // A sketch's section (mitcad#5762): the design's source of that region.
+    if let Some(section) = &source.def.section
+        && let Some(kept) = state
+            .library_sources
+            .iter()
+            .find(|s| s.section.as_ref() == Some(section))
+    {
+        return kept.id;
     }
     let library = &source.def.library;
     if let Some(id) = state

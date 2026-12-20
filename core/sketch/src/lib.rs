@@ -517,6 +517,44 @@ mod curve_fits_4153_tests;
 // keeps to its handle dimensions (mitcad#4728).
 #[cfg(test)]
 mod auto_constrain_held_handles_4728_tests;
+// The pieces of a letter that dips into a circle meet the circle's arcs
+// exactly, with no sliver at a cut next to a joint (mitcad#5497).
+#[cfg(test)]
+mod text_dip_regions_5497_tests;
+// A joint separated again: Delete of its Coincident marker, Split at Point
+// at it, `sketch.separate_point` (mitcad#5551).
+pub mod separate;
+#[cfg(test)]
+mod separate_point_5551_tests;
+// Simplify Spline: a spline's points that its shape does not need removed
+// within a tolerance (mitcad#5550, GitHub mitcad/Mitcad#1373).
+pub mod simplify_spline;
+#[cfg(test)]
+mod simplify_spline_5550_tests;
+// A drawing's entities made construction geometry, center lines and
+// construction points as the caller says (mitcad#5190).
+#[cfg(test)]
+mod dxf_roles_5190_tests;
+
+// Edit Text's Line Spacing, Width Scale (%), Frame Margin and Fit to Frame,
+// and a text frame turned by an angle dimension (mitcad#5708).
+#[cfg(test)]
+mod text_layout_5708_tests;
+// Trim and Break of an offset's source circle where its helper line meets
+// it keep the cut, the helper and the offset (mitcad#5704).
+#[cfg(test)]
+mod trim_offset_helper_5704_tests;
+
+// Sketch Fillet at the corners of an arc tied to its copy by a symmetry
+// of the whole curves: the copy stays joined and can be rounded too
+// (mitcad#5730).
+#[cfg(test)]
+mod fillet_mirror_5730_tests;
+
+// An SVG drawing's box and preview lines, which Insert SVG's corner handles
+// drag (mitcad#5709, GitHub mitcad/Mitcad#1784).
+#[cfg(test)]
+mod svg_place_preview_5709_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -2838,7 +2876,8 @@ pub struct SketchText {
     pub wrap: bool,
     /// The distance from one line's baseline to the next, mm; 0 for the
     /// font's (see `cap_height`). The `.ipt` import sets it from the
-    /// baselines the file keeps (mitcad#414).
+    /// baselines the file keeps (mitcad#414), Edit Text's Line Spacing
+    /// otherwise (mitcad#5708).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub line_spacing: f64,
     /// Lines align by their pens (from the first character's pen position
@@ -2872,6 +2911,34 @@ pub struct SketchText {
     /// of the modules, turned by `angle`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<SketchCode>,
+    /// The characters' width, percent of the font's (mitcad#5708): each
+    /// glyph and its advance scaled along the baseline, so the wrap, the
+    /// alignment, Fit on Path and the character spacing take the scaled
+    /// widths. 100 (left out of the file): the font's.
+    #[serde(
+        default = "hundred_percent",
+        skip_serializing_if = "is_hundred_percent"
+    )]
+    pub width_scale: f64,
+    /// A text in a frame: the space kept free inside each of the frame's
+    /// four sides, mm (mitcad#5708); its lines wrap and align in the frame
+    /// less it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub frame_margin: f64,
+    /// A text in a frame that would not fit it (less `frame_margin`) is
+    /// laid out smaller until it does (mitcad#5708): its height and line
+    /// spacing in proportion, never larger than `height`. Taller than the
+    /// frame, or a line wider than it, counts.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fit_frame: bool,
+}
+
+fn hundred_percent() -> f64 {
+    100.0
+}
+
+fn is_hundred_percent(value: &f64) -> bool {
+    *value == 100.0
 }
 
 /// A code a sketch text draws (mitcad#473).
@@ -3056,6 +3123,9 @@ impl SketchText {
             glyphs: None,
             font_file: None,
             code: None,
+            width_scale: 100.0,
+            frame_margin: 0.0,
+            fit_frame: false,
         }
     }
 }

@@ -51,7 +51,9 @@ class UiFailureLine(unittest.TestCase):
 
     def write(self, name, text, age=0.0):
         path = os.path.join(self.logs, name)
-        with open(path, "w") as f:
+        # UTF-8, not the locale's code page: Windows' cp1252 cannot write the
+        # pictures' first byte (U+0089).
+        with open(path, "w", encoding="utf-8") as f:
             f.write(text)
         if age:
             t = time.time() - age
@@ -73,6 +75,18 @@ class UiFailureLine(unittest.TestCase):
                    NOTICES)
         out = self.run_script("--name", "a", "--result", "FAIL", "--status", "1")
         self.assertEqual(out, "   ui-a (FAIL): TestDriver: FAIL line 90: '^Marker at 3 of 13$' is not in the log\n")
+
+    def test_slow_steps_are_never_the_failure(self):
+        # mitcad#5740: a step's text may hold what a failure line holds.
+        self.write("ui-s.log", "ok   step one\nFAIL: the panel is higher than its view\n" +
+                   "slow step s.mitcad-ui:4 (2.0 s, TestDriver): expect-never 'TestDriver: FAIL'\n")
+        self.write("ui-s.app.log", "TestDriver: slow step s.mitcad-ui:4 (2.0 s): expect-never 'TestDriver: FAIL'\n")
+        out = self.run_script("--name", "s", "--result", "FAIL", "--status", "1")
+        self.assertEqual(out, "   ui-s (FAIL): FAIL: the panel is higher than its view\n")
+        self.write("ui-t.log", "ok   step one\nslow step t.mitcad-ui:9 (3.0 s, TestDriver): wait-log 'failed' 3\n")
+        out = self.run_script("--name", "t", "--result", "FAIL", "--status", "3")
+        self.assertEqual(out, "   ui-t (FAIL): exited with status 3, no failure line; its output's last line: "
+                              "ok   step one\n")
 
     def test_own_fail_line(self):
         self.write("ui-b.log", "ok   step one\nFAIL: the panel is higher than its view\n" + NOTICES)
@@ -110,10 +124,10 @@ class UiFailureLine(unittest.TestCase):
         ])
         with open(tsv) as f:
             rows = [ln.rstrip("\n").split("\t") for ln in f]
-        self.assertEqual(rows[0], ["name", "result", "line", "crash", "frames"])
+        self.assertEqual(rows[0], ["name", "result", "line", "crash", "frames", "pictures", "backtraces"])
         self.assertEqual(rows[1], ["ui-f", "FAIL", "MitCad crashed: SIGSEGV", "ui-f.crash",
                                    "/x/mitcad(_ZN6mitcad6Viewer4drawEv+0x10) [0x4] | "
-                                   "/x/mitcad(_ZN6mitcad6Viewer5paintEv+0x20) [0x5]"])
+                                   "/x/mitcad(_ZN6mitcad6Viewer5paintEv+0x20) [0x5]", "", ""])
 
     def test_crashed_during_a_step_gains_the_signal(self):
         self.write("ui-g.log", "FAIL: crashed during 'Extrude'\nMitCad crashed: SIGABRT; crash report: /tmp/x.crash\n")
@@ -126,6 +140,59 @@ class UiFailureLine(unittest.TestCase):
         self.write("ui-h.crash", REPORT, age=3600)
         out = self.run_script("--name", "h", "--result", "FAIL", "--status", "1")
         self.assertEqual(out, "   ui-h (FAIL): FAIL: Mitcad window did not appear\n")
+
+    def test_the_pictures_of_the_screen_are_named(self):
+        # mitcad#5742: the app's test driver's picture and the test's own
+        # (ui_capture) are named under the line and in the TSV row; an
+        # earlier run's is left out, and the place the test printed is never
+        # the line.
+        picture = os.path.join(self.logs, "ui-i.fail-12.png")
+        self.write("ui-i.log", "ok   step one\nFAIL: the panel did not open\n"
+                   f"the screen at the failure: {picture}\n" + NOTICES)
+        self.write("ui-i.app.log", "TestDriver: FAIL line 7: 'Panel shown' is not in the log\n"
+                   "TestDriver: the screen at the failure (the screen, 1600 x 1000, 120 kB): "
+                   + os.path.join(self.logs, "ui-i.fail-7.png") + "\n")
+        self.write("ui-i.fail-7.png", "\x89PNG")
+        self.write("ui-i.fail-12.png", "\x89PNG")
+        self.write("ui-i.fail-3.png", "\x89PNG", age=3600)
+        tsv = os.path.join(self.logs, "ui-failures.tsv")
+        out = self.run_script("--name", "i", "--result", "FAIL", "--status", "1", tsv=tsv)
+        self.assertEqual(out.splitlines(), [
+            "   ui-i (FAIL): TestDriver: FAIL line 7: 'Panel shown' is not in the log",
+            "   the screen at the failure: check-logs/ui-i.fail-12.png",
+            "   the screen at the failure: check-logs/ui-i.fail-7.png",
+        ])
+        with open(tsv) as f:
+            rows = [ln.rstrip("\n").split("\t") for ln in f]
+        self.assertEqual(rows[1][-2:], ["ui-i.fail-12.png,ui-i.fail-7.png", ""])
+        # Without a FAIL line, the printed place is never the last resort's line.
+        self.write("ui-j.log", f"ok   step one\nthe screen at the failure: {picture}\n")
+        out = self.run_script("--name", "j", "--result", "FAIL", "--status", "1")
+        self.assertEqual(out, "   ui-j (FAIL): exited with status 1, no failure line; its output's last line: "
+                              "ok   step one\n")
+
+    def test_the_backtraces_of_a_crash_are_named(self):
+        # mitcad#5742: the backtraces gdb read from the crash's core dumps
+        # (ui-<name>.crash-<n>.txt) are named under the line and in the TSV
+        # row, an earlier run's left out; the printed place is never the line.
+        backtrace = os.path.join(self.logs, "ui-k.crash-1.txt")
+        self.write("ui-k.log", "ok   step one\nFAIL: crashed during 'Extrude'\n"
+                   f"the backtrace of every thread at a crash: {backtrace}\n")
+        self.write("ui-k.crash-1.txt", "Thread 1 (LWP 7):\n#0  0x1 in mitcad::Viewer::draw ()\n")
+        self.write("ui-k.crash-2.txt", "an earlier run's\n", age=3600)
+        tsv = os.path.join(self.logs, "ui-failures.tsv")
+        out = self.run_script("--name", "k", "--result", "FAIL", "--status", "1", tsv=tsv)
+        self.assertEqual(out.splitlines(), [
+            "   ui-k (FAIL): FAIL: crashed during 'Extrude'",
+            "   the backtrace of every thread at a crash: check-logs/ui-k.crash-1.txt",
+        ])
+        with open(tsv) as f:
+            rows = [ln.rstrip("\n").split("\t") for ln in f]
+        self.assertEqual(rows[1][-1], "ui-k.crash-1.txt")
+        self.write("ui-l.log", f"ok   step one\nthe backtrace of every thread at a crash: {backtrace}\n")
+        out = self.run_script("--name", "l", "--result", "FAIL", "--status", "1")
+        self.assertEqual(out, "   ui-l (FAIL): exited with status 1, no failure line; its output's last line: "
+                              "ok   step one\n")
 
 
 if __name__ == "__main__":

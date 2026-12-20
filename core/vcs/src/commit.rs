@@ -13,10 +13,10 @@ use gix::ObjectId;
 use gix::bstr::{BStr, ByteSlice};
 use gix::objs::tree::EntryKind;
 use mitcad_model::Sha256;
-use mitcad_model::file::{PROJECT_MARKER, brep_path};
+use mitcad_model::file::{DRAFTING_DIR, PROJECT_MARKER, brep_path, chunk_path};
 use serde::Serialize;
 
-use crate::tree::brep_sha256;
+use crate::tree::{brep_sha256, chunk_sha256};
 use crate::{Identity, MITCAD_VERSION, ProjectRepo, VcsError, chain, io_error, is_design_file};
 
 /// How often a commit is tried: another commit may move the branch
@@ -248,8 +248,11 @@ impl ProjectRepo {
             from_memory: Vec::new(),
             warnings: Vec::new(),
         };
-        // The references of the saved design files (None: unreadable).
+        // The references of the saved design files (None: unreadable), to
+        // B-rep files and to drawings' 2D drafting chunk files
+        // (mitcad#4734).
         let mut saved = BTreeMap::new();
+        let mut drafted = BTreeMap::new();
         for path in paths {
             let full = self.root.join(path);
             let old = self.blob_entry(base, path)?;
@@ -274,6 +277,7 @@ impl ProjectRepo {
                     }
                     prepared.entries.push((path.clone(), Some(id)));
                     if is_design_file(path) {
+                        drafted.insert(path.clone(), self.chunk_references_with(id, || Ok(&data)));
                         saved.insert(path.clone(), self.references_with(id, || Ok(data)));
                     }
                 }
@@ -284,11 +288,13 @@ impl ProjectRepo {
                     }
                     prepared.entries.push((path.clone(), None));
                     saved.insert(path.clone(), Some(BTreeSet::new()));
+                    drafted.insert(path.clone(), Some(BTreeSet::new()));
                 }
                 Err(e) => return Err(io_error("read", &full, e)),
             }
         }
         self.reconcile_store(&saved, &mut editor, &mut prepared)?;
+        self.reconcile_chunks(&drafted, &mut editor, &mut prepared)?;
         prepared.tree = editor.write()?.detach();
         Ok(prepared)
     }
@@ -445,6 +451,111 @@ impl ProjectRepo {
         Ok(())
     }
 
+    /// Adds the 2D drafting chunk files (mitcad#4734) the version's design
+    /// files refer to that its tree lacks (from the project's
+    /// `.mitcad/drafting`), and removes those none refers to, unless a
+    /// design file could not be read: as [`Self::reconcile_store`] does
+    /// with the B-rep files.
+    fn reconcile_chunks(
+        &self,
+        drafted: &BTreeMap<String, Option<BTreeSet<Sha256>>>,
+        editor: &mut gix::object::tree::Editor<'_>,
+        prepared: &mut Prepared,
+    ) -> Result<(), VcsError> {
+        let mut referenced = BTreeSet::new();
+        let mut unreadable = false;
+        for references in drafted.values() {
+            match references {
+                Some(references) => referenced.extend(references.iter().copied()),
+                None => unreadable = true,
+            }
+        }
+        for (path, id) in self.design_files(prepared.base)? {
+            if drafted.contains_key(&path) {
+                continue;
+            }
+            match self.chunk_references_with(id, || Ok(self.repo.find_blob(id)?.take_data())) {
+                Some(references) => referenced.extend(references),
+                None => unreadable = true,
+            }
+        }
+        let present: BTreeSet<String> = self
+            .store_files(prepared.base, DRAFTING_DIR)?
+            .into_iter()
+            .collect();
+        for sha256 in &referenced {
+            let path = chunk_path(sha256);
+            let full = self.root.join(&path);
+            crate::transaction::check_destination(&self.root, &full)?;
+            if present.contains(&path) {
+                continue;
+            }
+            match fs::read(&full) {
+                Ok(data) => {
+                    if Sha256::of(&data) != *sha256 {
+                        return Err(VcsError::File(format!(
+                            "the drafting file {path} does not hold the data it is named after"
+                        )));
+                    }
+                    let id = self.repo.write_blob(&data)?.detach();
+                    editor.upsert(path.as_str(), EntryKind::Blob, id)?;
+                    prepared.written.push(path.clone());
+                    prepared.entries.push((path, Some(id)));
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => prepared.warnings.push(format!(
+                    "the drafting file {path} is missing from the project's store, so the \
+                     version lacks it"
+                )),
+                Err(e) => return Err(io_error("read", &full, e)),
+            }
+        }
+        // The B-rep pass said which design file could not be read.
+        if unreadable {
+            return Ok(());
+        }
+        for path in present {
+            match chunk_sha256(&path) {
+                Some(sha256) if !referenced.contains(&sha256) => {
+                    editor.remove(path.as_str())?;
+                    prepared.removed.push(path.clone());
+                    prepared.entries.push((path.clone(), None));
+                    prepared.unreferenced.push(path);
+                }
+                // Referred to, or not a file of the store.
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// The drafting chunk files a design file (blob `id`, its content from
+    /// `read`) refers to (mitcad#4734); None when it is not a design file
+    /// this build reads. Kept in `.mitcad/cache/drafting-refs/<id>`, as a
+    /// blob never changes.
+    pub(crate) fn chunk_references_with<D: AsRef<[u8]>>(
+        &self,
+        id: ObjectId,
+        read: impl FnOnce() -> Result<D, VcsError>,
+    ) -> Option<BTreeSet<Sha256>> {
+        let cache = self
+            .root
+            .join(".mitcad/cache/drafting-refs")
+            .join(id.to_string());
+        let cached = fs::read_to_string(&cache).ok().and_then(|text| {
+            text.lines()
+                .map(|line| line.parse::<Sha256>().ok())
+                .collect::<Option<BTreeSet<_>>>()
+        });
+        cached.or_else(|| {
+            let data = read().ok()?;
+            let text = std::str::from_utf8(data.as_ref()).ok()?;
+            let references = mitcad_model::file::drafting_references(text).ok()?;
+            let lines: String = references.iter().map(|s| format!("{s}\n")).collect();
+            let _ = mitcad_model::file::write_atomically(&cache, lines.as_bytes());
+            Some(references)
+        })
+    }
+
     /// The B-rep data a design file (blob `id`, its content from `read`)
     /// refers to; None when it is not a design file this build reads. Kept
     /// in memory and in `.mitcad/cache/refs/<id>`, as a blob never changes.
@@ -584,9 +695,10 @@ impl ProjectRepo {
         Ok(())
     }
 
-    /// Deletes the B-rep files the version dropped from the folder, unless
-    /// a design file there that differs from the version (not saved, or
-    /// saved without a version) refers to them.
+    /// Deletes the B-rep files (and the drafting chunk files, mitcad#4734)
+    /// the version dropped from the folder, unless a design file there that
+    /// differs from the version (not saved, or saved without a version)
+    /// refers to them.
     fn delete_unreferenced(
         &self,
         unreferenced: &[String],
@@ -596,12 +708,14 @@ impl ProjectRepo {
         if unreferenced.is_empty() {
             return Vec::new();
         }
-        let inspected = (|| -> Result<BTreeSet<Sha256>, VcsError> {
+        type Kept = (BTreeSet<Sha256>, BTreeSet<Sha256>);
+        let inspected = (|| -> Result<Kept, VcsError> {
             let (files, error) = scan_design_files(&self.root, true);
             if let Some(error) = error {
                 return Err(error);
             }
             let mut kept = BTreeSet::new();
+            let mut kept_chunks = BTreeSet::new();
             for file in files {
                 let relative = self.relative(&file)?;
                 let data = fs::read(&file).map_err(|e| io_error("read", &file, e))?;
@@ -611,14 +725,18 @@ impl ProjectRepo {
                 if self.blob_entry(tree, &relative)? == Some(id) {
                     continue;
                 }
-                let references = self.references_with(id, || Ok(data)).ok_or_else(|| {
-                    VcsError::File(format!("{relative} could not be read as a design file"))
-                })?;
+                let unread =
+                    || VcsError::File(format!("{relative} could not be read as a design file"));
+                let chunks = self
+                    .chunk_references_with(id, || Ok(&data))
+                    .ok_or_else(unread)?;
+                kept_chunks.extend(chunks);
+                let references = self.references_with(id, || Ok(data)).ok_or_else(unread)?;
                 kept.extend(references);
             }
-            Ok(kept)
+            Ok((kept, kept_chunks))
         })();
-        let kept = match inspected {
+        let (kept, kept_chunks) = match inspected {
             Ok(kept) => kept,
             Err(error) => {
                 warnings.push(format!(
@@ -630,7 +748,9 @@ impl ProjectRepo {
         };
         let mut deleted = Vec::new();
         for path in unreferenced {
-            if brep_sha256(path).is_some_and(|sha256| kept.contains(&sha256)) {
+            if brep_sha256(path).is_some_and(|sha256| kept.contains(&sha256))
+                || chunk_sha256(path).is_some_and(|sha256| kept_chunks.contains(&sha256))
+            {
                 continue;
             }
             let full = self.root.join(path);

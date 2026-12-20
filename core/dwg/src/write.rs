@@ -29,7 +29,7 @@ use mitcad_dxf::{Drawing, Geometry, Layer, Linetype, Point2, Spline, Text, TextS
 use crate::bits::{BitWriter, write_modular_short};
 use crate::classes::Class;
 use crate::container::{FILE_HEADER_END_SENTINEL, HEADER_END_SENTINEL, HEADER_SENTINEL};
-use crate::crc::crc16;
+use crate::crc::{crc16, crc32, page_checksum};
 use crate::objects::line_weight_index;
 use crate::{DwgError, Version};
 
@@ -169,7 +169,13 @@ pub fn drawing(d: &Drawing, options: &WriteOptions) -> Result<Vec<u8>, DwgError>
     });
     let plan = Plan::new(d, options, time);
     let objects = plan.objects(d);
-    Ok(assemble(&plan, &objects))
+    Ok(assemble_r2000(
+        header_r2000(&plan.header_values()),
+        &classes(),
+        &objects,
+        (plan.day, plan.ms),
+        plan.metric,
+    ))
 }
 
 fn finite(values: &[f64]) -> bool {
@@ -424,6 +430,60 @@ impl Plan {
             .map_or(STYLE, |(_, h)| *h)
     }
 
+    /// The values of the header variables.
+    fn header_values(&self) -> HeaderR2000 {
+        HeaderR2000 {
+            handles: HeaderHandles {
+                layer: LAYER_0,
+                text_style: STYLE,
+                linetype: LT_BYLAYER,
+                dim_style: DIMSTYLE,
+                mline_style: MLINESTYLE,
+                controls: [
+                    BLOCK_CONTROL,
+                    LAYER_CONTROL,
+                    STYLE_CONTROL,
+                    LTYPE_CONTROL,
+                    VIEW_CONTROL,
+                    UCS_CONTROL,
+                    VPORT_CONTROL,
+                    APPID_CONTROL,
+                    DIMSTYLE_CONTROL,
+                    VX_CONTROL,
+                ],
+                groups: GROUPS,
+                mline_styles: MLINESTYLES,
+                named_objects: NAMED_OBJECTS,
+                layouts: LAYOUTS,
+                plot_settings: PLOTSETTINGS,
+                plot_styles: PLOTSTYLES,
+                paper: PAPER,
+                model: MODEL,
+                by_layer: LT_BYLAYER,
+                by_block: LT_BYBLOCK,
+                continuous: LT_CONTINUOUS,
+                dim_text_style: STYLE,
+                materials: 0,
+                colors: 0,
+                visual_styles: 0,
+            },
+            day: self.day,
+            ms: self.ms,
+            seed: self.seed,
+            limits: ([0.0, 0.0], self.paper),
+            paper_limits: ([0.0, 0.0], self.paper),
+            extents: self.extents,
+            insbase: [0.0; 3],
+            insunits: self.insunits,
+            guid: self.guid.clone(),
+            ltscale: 1.0,
+            text_size: 2.5,
+            xclipframe: 2,
+            splinesegs: 8,
+            splinetype: 6,
+        }
+    }
+
     /// The model space's first and last entity.
     fn entity_range(&self) -> (u64, u64) {
         if self.entity_count == 0 {
@@ -476,14 +536,14 @@ impl Plan {
         put(control(code::LAYER_CONTROL, LAYER_CONTROL, &layers));
         let styles: Vec<u64> = self.styles.iter().map(|(_, h)| *h).collect();
         put(control(code::STYLE_CONTROL, STYLE_CONTROL, &styles));
-        // Line types: Continuous and the drawing's own; BYLAYER and BYBLOCK
-        // are not counted, and come last.
+        // Line types: Continuous and the drawing's own; BYBLOCK and BYLAYER
+        // are not counted, and come last, in that order.
         let ltype_entries: Vec<u64> = std::iter::once(LT_CONTINUOUS)
             .chain(self.linetypes.iter().map(|(_, h)| *h))
             .collect();
         let mut ltypes = control(code::LTYPE_CONTROL, LTYPE_CONTROL, &ltype_entries);
-        ltypes.h(HARD_OWNER, LT_BYLAYER);
         ltypes.h(HARD_OWNER, LT_BYBLOCK);
+        ltypes.h(HARD_OWNER, LT_BYLAYER);
         put(ltypes);
         put(control(code::VIEW_CONTROL, VIEW_CONTROL, &[]));
         put(control(code::UCS_CONTROL, UCS_CONTROL, &[]));
@@ -837,6 +897,9 @@ fn dimension_values(w: &mut BitWriter) {
     w.bs(0).bs(8).bs(0).bs(0); // DIMTOLJ DIMTZIN DIMALTZ DIMALTTZ
     w.bit(false).bs(3); // DIMUPT DIMFIT
     w.bs(-2).bs(-2); // DIMLWD DIMLWE
+    // The entry's last bit (its flags' first bit), which a strict reader reads
+    // before the handles.
+    w.bit(false);
 }
 
 fn dictionary_items(o: &mut Obj, items: &[(&str, u64)]) {
@@ -1165,7 +1228,7 @@ fn tv(w: &mut BitWriter, s: &str) {
 }
 
 /// The characters of code page 1252 at 0x80 to 0x9F (0 where it has none).
-const CP1252_HIGH: [u16; 32] = [
+pub(crate) const CP1252_HIGH: [u16; 32] = [
     0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039,
     0x0152, 0, 0x017D, 0, 0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC,
     0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178,
@@ -1248,7 +1311,7 @@ pub fn decode(s: &str) -> String {
 
 /// The Julian day of a time (seconds since 1970) and the milliseconds
 /// into it.
-fn julian(seconds: f64) -> (i32, i32) {
+pub(crate) fn julian(seconds: f64) -> (i32, i32) {
     let jd = seconds / 86_400.0 + 2_440_587.5;
     let day = jd.floor();
     let ms = ((jd - day) * 86_400_000.0).round().min(86_399_999.0);
@@ -1256,7 +1319,7 @@ fn julian(seconds: f64) -> (i32, i32) {
 }
 
 /// FNV-1a, 64 bits: identifiers from the drawing's content.
-struct Fnv(u64);
+pub(crate) struct Fnv(pub(crate) u64);
 
 impl Default for Fnv {
     fn default() -> Self {
@@ -1265,7 +1328,7 @@ impl Default for Fnv {
 }
 
 impl Fnv {
-    fn add(&mut self, bytes: &[u8]) {
+    pub(crate) fn add(&mut self, bytes: &[u8]) {
         for &b in bytes {
             self.0 ^= u64::from(b);
             self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
@@ -1273,7 +1336,7 @@ impl Fnv {
     }
 }
 
-fn guid(a: u64, b: u64) -> String {
+pub(crate) fn guid(a: u64, b: u64) -> String {
     format!(
         "{{{:08X}-{:04X}-{:04X}-{:04X}-{:012X}}}",
         a >> 32,
@@ -1284,161 +1347,404 @@ fn guid(a: u64, b: u64) -> String {
     )
 }
 
+/// The handles the header variables of R2000 name: the current layer and
+/// styles, the table controls (blocks, layers, text styles, line types,
+/// views, UCSs, viewports, applications, dimension styles, viewport
+/// entity headers), the named dictionaries, the spaces' block records and
+/// the standard line types.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct HeaderHandles {
+    pub layer: u64,
+    pub text_style: u64,
+    pub linetype: u64,
+    pub dim_style: u64,
+    pub mline_style: u64,
+    pub controls: [u64; 10],
+    pub groups: u64,
+    pub mline_styles: u64,
+    pub named_objects: u64,
+    pub layouts: u64,
+    pub plot_settings: u64,
+    pub plot_styles: u64,
+    pub paper: u64,
+    pub model: u64,
+    pub by_layer: u64,
+    pub by_block: u64,
+    pub continuous: u64,
+    /// The dimension variables' text style (DIMTXSTY).
+    pub dim_text_style: u64,
+    /// The dictionaries of materials and colors (R2004 on) and of visual
+    /// styles (R2007 on), 0 for none.
+    pub materials: u64,
+    pub colors: u64,
+    pub visual_styles: u64,
+}
+
+/// The values of the header variables of R2000 that differ from drawing
+/// to drawing; the others are a metric drawing's defaults.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HeaderR2000 {
+    pub handles: HeaderHandles,
+    /// The Julian day and the milliseconds into it (creation and update).
+    pub day: i32,
+    pub ms: i32,
+    pub seed: u64,
+    /// The model space's and the paper space's limits.
+    pub limits: ([f64; 2], [f64; 2]),
+    pub paper_limits: ([f64; 2], [f64; 2]),
+    /// The model space's extents.
+    pub extents: Option<([f64; 3], [f64; 3])>,
+    /// The model space's base point, `$INSBASE` (mitcad#5192).
+    pub insbase: [f64; 3],
+    pub insunits: i16,
+    /// FINGERPRINTGUID and VERSIONGUID.
+    pub guid: [String; 2],
+    pub ltscale: f64,
+    pub text_size: f64,
+    /// `$XCLIPFRAME` (mitcad#5215): 0 no clip frame, 1 shown and plotted,
+    /// 2 shown and not plotted.
+    pub xclipframe: u8,
+    /// `$SPLINESEGS` and `$SPLINETYPE` (mitcad#5320): a polyline's spline
+    /// fit's points to a frame segment (8, negative values too) and its
+    /// type (5 quadratic, 6 cubic, the default).
+    pub splinesegs: i16,
+    pub splinetype: i16,
+}
+
 /// The header variables (chapter 9) of R2000, from the sentinel to the
 /// end sentinel.
-fn header(p: &Plan) -> Vec<u8> {
-    let mut w = BitWriter::new(V);
-    let bits = |w: &mut BitWriter, values: &[bool]| {
+pub(crate) fn header_r2000(p: &HeaderR2000) -> Vec<u8> {
+    header_vars(p, V)
+}
+
+/// The header variables' streams while they are written: from R2007 on
+/// the texts go to a string stream and the handles to a handle stream
+/// after the data; before, all three are the data.
+struct Vars {
+    v: Version,
+    data: BitWriter,
+    strings: BitWriter,
+    handles: BitWriter,
+}
+
+impl Vars {
+    fn bits(&mut self, values: &[bool]) {
         for &b in values {
-            w.bit(b);
+            self.data.bit(b);
         }
+    }
+    fn text(&mut self, s: &str) {
+        if self.v >= Version::R2007 {
+            self.strings.text16(s);
+        } else {
+            tv(&mut self.data, s);
+        }
+    }
+    fn h(&mut self, code: u8, handle: u64) {
+        if self.v >= Version::R2007 {
+            self.handles.handle(code, handle);
+        } else {
+            self.data.handle(code, handle);
+        }
+    }
+    fn null(&mut self) {
+        self.h(HARD_POINTER, 0);
+    }
+    /// A color by its index (R2004 on in its RGB form, the index 0: 0xC0
+    /// by layer, 0xC1 by block, 0xC3 and an index).
+    fn cmc(&mut self, index: i16) {
+        self.data
+            .bs(if self.v >= Version::R2004 { 0 } else { index });
+        if self.v >= Version::R2004 {
+            let value = match index {
+                256 => 0xC000_0000u32,
+                0 => 0xC100_0000,
+                i => 0xC300_0000 | (i.unsigned_abs() as u32 & 0xff),
+            };
+            self.data.bl(value as i32).rc(0);
+        }
+    }
+}
+
+/// The header variables (chapter 9) of a version from R2000 on, from the
+/// sentinel to the end sentinel: those of [`HeaderR2000`] from it, the
+/// others a metric drawing's defaults.
+pub(crate) fn header_vars(p: &HeaderR2000, v: Version) -> Vec<u8> {
+    use Version::*;
+    let hh = &p.handles;
+    let mut w = Vars {
+        v,
+        data: BitWriter::new(v),
+        strings: BitWriter::new(v),
+        handles: BitWriter::new(v),
     };
-    let null = |w: &mut BitWriter| {
-        w.handle(HARD_POINTER, 0);
-    };
-    w.bd(crate::header::FIRST_VALUE).bd(1.0).bd(1.0).bd(1.0);
+    if v >= R2013 {
+        w.data.bll(0); // REQUIREDVERSIONS
+    }
+    w.data
+        .bd(crate::header::FIRST_VALUE)
+        .bd(1.0)
+        .bd(1.0)
+        .bd(1.0);
     for _ in 0..4 {
-        tv(&mut w, "");
+        w.text("");
     }
-    w.bl(24).bl(0);
-    null(&mut w); // the current viewport entity header
-    bits(&mut w, &[true, true]); // DIMASO DIMSHO
+    w.data.bl(24).bl(0);
+    if v < R2004 {
+        w.null(); // the current viewport entity header
+    }
+    w.bits(&[true, true]); // DIMASO DIMSHO
     // PLINEGEN ORTHOMODE REGENMODE FILLMODE QTEXTMODE PSLTSCALE LIMCHECK
-    bits(&mut w, &[false, false, true, true, false, true, false]);
-    bits(&mut w, &[true, false, false, false]); // USRTIMER SKPOLY ANGDIR SPLFRAME
-    bits(&mut w, &[false, true]); // MIRRTEXT WORLDVIEW
-    bits(&mut w, &[true, false, true]); // TILEMODE PLIMCHECK VISRETAIN
-    bits(&mut w, &[false, false]); // DISPSILH PELLIPSE
-    w.bs(1); // PROXYGRAPHICS
-    // TREEDEPTH LUNITS LUPREC AUNITS AUPREC
-    for v in [3020, 2, 4, 0, 0] {
-        w.bs(v);
+    w.bits(&[false, false, true, true, false, true, false]);
+    if v >= R2004 {
+        w.bits(&[false]);
     }
-    w.bs(1).bs(0); // ATTMODE PDMODE
+    w.bits(&[true, false, false, false]); // USRTIMER SKPOLY ANGDIR SPLFRAME
+    w.bits(&[false, true]); // MIRRTEXT WORLDVIEW
+    w.bits(&[true, false, true]); // TILEMODE PLIMCHECK VISRETAIN
+    w.bits(&[false, false]); // DISPSILH PELLIPSE
+    w.data.bs(1); // PROXYGRAPHICS
+    // TREEDEPTH LUNITS LUPREC AUNITS AUPREC
+    for x in [3020, 2, 4, 0, 0] {
+        w.data.bs(x);
+    }
+    w.data.bs(1).bs(0); // ATTMODE PDMODE
+    if v >= R2004 {
+        w.data.bl(0).bl(0).bl(0);
+    }
     // USERI1-5 SPLINESEGS SURFU SURFV SURFTYPE SURFTAB1 SURFTAB2
-    // SPLINETYPE SHADEDGE SHADEDIF UNITMODE MAXACTVP ISOLINES CMLJUST
-    // TEXTQLTY
-    for v in [0, 0, 0, 0, 0, 8, 6, 6, 6, 6, 6, 6, 3, 70, 0, 64, 4, 0, 50] {
-        w.bs(v);
+    // SPLINETYPE: the spline fit's two the drawing's (mitcad#5320).
+    let spline = [0, 0, 0, 0, 0, p.splinesegs, 6, 6, 6, 6, 6, p.splinetype];
+    // SHADEDGE SHADEDIF UNITMODE MAXACTVP ISOLINES CMLJUST TEXTQLTY
+    for x in spline.into_iter().chain([3, 70, 0, 64, 4, 0, 50]) {
+        w.data.bs(x);
     }
     // LTSCALE TEXTSIZE TRACEWID SKETCHINC FILLETRAD THICKNESS ANGBASE
     // PDSIZE PLINEWID USERR1-5 CHAMFERA-D FACETRES CMLSCALE CELTSCALE
-    for v in [
-        1.0, 2.5, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-        0.5, 1.0, 1.0,
+    for x in [
+        p.ltscale,
+        p.text_size,
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.5,
+        1.0,
+        1.0,
     ] {
-        w.bd(v);
+        w.data.bd(x);
     }
-    tv(&mut w, "acad"); // MENUNAME
+    // MENUNAME: in every version (from R2007 on in the string stream,
+    // where drawings of the format's own program have 14 texts in R2010
+    // and R2018 with it; the reader skips texts there).
+    w.text(if v >= R2007 { "." } else { "acad" });
     // TDCREATE TDUPDATE (day, milliseconds), TDINDWG TDUSRTIMER
-    w.bl(p.day).bl(p.ms).bl(p.day).bl(p.ms);
-    w.bl(0).bl(0).bl(0).bl(0);
-    w.bs(256); // CECOLOR: by layer
-    w.handle(0, p.seed); // HANDSEED
-    w.handle(HARD_POINTER, LAYER_0); // CLAYER
-    w.handle(HARD_POINTER, STYLE); // TEXTSTYLE
-    w.handle(HARD_POINTER, LT_BYLAYER); // CELTYPE
-    w.handle(HARD_POINTER, DIMSTYLE); // DIMSTYLE
-    w.handle(HARD_POINTER, MLINESTYLE); // CMLSTYLE
-    w.bd(0.0); // PSVPSCALE
+    w.data.bl(p.day).bl(p.ms).bl(p.day).bl(p.ms);
+    if v >= R2004 {
+        w.data.bl(0).bl(0).bl(0);
+    }
+    w.data.bl(0).bl(0).bl(0).bl(0);
+    w.cmc(256); // CECOLOR: by layer
+    w.data.handle(0, p.seed); // HANDSEED
+    w.h(HARD_POINTER, hh.layer); // CLAYER
+    w.h(HARD_POINTER, hh.text_style); // TEXTSTYLE
+    w.h(HARD_POINTER, hh.linetype); // CELTYPE
+    if v >= R2007 {
+        w.null(); // CMATERIAL
+    }
+    w.h(HARD_POINTER, hh.dim_style); // DIMSTYLE
+    w.h(HARD_POINTER, hh.mline_style); // CMLSTYLE
+    w.data.bd(0.0); // PSVPSCALE
     let origin = [0.0; 3];
     let x = [1.0, 0.0, 0.0];
     let y = [0.0, 1.0, 0.0];
-    // Paper space: INSBASE EXTMIN EXTMAX LIMMIN LIMMAX ELEVATION UCSORG
-    // UCSXDIR UCSYDIR UCSNAME, PUCSORTHOREF PUCSORTHOVIEW PUCSBASE and the
-    // six orthographic origins.
-    w.bd3(origin).bd3([1e20; 3]).bd3([-1e20; 3]);
-    w.rd(0.0).rd(0.0).rd(p.paper[0]).rd(p.paper[1]);
-    w.bd(0.0).bd3(origin).bd3(x).bd3(y);
-    null(&mut w);
-    null(&mut w);
-    w.bs(0);
-    null(&mut w);
-    for _ in 0..6 {
-        w.bd3(origin);
+    // Paper space, then model space: INSBASE EXTMIN EXTMAX LIMMIN LIMMAX
+    // ELEVATION UCSORG UCSXDIR UCSYDIR UCSNAME, the orthographic UCS's
+    // reference, view and base, and the six orthographic origins.
+    let paper = (origin, ([1e20; 3], [-1e20; 3]), p.paper_limits);
+    let model = (
+        p.insbase,
+        p.extents.unwrap_or(([1e20; 3], [-1e20; 3])),
+        p.limits,
+    );
+    for (base, (min, max), (lo, hi)) in [paper, model] {
+        w.data.bd3(base).bd3(min).bd3(max);
+        w.data.rd(lo[0]).rd(lo[1]).rd(hi[0]).rd(hi[1]);
+        w.data.bd(0.0).bd3(origin).bd3(x).bd3(y);
+        w.null();
+        w.null();
+        w.data.bs(0);
+        w.null();
+        for _ in 0..6 {
+            w.data.bd3(origin);
+        }
     }
-    // Model space, the same.
-    let (min, max) = p.extents.unwrap_or(([1e20; 3], [-1e20; 3]));
-    w.bd3(origin).bd3(min).bd3(max);
-    w.rd(0.0).rd(0.0).rd(p.paper[0]).rd(p.paper[1]);
-    w.bd(0.0).bd3(origin).bd3(x).bd3(y);
-    null(&mut w);
-    null(&mut w);
-    w.bs(0);
-    null(&mut w);
-    for _ in 0..6 {
-        w.bd3(origin);
-    }
-    tv(&mut w, ""); // DIMPOST
-    tv(&mut w, ""); // DIMAPOST
+    w.text(""); // DIMPOST
+    w.text(""); // DIMAPOST
     // DIMSCALE DIMASZ DIMEXO DIMDLI DIMEXE DIMRND DIMDLE DIMTP DIMTM
-    for v in [1.0, 2.5, 0.625, 3.75, 1.25, 0.0, 0.0, 0.0, 0.0] {
-        w.bd(v);
+    for x in [1.0, 2.5, 0.625, 3.75, 1.25, 0.0, 0.0, 0.0, 0.0] {
+        w.data.bd(x);
     }
-    bits(&mut w, &[false; 6]); // DIMTOL DIMLIM DIMTIH DIMTOH DIMSE1 DIMSE2
-    w.bs(1).bs(8).bs(0); // DIMTAD DIMZIN DIMAZIN
+    if v >= R2007 {
+        // DIMFXL DIMJOGANG DIMTFILL DIMTFILLCLR
+        w.data.bd(1.0).bd(std::f64::consts::FRAC_PI_4).bs(0);
+        w.cmc(0);
+    }
+    w.bits(&[false; 6]); // DIMTOL DIMLIM DIMTIH DIMTOH DIMSE1 DIMSE2
+    w.data.bs(1).bs(8).bs(0); // DIMTAD DIMZIN DIMAZIN
+    if v >= R2007 {
+        w.data.bs(0); // DIMARCSYM
+    }
     // DIMTXT DIMCEN DIMTSZ DIMALTF DIMLFAC DIMTVP DIMTFAC DIMGAP
-    for v in [2.5, 2.5, 0.0, 0.0394, 1.0, 0.0, 1.0, 0.625] {
-        w.bd(v);
+    for x in [2.5, 2.5, 0.0, 0.0394, 1.0, 0.0, 1.0, 0.625] {
+        w.data.bd(x);
     }
-    w.bd(0.0).bit(false).bs(3); // DIMALTRND DIMALT DIMALTD
-    bits(&mut w, &[true, false, false, false]); // DIMTOFL DIMSAH DIMTIX DIMSOXD
-    w.bs(0).bs(0).bs(0); // DIMCLRD DIMCLRE DIMCLRT
+    w.data.bd(0.0).bit(false).bs(3); // DIMALTRND DIMALT DIMALTD
+    w.bits(&[true, false, false, false]); // DIMTOFL DIMSAH DIMTIX DIMSOXD
+    for _ in 0..3 {
+        w.cmc(0); // DIMCLRD DIMCLRE DIMCLRT
+    }
     // DIMADEC DIMDEC DIMTDEC DIMALTU DIMALTTD DIMAUNIT DIMFRAC DIMLUNIT
     // DIMDSEP DIMTMOVE DIMJUST
-    for v in [0, 2, 2, 2, 3, 0, 0, 2, 44, 0, 0] {
-        w.bs(v);
+    for x in [0, 2, 2, 2, 3, 0, 0, 2, 44, 0, 0] {
+        w.data.bs(x);
     }
-    bits(&mut w, &[false, false]); // DIMSD1 DIMSD2
-    w.bs(0).bs(8).bs(0).bs(0); // DIMTOLJ DIMTZIN DIMALTZ DIMALTTZ
-    w.bit(false).bs(3); // DIMUPT DIMATFIT
-    w.handle(HARD_POINTER, STYLE); // DIMTXSTY
+    w.bits(&[false, false]); // DIMSD1 DIMSD2
+    w.data.bs(0).bs(8).bs(0).bs(0); // DIMTOLJ DIMTZIN DIMALTZ DIMALTTZ
+    w.data.bit(false).bs(3); // DIMUPT DIMATFIT
+    if v >= R2007 {
+        w.data.bit(false); // DIMFXLON
+    }
+    if v >= R2010 {
+        // DIMTXTDIRECTION DIMALTMZF DIMALTMZS DIMMZF DIMMZS
+        w.data.bit(false).bd(100.0);
+        w.text("");
+        w.data.bd(100.0);
+        w.text("");
+    }
+    w.h(HARD_POINTER, hh.dim_text_style); // DIMTXSTY
     for _ in 0..4 {
-        null(&mut w); // DIMLDRBLK DIMBLK DIMBLK1 DIMBLK2
+        w.null(); // DIMLDRBLK DIMBLK DIMBLK1 DIMBLK2
     }
-    w.bs(-2).bs(-2); // DIMLWD DIMLWE
-    for control in [
-        BLOCK_CONTROL,
-        LAYER_CONTROL,
-        STYLE_CONTROL,
-        LTYPE_CONTROL,
-        VIEW_CONTROL,
-        UCS_CONTROL,
-        VPORT_CONTROL,
-        APPID_CONTROL,
-        DIMSTYLE_CONTROL,
-        VX_CONTROL,
-    ] {
-        w.handle(HARD_OWNER, control);
+    if v >= R2007 {
+        for _ in 0..3 {
+            w.null(); // DIMLTYPE DIMLTEX1 DIMLTEX2
+        }
     }
-    w.handle(HARD_POINTER, GROUPS);
-    w.handle(HARD_POINTER, MLINESTYLES);
-    w.handle(HARD_OWNER, NAMED_OBJECTS);
-    w.bs(1).bs(70); // TSTACKALIGN TSTACKSIZE
-    tv(&mut w, ""); // HYPERLINKBASE
-    tv(&mut w, ""); // STYLESHEET
-    w.handle(HARD_POINTER, LAYOUTS);
-    w.handle(HARD_POINTER, PLOTSETTINGS);
-    w.handle(HARD_POINTER, PLOTSTYLES);
+    w.data.bs(-2).bs(-2); // DIMLWD DIMLWE
+    // The table controls; the viewport entity headers' until R2000.
+    let controls = if v <= R2000 { 10 } else { 9 };
+    for control in &hh.controls[..controls] {
+        w.h(HARD_OWNER, *control);
+    }
+    w.h(HARD_POINTER, hh.groups);
+    w.h(HARD_POINTER, hh.mline_styles);
+    w.h(HARD_OWNER, hh.named_objects);
+    w.data.bs(1).bs(70); // TSTACKALIGN TSTACKSIZE
+    w.text(""); // HYPERLINKBASE
+    w.text(""); // STYLESHEET
+    w.h(HARD_POINTER, hh.layouts);
+    w.h(HARD_POINTER, hh.plot_settings);
+    w.h(HARD_POINTER, hh.plot_styles);
+    if v >= R2004 {
+        // The materials' and the colors' dictionaries (none: null).
+        w.h(HARD_POINTER, hh.materials);
+        w.h(HARD_POINTER, hh.colors);
+    }
+    if v >= R2007 {
+        w.h(HARD_POINTER, hh.visual_styles);
+    }
+    if v >= R2013 {
+        w.null(); // an unknown dictionary
+    }
     // CELWEIGHT by layer, line weights shown (`$LWDISPLAY` on: 0x0200
     // clear, so the layers' weights show when the file is opened,
     // mitcad#5403), long names, plot styles by colour.
-    w.bl(i32::from(LINEWEIGHT_BYLAYER) | 0x0800 | 0x2000);
-    w.bs(p.insunits);
-    w.bs(0); // CEPSNTYPE: by layer
-    tv(&mut w, &p.guid[0]); // FINGERPRINTGUID
-    tv(&mut w, &p.guid[1]); // VERSIONGUID
-    w.handle(HARD_POINTER, PAPER);
-    w.handle(HARD_POINTER, MODEL);
-    w.handle(HARD_POINTER, LT_BYLAYER);
-    w.handle(HARD_POINTER, LT_BYBLOCK);
-    w.handle(HARD_POINTER, LT_CONTINUOUS);
-    // Four shorts of R14 on that readers do not need.
-    w.bs(0).bs(0).bs(0).bs(0);
-    w.align();
+    w.data.bl(i32::from(LINEWEIGHT_BYLAYER) | 0x0800 | 0x2000);
+    w.data.bs(p.insunits);
+    w.data.bs(0); // CEPSNTYPE: by layer
+    w.text(&p.guid[0]); // FINGERPRINTGUID
+    w.text(&p.guid[1]); // VERSIONGUID
+    if v >= R2004 {
+        // SORTENTS INDEXCTL HIDETEXT XCLIPFRAME DIMASSOC HALOGAP
+        for x in [127u8, 0, 1, p.xclipframe, 2, 0] {
+            w.data.rc(x);
+        }
+        w.data.bs(257).bs(257); // OBSCUREDCOLOR INTERSECTIONCOLOR
+        w.data.rc(0).rc(0); // OBSCUREDLTYPE INTERSECTIONDISPLAY
+        w.text(""); // PROJECTNAME
+    }
+    w.h(HARD_POINTER, hh.paper);
+    w.h(HARD_POINTER, hh.model);
+    w.h(HARD_POINTER, hh.by_layer);
+    w.h(HARD_POINTER, hh.by_block);
+    w.h(HARD_POINTER, hh.continuous);
+    if v >= R2007 {
+        // CAMERADISPLAY, two unknown longs and a real, STEPSPERSEC
+        // STEPSIZE 3DDWFPREC LENSLENGTH CAMERAHEIGHT SOLIDHIST SHOWHIST
+        // PSOLWIDTH PSOLHEIGHT LOFTANG1 LOFTANG2 LOFTMAG1 LOFTMAG2
+        // LOFTPARAM LOFTNORMALS LATITUDE LONGITUDE NORTHDIRECTION
+        // TIMEZONE LIGHTGLYPHDISPLAY TILEMODELIGHTSYNCH DWFFRAME DGNFRAME
+        // REALWORLDSCALE INTERFERECOLOR INTERFEREOBJVS INTERFEREVPVS
+        // DRAGVS CSHADOW SHADOWPLANELOCATION
+        w.data.bit(false).bl(0).bl(10).bd(1.0);
+        w.data.bd(2.0).bd(6.0).bd(2.0).bd(50.0).bd(0.0);
+        w.data.rc(1).rc(1);
+        w.data.bd(0.25).bd(4.0);
+        w.data.bd(FRAC_PI_2).bd(FRAC_PI_2).bd(0.0).bd(0.0);
+        w.data.bs(7).rc(1);
+        w.data.bd(37.795).bd(-122.394).bd(0.0);
+        w.data.bl(-8000);
+        w.data.rc(1).rc(1).rc(2).rc(0);
+        w.data.bit(true);
+        w.cmc(1);
+        w.null();
+        w.null();
+        w.null();
+        w.data.rc(0).bd(0.0);
+    }
+    if v < R2007 {
+        // Four shorts of R14 on that readers do not need (gone in R2007).
+        w.data.bs(0).bs(0).bs(0).bs(0);
+    }
+    let Vars {
+        data,
+        strings,
+        handles,
+        ..
+    } = w;
+    let mut body = BitWriter::new(v);
+    if v >= R2007 {
+        // The size in bits up to the handles, counted from its own field,
+        // then the data, the strings with their size and flag.
+        let mut rest = data;
+        rest.append(&strings);
+        rest.rs(strings.len as u16).bit(true);
+        body.rl((rest.len + 32) as u32);
+        body.append(&rest);
+        body.append(&handles);
+    } else {
+        body = data;
+    }
+    body.align();
     let mut out = HEADER_SENTINEL.to_vec();
-    out.extend_from_slice(&(w.data.len() as u32).to_le_bytes());
-    out.extend_from_slice(&w.data);
+    out.extend_from_slice(&(body.data.len() as u32).to_le_bytes());
+    if (matches!(v, R2010 | R2013) && crate::header::maintenance_of(v) > 3) || v >= R2018 {
+        out.extend_from_slice(&0u32.to_le_bytes());
+    }
+    out.extend_from_slice(&body.data);
     let crc = crc16(0xC0C1, &out[16..]);
     out.extend_from_slice(&crc.to_le_bytes());
     out.extend_from_slice(&HEADER_END_SENTINEL);
@@ -1454,12 +1760,19 @@ const PREVIEW_END_SENTINEL: [u8; 16] = [
 ];
 
 /// The file: the file header with five section locators, the header
-/// variables, the classes, the padding, the objects, the object map, the
-/// object free space record, the template record and the (empty) preview.
-fn assemble(p: &Plan, objects: &BTreeMap<u64, Vec<u8>>) -> Vec<u8> {
+/// variables (as [`header_r2000`] writes them), the classes, the padding,
+/// the objects, the object map, the object free space record (its date the
+/// Julian day and milliseconds `date`), the template record (`metric` the
+/// measurement) and the (empty) preview.
+pub(crate) fn assemble_r2000(
+    header: Vec<u8>,
+    classes: &[Class],
+    objects: &BTreeMap<u64, Vec<u8>>,
+    date: (i32, i32),
+    metric: bool,
+) -> Vec<u8> {
     const LOCATORS: usize = 5;
-    let header = header(p);
-    let classes = crate::classes::write(&classes(), V);
+    let classes = crate::classes::write(classes, V);
     let header_at = 0x19 + 9 * LOCATORS + 2 + 16;
     let classes_at = header_at + header.len();
     // 0x200 bytes of padding after the classes (R13C3 on).
@@ -1472,8 +1785,8 @@ fn assemble(p: &Plan, objects: &BTreeMap<u64, Vec<u8>>) -> Vec<u8> {
     let mut free = Vec::new();
     free.extend_from_slice(&0u32.to_le_bytes());
     free.extend_from_slice(&(map.len() as u32 + 3).to_le_bytes());
-    free.extend_from_slice(&p.day.to_le_bytes());
-    free.extend_from_slice(&p.ms.to_le_bytes());
+    free.extend_from_slice(&date.0.to_le_bytes());
+    free.extend_from_slice(&date.1.to_le_bytes());
     free.extend_from_slice(&(objects_at as u32).to_le_bytes());
     free.push(4);
     for v in [0x32u32, 0, 0x64, 0, 0x200, 0, 0xffff_ffff, 0] {
@@ -1483,7 +1796,7 @@ fn assemble(p: &Plan, objects: &BTreeMap<u64, Vec<u8>>) -> Vec<u8> {
     let template_at = free_at + free.len();
     // The template record: no description, MEASUREMENT.
     let mut template = 0u16.to_le_bytes().to_vec();
-    template.extend_from_slice(&u16::from(p.metric).to_le_bytes());
+    template.extend_from_slice(&u16::from(metric).to_le_bytes());
     let preview_at = template_at + template.len();
 
     let mut out = Vec::new();
@@ -1519,6 +1832,500 @@ fn assemble(p: &Plan, objects: &BTreeMap<u64, Vec<u8>>) -> Vec<u8> {
     out.extend_from_slice(&1u32.to_le_bytes());
     out.push(0); // no images
     out.extend_from_slice(&PREVIEW_END_SENTINEL);
+    out
+}
+
+/// The drawing's own version number in the file header and the
+/// auxiliary header (0x19 for R2004 to 0x21 for R2018).
+pub(crate) fn version_number(v: Version) -> u8 {
+    match v {
+        Version::R2004 => 0x19,
+        Version::R2007 => 0x1b,
+        Version::R2010 => 0x1d,
+        Version::R2013 => 0x1f,
+        _ => 0x21,
+    }
+}
+
+/// A text of the small sections of R2004 on: a 16-bit length counting the
+/// closing zero, then the characters with it (UTF-16 from R2007 on).
+fn small_text(out: &mut Vec<u8>, v: Version, s: &str) {
+    if v >= Version::R2007 {
+        let units: Vec<u16> = s.encode_utf16().chain([0]).collect();
+        out.extend_from_slice(&(units.len() as u16).to_le_bytes());
+        for u in units {
+            out.extend_from_slice(&u.to_le_bytes());
+        }
+    } else {
+        let bytes: Vec<u8> = encode(s).into_iter().chain([0]).collect();
+        out.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+        out.extend(bytes);
+    }
+}
+
+fn le16(out: &mut Vec<u8>, x: u16) {
+    out.extend_from_slice(&x.to_le_bytes());
+}
+
+fn le32(out: &mut Vec<u8>, x: u32) {
+    out.extend_from_slice(&x.to_le_bytes());
+}
+
+fn le64(out: &mut Vec<u8>, x: u64) {
+    out.extend_from_slice(&x.to_le_bytes());
+}
+
+/// A data section of a file of R2004 on.
+pub(crate) struct DataSection {
+    pub name: &'static str,
+    pub data: Vec<u8>,
+    /// Its id in the section map (the sections' own numbers: the header
+    /// variables 1 to the summary 9, the others after it).
+    pub id: u32,
+    /// Its pages' size: 0x7400 for a compressed section, the data rounded
+    /// up to 0x80 bytes in one page for a plain one.
+    pub page: usize,
+    pub compressed: bool,
+    /// 2 for the file dependencies, as drawings of the format's own
+    /// program mark them; 0 for the others.
+    pub encrypted: u32,
+}
+
+impl DataSection {
+    fn packed(name: &'static str, data: Vec<u8>, id: u32) -> DataSection {
+        DataSection {
+            name,
+            data,
+            id,
+            page: crate::container::MAX_PAGE_SIZE,
+            compressed: true,
+            encrypted: 0,
+        }
+    }
+
+    fn plain(name: &'static str, data: Vec<u8>, id: u32, encrypted: u32) -> DataSection {
+        DataSection {
+            page: data.len().div_ceil(0x80).max(1) * 0x80,
+            name,
+            data,
+            id,
+            compressed: false,
+            encrypted,
+        }
+    }
+}
+
+/// The summary information (R2007 on): eight empty texts (title, subject,
+/// author, keywords, comments, last saved by, revision, hyperlink base),
+/// the editing time, the creation and update dates, no properties.
+fn summary_info(v: Version, date: (i32, i32)) -> Vec<u8> {
+    let mut out = Vec::new();
+    for _ in 0..8 {
+        small_text(&mut out, v, "");
+    }
+    for x in [0, 0, date.0, date.1, date.0, date.1] {
+        le32(&mut out, x as u32);
+    }
+    le16(&mut out, 0);
+    le32(&mut out, 0);
+    le32(&mut out, 0);
+    out
+}
+
+/// An empty preview: its sentinels around the size 1 and no images.
+fn empty_preview() -> Vec<u8> {
+    let mut out = PREVIEW_SENTINEL.to_vec();
+    le32(&mut out, 1);
+    out.push(0);
+    out.extend_from_slice(&PREVIEW_END_SENTINEL);
+    out
+}
+
+/// The application information (R2007 on): the list's name and its three
+/// entries (the program's name and version, a comment, the product
+/// information), each after 16 bytes of zeros where the format's own
+/// program writes a checksum, as other writers' drawings have them.
+fn app_info(v: Version) -> Vec<u8> {
+    let mut out = Vec::new();
+    le32(&mut out, 2);
+    small_text(&mut out, v, "AppInfoDataList");
+    le32(&mut out, 3);
+    let version = env!("CARGO_PKG_VERSION");
+    for text in [
+        format!("MitCad {version}"),
+        "This file was last saved by MitCad.".to_string(),
+        format!(
+            "<ProductInformation name =\"MitCad\" build_version=\"{version}\" \
+             registry_version=\"{version}\" install_id_string=\"MitCad\" \
+             registry_localeID=\"1033\"/>"
+        ),
+    ] {
+        out.extend_from_slice(&[0; 16]);
+        small_text(&mut out, v, &text);
+    }
+    out
+}
+
+/// The auxiliary header (the specification's 5.5, as drawings of R2004 to
+/// R2018 have it): the versions, one save, the dates and the handle seed.
+/// The maintenance release is a 32-bit field from R2018 on.
+fn aux_header(v: Version, date: (i32, i32), seed: u64) -> Vec<u8> {
+    let number = u16::from(version_number(v));
+    let maintenance = crate::header::maintenance_of(v);
+    let wide = v >= Version::R2018;
+    let version_pair = |out: &mut Vec<u8>| {
+        le16(out, number);
+        if wide {
+            le32(out, u32::from(maintenance));
+        } else {
+            le16(out, u16::from(maintenance));
+        }
+    };
+    let mut out = vec![0xff, 0x77, 0x01];
+    version_pair(&mut out);
+    le32(&mut out, 1); // saves
+    le32(&mut out, 0xffff_ffff);
+    le16(&mut out, 1); // saves, first part
+    le16(&mut out, 0); // second part
+    le32(&mut out, 0);
+    version_pair(&mut out); // created by
+    version_pair(&mut out); // saved by
+    for x in [5, 0x893, 5, 0x893, 0, 1] {
+        le16(&mut out, x);
+    }
+    out.resize(out.len() + 20, 0);
+    for x in [date.0, date.1, date.0, date.1] {
+        le32(&mut out, x as u32);
+    }
+    le32(
+        &mut out,
+        u32::try_from(seed).unwrap_or(u32::MAX).min(0x7fff_ffff),
+    );
+    le32(&mut out, 0); // plot date
+    le16(&mut out, 0);
+    le16(&mut out, 1); // saves, first part
+    for x in [0u32, 0, 0, 1, 0, 0, 0] {
+        le32(&mut out, x); // the fourth: saves
+    }
+    out.resize(out.len() + if wide { 10 } else { 4 }, 0);
+    debug_assert_eq!(out.len(), if wide { 0x87 } else { 0x7b });
+    out
+}
+
+/// The object free space record: the object count, the update date and
+/// the fixed fields drawings have; 32-bit fields with the objects' offset
+/// to R2007 (the specification's form), 64-bit ones from R2010 on.
+fn object_free_space(v: Version, objects: usize, date: (i32, i32)) -> Vec<u8> {
+    let wide = v >= Version::R2010;
+    let mut out = Vec::new();
+    let field = |out: &mut Vec<u8>, x: u64| {
+        if wide {
+            le64(out, x);
+        } else {
+            le32(out, x as u32);
+        }
+    };
+    field(&mut out, 0);
+    field(&mut out, objects as u64);
+    le32(&mut out, date.0 as u32);
+    le32(&mut out, date.1 as u32);
+    if !wide {
+        le32(&mut out, 0); // the objects' offset
+    }
+    out.push(4);
+    for x in [0x32u64, 0, 0x64, 0, 0x200, 0, 0xffff_ffff, 0] {
+        field(&mut out, x);
+    }
+    debug_assert_eq!(out.len(), if wide { 0x59 } else { 0x35 });
+    out
+}
+
+/// The data sections of a file of R2004 on, in the order of their pages:
+/// the summary and the application information (R2007 on), an empty
+/// preview, no file dependencies, the data storage (R2013 on, no records),
+/// the revision history, the objects, the free space and template
+/// records, the object map, the classes, the auxiliary header and the
+/// header variables.
+pub(crate) fn data_sections(
+    v: Version,
+    header: Vec<u8>,
+    classes: &[Class],
+    objects: &BTreeMap<u64, Vec<u8>>,
+    date: (i32, i32),
+    metric: bool,
+    seed: u64,
+) -> Vec<DataSection> {
+    use crate::container as c;
+    // The objects start with 0x0dca.
+    let (object_data, map) =
+        crate::objmap::object_stream(objects, 0x0dcau32.to_le_bytes().to_vec(), 0);
+    let mut deps = Vec::new();
+    le32(&mut deps, 0); // no features
+    le32(&mut deps, 0); // no files
+    // The revision history: one revision from R2007 on, three zeros in
+    // R2004 (as drawings have them).
+    let mut revisions = Vec::new();
+    let history: &[u32] = if v >= Version::R2007 {
+        &[0, 0, 1, 0]
+    } else {
+        &[0, 0, 0]
+    };
+    for x in history {
+        le32(&mut revisions, *x);
+    }
+    // The template record: an empty description (from R2007 on with its
+    // closing zero), MEASUREMENT.
+    let mut template = Vec::new();
+    if v >= Version::R2007 {
+        small_text(&mut template, v, "");
+    } else {
+        le16(&mut template, 0);
+    }
+    le16(&mut template, u16::from(metric));
+    let mut out = Vec::new();
+    // The ids of the header variables to the revision history are fixed
+    // (1 to 8); the others follow in this order (the summary 9 when it is
+    // written). R2004's summary and application information are left out,
+    // as other writers' R2004 drawings leave them (their texts are 8-bit
+    // there).
+    let mut id = 8;
+    let mut next = || {
+        id += 1;
+        id
+    };
+    let summary = (v >= Version::R2007)
+        .then(|| DataSection::plain("AcDb:SummaryInfo", summary_info(v, date), next(), 0));
+    let preview = DataSection::plain("AcDb:Preview", empty_preview(), next(), 0);
+    let app =
+        (v >= Version::R2007).then(|| DataSection::plain("AcDb:AppInfo", app_info(v), next(), 0));
+    let storage = (v >= Version::R2013)
+        .then(|| DataSection::packed(c::DATA_STORAGE, crate::datastore::write(&[]), next()));
+    let deps = DataSection::plain("AcDb:FileDepList", deps, next(), 2);
+    // In the order of the pages of the format's own drawings.
+    out.extend(summary);
+    out.push(preview);
+    out.extend(app);
+    out.push(deps);
+    out.extend(storage);
+    out.extend([
+        DataSection::packed("AcDb:RevHistory", revisions, 8),
+        DataSection::packed(c::OBJECTS, object_data, 7),
+        DataSection::packed(
+            "AcDb:ObjFreeSpace",
+            object_free_space(v, map.len(), date),
+            6,
+        ),
+        DataSection::packed("AcDb:Template", template, 5),
+        DataSection::packed(c::HANDLES, crate::objmap::write(&map), 4),
+        DataSection::packed(c::CLASSES, crate::classes::write(classes, v), 3),
+        DataSection::packed("AcDb:AuxHeader", aux_header(v, date, seed), 2),
+        DataSection::packed(c::HEADER, header, 1),
+    ]);
+    out
+}
+
+/// A system page of R2004 on (the section map, the page map): its type,
+/// sizes, compression and checksum, then its compressed data, padded to 32
+/// bytes.
+fn r2004_system_page(kind: u32, data: &[u8]) -> Vec<u8> {
+    let compressed = crate::lz::compress(data);
+    let mut out = Vec::new();
+    for x in [kind, data.len() as u32, compressed.len() as u32, 2, 0] {
+        le32(&mut out, x);
+    }
+    let sum = page_checksum(page_checksum(0, &out), &compressed);
+    out[16..20].copy_from_slice(&sum.to_le_bytes());
+    out.extend(compressed);
+    out.resize(out.len().div_ceil(0x20) * 0x20, 0);
+    out
+}
+
+/// The R2004 and later file but R2007's (the specification's chapter 4):
+/// the file header with its masked data, the data pages of every section
+/// of [`data_sections`] (each page of a compressed section holds the whole
+/// page size, its end zeros, as the format's own program writes them), the
+/// section map, the page map stored without its padding, an empty system
+/// page header and the copy of the header data at the end.
+pub(crate) fn assemble_r2004(
+    v: Version,
+    header: Vec<u8>,
+    classes: &[Class],
+    objects: &BTreeMap<u64, Vec<u8>>,
+    date: (i32, i32),
+    metric: bool,
+    seed: u64,
+) -> Vec<u8> {
+    use crate::container as c;
+    let maintenance = crate::header::maintenance_of(v);
+    let number = version_number(v);
+    let sections = data_sections(v, header, classes, objects, date, metric, seed);
+    // The data pages, numbered from 1, from 0x100 on.
+    let mut pages: Vec<Vec<u8>> = Vec::new();
+    let mut address = 0x100u64;
+    let mut listed: Vec<Vec<(u32, u32, u64)>> = Vec::new();
+    let mut first_page: BTreeMap<&str, u64> = BTreeMap::new();
+    for section in &sections {
+        let mut list = Vec::new();
+        for (k, chunk) in section.data.chunks(section.page).enumerate() {
+            let number = pages.len() as u32 + 1;
+            let mut raw = chunk.to_vec();
+            raw.resize(section.page, 0);
+            let stored = if section.compressed {
+                crate::lz::compress(&raw)
+            } else {
+                raw
+            };
+            let start = (k * section.page) as u64;
+            let mut head = [0u32; 8];
+            head[0] = c::DATA_PAGE_TYPE;
+            head[1] = section.id;
+            head[2] = stored.len() as u32;
+            head[3] = (32 + stored.len()).div_ceil(0x20) as u32 * 0x20;
+            head[4] = start as u32;
+            head[5] = (start >> 32) as u32;
+            // The data's checksum, then the header's with it as the seed.
+            head[7] = page_checksum(0, &stored);
+            let plain_head: Vec<u8> = head.iter().flat_map(|h| h.to_le_bytes()).collect();
+            head[6] = page_checksum(head[7], &plain_head);
+            let mask = 0x4164_536b_u32 ^ address as u32;
+            let mut bytes = Vec::new();
+            for h in head {
+                le32(&mut bytes, h ^ mask);
+            }
+            bytes.extend(stored);
+            bytes.resize(bytes.len().div_ceil(0x20) * 0x20, 0);
+            list.push((number, head[2], start));
+            first_page.entry(section.name).or_insert(address);
+            address += bytes.len() as u64;
+            pages.push(bytes);
+        }
+        listed.push(list);
+    }
+    // The section map: an unnamed empty section, then the others from the
+    // highest id down.
+    let mut order: Vec<usize> = (0..sections.len()).collect();
+    order.sort_by_key(|k| std::cmp::Reverse(sections[*k].id));
+    let mut smap = Vec::new();
+    let count = sections.len() as u32 + 1;
+    for x in [count, 2, 0x7400, 0, count] {
+        le32(&mut smap, x);
+    }
+    let describe =
+        |smap: &mut Vec<u8>, name: &str, size: u64, fields: [u32; 4], list: &[(u32, u32, u64)]| {
+            le64(smap, size);
+            let [page, compressed, id, encrypted] = fields;
+            for x in [list.len() as u32, page, 1, compressed, id, encrypted] {
+                le32(smap, x);
+            }
+            let mut n = name.as_bytes().to_vec();
+            n.resize(64, 0);
+            smap.extend(n);
+            for (number, size, start) in list {
+                le32(smap, *number);
+                le32(smap, *size);
+                le64(smap, *start);
+            }
+        };
+    describe(&mut smap, "", 0, [0x7400, 2, 0, 0], &[]);
+    for k in order {
+        let s = &sections[k];
+        let compressed = if s.compressed { 2 } else { 1 };
+        describe(
+            &mut smap,
+            s.name,
+            s.data.len() as u64,
+            [s.page as u32, compressed, s.id, s.encrypted],
+            &listed[k],
+        );
+    }
+    let section_map_id = pages.len() as u32 + 1;
+    let section_map = r2004_system_page(c::SECTION_MAP_TYPE, &smap);
+    let page_map_id = section_map_id + 1;
+    // The page map lists every page with its size, itself too; its size
+    // depends on its own length, so it is made until it settles.
+    let page_map = |own: u32| {
+        let mut m = Vec::new();
+        for (k, bytes) in pages.iter().enumerate() {
+            le32(&mut m, k as u32 + 1);
+            le32(&mut m, bytes.len() as u32);
+        }
+        for (n, size) in [
+            (section_map_id, section_map.len() as u32),
+            (page_map_id, own),
+        ] {
+            le32(&mut m, n);
+            le32(&mut m, size);
+        }
+        r2004_system_page(c::PAGE_MAP_TYPE, &m)
+    };
+    let mut pm = page_map(0);
+    for _ in 0..3 {
+        pm = page_map(pm.len() as u32);
+    }
+    let section_map_at = address;
+    let page_map_at = section_map_at + section_map.len() as u64;
+    // The page map is stored without its padding; an empty system page
+    // header and the header data's copy follow it.
+    let stored_map = 0x14 + u32::from_le_bytes([pm[8], pm[9], pm[10], pm[11]]) as usize;
+    let end = page_map_at + pm.len() as u64;
+    let second = page_map_at + stored_map as u64 + 0x14;
+    // The file header.
+    let page_address = |name: &str| first_page.get(name).map_or(0, |a| *a as u32 + 0x20);
+    let mut out = Vec::new();
+    out.extend_from_slice(v.id().as_bytes());
+    out.extend_from_slice(&[0, 0, 0, 0, 0, maintenance, 3]);
+    le32(&mut out, page_address("AcDb:Preview"));
+    out.extend_from_slice(&[number, maintenance]);
+    le16(&mut out, 30); // ANSI 1252
+    // The version of the application that wrote the file (none in the
+    // drawings of R2018).
+    if v >= Version::R2018 {
+        out.extend_from_slice(&[0, 0, 0]);
+    } else {
+        out.extend_from_slice(&[0, number, maintenance]);
+    }
+    le32(&mut out, 0); // not encrypted
+    le32(&mut out, 0);
+    le32(&mut out, page_address("AcDb:SummaryInfo"));
+    le32(&mut out, 0); // no VBA project
+    le32(&mut out, 0x80);
+    le32(&mut out, page_address("AcDb:AppInfo"));
+    out.resize(0x80, 0);
+    let mut h = b"AcFssFcAJMB\0".to_vec();
+    // 0x0c: 0, 0x6c, 4, the gaps of the page tree (none), 1, the last page.
+    for x in [0u32, 0x6c, 4, 0, 0, 0, 1, page_map_id] {
+        le32(&mut h, x);
+    }
+    le64(&mut h, end - 0x100); // where the last page ends
+    le64(&mut h, second); // the header data's copy
+    // No gaps; the page count; 0x20, 0x80, 0x40; the page map's id.
+    for x in [0u32, page_map_id, 0x20, 0x80, 0x40, page_map_id] {
+        le32(&mut h, x);
+    }
+    le64(&mut h, page_map_at - 0x100);
+    // The section map's id, the size of the page array, of the gap array,
+    // the CRC (0 while it is computed).
+    for x in [section_map_id, page_map_id, 0, 0] {
+        le32(&mut h, x);
+    }
+    debug_assert_eq!(h.len(), 0x6c);
+    let crc = crc32(0, &h);
+    h[0x68..].copy_from_slice(&crc.to_le_bytes());
+    let mask = crate::container::magic_sequence(0x100);
+    let masked: Vec<u8> = h.iter().zip(&mask).map(|(a, b)| a ^ b).collect();
+    out.extend(&masked);
+    out.extend_from_slice(&mask[0x100 - 0x14..]);
+    debug_assert_eq!(out.len(), 0x100);
+    for bytes in pages {
+        out.extend(bytes);
+    }
+    out.extend(section_map);
+    out.extend_from_slice(&pm[..stored_map]);
+    for x in [c::PAGE_MAP_TYPE, 0, 0, 2, 0] {
+        le32(&mut out, x);
+    }
+    debug_assert_eq!(out.len() as u64, second);
+    out.extend(masked);
     out
 }
 
@@ -1873,6 +2680,29 @@ mod tests {
         // 2000-01-01 00:00 UTC is Julian day 2451544.5: the day 2451544
         // and half of it.
         assert_eq!(julian(946_684_800.0), (2_451_544, 43_200_000));
+    }
+
+    /// The header's colors by layer (CECOLOR) and by block (the dimension
+    /// colors) carry from R2004 on the method bytes the readers take them
+    /// by: 0xC0 by layer, 0xC1 by block (as the objects' colors have them).
+    #[test]
+    fn header_colors_by_layer_and_by_block() {
+        for v in [Version::R2004, Version::R2007, Version::R2018] {
+            let mut w = Vars {
+                v,
+                data: BitWriter::new(v),
+                strings: BitWriter::new(v),
+                handles: BitWriter::new(v),
+            };
+            w.cmc(256);
+            w.cmc(0);
+            let mut r = crate::bits::BitReader::new(&w.data.data, v);
+            for method in [0xC0u32, 0xC1] {
+                assert_eq!(r.bs().unwrap(), 0, "{v:?}");
+                assert_eq!(r.bl().unwrap() as u32 >> 24, method, "{v:?}");
+                assert_eq!(r.rc().unwrap(), 0, "{v:?}");
+            }
+        }
     }
 
     #[test]

@@ -2,8 +2,9 @@
 # A drawing table's columns (mitcad#4758, the panel and the drag of
 # mitcad#4704, GitHub #1563) on drawing-table-columns.json: a Bill of
 # Materials in its own columns ITEM, QTY, NAME, DESCRIPTION, MATERIAL, in
-# the drawing panel at its least width (a fresh configuration: the narrow
-# panel). Run in the layout the wrapper starts (Docked and Floating).
+# the drawing panel at its least width (230 px set before the drawing is
+# opened: since mitcad#5543 a fresh configuration's panel is 280 px wide).
+# Run in the layout the wrapper starts (Docked and Floating).
 #   0. The table selected: Column Order lists its columns, the first one
 #      selected (Move Up off); the list and its buttons have places of their
 #      own in the narrow panel; the word-wrapped texts above it as high as
@@ -32,6 +33,7 @@
 # tools/ui-windows-drawing-table-columns-test.ps1 (Windows) and
 # tools/ui-macos-drawing-table-columns-test.sh (macOS).
 expect-ever 'View area' 30
+set-setting drawings/panelWidth 230
 wait-idle
 # The browser opens folded or expanded by the layout's height, and a row
 # logged before it folds is stale: the rows folded by Collapse All, then

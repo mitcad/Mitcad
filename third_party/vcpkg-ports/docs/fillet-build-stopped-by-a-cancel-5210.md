@@ -198,19 +198,79 @@ What the patch does:
   (`PerformMoreThreeCorner`, GeomPlate solved in a range asking the scope;
   plates of six- and eight-sided apexes took 0.04 to 0.08 s whole), and
   `BRepAlgo_NormalProjection` before each face and each projected curve.
-- `BuildOverSlotMouths` notes the tolerances of the body's vertices, edges
-  and faces when it starts and puts them back when it builds nothing (a
-  user break, a failure, an exception). Its booleans run on the body in
-  their default, destructive mode and set those tolerances in place: a
-  whole construction raised 274 of the lip's tolerances, and one broken
-  in its cut set 96 of them lower again. The bundle check's run of
-  `geometry.port.5376` (bundle-dev-1018) found it: the tolerances, taken
-  after the unbroken build, differed after each broken one. A
-  construction that builds keeps them as before (its result shares those
-  sub-shapes). Running the booleans non-destructive (`SetNonDestructive`)
-  kept the input as it was too, but changed the result: the lab case
-  4679-rim-over-slot-mouths-on-a-rounded-lip rounded with 155 faces
-  instead of 141.
+- `BuildOverSlotMouths` leaves the body as it was, whether it builds or
+  not (mitcad#5493, see below). Its booleans run in their default,
+  destructive mode and set the tolerances of their arguments' vertices and
+  edges in place: on the body a whole construction raised 274 of the
+  lip's tolerances, and one broken in its cut set 96 of them lower again.
+  The bundle check's run of `geometry.port.5376` (bundle-dev-1018) found
+  it: the tolerances, taken after the unbroken build, differed after each
+  broken one. They now run on a copy of the body (below).
+
+### mitcad#5493: a build that succeeds leaves the input as it was too
+
+The first version of this patch put the body's tolerances back only when
+the construction built nothing; a construction that built kept what its
+booleans had set in the body (274 of the lip's tolerances raised), as its
+result shared those sub-shapes. Running the booleans non-destructive
+(`SetNonDestructive`) kept the input as it was, but the lab case
+4679-rim-over-slot-mouths-on-a-rounded-lip then counted 155 faces instead
+of 141. Why, in the OCCT lab: the result was the same. Both results have
+155 faces, 371 edges and 218 vertices by location, the same volume and
+area, and the fuse at the construction's end gave 155 faces in both
+modes. DRAW's `nbshapes` counts shapes by their TShape, without their
+location (`BRepTools_ShapeSet`), and the case's eight fins are one shape
+at eight locations (DRAW's `copy` shares the shape). The destructive
+booleans raised the tolerances of the fins' shared vertices and edges in
+place, so the faces kept from the fins stayed one TShape at several
+locations: 141 TShapes. A non-destructive boolean makes a vertex or edge
+of its own for each located occurrence whose tolerance it raises, and so
+a face of its own for each: 155 TShapes. (In lab runs with one boolean
+non-destructive at a time, the common of the body and the slabs gave
+155, the cut, the slabs' cut and the fuse 141; those runs started from a
+body an earlier run had already changed, so they show which boolean
+splits the sharing rather than exact counts of changed tolerances.)
+Not the copied sub-shapes' tolerances and not a shared edge lost, but
+the sharing of the fins' faces across their locations.
+
+The patch now runs the construction's booleans, still destructive, on a
+copy of the body (`CopyKeepingInstances`): each TShape copied once
+(`EmptyCopy`, which keeps an edge's curves on curves and surfaces, a
+vertex's point and a face's surface; a vertex's points on curves and
+surfaces and a face's natural restriction copied by hand), used at every
+location and in every orientation the body uses it, sharing only the
+geometry with the body. OCCT's `BRepBuilderAPI_Copy` would not do: it
+makes a TShape for each location, as the non-destructive booleans do.
+The booleans build on the copy what they built on the body. The result
+shares the copy's sub-shapes; the history gives each face, edge and
+vertex of the body left as it was its copy as its image (`Modified`), so
+the names a face had before stay with it. The tolerance keeper of the
+first version is gone: nothing of the body is changed any more.
+
+The lab case `5493-fillet-slot-mouths-unbroken-build-leaves-the-input-as-it-was`
+(OCCT lab, cases/): lab case 4679's lip, its rim rounded with 2.5 by a
+plain blend. Built and valid, 141 faces by TShape and 155 by location,
+the same volume taken; every tolerance of the input (296 of its
+vertices, edges and faces) as it was after the build (274 changed on the
+chain without the patch), its sub-shapes and checkshape as before; the
+history gives 51 of the input's 59 faces an image in the result (the
+other 8 deleted) and every one of the result's 155 faces an origin in
+the input, as on the chain without the patch. Lab case 4679 keeps its
+141 faces, and lab case 5376 is as before (every break answered, the
+input as it was).
+
+The shared case set (414 cases, 18.12.2026) against the chain without
+the patch differs in 5376's and this ticket's cases (as above), in
+3638-offset-arc-join-volume (varying from run to run, as noted under
+5210), in timings only in 4990-gusset-wall-foot-and-chamfer-rounding-against-the-file
+and 5400-gear-both-side-faces-seconds, in
+5449-run-on-piece-past-the-end-cut-before-its-singular-section (port
+patch 5449 is not in this chain: its long approximation asks before
+each of its pieces with this patch, 5842 questions against 126 without)
+and in fillet-wall-run-on, whose reference log a stopped run had cut
+short (the slot's results equal another chain's whole reference log).
+OCCT's blend and chamfer groups (754 cases): nothing fixed, broken or
+changed, 672 the same, 35 failing both ways, 47 skipped.
 
 With no scope named, the code that asks for a break changes nothing.
 
@@ -272,3 +332,7 @@ check's trace names the stretch if one is still long.
   within 0.3 s of the break (times `MITCAD_TEST_TIME_SCALE`), not done, and
   the input as it was (its faces, validity and every tolerance, compared
   with those before the unbroken build, after it and after each break).
+  Since mitcad#5493 the unbroken build leaves every tolerance as it was
+  too (compared right after it), and its history gives each of the
+  input's faces that is not deleted an image in the result, and each face
+  of the result an origin in the input.

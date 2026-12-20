@@ -7,6 +7,10 @@
 # devices, and a missing one's fallback to the CPU.
 #   cmake -DCLI=<mitcad-cli> -DWORKER=<mitcad-render> -DSCRIPT=<render_scene.json> -DWORK=<dir> -P render-test.cmake
 
+# The project's policies in script mode: without them CMake 3.x leaves
+# CMP0057 unset and if(... IN_LIST ...) below is an error.
+cmake_minimum_required(VERSION 3.24)
+
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 
@@ -82,6 +86,55 @@ if(NOT result EQUAL 0 OR NOT out MATCHES "^CPU\tCPU\t([^\r\n]+)")
 endif()
 set(cpu_name "${CMAKE_MATCH_1}")
 message(STATUS "${out}")
+# The build's GPU types (mitcad#5527): the worker's --list-devices names
+# them in "gpu_types", the render prefix's devices (DEVICES, comma
+# separated) without the CPU in the automatic choice's order, each with
+# why this machine has no device of it ("device", "driver" or "kernels"),
+# or without a reason when the devices list one of it.
+execute_process(COMMAND "${WORKER}" --list-devices RESULT_VARIABLE result OUTPUT_VARIABLE listed ERROR_VARIABLE err)
+if(NOT result EQUAL 0)
+  message(FATAL_ERROR "mitcad-render --list-devices (${result}): ${listed}${err}")
+endif()
+string(JSON gpu_count ERROR_VARIABLE json_error LENGTH "${listed}" gpu_types)
+if(json_error)
+  message(FATAL_ERROR "mitcad-render --list-devices has no gpu_types: ${listed}")
+endif()
+string(JSON device_count LENGTH "${listed}" devices)
+set(told)
+if(gpu_count GREATER 0)
+  math(EXPR last "${gpu_count} - 1")
+  foreach(i RANGE ${last})
+    string(JSON type GET "${listed}" gpu_types ${i} type)
+    string(JSON missing ERROR_VARIABLE no_reason GET "${listed}" gpu_types ${i} missing)
+    set(found FALSE)
+    math(EXPR last_device "${device_count} - 1")
+    foreach(d RANGE ${last_device})
+      string(JSON device_type GET "${listed}" devices ${d} type)
+      if(device_type STREQUAL type)
+        set(found TRUE)
+      endif()
+    endforeach()
+    if(found AND NOT no_reason)
+      message(FATAL_ERROR "${type} has a device but a reason for none (${missing}): ${listed}")
+    elseif(NOT found AND (no_reason OR NOT missing MATCHES "^(device|driver|kernels)$"))
+      message(FATAL_ERROR "${type} has no device and no known reason: ${listed}")
+    endif()
+    list(APPEND told "${type}")
+  endforeach()
+endif()
+if(DEFINED DEVICES AND NOT DEVICES STREQUAL "")
+  string(REPLACE "," ";" devices "${DEVICES}")
+  set(expected)
+  foreach(type OPTIX CUDA HIP METAL ONEAPI)
+    if(type IN_LIST devices)
+      list(APPEND expected "${type}")
+    endif()
+  endforeach()
+  if(NOT "${told}" STREQUAL "${expected}")
+    message(FATAL_ERROR "gpu_types '${told}', the render prefix's GPU devices '${expected}': ${listed}")
+  endif()
+endif()
+message(STATUS "GPU types: ${told}")
 execute_process(COMMAND ${render} --size 80x60 --samples 2 --device NO_SUCH_DEVICE -o "${WORK}/fallback.png"
                 RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
 # CPU descriptions can contain parentheses and need not contain "CPU".

@@ -1586,6 +1586,126 @@ void test_curves_refused() {
   CHECK(refused(deep));
 }
 
+namespace {
+
+// A cubic Bezier piece of a profile, its poles in sketch coordinates.
+Segment cubic_segment(const std::string& name, const std::vector<gp_Pnt2d>& poles) {
+  Segment segment;
+  segment.name = name;
+  segment.kind = SegmentKind::BSpline;
+  segment.degree = 3;
+  segment.poles = poles;
+  segment.knots = {0.0, 1.0};
+  segment.multiplicities = {4, 4};
+  return segment;
+}
+
+// mitcad#5615: a letter-like region, an arch c1 over a base line c2, cut
+// in two by a line c3 from the base up to the arch's top, both halves
+// selected (as a text's letters are where other curves of the sketch cross
+// them). Wrapped onto a cone from a plane tangent to it and onto a
+// cylinder, raised and sunk, the halves are the whole region: the arch's
+// two pieces make one wall carrying both pieces' names, the base's two
+// pieces one wall, the line between them none, and the tool is the whole
+// region's, face for face (the foot, the top and two walls) and in volume.
+// Where the cut falls on a joint of the splines a curve is drawn with, the
+// joint stays.
+void test_a_letter_cut_in_two_wraps_whole() {
+  // The arch from (-3, 0) over (0, 3) to (3, 0), halved at (0, 3) by de
+  // Casteljau's construction; each piece runs the way its curve does.
+  Region whole;
+  whole.name = "r_whole";
+  whole.loops.push_back(Loop{{cubic_segment("c1", {{-3.0, 0.0}, {-3.0, 4.0}, {3.0, 4.0}, {3.0, 0.0}}),
+                              line_segment("c2", 3.0, 0.0, -3.0, 0.0)}});
+  Region left;
+  left.name = "r_left";
+  left.loops.push_back(Loop{{cubic_segment("c1[c2,c3]", {{-3.0, 0.0}, {-3.0, 2.0}, {-1.5, 3.0}, {0.0, 3.0}}),
+                             line_segment("c3[c2,c1]", 0.0, 0.0, 0.0, 3.0),
+                             line_segment("c2[c3,c1]", 0.0, 0.0, -3.0, 0.0)}});
+  Region right;
+  right.name = "r_right";
+  right.loops.push_back(Loop{{cubic_segment("c1[c3,c2]", {{0.0, 3.0}, {1.5, 3.0}, {3.0, 2.0}, {3.0, 0.0}}),
+                              line_segment("c2[c1,c3]", 3.0, 0.0, 0.0, 0.0),
+                              line_segment("c3[c2,c1]", 0.0, 0.0, 0.0, 3.0)}});
+  const auto compare = [&](EmbossWrapSpec spec, const char* where) {
+    spec.feature = "F8";
+    spec.regions = {whole};
+    const ShapePtr one = wrapped_emboss(spec);
+    spec.regions = {left, right};
+    const ShapePtr halves = wrapped_emboss(spec);
+    const double volume = volume_of(halves->occt());
+    const double expected = volume_of(one->occt());
+    std::printf("a letter cut in two %s: %d faces (whole: %d), volume %.9f (whole: %.9f)\n", where,
+                halves->face_count(), one->face_count(), volume, expected);
+    CHECK(BRepCheck_Analyzer(halves->occt()).IsValid());
+    CHECK(solids(halves->occt()) == 1);
+    CHECK(one->face_count() == 4);
+    CHECK(halves->face_count() == 4);
+    CHECK(expected > 1.0);
+    CHECK_NEAR_TOL(volume, expected, 1e-6);
+    const std::vector<int> arch = halves->find_faces("F8:side(c1[c2,c3])");
+    CHECK(arch.size() == 1);
+    CHECK(arch == halves->find_faces("F8:side(c1[c3,c2])"));
+    const std::vector<int> base = halves->find_faces("F8:side(c2[c3,c1])");
+    CHECK(base.size() == 1);
+    CHECK(base == halves->find_faces("F8:side(c2[c1,c3])"));
+    CHECK(halves->find_faces("F8:side(c3[c2,c1])").empty());
+    const std::vector<int> foot = halves->find_faces("F8:start(r_left)");
+    CHECK(foot.size() == 1);
+    CHECK(foot == halves->find_faces("F8:start(r_right)"));
+  };
+  const double angle = test::kPi / 6.0;
+  const double r0 = 20.0 * std::tan(angle);
+  EmbossWrapSpec cone;
+  cone.frame = tangent_frame(angle);
+  cone.axis = gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0));
+  cone.radius = r0;
+  cone.half_angle = angle;
+  cone.to_radius = r0 + 1.0;
+  compare(cone, "raised on a cone");
+  cone.to_radius = r0 - 1.0;
+  compare(cone, "sunk into a cone");
+  compare(spec_on_y({}, 11.0), "raised on a cylinder");
+  compare(spec_on_y({}, 9.0), "sunk into a cylinder");
+
+  // An arch drawn as two splines of one curve (as a letter's outline is),
+  // meeting at (0, 3) with one tangent but other curvatures, cut there by
+  // c3: its two walls stay apart, as the whole region's (two parts named
+  // c1) are, while the base's pieces still join; five faces either way.
+  Region drawn;
+  drawn.name = "r_whole";
+  drawn.loops.push_back(Loop{{cubic_segment("c1", {{-3.0, 0.0}, {-3.0, 2.0}, {-1.0, 3.0}, {0.0, 3.0}}),
+                              cubic_segment("c1", {{0.0, 3.0}, {2.0, 3.0}, {3.0, 2.0}, {3.0, 0.0}}),
+                              line_segment("c2", 3.0, 0.0, -3.0, 0.0)}});
+  Region drawn_left = left;
+  drawn_left.loops.front().segments.front() =
+      cubic_segment("c1[c2,c3]", {{-3.0, 0.0}, {-3.0, 2.0}, {-1.0, 3.0}, {0.0, 3.0}});
+  Region drawn_right = right;
+  drawn_right.loops.front().segments.front() =
+      cubic_segment("c1[c3,c2]", {{0.0, 3.0}, {2.0, 3.0}, {3.0, 2.0}, {3.0, 0.0}});
+  cone.feature = "F8";
+  cone.regions = {drawn};
+  const ShapePtr one = wrapped_emboss(cone);
+  cone.regions = {drawn_left, drawn_right};
+  const ShapePtr halves = wrapped_emboss(cone);
+  std::printf("an arch of two splines cut at their joint: %d faces (whole: %d)\n", halves->face_count(),
+              one->face_count());
+  CHECK(BRepCheck_Analyzer(halves->occt()).IsValid());
+  CHECK(one->face_count() == 5);
+  CHECK(halves->face_count() == 5);
+  CHECK_NEAR_TOL(volume_of(halves->occt()), volume_of(one->occt()), 1e-6);
+  const std::vector<int> first = halves->find_faces("F8:side(c1[c2,c3])");
+  const std::vector<int> second = halves->find_faces("F8:side(c1[c3,c2])");
+  CHECK(first.size() == 1);
+  CHECK(second.size() == 1);
+  CHECK(first != second);
+  const std::vector<int> base = halves->find_faces("F8:side(c2[c3,c1])");
+  CHECK(base.size() == 1);
+  CHECK(base == halves->find_faces("F8:side(c2[c1,c3])"));
+}
+
+} // namespace
+
 MITCAD_BUNDLED_TEST(emboss) {
   test::guarded("a rectangle raised and sunk", test_a_rectangle_raised_and_sunk);
   test::guarded("curves, holes and a rotated axis", test_curves_holes_and_a_rotated_axis);
@@ -1614,6 +1734,7 @@ MITCAD_BUNDLED_TEST(emboss) {
   test::guarded("curves refused", test_curves_refused);
   test::guarded("a square across the seam splits out one face", test_a_square_across_the_seam_splits_out_one_face);
   test::guarded("the reported triangle reaches its depth", test_the_reported_triangle_reaches_its_depth);
+  test::guarded("a letter cut in two wraps whole", test_a_letter_cut_in_two_wraps_whole);
   if (test::failures == 0) {
     std::puts("test_emboss: all checks passed");
   }

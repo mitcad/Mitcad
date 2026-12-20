@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-clipboard.mitcad-ui (mitcad#4750): Drawing1 (D1) with one A3 sheet and a line on it, in its paper space, from 250,40 to 350,40; Drawing2 (D2) with one A3 sheet and nothing on it."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0, "entities": [{"type": "LINE", "start": [250, 40], "end": [350, 40]}]},
+  {"cmd": "add_drawing", "size": "A3"}
+]

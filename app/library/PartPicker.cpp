@@ -67,7 +67,7 @@ namespace {
 
 constexpr int kMinTile = 48;
 constexpr int kMaxTile = 192;
-constexpr int kDefaultTile = 96;
+constexpr int kDefaultTile = kDefaultTileSize;
 constexpr int kHoverImage = 256;
 
 const QString kTileSizeKey = QStringLiteral("partPicker/tileSize");
@@ -260,14 +260,11 @@ void greyEmptyGroup(QStyleOptionViewItem* option, const QModelIndex& index) {
   if (!index.data(kEmptyGroupRole).toBool()) {
     return;
   }
+  // Selected too: the row is painted as unselected on the accent's band
+  // (TableCellDelegate, PanelRowDelegate), in the greyed text colour.
   QPalette& colours = option->palette;
   colours.setColor(QPalette::Text, colours.color(QPalette::PlaceholderText));
-  // Selected: the highlighted text halfway to the highlight.
-  const QColor text = colours.color(QPalette::HighlightedText);
-  const QColor band = colours.color(QPalette::Highlight);
-  colours.setColor(QPalette::HighlightedText,
-                   QColor((text.red() + band.red()) / 2, (text.green() + band.green()) / 2,
-                          (text.blue() + band.blue()) / 2));
+  colours.setColor(QPalette::HighlightedText, colours.color(QPalette::PlaceholderText));
 }
 
 #ifdef MITCAD_MAC_UI
@@ -292,10 +289,11 @@ protected:
   }
 };
 #else
-// The groups' rows: an empty one greyed (mitcad#1015).
-class GroupDelegate final : public QStyledItemDelegate {
+// The groups' rows: an empty one greyed (mitcad#1015); painted as unselected
+// and without the style's focus frame on GroupListTree's band (mitcad#5611).
+class GroupDelegate final : public TableCellDelegate<QStyledItemDelegate> {
 public:
-  using QStyledItemDelegate::QStyledItemDelegate;
+  using TableCellDelegate<QStyledItemDelegate>::TableCellDelegate;
 
 protected:
   void initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const override {
@@ -305,9 +303,8 @@ protected:
 };
 #endif
 
-// A tile: the picture at the top, the name and the sizes under it.
-QSize tileBox(int size, int lineHeight) { return QSize(size + 24, size + 2 * lineHeight + 18); }
-
+// A tile: the picture at the top, the name and the sizes under it
+// (tileBox, PartGridLook).
 QRect imageRect(const QRect& tile, int size) {
   return QRect(tile.left() + (tile.width() - size) / 2, tile.top() + 6, size, size);
 }
@@ -326,7 +323,7 @@ public:
       : QStyledItemDelegate(parent), m_tile(tile), m_current(current) {}
 
   QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex&) const override {
-    return tileBox(*m_tile, option.fontMetrics.height());
+    return tileBox(*m_tile, option.fontMetrics);
   }
 
   void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
@@ -379,21 +376,34 @@ public:
 #endif
     const QPixmap picture = index.data(PartGridModel::kImageRole).value<QPixmap>();
     if (picture.isNull()) {
-      painter->setRenderHint(QPainter::Antialiasing);
-      painter->setPen(Qt::NoPen);
-      painter->setBrush(QColor(128, 128, 128, 40));
-      painter->drawRoundedRect(QRectF(image).adjusted(4.0, 4.0, -4.0, -4.0), 6.0, 6.0);
+      // No picture: the component icon (a whole library's tile: the library
+      // icon), muted (mitcad#5613, mitcad#5651); one being read: the faint
+      // square.
+      if (index.data(PartGridModel::kNoImageRole).toBool()) {
+        paintNoPicture(painter, image, index.data(PartGridModel::kNoImageIconRole).toString());
+      } else {
+        paintLoadingPicture(painter, image);
+      }
     } else {
       const QSize shown = picture.size() / picture.devicePixelRatio();
       painter->drawPixmap(image.left() + (size - shown.width()) / 2, image.top() + (size - shown.height()) / 2, picture);
     }
     const QFontMetrics metrics = option.fontMetrics;
     const int line = metrics.height();
-    const QRect nameRect(tile.left() + 3, image.bottom() + 5, tile.width() - 6, line);
-    const QString name = metrics.elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideRight, nameRect.width());
+    // The name whole in up to two lines (mitcad#5613), the sizes right
+    // under its last line.
+    const int textWidth = std::min(tile.width() - 6, tileTextWidth(size, option.fontMetrics));
+    const QRect firstLine(tile.left() + (tile.width() - textWidth) / 2, image.bottom() + 5, textWidth, line);
+    const QStringList nameLines = tileNameLines(index.data(Qt::DisplayRole).toString(), option.font, textWidth);
+    const int nameLineCount = std::max(1, static_cast<int>(nameLines.size()));
+    const QRect nameRect(firstLine.left(), firstLine.top(), textWidth, line * nameLineCount);
 #ifdef MITCAD_MAC_UI
     if (selected) {
-      const int captionWidth = std::min(nameRect.width(), metrics.horizontalAdvance(name) + 12);
+      int widest = 0;
+      for (const QString& nameLine : nameLines) {
+        widest = std::max(widest, metrics.horizontalAdvance(nameLine));
+      }
+      const int captionWidth = std::min(nameRect.width(), widest + 12);
       const QRect caption(nameRect.center().x() - captionWidth / 2, nameRect.top(), captionWidth, nameRect.height());
       painter->setPen(Qt::NoPen);
       painter->setBrush(palette.brush(QPalette::Highlight));
@@ -402,7 +412,9 @@ public:
 #endif
     painter->setFont(option.font);
     painter->setPen(text);
-    painter->drawText(nameRect, Qt::AlignHCenter | Qt::AlignVCenter, name);
+    for (int row = 0; row < nameLines.size(); ++row) {
+      painter->drawText(firstLine.translated(0, row * line), Qt::AlignHCenter | Qt::AlignVCenter, nameLines.at(row));
+    }
     const QString sizes = index.data(PartGridModel::kSizesRole).toString();
     if (!sizes.isEmpty()) {
       QFont smaller = option.font;
@@ -702,6 +714,18 @@ QVariant PartGridModel::data(const QModelIndex& index, int role) const {
     return partDetails(*shown, m_counts.value(shown->key), false);
   case kPreviewRole:
     return hasImage(*shown) ? QVariant::fromValue(readImage(*shown)) : QVariant();
+  case kNoImageRole: {
+    // None in the library, or read and found unreadable; a picture not read
+    // yet is still loading.
+    if (!hasImage(*shown)) {
+      return true;
+    }
+    const QHash<QString, QImage>& cache = imageCache();
+    const auto read = cache.constFind(imageKey(*shown));
+    return read != cache.cend() && read->isNull();
+  }
+  case kNoImageIconRole:
+    return noPictureIcon(shown->libraryEntry, !shown->component.isEmpty());
   case kKeyRole:
     return shown->key;
   case kSizesRole:
@@ -801,7 +825,7 @@ void PartGridModel::loadSome() {
     for (int row = 0; row < m_shown.size(); ++row) {
       if (imageKey(m_shown.at(row)) == key) {
         const QModelIndex changed = index(row);
-        emit dataChanged(changed, changed, {kImageRole});
+        emit dataChanged(changed, changed, {kImageRole, kNoImageRole});
       }
     }
   }
@@ -825,7 +849,12 @@ PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
   layout->setContentsMargins(0, 0, 0, 0);
 
   auto* left = new QVBoxLayout;
-  m_groups = new QTreeWidget;
+#ifdef MITCAD_MAC_UI
+  m_groups = new QTreeWidget; // styleListTree's PanelRowDelegate paints the band
+#else
+  // The selected group as the accent's rounded band (mitcad#5611).
+  m_groups = new GroupListTree;
+#endif
   m_groups->setObjectName(QStringLiteral("partPickerGroups"));
   m_groups->setHeaderHidden(true);
   m_groups->setColumnCount(1);
@@ -936,7 +965,7 @@ PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
   m_view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
   m_view->setMouseTracking(true);
   m_view->setDragEnabled(false);
-  m_view->setMinimumWidth(tileBox(kMaxTile, fontMetrics().height()).width() + 40);
+  m_view->setMinimumWidth(tileBox(kMaxTile, fontMetrics()).width() + 40);
 #ifdef MITCAD_MAC_UI
   m_view->setFrameShape(QFrame::NoFrame);
   m_view->setAttribute(Qt::WA_MacShowFocusRect, false);
@@ -1921,7 +1950,7 @@ void PartGrid::setTileSize(int size) {
   m_tile = std::clamp(size, kMinTile, kMaxTile);
   m_model->setTileSize(m_tile);
   m_view->setIconSize(QSize(m_tile, m_tile));
-  m_view->setGridSize(tileBox(m_tile, m_view->fontMetrics().height()) + QSize(6, 6));
+  m_view->setGridSize(tileBox(m_tile, m_view->fontMetrics()) + QSize(6, 6));
 }
 
 void PartGrid::showHover(const QModelIndex& index, const QPoint& global) {

@@ -16,6 +16,7 @@
 #include <QPainter>
 #include <QRegularExpression>
 #include <QSvgRenderer>
+#include <QtEndian>
 
 #if defined(MITCAD_QT_PDF)
 #include <QPdfDocument>
@@ -48,6 +49,30 @@ bool isJpeg(const QByteArray& bytes) {
 
 bool isWebP(const QByteArray& bytes) {
   return bytes.size() >= 12 && startsWith(bytes, "RIFF") && bytes.mid(8, 4) == "WEBP";
+}
+
+// What Qt's WebP plugin reads of a file before it says whether it can read
+// it: the size of libwebp's WebPBitstreamFeatures (40 bytes). It refuses a
+// shorter file, though a whole WebP picture can be shorter: a one-pixel
+// lossless one is 34 bytes (mitcad#5589).
+constexpr int kWebpPluginHead = 40;
+
+// `bytes` as Qt's WebP plugin is given them: a whole WebP file shorter than
+// what the plugin reads first followed by zero bytes up to that length.
+// libwebp reads a file only up to the end of its RIFF chunk (the length its
+// header gives), so the bytes after it are never decoded. A cut file (the
+// RIFF chunk longer than the bytes) is given as it is and refused.
+QByteArray webpForPlugin(const QByteArray& bytes) {
+  if (bytes.size() >= kWebpPluginHead || !isWebP(bytes)) {
+    return bytes;
+  }
+  const qint64 riffEnd = qint64(qFromLittleEndian<quint32>(bytes.constData() + 4)) + 8;
+  if (riffEnd > bytes.size()) {
+    return bytes;
+  }
+  QByteArray filled = bytes;
+  filled.append(kWebpPluginHead - int(bytes.size()), '\0');
+  return filled;
 }
 
 // A PDF's header may come after other bytes within its first kilobyte.
@@ -168,6 +193,30 @@ bool pdfReadable() {
 #endif
 }
 
+bool webpConfigured() {
+#if defined(MITCAD_QT_WEBP_PLUGIN)
+  return true;
+#else
+  return false;
+#endif
+}
+
+bool pdfConfigured() {
+#if defined(MITCAD_QT_PDF)
+  return true;
+#else
+  return false;
+#endif
+}
+
+QString referenceFormatsLine() {
+  const auto readable = [](bool yes) { return yes ? QStringLiteral("readable") : QStringLiteral("not readable"); };
+  const auto configured = [](bool yes) { return yes ? QStringLiteral("yes") : QStringLiteral("no"); };
+  return QStringLiteral("Chat references: WebP %1, PDF %2; configured: WebP %3, PDF %4")
+      .arg(readable(webpReadable()), readable(pdfReadable()), configured(webpConfigured()),
+           configured(pdfConfigured()));
+}
+
 ReferenceLimits ReferenceLimits::fromJson(const QJsonObject& limits) {
   ReferenceLimits read;
   const auto number = [&limits](const char* key, double fallback) {
@@ -254,7 +303,7 @@ ReferencePicture convertReference(const QString& name, ReferenceKind kind, const
           "ChatReferences", "This build of MitCad cannot read WebP files; attach the picture as PNG or JPEG.");
       return ReferencePicture();
     }
-    QByteArray data = bytes;
+    QByteArray data = webpForPlugin(bytes);
     QBuffer buffer(&data);
     if (!buffer.open(QIODevice::ReadOnly)) {
       *problem = QCoreApplication::translate("ChatReferences", "The WebP file could not be read.");

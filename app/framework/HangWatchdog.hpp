@@ -21,6 +21,20 @@
 // own, not in the teardown, not without a session log, not with
 // MITCAD_HANG_DUMP=0. The session log keeps the newest ones as it keeps
 // crash dumps (SessionLog::prune).
+// The dump is written by a thread started with the watchdog (mitcad#5587:
+// a thread started only once the UI thread hangs inside a graphics driver
+// may never run, and the reported session logged nothing about its dump in
+// 965 s). It logs "Hang dump: writing <path>" before it asks Windows for
+// the dump; a dump not ended 30 s after it was asked for is logged once,
+// "Hang dump not finished after N s: <why>" (its thread never started
+// writing, or Windows' MiniDumpWriteDump has not returned).
+//
+// A graphics failure the 3D view cannot recover from (noteGraphicsLost,
+// mitcad#5587) is told in the window's message band; where the UI thread
+// does not answer after it (the window then cannot be drawn), the first
+// hang's line is followed on Windows by the same words in a system message
+// box, shown by a thread of its own (once per session, "Graphics failure
+// told in a system message box: the window does not answer").
 //
 // The threshold: MITCAD_HANG_WATCHDOG_MS (milliseconds; 0 turns it off),
 // else 5000 ms; off by default under the UI tests (MITCAD_TEST_INPUT,
@@ -41,6 +55,7 @@
 // log's clean end.
 
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 
 #include <QObject>
@@ -51,6 +66,10 @@ class QThread;
 class QTimer;
 
 namespace mitcad {
+
+// A thread started with the watchdog that waits for one errand (Windows,
+// HangWatchdog.cpp).
+class HangStandby;
 
 class HangWatchdog : public QObject {
   Q_OBJECT
@@ -87,6 +106,24 @@ public:
   // inside it adds "in graphics step: <step>" to the hang's first line, so
   // that the call that stalled is named. Any thread.
   static void noteGraphicsStep(const QString& step);
+  // A step of the UI thread's own (mitcad#5587: the 3D view's frame): a
+  // hang inside it adds "in UI step: <step>" to the hang's first line.
+  // Nested steps name the innermost one, the outer one again once it
+  // returns. On the UI thread.
+  class UiStep {
+  public:
+    explicit UiStep(const QString& step);
+    ~UiStep();
+    UiStep(const UiStep&) = delete;
+    UiStep& operator=(const UiStep&) = delete;
+
+  private:
+    QString m_outer;
+  };
+  // The 3D view lost its graphics until MitCad restarts (mitcad#5587): the
+  // message the user was shown, said again in a system message box where
+  // the UI thread hangs after it (Windows). Any thread.
+  static void noteGraphicsLost(const QString& message);
 
 private:
   void beat();
@@ -105,6 +142,13 @@ private:
   qint64 m_nextReport = 0;   // its next "still" line, in ms of the hang
   QString m_dumpFolder;      // where the first hang's minidump goes, "" none (Windows)
   bool m_dumped = false;     // it was asked for
+  qint64 m_dumpAskedAt = 0;  // steady ms of that
+  bool m_dumpLateTold = false; // "Hang dump not finished" logged
+  bool m_lostTold = false;   // the graphics failure's message box shown
+  // Started with the watchdog on Windows (mitcad#5587): the dump's thread
+  // and the message box's.
+  std::shared_ptr<HangStandby> m_dumpStandby;
+  std::shared_ptr<HangStandby> m_noticeStandby;
   bool m_stopping = false;
   // The teardown (watchShutdown, timeStep):
   bool m_shutdown = false;

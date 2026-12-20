@@ -161,6 +161,9 @@ if("OPTIX" IN_LIST MITCAD_CYCLES_DEVICES)
                  "(docs/rendering.md, \"Building an OptiX worker yourself\"); no packages")
 endif()
 set_property(GLOBAL PROPERTY MITCAD_RENDER_OPTIX "${MITCAD_RENDER_OPTIX}")
+# For cli.render (tools/cli/CMakeLists.txt): the worker's --list-devices
+# names the build's GPU types (mitcad#5527).
+set_property(GLOBAL PROPERTY MITCAD_CYCLES_DEVICES "${MITCAD_CYCLES_DEVICES}")
 # For cmake/AppImage.cmake, which the top-level CMakeLists.txt includes.
 set_property(GLOBAL PROPERTY MITCAD_CYCLES_KERNELS "${MITCAD_CYCLES_KERNELS}")
 list(LENGTH MITCAD_CYCLES_KERNELS mitcad_cycles_kernel_count)

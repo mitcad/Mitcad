@@ -229,8 +229,8 @@ if [ "${MITCAD_PHYSICAL_MEASURE_FRAMES:-0}" = 1 ]; then
   MITCAD_TEST_STEP_MS=1 MITCAD_TEST_SETTLE_MS=0 MITCAD_LOG_TIMING=1 \
     MITCAD_TEST_INPUT=$script ui_run_app orbit "--ui=$frontend" --no-recovery --no-mcp --demo
   ui_expect_log 'TestDriver: done' 'opt-in orbit completed'
-  awk '/TestDriver:.*set PHYSICAL_PHASE measured/ { measured=1; next }
-       /TestDriver:.*set PHYSICAL_PHASE finished/ { measured=0 }
+  awk '/TestDriver: line [0-9]+: .*set PHYSICAL_PHASE measured/ { measured=1; next }
+       /TestDriver: line [0-9]+: .*set PHYSICAL_PHASE finished/ { measured=0 }
        measured && /^Timing frame swap: / { print $4 }' "$UI_LOG_FILE" | sort -n > "$UI_OUT/orbit-swap-ms.txt"
   if ! awk '{ samples[NR]=$1; sum+=$1 } END {
     if (NR<10 || sum<=0) exit 1

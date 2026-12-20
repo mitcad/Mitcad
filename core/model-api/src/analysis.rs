@@ -19,7 +19,7 @@ use super::{ApiError, parse, read_json};
 use mitcad_model::analysis::{
     self, CompareOptions, Comparison, Measurement, PhysicalProperties, Selection, Separation,
 };
-use mitcad_model::datum::{CurveGeometry, Datum, DatumPlane, OriginDatum, SurfaceGeometry, Vec3};
+use mitcad_model::datum::{Datum, DatumPlane, OriginDatum, SurfaceGeometry, Vec3};
 use mitcad_model::features::OccurrencePath;
 use mitcad_model::features::construction::{DrawnExtent, DrawnSource};
 use mitcad_model::features::geom_ref::GeomRef;
@@ -988,6 +988,14 @@ impl<K: Kernel> AnalysisApi<K> for Document<K> {
                     if let Some(d) = between["center_distance"].as_f64() {
                         let _ = writeln!(text, "Center distance: {d:.6} mm");
                     }
+                    if let Some(d) = between["max_distance"].as_f64() {
+                        let _ = writeln!(
+                            text,
+                            "Maximum distance: {d:.6} mm, from {} to {}",
+                            point(vec3(&between["max_points"][0])),
+                            point(vec3(&between["max_points"][1]))
+                        );
+                    }
                 }
             }
             TextQuery::Interference(q) => {
@@ -1578,6 +1586,15 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                 if let Some(d) = found.center_distance {
                     value["between"]["center_distance"] = json!(d);
                 }
+            }
+            // Two round picks with parallel axes: their farthest points
+            // across the axes (mitcad#5531), where both lie on the picks.
+            if value["between"]["axis_distance"].is_number()
+                && let Some(points) = farthest_on_picks(kernel, &a, &b)
+            {
+                value["between"]["max_distance"] =
+                    json!(mitcad_vec3::distance(points[0], points[1]) + 0.0);
+                value["between"]["max_points"] = json!(points);
             }
         }
         if query.face_range && query.b.is_none() {
@@ -2476,7 +2493,7 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
         resolved.element = resolved
             .element
             .as_ref()
-            .and_then(|element| moved_element(element, &motion));
+            .and_then(|element| measure_axes::moved_element(element, &motion));
         if body.is_some() {
             resolved.placed = motion.after(&resolved.placed);
         } else {
@@ -2526,14 +2543,7 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
                     .kernel()
                     .datum_shape(&datum, DATUM_EXTENT)
                     .map_err(kernel_error(&label))?;
-                let element = match datum {
-                    Datum::Plane(p) => Some(Element::Plane {
-                        origin: p.origin,
-                        normal: p.normal(),
-                    }),
-                    Datum::Axis(a) => axis_element(a.origin, a.direction, false),
-                    Datum::Point(p) => Some(Element::Point(p.point)),
-                };
+                let element = measure_axes::datum_element(&datum);
                 Ok(Resolved {
                     shape,
                     name: None,
@@ -2554,7 +2564,7 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
                 let element = name
                     .as_ref()
                     .and_then(|name| self.measure_element(local, name))
-                    .and_then(|element| moved_element(&element, &transform));
+                    .and_then(|element| measure_axes::moved_element(&element, &transform));
                 // The body itself, placed only where a measurement needs it
                 // (placed_shape, mitcad#981).
                 Ok(Resolved {
@@ -2575,39 +2585,8 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
     }
 
     fn measure_element(&self, shape: &K::Shape, name: &TopoName) -> Option<Element> {
-        let kernel = self.kernel();
-        match name {
-            TopoName::Face(face) => {
-                let plane = || {
-                    kernel.face_plane(shape, face).ok().map(|p| Element::Plane {
-                        origin: p.origin,
-                        normal: p.normal,
-                    })
-                };
-                match kernel.face_geometry(shape, face) {
-                    Ok(
-                        SurfaceGeometry::Cylinder { origin, axis, .. }
-                        | SurfaceGeometry::Cone { origin, axis, .. }
-                        | SurfaceGeometry::Torus {
-                            center: origin,
-                            axis,
-                            ..
-                        },
-                    ) => axis_element(origin, axis, false),
-                    Ok(SurfaceGeometry::Sphere { center, .. }) => Some(Element::Point(center)),
-                    Ok(SurfaceGeometry::Plane { origin, normal }) => {
-                        plane().or(Some(Element::Plane { origin, normal }))
-                    }
-                    _ => plane(),
-                }
-            }
-            TopoName::Edge(edge) => match kernel.edge_geometry(shape, edge).ok()? {
-                CurveGeometry::Line { start, end } => Some(Element::Line { start, end }),
-                CurveGeometry::Circle { center, normal, .. } => axis_element(center, normal, true),
-                CurveGeometry::Other { .. } => None,
-            },
-            TopoName::Vertex(vertex) => kernel.vertex_point(shape, vertex).ok().map(Element::Point),
-        }
+        // Shared with the measured parameter (mitcad#5597).
+        measure_axes::element_of(self.kernel(), shape, name)
     }
 
     fn pick_key(&self, fp: &mut Fingerprint, pick: &MeasurePick) -> Result<(), ApiError> {
@@ -3219,36 +3198,6 @@ fn moved_datum(datum: &Datum, t: &Transform) -> Datum {
     }
 }
 
-/// An axis through `origin` along `direction` (made a unit vector), for
-/// Measure (mitcad#647); `center`: `origin` is a circle's centre.
-fn axis_element(origin: Vec3, direction: Vec3, center: bool) -> Option<Element> {
-    Some(Element::Axis {
-        origin,
-        direction: mitcad_vec3::unit(direction)?,
-        center,
-    })
-}
-
-/// An element of Measure moved by `t` (mitcad#647).
-fn moved_element(element: &Element, t: &Transform) -> Option<Element> {
-    Some(match element {
-        Element::Plane { origin, normal } => Element::Plane {
-            origin: t.apply_point(*origin),
-            normal: t.apply_vector(*normal),
-        },
-        Element::Line { start, end } => Element::Line {
-            start: t.apply_point(*start),
-            end: t.apply_point(*end),
-        },
-        Element::Axis {
-            origin,
-            direction,
-            center,
-        } => return axis_element(t.apply_point(*origin), t.apply_vector(*direction), *center),
-        Element::Point(p) => Element::Point(t.apply_point(*p)),
-    })
-}
-
 /// The plane of a planar face or a datum plane.
 pub(super) fn element_plane(element: &Element) -> Option<Plane> {
     match element {
@@ -3330,6 +3279,21 @@ fn add_torus_json(value: &mut Value, torus: Option<(f64, f64)>) {
         ring["inner_diameter"] = json!(2.0 * (major - tube));
     }
     value["torus"] = ring;
+}
+
+/// The farthest points of two round picks with parallel axes
+/// (`measure_axes::farthest_on_picks`, mitcad#5531), only where each lies
+/// on its pick: a partial face or an arc that does not reach there has no
+/// Maximum distance (nothing approximated).
+fn farthest_on_picks<K: Kernel>(
+    kernel: &K,
+    a: &Resolved<K::Shape>,
+    b: &Resolved<K::Shape>,
+) -> Option<[Vec3; 2]> {
+    let round = |r: &Resolved<K::Shape>| {
+        measure_axes::round_pick(kernel, &r.shape, r.name.as_ref()?, &r.placed)
+    };
+    measure_axes::farthest_on_picks(kernel, &round(a)?, &round(b)?, PARALLEL)
 }
 
 /// The occurrence a selection gave, as ids (mitcad#985): a path given by

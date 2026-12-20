@@ -352,7 +352,9 @@ impl<K: Kernel> Document<K> {
                     | Read::PrintLayer(_)
                     | Read::Gravity(_)
                     | Read::PrintVolume(_)
-                    | Read::Table(..) => {}
+                    | Read::Table(..)
+                    // (Beside the whole assembly's read, mitcad#5464.)
+                    | Read::ListsTargets => {}
                 }
             }
         }

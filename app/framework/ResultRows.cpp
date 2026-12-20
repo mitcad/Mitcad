@@ -626,14 +626,12 @@ void ResultRows::set(const Inspection& result) {
     auto* header = new QToolButton(m_content);
     header->setObjectName(QStringLiteral("commandResultGroup%1").arg(index + 1));
     header->setText(group.title);
-    header->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    header->setAutoRaise(true);
     header->setCheckable(true);
     header->setFocusPolicy(Qt::NoFocus);
     header->setProperty(kResultPlaceProperty, QStringLiteral("Panel %1 result group %2").arg(m_command).arg(index + 1));
-    QFont bold = header->font();
-    bold.setBold(true);
-    header->setFont(bold);
+    // A flat section heading with its folding arrow, no box while unfolded
+    // (mitcad#5665).
+    setSectionHeadingStyle(header);
     column->addWidget(header, 0, Qt::AlignLeft);
     // A group with places paints them while the pointer is over its header
     // (mitcad#3702: a chain's curves), keyed "group <n>".

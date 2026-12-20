@@ -68,6 +68,10 @@ protected:
   void showEvent(QShowEvent* event) override;
   void resizeEvent(QResizeEvent* event) override;
   void moveEvent(QMoveEvent* event) override;
+  // A theme switched while it is open: the rows again, so that the Auto
+  // swatches' frames and the dimmed rows take the new cells' colours
+  // (mitcad#5603).
+  void changeEvent(QEvent* event) override;
 
 private:
   void fill();

@@ -8,8 +8,9 @@ The bundled material dataset is kept in the same JSON format
 ([third_party/material-properties](../third_party/material-properties/README.md)),
 and so are MitCad's own woods and panels beside it
 (`core/model/data/wood_materials.json`, [below](#the-woods-and-panels));
-the entries' thermal conductivities are MitCad's own, kept beside them
-([below](#thermal-conductivities)).
+the entries' thermal conductivities, specific heats and the other values
+the dataset lacks are MitCad's own, kept beside them
+([below](#thermal-conductivities), [below](#mitcads-own-values)).
 The model reads and writes them in `core/model/src/material_exchange.rs`;
 [examples/materials.json](examples/materials.json) and
 [examples/materials.csv](examples/materials.csv) are example files (the
@@ -17,9 +18,10 @@ model's tests read them).
 
 Both formats hold the same fields and **state their units**: a value is
 read in the unit the file names and converted into the model's (g/cm³,
-MPa, °C, µm/(m·°C)). An export writes the design's unit system (a metric
-design MPa, g/cm³ and µm/(m·°C), an inch design psi, lb/in³ and
-µin/(in·°F)) and temperatures in the unit the user prefers.
+MPa, °C, µm/(m·°C), W/(m·K), %, J/(kg·K)). An export writes the design's unit system (a metric
+design MPa, g/cm³, µm/(m·°C), W/(m·K) and J/(kg·K), an inch design psi, lb/in³,
+µin/(in·°F), BTU/(h·ft·°F) and BTU/(lb·°F); the elongation in % in both) and
+temperatures in the unit the user prefers.
 
 ## Fields
 
@@ -33,10 +35,12 @@ design MPa, g/cm³ and µm/(m·°C), an inch design psi, lb/in³ and
 | `poissons_ratio` | | Poisson's ratio, above -1 and at most 0.5. |
 | `yield_strength` | stress | The yield strength, above 0. |
 | `tensile_strength` | stress | The (ultimate) tensile strength, above 0 (mitcad#3353). |
+| `elongation` | strain | The elongation at break of a tensile test, a share of the gauge length, 0 or more (mitcad#5713): `7` in `%`, `0.07` as a `fraction`. |
 | `stress_strain_curve` | stress | The stress–strain curve of a tensile test (mitcad#3353): `[strain, true stress]` points in order, the first the yield point the curve starts from; the strain is the total strain (no unit), the stress in the file's stress unit. [Below](#stress-strain-curves). |
 | `max_service_temperature` | temperature | The maximum service temperature, above absolute zero. |
 | `thermal_expansion` | expansion | The coefficient of thermal expansion. |
 | `thermal_conductivity` | conductivity | The thermal conductivity, above 0 (thermal simulation studies need it, mitcad#3277). |
+| `specific_heat` | specific_heat | The specific heat capacity, above 0 (mitcad#5713). |
 | `extruder_temperature` | temperature | The print settings' nozzle temperature (`temperature`). |
 | `extruder_temperature_min`, `extruder_temperature_max` | temperature | The recommended nozzle temperature range (`nozzle_temperature_range_low`, `_high`), whole degrees. |
 | `bed_temperature` | temperature | The print settings' bed temperature. |
@@ -56,6 +60,8 @@ The units each quantity may be written in (any case, the symbols with
 | temperature | `C`, `F` |
 | expansion | `um/(m*C)`, `um/(m*K)`, `1e-6/K`, `uin/(in*F)`, `1e-6/F` |
 | conductivity | `W/(m*K)`, `W/(m*C)`, `BTU/(h*ft*F)` |
+| strain | `%`, `percent`, `fraction` (`mm/mm`, `in/in`: a share of 1) |
+| specific_heat | `J/(kg*K)`, `J/(kg*C)`, `kJ/(kg*K)`, `J/(g*K)`, `BTU/(lb*F)` |
 
 ## JSON
 
@@ -68,13 +74,15 @@ grade and revision as one object, `reference`:
 {
   "format": "mitcad-materials",
   "version": 1,
-  "units": {"stress": "MPa", "density": "g/cm3", "temperature": "C", "expansion": "um/(m*C)"},
+  "units": {"stress": "MPa", "density": "g/cm3", "temperature": "C", "expansion": "um/(m*C)",
+            "conductivity": "W/(m*K)", "strain": "%", "specific_heat": "J/(kg*K)"},
   "materials": [
     {"id": "custom1", "name": "Shop steel", "class": "metal", "density": 7.85,
      "youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235,
-     "tensile_strength": 360,
+     "tensile_strength": 360, "elongation": 26,
      "stress_strain_curve": [[0.00112, 235], [0.02, 280], [0.15, 410]],
      "max_service_temperature": 400, "thermal_expansion": 12,
+     "thermal_conductivity": 50, "specific_heat": 460,
      "reference": {"source": "Mill sheet", "material": "S235JR", "grade": "JR"}},
     {"id": "custom2", "name": "Shop PLA", "class": "fdm_plastic", "density": 1.24,
      "max_service_temperature": 52, "thermal_expansion": 68,
@@ -96,9 +104,9 @@ without one. Commas or semicolons separate the fields (as Mitcad's other
 CSV files), quotes as RFC 4180; one material per line:
 
 ```csv
-id,name,class,density [g/cm3],youngs_modulus [MPa],poissons_ratio,yield_strength [MPa],tensile_strength [MPa],stress_strain_curve [MPa],max_service_temperature [C],thermal_expansion [um/(m*C)],extruder_temperature [C],extruder_temperature_min [C],extruder_temperature_max [C],bed_temperature [C],source,material,grade,revision
-custom1,Shop steel,metal,7.85,210000,0.3,235,360,"0.00112 235; 0.02 280; 0.15 410",400,12,,,,,Mill sheet,S235JR,JR,
-custom2,Shop PLA,fdm_plastic,1.24,,,,,,52,68,210,190,230,60,,,,
+id,name,class,density [g/cm3],youngs_modulus [MPa],poissons_ratio,yield_strength [MPa],tensile_strength [MPa],elongation [%],stress_strain_curve [MPa],max_service_temperature [C],thermal_expansion [um/(m*C)],thermal_conductivity [W/(m*K)],specific_heat [J/(kg*K)],extruder_temperature [C],extruder_temperature_min [C],extruder_temperature_max [C],bed_temperature [C],source,material,grade,revision
+custom1,Shop steel,metal,7.85,210000,0.3,235,360,26,"0.00112 235; 0.02 280; 0.15 410",400,12,50,460,,,,,Mill sheet,S235JR,JR,
+custom2,Shop PLA,fdm_plastic,1.24,,,,,,,52,68,,,210,190,230,60,,,,
 ```
 
 The same two materials in an inch design, temperatures in °F, as the
@@ -151,7 +159,9 @@ compiled into the model beside the third-party dataset
 contribution; each value was checked against the public source its
 `reference` names (9.11.2026) before it went in, and a value the source
 does not give is left out (no Young's modulus for the panels, no other
-property for any of them). The values are typical: the application says
+property for any of them; mitcad#5713 added the panels' moduli and the
+thermal values from other public sources, [below](#mitcads-own-values)).
+The values are typical: the application says
 so, to be checked against the supplier's data.
 
 | Id | Name | Density | Young's modulus | Source |
@@ -212,7 +222,9 @@ makers' data sheets, polymer reference tables), near room temperature or,
 for the stainless steels, at 100 °C as those sources give them. An entry no public source was
 found to give a value for is listed under `missing` and has none: no
 value is guessed or taken from a similar alloy. A test checks that every
-entry is either given or listed.
+entry is either given or listed. The values of mitcad#3333 are these; the
+ones mitcad#5713 added, each with its source in the file, are listed in
+[material-values.md](material-values.md#thermal-conductivity-added-by-mitcad5713).
 
 | Entries | W/(m·K) |
 |---|---|
@@ -243,15 +255,10 @@ entry is either given or listed.
 | Nylon | 0.25 |
 | Polycarbonate | 0.2 |
 
-**Missing** (no value): the carbon steels ASTM A36 and A516; the cast
-irons (ASTM A159 and A536, every grade); the copper alloys (copper-nickel
-70/30 and 90/10, aluminum bronze, beryllium copper, nickel aluminum
-bronze); the low-alloy steels to ASTM standards (A242, A302, A514, A517,
-A533, A572, A588, A633, A656, A710) and HY-80, HY-100; Hastelloy C-276,
-Inconel 686 and 725; the stainless steels AISI 201, 202, 405, 446,
-15-5PH, 17-4PH, 17-7PH, A-286 and Ferrallium 225; titanium Ti-5-1-1-1;
-the printing materials HIPS, PETG and ASA; and the woods and panels,
-whose sources give no conductivity. A user can give any of them on the
+**Missing** (no value, since mitcad#5713 filled the others): the carbon
+steel ASTM A516; the low-alloy steels ASTM A514 (its source gives a range,
+not a value), A517, A533, A588 (a range too), A633, A656, A710, HY-80 and
+HY-100; and the eucalyptus (blue gum). A user can give any of them on the
 material made from the entry.
 
 ## Tensile strengths
@@ -274,3 +281,81 @@ out rather than corrected by a guess; and the woods and panels, whose
 sources give no tensile strength. No entry has a stress–strain curve: the
 sources give none. A user can give any of them on the material made from
 the entry.
+
+## MitCad's own values
+
+Beside the thermal conductivities, MitCad keeps its own values of every
+property the dataset's files leave out where a public source gives one
+(mitcad#5713), one file per property in `core/model/data/`, MIT like
+MitCad's code: `thermal_expansion.json`, `specific_heat.json`,
+`max_service_temperature.json`, `youngs_modulus.json`,
+`poissons_ratio.json`, `yield_strength.json`, `elongation.json`,
+`tensile_strength.json` and `thermal_conductivity.json`. Each file names
+its property and unit, lists its sources (the publisher, the document and
+its address) and gives each value by entry id with the key of its source
+and, when the source writes it in another unit (µin/(in·°F),
+BTU/(lb·°F), ksi), that unit, as the source writes it; the model converts
+it when it reads the file (`core/model/src/material_dataset.rs`,
+`SUPPLEMENTS`) and adds it to an entry that does not give the property
+itself. An entry no public source was found to give a value for is listed
+under `missing` and has none: no value is guessed, computed from others
+or taken from another alloy or material (an alloy's value goes to each of
+its tempers when the source gives one for the alloy). Tests check that
+every entry has each property or is listed as missing, that each value
+names a listed source and reads in its unit, and how many entries have
+each property.
+
+| Property | Unit | What it is | Entries with one (of 136) |
+|---|---|---|---|
+| Young's modulus | MPa | The modulus of elasticity in tension; the panels' the bending modulus | 136 |
+| Poisson's ratio | | The ratio of lateral to axial strain; a wood's µLR | 123 |
+| Yield strength | MPa | The yield strength (a metal's 0.2 % offset one) | 112 |
+| Tensile strength | MPa | The ultimate tensile strength | 116 |
+| Elongation at break | % | The elongation of a tensile test at break, of the gauge length | 114 |
+| Maximum service temperature | °C | The highest temperature of continued service a source states | 60 |
+| Coefficient of thermal expansion | µm/(m·°C) | The mean linear expansion near room temperature | 115 |
+| Thermal conductivity | W/(m·K) | The heat flow through a unit cube for a unit temperature difference | 119 |
+| Specific heat capacity | J/(kg·K) | The heat a kilogram takes for a degree, near room temperature | 107 |
+
+The values, their sources and conditions and the entries left without
+one, property by property: [material-values.md](material-values.md). The
+dataset's own file gives the elongation of 108 entries (the source's
+`elongation`, [its README](../third_party/material-properties/README.md));
+the others come from these files. No entry has a stress–strain curve: no
+public source found publishes one for these materials, and none is made
+up.
+
+## The built-in materials' values
+
+Each built-in material takes the properties and the source of an entry
+(mitcad#5713, `core/model/src/material.rs`, `BUILT_IN_DATASET`), as the
+built-in woods and panels do; it keeps its id, name, look and density:
+
+| Built-in | Entry |
+|---|---|
+| Steel (the default material) | `carbonsteel/astm_a36/default` |
+| Stainless Steel | `stainlesssteel/aisi_304/default` |
+| Cast Iron | `castiron/astm_a159/g2500` |
+| Aluminum | `aluminum/6061/t6` |
+| Titanium | `titanium/ti-6al-4v/grade_5` |
+| ABS Plastic, PLA Plastic, Nylon, Polycarbonate | `3dprinting/abs/default`, `pla`, `nylon`, `polycarbonate` |
+| Copper, Brass, Glass, Water, Resin - Standard | MitCad's own entries of their ids (`core/model/data/built_in_materials.json`): C11000 copper, C26000 brass, soda-lime float glass, water at 20 °C, a standard photopolymer resin |
+
+The densities stay the built-ins' where the entry's differs only by its
+rounding (the dataset gives lb/in³ to three decimals). Titanium's changed
+from 4.51 g/cm³, unalloyed titanium's, to 4.43 g/cm³, Ti-6Al-4V's, whose
+values it now takes; a titanium body's mass is 1.8 % lower. Three keep
+theirs although the entry's differs by more than rounding: Steel's 7.85
+g/cm³ against ASTM A36's 7.83 (0.2 %; the conventional figure, and every
+body without a material is steel's), Cast Iron's 7.2 against the gray
+iron entry's 7.31 (1.5 %) and Nylon's 1.14 against the printing
+material's 1.11 (3 %): each is its material's common figure, and a
+change would change the mass of existing designs for a difference within
+the spread of the material family.
+
+Every built-in material has Young's modulus, Poisson's ratio, the thermal
+conductivity, the thermal expansion and the specific heat, except where no
+public source gives one: Water (a liquid: no Young's modulus or Poisson's
+ratio, and only a volumetric expansion), Resin - Standard's and Wood -
+Pine's Poisson's ratio, and Plywood - birch's and MDF - raw's Poisson's
+ratio, thermal expansion and specific heat.

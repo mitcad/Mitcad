@@ -39,7 +39,9 @@ pub struct SheetContourDef<P = ParamId> {
     /// Sketch lines joined end to end, in the order the chain runs: the
     /// first line runs away from the second (a single line runs from its
     /// start). A line that touches none of the chain before it starts a
-    /// further chain, a sheet body of its own (mitcad#3317).
+    /// further chain, a sheet body of its own (mitcad#3317). An arc between
+    /// two lines, tangent to both, is the bend at their corner, of the
+    /// arc's radius on the chain (mitcad#5489).
     #[serde(with = "mitcad_sketch::internal::curves_serde")]
     pub curves: Vec<EntityUid>,
     /// The sheet's extent along the sketch's normal (with `symmetric`, its
@@ -50,7 +52,8 @@ pub struct SheetContourDef<P = ParamId> {
     /// The width runs against the sketch's normal.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reverse: bool,
-    /// The bends' inside radius in place of the rules'.
+    /// The bends' inside radius in place of the rules' (at corners where
+    /// two lines meet; an arc's bend takes the arc's radius).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radius: Option<P>,
     /// Two Sides (mitcad#3317): the sheet's extent on the other side of the

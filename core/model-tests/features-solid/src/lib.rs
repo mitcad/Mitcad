@@ -47,3 +47,6 @@ mod combine_lost_body_4219_tests;
 // What a Combine Cut leaves of its target and tools: a cut, no material
 // removed, or refused with no body changed (mitcad#4589).
 mod combine_cut_outcomes_4589_tests;
+// A Combine Join that leaves tool bodies apart says which and where
+// (mitcad#5701).
+mod combine_left_apart_5701_tests;

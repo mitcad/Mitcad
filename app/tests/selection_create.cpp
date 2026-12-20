@@ -4,20 +4,27 @@
 // profiles, none for an empty or mixed selection), whether a command can
 // use the whole selection (its first selection input), and the row's
 // buttons, changed in place. The Component row (mitcad#4355): placed
-// components give its commands, a mix of components and faces none.
+// components give its commands, a mix of components and faces none. The
+// tiles wrap onto more rows rather than cut a label (mitcad#5574).
 #include "UnitTests.hpp"
 #include "framework/SelectionCreate.hpp"
 
 #include <algorithm>
 #include <cstdio>
 
+#include <QCoreApplication>
 #include <QLabel>
+#include <QLayout>
 #include <QObject>
+#include <QScrollArea>
+#include <QSizePolicy>
 #include <QString>
 #include <QStringList>
 #include <QToolButton>
+#include <QVBoxLayout>
 #include <QVariant>
 #include <QVector>
+#include <QWidget>
 
 #include "framework/Command.hpp"
 #include "framework/MacToolButtonStyle.hpp"
@@ -428,6 +435,75 @@ int selectionCreateTests() {
   unchecked.checked = 0;
   CHECK(componentPanel.setEntries({copyEntry, moveEntry, materialEntry, groundEntry, unchecked}));
   CHECK(!componentPanel.button(4)->isChecked());
+
+  // Whole labels on the tiles (mitcad#5574: "Mo…py", "Ma…al", "Sel…ble"):
+  // one row while each tile has its whole label's room, else fewer
+  // columns, the tiles spread evenly over the rows.
+  CHECK(SelectionCreatePanel::tileColumns(5, 70, 400, 2) == 5);
+  CHECK(SelectionCreatePanel::tileColumns(5, 70, 250, 2) == 3); // three and two
+  CHECK(SelectionCreatePanel::tileColumns(5, 70, 160, 2) == 2); // two, two and one
+  CHECK(SelectionCreatePanel::tileColumns(5, 70, 60, 2) == 1);
+  CHECK(SelectionCreatePanel::tileColumns(4, 70, 230, 2) == 2); // two and two, not three and one
+  CHECK(SelectionCreatePanel::tileColumns(5, 70, 0, 2) == 5);   // no width yet: one row
+  CHECK(SelectionCreatePanel::tileColumns(1, 70, 10, 2) == 1);
+  CHECK(SelectionCreatePanel::tileColumns(0, 70, 400, 2) == 1);
+  // The row itself: wide, five tiles on one row; narrow, fewer columns
+  // and every label still whole.
+  int need = 0;
+  for (int index = 0; index < kSelectionComponentButtons; ++index) {
+    need = std::max(need, componentPanel.button(index)->sizeHint().width());
+  }
+  componentPanel.show();
+  componentPanel.resize(need * kSelectionComponentButtons + 200, 300);
+  componentPanel.layout()->activate();
+  CHECK(componentPanel.columns() == kSelectionComponentButtons);
+  CHECK(componentPanel.cutLabels().isEmpty());
+  CHECK(componentPanel.button(0)->y() == componentPanel.button(4)->y()); // one row
+  componentPanel.resize(need * 3 + 60, 300);
+  componentPanel.layout()->activate();
+  CHECK(componentPanel.columns() == 3);
+  CHECK(componentPanel.cutLabels().isEmpty());
+  CHECK(componentPanel.button(3)->y() > componentPanel.button(0)->y()); // Ground on the second row
+  CHECK(componentPanel.button(3)->x() == componentPanel.button(0)->x());
+  for (int index = 0; index < kSelectionComponentButtons; ++index) {
+    CHECK(componentPanel.button(index)->width() >= componentPanel.button(index)->sizeHint().width());
+  }
+  // Its height for a width counts the rows, so the card's height and its
+  // scroll area see the second row.
+  CHECK(componentPanel.hasHeightForWidth());
+  CHECK(componentPanel.heightForWidth(need * 3 + 60) > componentPanel.heightForWidth(need * 5 + 200));
+  componentPanel.hide();
+
+  // In a scroll area as the card's idle page has it (mitcad#5574's first
+  // version moved the buttons from the panel's resize event, and the scroll
+  // area resized its page without end, a stack overflow): across the widths
+  // where the row wraps and heights with and without a scroll bar, the page
+  // settles and every label stays whole.
+  {
+    QScrollArea scroll;
+    scroll.setWidgetResizable(true);
+    scroll.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* page = new QWidget;
+    page->setSizePolicy(QSizePolicy::Ignored, page->sizePolicy().verticalPolicy());
+    auto* pageLayout = new QVBoxLayout(page);
+    auto* scrolled = new SelectionCreatePanel(QStringLiteral("Component"), QStringLiteral("scrolledComponent"),
+                                              kSelectionComponentButtons);
+    pageLayout->addWidget(scrolled);
+    pageLayout->addStretch();
+    scroll.setWidget(page);
+    CHECK(scrolled->setEntries({copyEntry, moveEntry, materialEntry, groundEntry, selectableEntry}));
+    scroll.show();
+    for (int width = need * 2 + 100; width <= need * 6 + 100; width += 7) {
+      for (const int height : {50, 120, 400}) {
+        scroll.resize(width, height);
+        QCoreApplication::processEvents(); // the layout requests the resize posts
+        QCoreApplication::processEvents(); // and those their layouts post
+        CHECK(scrolled->cutLabels().isEmpty());
+      }
+    }
+    scroll.hide();
+  }
+
   CHECK(componentPanel.setEntries({copyEntry}));
   CHECK(!componentPanel.button(4)->isCheckable() && componentPanel.button(4)->isHidden());
   CHECK(componentPanel.setEntries({}));

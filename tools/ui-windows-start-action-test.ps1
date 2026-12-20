@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files/StartAction.cpp app/MainWindowStart.cpp app/main.cpp app/files/FileOpenFilter.cpp app/files/MainWindowAutosave.cpp app/view/ViewController.cpp app/framework/AppSettings.cpp tools/ui-scripts/start-action-fixture.mitcad-ui tools/ui-scripts/start-action-open-last.mitcad-ui tools/ui-scripts/start-action-missing.mitcad-ui tools/ui-scripts/start-action-no-history.mitcad-ui tools/ui-scripts/start-action-browse.mitcad-ui tools/ui-scripts/start-action-new-design.mitcad-ui tools/ui-scripts/start-action-explicit.mitcad-ui tools/cli
+# check-all sources: app/files/StartAction.cpp app/MainWindowStart.cpp app/main.cpp app/files/FileOpenFilter.cpp app/files/MainWindowAutosave.cpp app/view/ViewController.cpp app/framework/AppSettings.cpp tools/ui-scripts/start-action-fixture.mitcad-ui tools/ui-scripts/start-action-open-last.mitcad-ui tools/ui-scripts/start-action-missing.mitcad-ui tools/ui-scripts/start-action-no-history.mitcad-ui tools/ui-scripts/start-action-browse.mitcad-ui tools/ui-scripts/start-action-new-design.mitcad-ui tools/ui-scripts/start-action-explicit.mitcad-ui tools/ui-scripts/start-action-show-page.mitcad-ui app/framework/TestDriverDocuments.cpp tools/cli
 # Preferences > General > Start action (mitcad#3546, mitcad#3738) in the
 # build VM, as tools/ui-start-action-test.sh on Linux: one launch per shared
 # script with the same user's settings:
@@ -12,6 +12,7 @@
 #   browse      Browse for a file: Open's file dialog, canceled: the page
 #   new-design  New design, in the Docked layout: a new design, the page left
 #   explicit    a launch that opens a file: the action does not run
+#   show-page   Show Start page: no design tab, a Start title, both layouts
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-start-action-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -82,6 +83,10 @@ Expect-Line 'Start action: new_design' 'New design: a new design at launch (Dock
 Ui-StopApp
 Run-Script 'explicit' 'start-action-explicit.mitcad-ui' @('--chrome=floating', '--open', $moved)
 Expect-Line 'Start page at launch: off (a file opens)' 'A file given at launch: no Start page, no action'
+Ui-StopApp
+Run-Script 'show-page-floating' 'start-action-show-page.mitcad-ui' @('--chrome=floating')
+Ui-StopApp
+Run-Script 'show-page-docked' 'start-action-show-page.mitcad-ui' @('--chrome=docked')
 Ui-StopApp
 $env:MITCAD_START_PAGE = '0'
 Write-Host 'PASS: the Start action at launch (mitcad#3546)'

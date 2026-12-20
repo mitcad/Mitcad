@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# A DXF layout's paper size (mitcad#5032) on drafting-layout-paper.json
+# (Drawing1, one empty A3 sheet) and the DXF file the wrapper writes
+# (MITCAD_DRAFTING_DXF): the layout Plan on A1 paper (841 by 594 mm) with
+# a line on its paper space from 300,450 to 550,450, beyond an A3 or A4
+# sheet, read as the drawing Plan (D2).
+#   1. Plan opened: its sheet is A1 landscape; the sheet's picture has the
+#      line's ink where it lies and paper beside it.
+#   2. The sheet made A2 and the drawing written with DXF with Model and
+#      Layouts; the file read back (Back, D3): its layout's sheet is A2.
+# Windows' session 0 never exposes the window, so the sheet is painted only
+# when a screenshot grabs it.
+# Run by tools/ui-windows-drafting-layout-paper-test.ps1 (Windows),
+# tools/ui-drafting-layout-paper-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-layout-paper-test.sh (macOS).
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_DRAFTING_DXF}","name":"Plan"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+dblclick-logged '^Browser Root/Drawings/Plan at '
+wait-log '^Drawing opened: D2 Plan, sheet 1 of 1'
+wait-log '^Drawing sheet view '
+wait-idle
+
+# 1. The sheet of the layout's paper size. No mark here: where the window
+#    is shown the sheet was painted when it opened, before the grab, and a
+#    grab of an unchanged sheet paints nothing (its picture is kept,
+#    mitcad#759); so its paint is looked for since the import's mark.
+expect-model-text '{"query":"drawing","drawing":"D2"}' 'sheets.0.name' '^Plan$'
+expect-model-text '{"query":"drawing","drawing":"D2"}' 'sheets.0.size' '^A1$'
+expect-model-text '{"query":"drawing","drawing":"D2"}' 'sheets.0.orientation' '^landscape$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/sheet-a1.png'
+expect-log '^Drawing sheet painted '
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-a1.png' 70 100 310,450 540,450
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-a1.png' 0 0 310,420 540,420
+wait-idle
+
+# 2. Made A2 and written back.
+mark
+model-command '{"cmd":"edit_drawing_sheet","drawing":"D2","sheet":0,"size":"A2"}'
+wait-log '^TestDriver model command: edit_drawing_sheet'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D2"}' 'sheets.0.size' '^A2$'
+command drawing.export_drafting_dxf
+focus-dialog '^Export DXF with Model and Layouts$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/plan-a2.dxf"
+key Return
+expect-dialog-gone '^Export DXF with Model and Layouts$'
+focus-main
+wait-log '^Drafting DXF export: '
+wait-log '^Exported .*plan-a2[.]dxf: drafting of drawing Plan, 1 layouts$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_TEST_WORK}/plan-a2.dxf","name":"Back"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D3"}' 'sheets.0.name' '^Plan$'
+expect-model-text '{"query":"drawing","drawing":"D3"}' 'sheets.0.size' '^A2$'
+expect-model-text '{"query":"drawing","drawing":"D3"}' 'sheets.0.orientation' '^landscape$'
+wait-idle
+expect-never 'TestDriver: FAIL'

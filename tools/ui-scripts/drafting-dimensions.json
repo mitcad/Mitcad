@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-dimensions.mitcad-ui (mitcad#4745): Drawing1 (D1) with one A3 sheet; in its paper space a line from 20,50 to 120,50."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0,
+   "entities": [{"type": "LINE", "start": [20, 50], "end": [120, 50]}]}
+]

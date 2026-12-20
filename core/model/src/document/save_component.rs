@@ -528,6 +528,7 @@ impl<K: Kernel> Document<K> {
                         .links
                         .values()
                         .chain(plane.datum_links.values())
+                        .chain(plane.origin_links.values())
                         .find(|l| outside(l))
                         .cloned();
                     if let Some(link) = link {
@@ -541,6 +542,7 @@ impl<K: Kernel> Document<K> {
                                 plane.flip = false;
                                 plane.links.clear();
                                 plane.datum_links.clear();
+                                plane.origin_links.clear();
                                 true
                             }
                             _ => false,
@@ -1008,9 +1010,14 @@ impl<K: Kernel> Document<K> {
                 (MoveSpec::Rotate { .. }, Some(MotionBasis::Rotate { origin, direction })) => {
                     vec![GeomRef::FixedAxis { origin, direction }]
                 }
-                (MoveSpec::PointToPoint { .. }, Some(MotionBasis::PointToPoint { from, to })) => {
-                    vec![GeomRef::FixedPoint(from), GeomRef::FixedPoint(to)]
-                }
+                // Origin Middle has no origin point to fix (mitcad#5474).
+                (
+                    MoveSpec::PointToPoint { from: picked, .. },
+                    Some(MotionBasis::PointToPoint { from, to }),
+                ) => match picked {
+                    Some(_) => vec![GeomRef::FixedPoint(from), GeomRef::FixedPoint(to)],
+                    None => vec![GeomRef::FixedPoint(to)],
+                },
                 (
                     MoveSpec::PointToPosition { .. },
                     Some(MotionBasis::PointToPosition { point }),
@@ -1470,8 +1477,10 @@ impl<K: Kernel> Document<K> {
     }
 
     /// A body as it is right after the feature `uid`, from the last
-    /// recompute; none when it was not there.
-    fn body_after(&self, uid: FeatureUid, body: BodyUid) -> Option<&K::Shape> {
+    /// recompute; none when it was not there. (The threads query reads
+    /// where a tapped hole started on a sheet that a later Unfold rebuilt,
+    /// mitcad#5764.)
+    pub fn body_after(&self, uid: FeatureUid, body: BodyUid) -> Option<&K::Shape> {
         let position = self.state.position(uid)?;
         self.result
             .results

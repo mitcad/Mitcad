@@ -191,6 +191,14 @@ impl DocState {
                 else {
                     continue;
                 };
+                // A mirrored copy of a source with a mirrored component of
+                // its own is an occurrence of that (mitcad#5521).
+                let component = component_pattern::mirrored_of(
+                    &self.assembly,
+                    component_pattern::mirrored(&entry.def),
+                    source,
+                )
+                .map_or(component, |m| m.component);
                 for step in &steps {
                     let key = component_pattern::instance(uid, source, *step);
                     // Released (mitcad#3657): an ordinary occurrence now.

@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-table-dock.mitcad-ui (mitcad#5473): Component1 (30 x 20 x 5) and Component2 (10 x 10 x 10), Drawing1 (D1, A3, ISO: its frame from 20,10 to 410,287 mm, its title block 180 mm wide with 25 mm of revision room, up to 71 mm) with their top view and two Bills of Materials of three columns 20, 20 and 50 mm wide (90 mm): annotation 1 with its header on top, its upper left corner at 260,120 (its box to 350,120); annotation 2 with its header at the bottom, its lower left corner at 30,230."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 30, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 5}, "operation": "new_component"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [0, 30], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 10}, "operation": "new_component"}},
+  {"cmd": "add_drawing", "size": "A3", "template": "iso"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 0, "type": "base", "direction": "top", "at": [120, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list", "at": [260, 120], "table": {"columns": ["item", "quantity", "name"], "column_formats": {"item": {"width": 20}, "quantity": {"width": 20}, "name": {"width": 50}}}},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list", "at": [30, 230], "table": {"columns": ["item", "quantity", "name"], "column_formats": {"item": {"width": 20}, "quantity": {"width": 20}, "name": {"width": 50}}, "header_row": "bottom"}}
+]

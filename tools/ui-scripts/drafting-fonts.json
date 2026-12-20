@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-fonts.mitcad-ui (mitcad#4903): Drawing1 (D1) with one empty A3 sheet; the script reads the wrapper's DXF file, whose text styles name shape fonts, into the drawing Fonts (D2)."},
+  {"cmd": "add_drawing", "size": "A3"}
+]

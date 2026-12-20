@@ -4,6 +4,8 @@
 # check-all sources: app/MainWindowMeasureHistory.cpp
 # check-all sources: app/MainWindowMeasurements.cpp app/MainWindowSelection.cpp app/PickContext.cpp app/PickContext.hpp
 # check-all sources: app/view/MeasurementWire.cpp app/view/MeasurementWire.hpp
+# check-all sources: app/view/MeasureReadoutOverlay.cpp app/view/MeasureReadoutOverlay.hpp
+# check-all sources: app/view/ViewCube.cpp app/view/ViewCube.hpp app/OcctViewerCubePlace.cpp
 # Measure through the real UI, in the Docked layout, on two cylinders of
 # radius 5, 20 high (Body1 about Z through the origin, Body2 through
 # (30, 40)) and a block 10 x 10 x 20 at (20, -30) (Body3). Axes
@@ -28,7 +30,10 @@
 # The history (mitcad#648): folded, unfolded from its header; the three
 # measurements as three rows, newest first, in the next panel; the first
 # shown again (its picks back, its lines drawn, no new row); one row copied
-# from its context menu, all rows and Clear from the ⋯ menu. In the
+# from its context menu, all rows and Clear from the ⋯ menu. Show Δx Δy
+# Δz in the View, Also show in inches and the history's header as far
+# apart with the history unfolded as folded, the Docked panel's spare
+# height not spread between them (mitcad#5666; in the pictures too). In the
 # Floating layout, after the design is opened again: no rows, then one
 # measurement's row shown again in the next panel.
 # Tools/ui-windows-measure-test.ps1 does the same in the Windows VM.
@@ -48,14 +53,36 @@
 # (mitcad#4646).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
-# With a picture's path, also the result card in the dark theme, a second
-# picture beside it (<name>-dark.png); the history (<name>-history.png) and
-# the two discs in the Floating layout (<name>-floating.png) too.
+# The callouts in the view keep clear of the view's own controls
+# (mitcad#5504): with both round faces picked, Selection 2's callout by
+# Body2's top no longer lies under the orientation cube's Pan and Zoom
+# buttons. No callout lies over another's anchor or across its leader
+# (mitcad#5663): the Minimum distance's callout no longer hides the Axis
+# distance's anchor and leader. In the Floating layout the Measure card on
+# the upper right starts below the cube's axis triad: its X, Y and Z ends
+# and letters are clear of every card (mitcad#5669, "Orientation cube axes
+# clear of the cards"), in the Floating picture too.
+#
+# With a picture's path, the pictures are taken at the end in a window high
+# enough for Measure's whole page unscrolled (mitcad#5504): both picks'
+# groups and the history under them in sight, every callout clear of the
+# view's controls. The two round faces (the picture's path), the history
+# unfolded with the first measurement shown again (<name>-history.png), the
+# two discs in the Floating layout (<name>-floating.png), the two round
+# faces in the dark theme (<name>-dark.png) and there the history
+# unfolded, its first row shown again and the pointer on the second, so
+# that the selected and the hovered row's bands show in the dark theme
+# (<name>-dark-history.png, mitcad#5724; mitcad#5668's bands).
 # Usage: tools/ui-measure-test.sh [screenshot.png]
 
 source "$(dirname "$0")/ui-test-lib.sh"
 
 SHOT=${1:-}
+# The pictures' tall window needs a higher screen than the default 1000
+# (mitcad#5504); the steps before them keep the 1280 x 800 window.
+if [ -n "$SHOT" ]; then
+  UI_SCREEN_HEIGHT=1400
+fi
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d /tmp/mitcad-ui-measure.XXXXXX)
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
@@ -82,6 +109,152 @@ EOF
 
 # logged_y "text": the y of the last "<text> at x,y".
 logged_y() { grep -F "$1 at " "$UI_LOG" | tail -1 | sed -n 's/.* at [0-9]*,\([0-9]*\).*/\1/p'; }
+
+# row_gaps: ROW_GAPS set to the distances from Show Δx Δy Δz in the View
+# to Also show in inches and from it to the History's header,
+# "<first> <second>" (mitcad#5666).
+row_gaps() {
+  ui_sync
+  local components other history
+  components=$(logged_y "Measure show components")
+  other=$(logged_y "Measure show other unit")
+  history=$(logged_y "Measure history")
+  [ -n "$components" ] && [ -n "$other" ] && [ -n "$history" ] ||
+    ui_fail "a row under the result is not logged: Show Δx Δy Δz $components, Also show $other, History $history"
+  [ "$components" -lt "$other" ] && [ "$other" -lt "$history" ] ||
+    ui_fail "the rows under the result are out of order: Show Δx Δy Δz $components, Also show $other, History $history"
+  ROW_GAPS="$((other - components)) $((history - other))"
+}
+
+# expect_row_gaps "<gaps folded>" what: the rows under the result as far
+# apart as with the History folded (mitcad#5666): the panel's spare height
+# goes below its content, not between these rows, when the History unfolds.
+expect_row_gaps() {
+  row_gaps
+  [ "$ROW_GAPS" = "$1" ] ||
+    ui_fail "the rows under the result spread apart $2: Show Δx Δy Δz, Also show and History $ROW_GAPS apart, folded $1"
+  echo "ok   the rows under the result as far apart $2 as folded ($ROW_GAPS)"
+}
+
+# expect_callouts_clear: every callout of the readout in the view clear of
+# the view's own controls (mitcad#5504): the orientation cube's corner with
+# its Home, Pan and Zoom buttons, the watermark, the cards.
+expect_callouts_clear() {
+  ui_sync
+  local line
+  line=$(grep -F "Measure readout callouts " "$UI_LOG" | tail -1)
+  [ "$line" = "Measure readout callouts clear of the view's controls" ] ||
+    ui_fail "a callout lies over the view's controls: ${line:-not logged}"
+  echo "ok   every callout clear of the view's controls (the cube's Pan and Zoom buttons among them)"
+  # mitcad#5663: no callout over another's anchor or across its leader
+  # (the Minimum distance's over the Axis distance's anchor and leader).
+  line=$(grep -F "Measure readout anchors " "$UI_LOG" | tail -1)
+  [ "$line" = "Measure readout anchors and leaders in sight" ] ||
+    ui_fail "a callout covers another's anchor or leader: ${line:-not logged}"
+  echo "ok   every callout's anchor and leader in sight"
+}
+
+# expect_axes_clear: the orientation cube's axis triad with its X, Y and Z
+# letters clear of every card over the view (mitcad#5669: the Measure card
+# on the upper right covered the X axis's end and letter).
+expect_axes_clear() {
+  ui_sync
+  local line
+  line=$(grep -F "Orientation cube axes " "$UI_LOG" | tail -1)
+  [ "$line" = "Orientation cube axes clear of the cards" ] ||
+    ui_fail "a card covers the orientation cube's axis triad: ${line:-not logged}"
+  echo "ok   the orientation cube's axis triad and its letters clear of the cards"
+}
+
+# expect_callouts_off_bodies [picks]: no callout over a shown body
+# (mitcad#5664, the pictures): there is free room beside the three small
+# bodies, so neither a pick's callout over the rim it names nor a
+# component's over the block. With "picks", only the picks' callouts.
+expect_callouts_off_bodies() {
+  ui_sync
+  local line
+  line=$(grep -F "Measure readout over the bodies: " "$UI_LOG" | tail -1)
+  [ -n "$line" ] || ui_fail "the callouts' places over the bodies are not logged"
+  if [ "${1:-}" = picks ]; then
+    [[ $line == *pick1\ \(* || $line == *pick2\ \(* ]] && ui_fail "a pick's callout lies over a body: $line"
+    echo "ok   the picks' callouts off the bodies ($line)"
+    return
+  fi
+  [ "$line" = "Measure readout over the bodies: none" ] || ui_fail "a callout lies over a body: $line"
+  echo "ok   every callout off the bodies"
+}
+
+# expect_all_in_sight [rows]: Measure's page whole in the panel, unscrolled
+# (mitcad#5504, the pictures): both picks' groups with every row and the
+# history's header above Close; with "rows", the history's rows in sight
+# too.
+expect_all_in_sight() {
+  ui_sync
+  local since=$((UI_MARK + 1)) view close y line key
+  local -a keys
+  view=$(tail -n +"$since" "$UI_LOG" | grep "^Panel Measure view y " | tail -1)
+  if [ -n "$view" ]; then
+    [[ $view == *", scrolled 0 of 0"* ]] || ui_fail "the panel's page scrolls: $view"
+  fi
+  # Its places since the mark: this panel's, not an earlier one's.
+  new_y() { tail -n +"$since" "$UI_LOG" | grep -F "$1 at " | tail -1 | sed -n 's/.* at [0-9]*,\([0-9]*\).*/\1/p'; }
+  close=$(new_y "Panel Measure Close")
+  [ -n "$close" ] || ui_fail "Close is not logged"
+  for key in "Panel Measure result group 1" "Panel Measure result group 2" "Measure history"; do
+    y=$(new_y "$key")
+    [ -n "$y" ] && [ "$y" -lt "$close" ] || ui_fail "$key is not in sight above Close: y '$y', Close $close"
+  done
+  mapfile -t keys < <(tail -n +"$since" "$UI_LOG" |
+    sed -n 's/^Panel Measure result \([12] .*\) \(at [0-9]*,[0-9]*\|out of sight\)$/\1/p' | sort -u)
+  [ "${#keys[@]}" -gt 0 ] || ui_fail "no pick's row is logged"
+  for key in "${keys[@]}"; do
+    line=$(tail -n +"$since" "$UI_LOG" | grep -F "Panel Measure result $key " |
+      grep -E " (at [0-9]+,[0-9]+|out of sight)$" | tail -1)
+    [[ $line == *" out of sight" ]] && ui_fail "the row $key is out of sight"
+    y=${line##*,}
+    [ "$y" -lt "$close" ] || ui_fail "the row $key is below the page's view: y $y, Close $close"
+  done
+  echo "ok   both picks' groups whole (${#keys[@]} rows) and the history above Close, nothing scrolled"
+  if [ "${1:-}" = rows ]; then
+    mapfile -t keys < <(tail -n +"$since" "$UI_LOG" |
+      sed -n 's/^\(Measure history row [0-9]*\) \(at [0-9]*,[0-9]*\|out of sight\)$/\1/p' | sort -u)
+    [ "${#keys[@]}" -gt 0 ] || ui_fail "no history row is logged"
+    for key in "${keys[@]}"; do
+      line=$(tail -n +"$since" "$UI_LOG" | grep -F "$key " | grep -E " (at [0-9]+,[0-9]+|out of sight)$" | tail -1)
+      [[ $line == *" out of sight" ]] && ui_fail "$key is out of sight"
+      y=${line##*,}
+      [ "$y" -lt "$close" ] || ui_fail "$key is below the page's view: y $y, Close $close"
+    done
+    echo "ok   the history's ${#keys[@]} rows in sight"
+  fi
+}
+
+# tall_window: the pictures' window (mitcad#5504), high enough for Measure's
+# whole page unscrolled, which the 800 px window scrolls away.
+tall_window() {
+  ui_step "a tall window"                  xdotool windowsize "$UI_WINDOW" 1280 1360
+  ui_sync
+  eval "$(xdotool getwindowgeometry --shell "$UI_WINDOW")"
+}
+
+# body2_left_of_card: in the Floating layout the command card (x from about
+# 990) covers Body2 after the fit: zoomed out about Body1, a wheel notch at
+# a time, until Body2 lies left of the card (as the Windows test does,
+# mitcad#648).
+body2_left_of_card() {
+  local b1x b1y b2x b2y
+  read -r b1x b1y <<< "$(ui_logged_at 'Body F2.b0')"
+  for _ in $(seq 1 12); do
+    read -r b2x _ <<< "$(ui_logged_at 'Body F4.b0')"
+    [ $((b2x - X)) -lt $((960 * UI_SCALE)) ] && break
+    xdotool mousemove "$b1x" "$b1y" click 5
+    ui_sync
+    sleep 0.3
+  done
+  read -r b2x b2y <<< "$(ui_logged_at 'Body F4.b0')"
+  [ $((b2x - X)) -lt $((960 * UI_SCALE)) ] || ui_fail "Body2 stays under the command card at $b2x,$b2y"
+  echo "ok   Body2 left of the command card"
+}
 
 # expect_layout: the panel in the order of the task (mitcad#1010), top to
 # bottom the picks, the result, the history and Close (no actions row:
@@ -156,6 +329,12 @@ ui_expect_new "Measure readout: 2 lines (Δx, Δy), 6 callouts (distance: Minimu
 ui_expect_new "Measure readout callout axis at " "the Axis distance's callout placed"
 ui_expect_new "Measure readout callout pick1 at " "Selection 1's callout kept after the second pick"
 ui_expect_new "Measure readout callout pick2 at " "Selection 2's callout"
+# Selection 2's callout by Body2's top, under the cube's corner: clear of
+# the cube's Pan and Zoom buttons, which covered its rows (mitcad#5504).
+expect_callouts_clear
+# Each pick's callout beside its body, not over the rim it names
+# (mitcad#5664).
+expect_callouts_off_bodies picks
 
 echo "--- The panel's layout (mitcad#1010)"
 ui_expect_new "Panel Measure result values: Minimum distance = 40 mm, Δx = 24 mm, Δy = 32 mm, Δz = 0 mm, Angle = 0°, Axis distance = 50 mm" \
@@ -182,7 +361,6 @@ angle=$(logged_y "Panel Measure result Angle")
 [ "$distance" -lt "$dx" ] && [ "$dx" -lt "$dy" ] && [ "$dy" -lt "$dz" ] && [ "$dz" -lt "$angle" ] ||
   ui_fail "not under the distance: Minimum distance $distance, Δx $dx, Δy $dy, Δz $dz, Angle $angle"
 echo "ok   Δx, Δy and Δz shown as rows under the distance, above the angle"
-[ -n "$SHOT" ] && ui_capture "$SHOT"
 ui_mark
 ui_step "right-click the distance"         ui_click_logged "Panel Measure result Minimum distance" 3
 ui_expect_new "Context menu: Copy" "its context menu"
@@ -234,10 +412,15 @@ grep "Measure history row 1: " "$UI_LOG" | tail -1 | grep -q ", Axis distance 50
   ui_fail "row 1 has no axis distance"
 ui_expect_new "Measure history row 1 out of sight" "the history folded as the panel opens"
 ui_expect_new "Measure history at" "its header laid out"
+# No result yet: the Docked panel has spare height, which went between
+# the rows under the result when the History unfolded (mitcad#5666).
+row_gaps
+FOLDED_GAPS=$ROW_GAPS
 ui_mark
 ui_step "unfold the history"               ui_click_logged "Measure history"
 ui_expect_new "Measure history opened" "unfolded"
 ui_expect_new "Measure history row 1 at" "its rows laid out"
+expect_row_gaps "$FOLDED_GAPS" "with the History unfolded"
 # The rows' menus while the panel has no result yet, as the Windows test
 # does in its low window.
 ui_mark
@@ -259,7 +442,6 @@ ui_expect_new "Measure Selection 2: 1 face" "its picks back in the inputs"
 ui_expect_new "distance 40, angle 0 deg, axis distance 50, axis lines 2" "measured again, its lines drawn"
 grep -q "Measure history: 4 rows" "$UI_LOG" && ui_fail "showing a row again added one"
 expect_layout
-[ -n "$SHOT" ] && ui_capture "${SHOT%.png}-history.png"
 # The picks' groups folded: the history comes up again.
 ui_mark
 ui_step "fold the first pick's group"      ui_click_logged "Panel Measure result group 1"
@@ -269,6 +451,7 @@ ui_sync
 ui_step "fold the second pick's group"     ui_click_logged "Panel Measure result group 2"
 ui_expect_new "Panel Measure result group 2 folded" "folded"
 ui_sync
+expect_row_gaps "$FOLDED_GAPS" "with the picks' groups folded and the History unfolded"
 ui_mark
 ui_step "the history's ⋯ menu"             ui_click_logged "Measure history menu"
 ui_expect_new "Context menu: Copy All | Clear" "its menu again"
@@ -283,20 +466,7 @@ echo "--- The history in the Floating layout"
 ui_stop_app
 ui_start_app --open "$WORK/axes.mitcad" --chrome=floating
 ui_step "fit (F6)"                         ui_key F6
-# The Floating layout's command card (x from about 990) covers Body2 after
-# the fit: zoomed out about Body1, a wheel notch at a time, until Body2
-# lies left of the card (as the Windows test does, mitcad#648).
-read -r b1x b1y <<< "$(ui_logged_at 'Body F2.b0')"
-for _ in $(seq 1 12); do
-  read -r b2x _ <<< "$(ui_logged_at 'Body F4.b0')"
-  [ $((b2x - X)) -lt $((960 * UI_SCALE)) ] && break
-  xdotool mousemove "$b1x" "$b1y" click 5
-  ui_sync
-  sleep 0.3
-done
-read -r b2x b2y <<< "$(ui_logged_at 'Body F4.b0')"
-[ $((b2x - X)) -lt $((960 * UI_SCALE)) ] || ui_fail "Body2 stays under the command card at $b2x,$b2y"
-echo "ok   Body2 left of the command card"
+body2_left_of_card
 ui_mark
 ui_step "measure (I)"                      ui_key i
 ui_expect_new "Measure history: 0 rows" "a design opened: no rows"
@@ -305,6 +475,7 @@ ui_step "pick Body2's round face"          ui_click_pick "face F4.b0/F4:side(c1)
 ui_expect_new "axis distance 50, axis lines 2" "measured"
 ui_expect_new "Panel Measure result Minimum distance at" "the result laid out"
 expect_layout
+expect_axes_clear
 ui_step "close (Enter)"                    ui_key Return
 ui_expect_new "Closed Measure" "measure closed"
 ui_mark
@@ -361,7 +532,6 @@ if [ -n "$wrapped" ]; then
 else
   echo "ok   every name on one line beside its value at ${width:-?}"
 fi
-[ -n "$SHOT" ] && ui_capture "${SHOT%.png}-floating.png"
 ui_step "close (Enter)"                    ui_key Return
 ui_expect_new "Closed Measure" "measure closed"
 
@@ -467,25 +637,154 @@ ui_step "close (Enter)"                    ui_key Return
 ui_expect_new "Closed Measure" "measure closed"
 
 if [ -n "$SHOT" ]; then
-  echo "--- The result card in the dark theme (mitcad#4540, the pictures)"
-  # The two round faces again in the Docked layout, as the light picture
-  # shows them; a start with the Theme preference Dark, its settings
-  # written afresh (as tools/ui-message-band-test.sh does).
+  echo "--- The pictures in a tall window (mitcad#5504)"
+  # Each in a window high enough for Measure's whole page unscrolled: both
+  # picks' groups with every row and the history under them in sight, and
+  # every callout in the view clear of the view's controls.
+  ui_stop_app
+  ui_start_app --open "$WORK/axes.mitcad"
+  tall_window
+  ui_step "fit (F6)"                       ui_key F6
+  ui_mark
+  ui_step "measure (I)"                    ui_key i
+  ui_expect_new "Command Measure started" "measure started"
+  ui_step "pick Body1's round face"        ui_click_pick "face F2.b0/F2:side(c1)"
+  ui_step "pick Body2's round face"        ui_click_pick "face F4.b0/F4:side(c1)"
+  ui_expect_new "axis distance 50, axis lines 2" "the two round faces measured"
+  ui_expect_new "Panel Measure result 2 Axis direction at" "the second pick's group laid out"
+  # Selection 2, taking the picks, in the accent and in words (mitcad#5732:
+  # the Docked one was the plain gray button).
+  ui_expect_new "Panel Measure selecting b shows the accent fill: Selecting…" \
+    "Selection 2 takes the picks: the accent fill, Selecting… (Docked)"
+  expect_layout
+  expect_callouts_clear
+  expect_callouts_off_bodies
+  expect_all_in_sight
+  # The rows under the result in the folded History's picture (mitcad#5666).
+  row_gaps
+  SHOT_GAPS=$ROW_GAPS
+  ui_capture "$SHOT"
+  ui_step "close (Enter)"                  ui_key Return
+  ui_expect_new "Closed Measure" "measure closed"
+  # A second measurement for the history: the two top rims.
+  ui_mark
+  ui_step "measure (I)"                    ui_key i
+  ui_expect_new "Command Measure started" "measure started"
+  ui_step "pick Body1's top rim"           ui_click_pick "edge F2.b0/E{F2:end(r{c1})|"
+  ui_step "pick Body2's top rim"           ui_click_pick "edge F4.b0/E{F4:end(r{c1})|"
+  ui_expect_new "axis distance 50, center distance 50, axis lines 2" "the rims measured"
+  ui_step "close (Enter)"                  ui_key Return
+  ui_expect_new "Closed Measure" "measure closed"
+  # The history unfolded, the first measurement shown again: both its
+  # picks' groups and the two rows under them.
+  ui_mark
+  ui_step "measure (I)"                    ui_key i
+  ui_expect_new "Measure history: 2 rows" "two rows"
+  ui_expect_new "Measure history at" "its header laid out"
+  ui_step "unfold the history"             ui_click_logged "Measure history"
+  ui_expect_new "Measure history opened" "unfolded"
+  ui_expect_new "Measure history row 1 at" "its rows laid out"
+  ui_mark
+  ui_step "show the first again"           ui_click_logged "Measure history row 1"
+  ui_expect_new "Measure history showed row 1" "shown again"
+  ui_expect_new "distance 40, angle 0 deg, axis distance 50, axis lines 2" "measured again"
+  ui_expect_new "Panel Measure result 2 Axis direction at" "the second pick's group laid out"
+  expect_layout
+  expect_callouts_clear
+  expect_callouts_off_bodies
+  expect_all_in_sight rows
+  # As far apart as in the folded History's picture (mitcad#5666).
+  expect_row_gaps "$SHOT_GAPS" "in the unfolded History's picture"
+  ui_capture "${SHOT%.png}-history.png"
+  ui_step "close (Enter)"                  ui_key Return
+  ui_expect_new "Closed Measure" "measure closed"
+
+  # The two top discs in the Floating layout at the card's default width
+  # (mitcad#4646), after the two round faces, which leave a history row.
+  ui_stop_app
+  ui_start_app --open "$WORK/axes.mitcad" --chrome=floating
+  tall_window
+  ui_step "fit (F6)"                       ui_key F6
+  body2_left_of_card
+  ui_mark
+  ui_step "measure (I)"                    ui_key i
+  ui_step "pick Body1's round face"        ui_click_pick "face F2.b0/F2:side(c1)"
+  ui_step "pick Body2's round face"        ui_click_pick "face F4.b0/F4:side(c1)"
+  ui_expect_new "axis distance 50, axis lines 2" "the two round faces measured"
+  ui_step "close (Enter)"                  ui_key Return
+  ui_expect_new "Closed Measure" "measure closed"
+  ui_mark
+  ui_step "measure (I)"                    ui_key i
+  ui_expect_new "Measure history: 1 rows" "one row"
+  ui_step "pick Body1's top"               ui_click_pick "face F2.b0/F2:end(r{c1})"
+  ui_expect_new "Measure Selection 1: 1 face" "the first top"
+  ui_step "pick Body2's top"               ui_click_pick "face F4.b0/F4:end(r{c1})"
+  ui_expect_new "Measure Selection 2: 1 face" "the second top"
+  ui_expect_new "Panel Measure result 2 Total boundary length at" "the second pick's group laid out"
+  ui_expect_new "Panel Measure selecting b shows the accent fill: Selecting…" \
+    "Selection 2 takes the picks: the accent fill, Selecting… (Floating, mitcad#5732)"
+  expect_callouts_clear
+  expect_callouts_off_bodies
+  expect_all_in_sight
+  expect_axes_clear
+  ui_capture "${SHOT%.png}-floating.png"
+  ui_step "close (Enter)"                  ui_key Return
+  ui_expect_new "Closed Measure" "measure closed"
+
+  # The two round faces in the dark theme (mitcad#4540), in the Docked
+  # layout as the light picture shows them; a start with the Theme
+  # preference Dark, its settings written afresh (as
+  # tools/ui-message-band-test.sh does).
   ui_stop_app
   mkdir -p "$UI_CONFIG/Mitcad"
   printf '[appearance]\ntheme=dark\n\n' > "$UI_CONFIG/Mitcad/Mitcad.conf"
   ui_start_app --open "$WORK/axes.mitcad"
   ui_expect_log "Theme: dark (preference" "the dark theme is taken"
+  tall_window
   ui_step "fit (F6)"                       ui_key F6
   ui_mark
   ui_step "measure (I)"                    ui_key i
   ui_step "pick Body1's round face"        ui_click_pick "face F2.b0/F2:side(c1)"
   ui_step "pick Body2's round face"        ui_click_pick "face F4.b0/F4:side(c1)"
   ui_expect_new "axis distance 50, axis lines 2" "measured in the dark theme"
-  ui_expect_new "Panel Measure result Minimum distance at" "the result laid out"
+  ui_expect_new "Panel Measure result 2 Axis direction at" "the second pick's group laid out"
+  ui_expect_new "Panel Measure selecting b shows the accent fill: Selecting…" \
+    "Selection 2 takes the picks: the accent fill, Selecting… (Docked, dark, mitcad#5732)"
   expect_layout
+  expect_callouts_clear
+  expect_callouts_off_bodies
+  expect_all_in_sight
   ui_capture "${SHOT%.png}-dark.png"
-  echo "ok   the pictures: $SHOT (light), ${SHOT%.png}-dark.png (dark)"
+  ui_step "close (Enter)"                  ui_key Return
+  ui_expect_new "Closed Measure" "measure closed"
+  # The history's bands in the dark theme (mitcad#5724, mitcad#5668): a
+  # second measurement, the history unfolded, its first row shown again
+  # (selected) and the pointer on the second row (hovered).
+  ui_mark
+  ui_step "measure (I)"                    ui_key i
+  ui_step "pick Body1's top rim"           ui_click_pick "edge F2.b0/E{F2:end(r{c1})|"
+  ui_step "pick Body2's top rim"           ui_click_pick "edge F4.b0/E{F4:end(r{c1})|"
+  ui_expect_new "axis distance 50, center distance 50, axis lines 2" "the rims measured in the dark theme"
+  ui_step "close (Enter)"                  ui_key Return
+  ui_expect_new "Closed Measure" "measure closed"
+  ui_mark
+  ui_step "measure (I)"                    ui_key i
+  ui_expect_new "Measure history: 2 rows" "two rows in the dark theme"
+  ui_expect_new "Measure history at" "its header laid out"
+  ui_step "unfold the history"             ui_click_logged "Measure history"
+  ui_expect_new "Measure history opened" "unfolded"
+  ui_expect_new "Measure history row 1 at" "its rows laid out"
+  ui_mark
+  ui_step "show the first again"           ui_click_logged "Measure history row 1"
+  ui_expect_new "Measure history showed row 1" "shown again"
+  ui_expect_new "Panel Measure result 2 Axis direction at" "the second pick's group laid out"
+  expect_all_in_sight rows
+  ROW2_AT=$(ui_logged_at "Measure history row 2") || ui_failed_within "$ROW2_AT"
+  # shellcheck disable=SC2086 # x and y as two words
+  ui_step "the pointer on the second row"  xdotool mousemove $ROW2_AT
+  ui_sync
+  ui_capture "${SHOT%.png}-dark-history.png"
+  echo "ok   the pictures: $SHOT, ${SHOT%.png}-history.png, ${SHOT%.png}-floating.png, ${SHOT%.png}-dark.png, ${SHOT%.png}-dark-history.png"
   ui_step "close (Enter)"                  ui_key Return
   ui_expect_new "Closed Measure" "measure closed"
 fi

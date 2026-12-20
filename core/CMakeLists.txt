@@ -203,7 +203,9 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # Faces narrower than a tolerance taken out of stored bodies (mitcad#4822).
   kernel/sliver_faces.rs
   # Wrap Body: bodies bent round an axis (mitcad#5024).
-  kernel/wrap_body.rs)
+  kernel/wrap_body.rs
+  # Face sets: the edges of a set of a body's faces (mitcad#5629).
+  kernel/face_set.rs)
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -512,6 +514,13 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/wrap_body.cpp
   cpp/bridge/wrap_body.hpp)
+# Face sets: the edges of a set of a body's faces (mitcad#5629).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/face_set.cpp
+  cpp/bridge/face_set.hpp)
+# The check before mitcad-cli replaces a design file (mitcad#5703).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/design_write_guard.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.
@@ -1085,6 +1094,10 @@ if(BUILD_TESTING)
   # intersections, conics, Extend to Meet's meeting points, offsets and
   # corner fillets, with the unit tests that moved with them.
   mitcad_cargo_test(core.geom2d mitcad-geom2d)
+  # 2D drafting (mitcad#4729; pure 2D, no OCCT): the entity store with its
+  # chunks, tokens, spatial index and queries (a million entities among
+  # them), the entities, tables and the chunked saved form.
+  mitcad_cargo_test(core.drafting mitcad-drafting)
 
   # The fixtures that build the test binaries, and the documentation tests
   # (cargo with the fixture's packages, so that it builds nothing again).

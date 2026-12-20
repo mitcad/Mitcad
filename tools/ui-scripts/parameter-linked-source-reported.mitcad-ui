@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters names the linked design's parameter beside a driven
+# dimension of a linked projection (mitcad#5756, cloud report #2206), on
+# the reporter's part, which links a design of common parameters for its
+# sketches and measures two projected circles of it with driven dimensions
+# (d1 and d4, both 30 mm, each driven there by the same common diameter):
+#   1. Model Parameters: d1 and d4 keep their local names in Name (the
+#      cell's text, which alone goes into the rename editor) and name the
+#      common diameter and the linked component in their tooltips; d2, d5
+#      (formulas of d1) and d3 name nothing.
+#   2. OK closes the dialog.
+# Run by tools/ui-parameter-linked-source-reported-test.sh (Linux), once in
+# each layout.
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-idle
+
+# 1. The model rows.
+mark
+key alt+m
+wait-log '^Parameters tab shown: Model Parameters$'
+wait-log '^Parameters d1 name at '
+wait-idle
+expect-parameter-cell d1 0 '^d1$' visible
+expect-parameter-cell d4 0 '^d4$' visible
+expect-parameter-tooltip d1 0 '^d1 measures R.r_Ydre_Diameter of the linked component CommonThings$'
+expect-parameter-tooltip d4 0 '^d4 measures R.r_Ydre_Diameter of the linked component CommonThings$'
+expect-parameter-tooltip d2 0 '^$'
+expect-parameter-tooltip d5 0 '^$'
+expect-parameter-tooltip d3 0 '^$'
+expect-parameter-cell d2 2 '^d1[+]8$' visible
+expect-parameter-cell d3 2 '^d1[*]3[+]6$' visible
+
+# 2. Closed.
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+expect-never 'TestDriver: FAIL'
+quit

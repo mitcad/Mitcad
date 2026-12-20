@@ -290,7 +290,7 @@ The SOLID CREATE menu's sections, in this order (the layout file's
 | `sketch` | New Component (a second place, its home Assemble), Create Sketch |
 | `profiles` | Extrude, Revolve, Sweep, Loft, Rib, Web, Emboss |
 | `faces` | Hole, Thread |
-| `primitives` | Box, Cylinder, Cone (mitcad#2239), Sphere, Torus, Coil, Pipe |
+| `primitives` | Box, Cylinder, Tube (mitcad#5761), Cone (mitcad#2239), Sphere, Torus, Coil, Pipe |
 | `patterns` | the Pattern submenu (`"Pattern"`: Rectangular Pattern, Circular Pattern, Pattern on Path, Pattern at Points, Table Pattern (mitcad#2691, [Table Pattern](#table-pattern-mitcad2691))), Mirror, then Thicken (a second place, its home Surface › Modify), Boundary Fill (mitcad#2149, [Boundary Fill](#boundary-fill)) |
 | `curves` | the Curves submenu (`"Curves"`: Helix, Intersection Curve (mitcad#1405, [Intersection Curve](#intersection-curve)), Helix Curve (mitcad#1777, [Curve tools](#curve-tools-helix-curve-surface-helix-and-intersection-curve-of-faces-and-bodies-mitcad1777))) |
 | `features` | Plastic Feature, Envelope (mitcad#1276, [Envelope](#envelope)), Form (mitcad#1757, [Form](#form-mitcad1757)), Flex (mitcad#1713, [Flex](#flex-mitcad1713)) |
@@ -753,7 +753,8 @@ Modifiers:
   vertex shown twice, with and without the view's finer test, which on a
   large design under a software renderer takes minutes at each
   activation, for a UI test that reads none of them
-  (`tools/ui-joint-holder-test.sh`).
+  (`tools/ui-joint-holder-test.sh`). `MITCAD_LOG_PICKS_ONLY` limits them,
+  as the pick places, to the items whose lines it matches (mitcad#5736).
 - `withItemsText(text)`: the picks by name instead of their count
   (`InputDef::itemsText`; Send to Slicer's Bed face: `Tall: print bed face`),
   logged `<command> <label> listed: <text>`.
@@ -799,6 +800,13 @@ Modifiers:
   the panel's message box appeared, Gear's Type row kept one line's height,
   and the fields under it covered the types of its further lines). AppKit uses native toggle
   buttons with the same artwork, option tooltips and selected value.
+  `withDropDownPreference()` (mitcad#5705): such a row is a drop-down of
+  the same options instead while Preferences › Display › Use drop-down
+  lists for Extrude options is on (`choiceDropDownsPreferred`, the setting
+  `panels/extrudeDropDowns`, off by default), decided as the panel is made
+  and logged `Panel <command> input <key>: drop-down (preference)`; that
+  drop-down is a Tab stop (`Qt::TabFocus`) and its accessible name is the
+  row's label. Extrude's Start, Direction, Extent and Extent 2 only.
   `withDisclosure()`: a check shown as a small
   `▸ More` button that opens the inputs whose `withVisible` follows it
   (a native disclosure triangle and label in the AppKit frontend). Hidden
@@ -944,7 +952,7 @@ Modifiers:
   end to cut.`, OK off, `Ends: OK refused: it asks for an input`). The
   others' picks are required (Spacing Set, Timber Frame, Fasteners, Swap
   Fastener, Length, Rotate 90°, Flip, Placement): no inspection runs
-  before the pick, the panel says `Select member.` (the input's label) as
+  before the pick, the panel says `Select Member.` (the input's label) as
   a hint, OK is off and Enter logs `<command>: OK refused: Select
   member.`. A pick the command cannot use (a member of no set or no
   frame, a part that is no Build component, a selection with no fastener)
@@ -957,12 +965,29 @@ Modifiers:
   16 px below the part of the view the cards floating over it cover (the
   Floating layout's title row and toolbar panel, `OcctViewer::overlayInsets`;
   16 px below the view's top in the Docked layout), centered between the
-  left and right insets and elided to the room there, and below the view's
-  banner when one shows at the same time, so neither covers the other. It
-  follows when the rows, the banner or the view's size change, and its
-  place is logged when it changes as `View hint at x,y WxH` (window
-  coordinates; `tools/ui-view-hint-place-test.sh` checks it below the
-  logged `floating rows bottom`). The rendered view's messages keep below
+  left and right insets, and below the view's
+  banner when one shows at the same time, so neither covers the other.
+  It takes the free room between what floats over the view (mitcad#5568,
+  `freeViewHintRect`): the cards (`OcctViewer::coveredRects`, and their
+  whole rectangles, `OcctViewer::cardSlots`: the Browser's bare card with
+  its header and rows, not only where it takes the mouse) and the
+  orientation cube's corner with its
+  Home button, arrows and Pan and Zoom controls
+  (`OcctViewer::cubeControlRects`) are never under it. Its whole text is
+  on one line in the free part nearest the middle where it fits; where
+  none fits it, it wraps in the widest free part (at least 160 px), and
+  where no part is that wide it goes down to where the nearest of what
+  is in its way ends, and looks again (mitcad#5724: in a narrow Floating
+  window, below the Browser card and left of the cube's corner, not past
+  the tall card beside them and back over the Browser). It is
+  never elided. It follows when the rows, the cards, the cube's corner,
+  the banner or the view's size change, and its place is logged when it
+  changes as `View hint at x,y WxH, N line(s)` (window coordinates;
+  `tools/ui-view-hint-place-test.sh` checks it below the logged `floating
+  rows bottom`; `tools/ui-view-hint-whole-test.sh` checks Place
+  Component's hint whole on one line in a wide window and clear of the
+  cards and the cube's buttons in a wide and a narrow window, Floating
+  and Docked). The rendered view's messages keep below
   a shown hint (`ManipulatorOverlay::shownHint` and `hintMoved`,
   mitcad#3054; [docs/rendering.md](../docs/rendering.md#environment)).
 - `withOnPick(call, keep)`: called after a pick, with `item.at` where the
@@ -1959,7 +1984,9 @@ BUILD      >  (only on BUILD parts)                    | More > ...
 Construct  >  ...                                      | More > ...
 Create Sketch, Edit <feature>, Move/Copy (bodies or components), Edit Sketch, Redefine Sketch Plane, Save As DXF
 Export Face as DXF… (a planar face), Look At (a plane, a planar face, a sketch)
-Measure (and the other INSPECT commands that take the selection)
+Measure
+Inspect    >  the other INSPECT commands that take the selection (Draft Analysis, Zebra, Check Geometry, ...; mitcad#5601)
+Add Comment
 Appearance...
 Material   >  the design's materials | the library materials assigned last | More... (the bodies' material; for a component alone its default material)
 Property Sets... (a body's, or a component's, with its occurrence and definition)
@@ -1976,10 +2003,21 @@ Clear Selection, Undo, Set Orbit Center Here (over the model), Clear Orbit Cente
 ```
 
 - **Kinds.** A command of the BUILD tab goes into BUILD, one of the
-  CONSTRUCT group into Construct, one of INSPECT into the menu itself,
+  CONSTRUCT group into Construct, one of INSPECT after Look At,
   every other feature command into Solid; a submenu with nothing is left
   out. BUILD is there only when every item is on a BUILD part
   (`build::partOf`); a face of an ordinary body has no BUILD.
+- **Inspect** (mitcad#5601): of INSPECT's commands that take the
+  selection, Measure and Add Comment are entries of the menu itself
+  (Measure first, Add Comment after the submenu); the others, the
+  analyses, are the **Inspect** submenu's entries in the registry's
+  order, logged `Context menu Inspect: Draft Analysis | Symmetry Check |
+  …`. A single analysis stays an entry of the menu itself, after
+  Measure. On a body the analyses were 13 entries of the menu itself,
+  which made it taller than a 1080 px screen: Qt wrapped its last entry
+  into a second column, and it opened over the window's top bar
+  ([UI conventions, Context menus](../docs/ui-conventions.md#context-menus)).
+  Test: `tools/ui-context-menu-fits-test.sh`.
 - **First, or under More** (`CommandDef::completedBy`, computed from the
   definition): first when the selection alone completes the command: its
   first selection input takes every item and as many as it needs (its
@@ -2313,6 +2351,7 @@ Appearance  >  Steel - Satin  ✓      the design's appearances, each with its s
                General Plastic  >
                ...
                ─────────
+               Clear Face Appearances   while a target has faces with appearances of their own
                More...               the Appearance tool with the targets
 ```
 
@@ -2372,6 +2411,30 @@ Appearance  >  Steel - Satin  ✓      the design's appearances, each with its s
   (`app.unit`: the rows, what the design uses, what a target shows,
   Material ›'s groups). In the test scripts `ui_menu_choose "Appearance"
   "More..."` replaces `ui_menu_choose "Appearance..."`.
+- **Clear Face Appearances** (mitcad#5475): a face's
+  own appearance shows over its body's, so a pick for the body changes
+  nothing on such faces; this entry takes them away in one pick, after
+  the last separator, right above More…. It is shown while at least one
+  target has something to take away (`faceAppearanceClearing` in
+  `print/MaterialMenuChoices.*`, from the `bodies` query's
+  `face_appearances` and `face_appearance_exprs`), hidden otherwise. A
+  body target sends `clear_face_appearances` (all its faces' own
+  appearances and bindings); a face target of the view's menu sends
+  `set_face_appearance` with `appearance` null for the picked faces only,
+  by the names they were given as (a face renamed since is found by its
+  `faces`), unless its body is a target too. The faces then show their
+  body's own appearance, else their material's. One undo step: the
+  model's name for one command (`Clear Face Appearances of Body1`, `Clear
+  Appearance of Face of Body1`), `Clear Face Appearances` for more. While
+  the model cannot change it is refused as a pick is: the status bar says
+  why. Logged `Clear face appearances from menu: 2 bodies` (`… 0 bodies, 1
+  faces`), or `Clear face appearances from menu refused: <reason>`; the
+  entry is in `Context menu Appearance: … | Clear Face Appearances |
+  More…`. TestDriver path: `Appearance/Clear Face Appearances`. Tests:
+  `tools/ui-appearance-clear-faces-test.sh` (a Browser row, a body
+  without face appearances, two bodies in the view, a face in the view,
+  each undone in one step), `app/tests/material_menu.cpp`
+  (`clearFaceAppearanceTests`).
 
 ### Material and Appearance tools
 
@@ -3583,7 +3646,7 @@ width the user dragged (mitcad#1010, mitcad#529):
    direction**, a circle without an axis its **Center** (mitcad#3551, *Measure's
    readout in the view*: also two faces' **Total area** and two edges'
    **Total length** under the pair's values, and the **Show Δx Δy Δz in
-   the View** check before the history). A group's header folds it
+   the View** check before the history). A group's header, a flat section heading with its folding arrow (mitcad#5665), folds it
    (kept folded for the panel's next answers). A row has its name in
    the card's one name column (the pair's values and every group share
    it, the groups' indent counted) and its value beside it, neither cut;
@@ -3622,7 +3685,10 @@ tab's Annotate group since mitcad#1049 (*The Make tabs*).
 
 No text explains the layout. The section under the result
 (`commands/MeasureHistoryView`) is added under the result and the message
-(`CommandPanel::addSection`).
+(`CommandPanel::addSection`). It is as high as its rows, 8 apart, with the
+History folded or unfolded (mitcad#5666): the panel's spare height goes
+below its content, never between Show Δx Δy Δz in the View, Also show in
+inches and the History's header.
 
 - **Log.** `Panel Measure result values: Minimum distance = 40 mm, Δx = 24 mm, Δy = 32 mm, Δz = 0 mm, Angle = 0°, …`
   and `Panel Measure result Selection 1: cylindrical face: Diameter = 10
@@ -3675,7 +3741,7 @@ the picks) and the session hands it to the host when the panel shows it
 panel shows them at its bottom (*Measure's panel*), in the Floating and
 the Docked layout.
 
-- **Header.** `History (<n>)` folds and unfolds the list; it is folded
+- **Header.** `History (<n>)`, a flat section heading with its folding arrow (mitcad#5665), folds and unfolds the list; it is folded
   when a panel opens (mitcad#1010). Its **⋯** menu has **Copy All** and
   **Clear** (disabled without rows).
 - **Rows.** Newest first, one line each: its number, its main value and
@@ -3690,7 +3756,11 @@ the Docked layout.
   becomes the pair's when the second pick follows in the same panel; a
   pick that replaces the second makes a new row; the same picks again (a
   row shown again) update their row in place. The list scrolls past four
-  rows, so the panel does not grow past the screen.
+  rows, so the panel does not grow past the screen. The selected row is
+  the other lists' rounded band of the accent, inset from the list's
+  sides, a hovered row the same band in the hover fill, in both themes
+  (mitcad#5668, `stylePanelListRows`; the unit test
+  `measure_history_band`).
 - **Show again.** A click on a row, or its context menu's **Show**, puts
   its picks back into the panel's inputs (`CommandSession::restoreInputs`,
   with the Selection Filter they were made with): the panel measures them
@@ -4168,7 +4238,12 @@ read-only window.
   (with the height it gives, `Auto (2.5 mm)`) and the ISO 3098 series
   2.5, 3.5, 5, 7, 10 mm, a typed height taken from 0.1 to 1000 mm; OK runs
   `set_annotation_text_height` (`null` for Auto), one undo step. The
-  Color column shows `Auto` for an annotation in Auto. Kinds are Distance … Diameter, Note, Datum label, Feature
+  Color column shows the color's name after a square swatch of it, and
+  `Auto` for an annotation in Auto after a square split between the dark
+  and the light ink the view chooses from, with a tooltip saying so; it
+  never shows the kind's mark (mitcad#5575, `AnnotationColourCell`). The Auto
+  square's frame is the ink that reads on the cells (the dark one on the light
+  theme, the light one on the dark theme, mitcad#5603), so the split shows on both. Kinds are Distance … Diameter, Note, Datum label, Feature
   control frame and Hole callout (mitcad#902; its Value its lines); a frame's Value is its cells (`⟂ | Ø0.05 Ⓜ | A`, a
   warning in its tooltip for a datum no label has), its Tolerance the
   tolerance cell, its Text `Under <dimension>`. The table has
@@ -5043,6 +5118,11 @@ drawing commands; it computes no geometry of its own.
   Baseline, Model Items; mitcad#1406), Text (Text, Note, Hole Callout; mitcad#2054), Symbols (Datum Label, Feature Control
   Frame, Surface Finish, Weld Symbol, Propose Welds; mitcad#2350; Edge Break Symbol, mitcad#3793), Tables (Hole Table, Bill of Materials, Balloon) and
   Export (PDF…, SVG…, DXF…, DWG…: a save dialog in the Export folder,
+  its file named, in a saved design, after the design's file
+  (`<design>.pdf`; `<design> - <drawing>.pdf` when the design has more than
+  one drawing, more than one cut sheet for a cut sheet), in an unsaved one
+  after the drawing (`DrawingWorkspace::fileBaseName`, mitcad#5484; logged
+  `Export Drawing suggests <file name>`, `Export Cut Sheet suggests …`),
   then `export_drawing` with `drawing` and the design's name as
   `title`; DXF… offers the units as file types, the sheet's unit, else the
   design's, first, and another chosen goes as `units`, mitcad#1408), so the
@@ -8609,7 +8689,23 @@ page, Floating and Docked, light and dark).
   - A click on a card opens the design as Open Recent does (in the window
     while it holds an untouched untitled design), and it joins the recent
     list; its context menu has Open, Pin or Unpin and (a recent design)
-    Remove from List. A file that is no longer there is shown as missing,
+    Remove from List. A design of a Local or git project has **Rename…**
+    and **Delete** after Pin or Unpin (mitcad#5673; not a MitCad Cloud
+    project's design, nor a recent design outside the projects): Rename…
+    asks the new name (the file's name without `.mitcad`, selected) and
+    renames it as the Projects panel's Rename does, as a new version, an
+    open window following the design; a name that cannot be a file's or
+    that is there already is said in the dialog, which asks again with the
+    name typed. Delete asks the Projects panel's question and deletes the
+    design as a new version (the project's history keeps it; an open design
+    closes). The cards and the Projects panel are read again after either;
+    a renamed design keeps its pin under its new name, a deleted one loses
+    it. The log has `Context menu: Open | Pin | Rename… | Delete`, `Start
+    page chosen: rename <name>` / `delete <name>`, `Start page rename
+    dialog: <key>` (` (asked again)`), `Start page rename refused: …`,
+    `Start page renamed: <key> to <name>` and `Start page deleted: <key>`;
+    `tools/ui-start-page-design-edit-test.sh` covers both on a local
+    project's design card. A file that is no longer there is shown as missing,
     with **Remove**, which takes it off the list and its pin. Clear Recent
     Files keeps the pinned designs; a project's design pinned with its star
     is listed under Pinned too.
@@ -8623,12 +8719,15 @@ page, Floating and Docked, light and dark).
 - **Drop area**: a file MitCad opens or imports, dropped anywhere on the
   page, is opened (a design) or comes in (an import; the page goes), as
   on the window.
-- **Resources**, each running what exists today: **Component Libraries**
-  (`insert.library_component`, the component picker), **User Guide**
-  (`help.user_guide`), **Tutorials** (`help.tutorials`, mitcad#2346: the
-  tutorials in the page's center, see "In-app tutorials"), **Keyboard
-  Shortcuts** (`help.shortcuts`, the Keyboard and Mouse Overview),
-  **Connect AI Assistant** (`help.connect_assistant`).
+- **Resources**, each running what exists today, each row named and drawn
+  by its command's definition, as the menus and the command search show it
+  (mitcad#5576, `files/StartResources.hpp`; only the dim line under the
+  name is the page's): **Insert from Library** (`insert.library_component`,
+  the component picker), **User Guide** (`help.user_guide`), **Tutorials…**
+  (`help.tutorials`, mitcad#2346: the tutorials in the page's center, see
+  "In-app tutorials"), **Keyboard and Mouse Overview** (`help.shortcuts`),
+  **Connect AI Assistant…** (`help.connect_assistant`). A command the
+  window does not have gets no row (unit test `start_resources`).
 - **MitCad Cloud** (mitcad#2322), under Resources: while the cloud is off
   (`cloud/enabled`, off by default) what it brings in three rows (left
   out where the window is too low for the column), that MitCad does not
@@ -8935,8 +9034,10 @@ menu in `ViewController::createMenus`, the model's `set_view_show`
 
 - **Commands:** `view.show_origins` (**Origins**: the design's origin
   planes, axes and point, and the joint origins), `view.show_construction`
-  (**Construction**: construction planes, axes and points) and
-  `view.show_sketches` (**Sketches**), actions of mode Any without a ribbon
+  (**Construction**: construction planes, axes, points and curves) and
+  `view.show_sketches` (**Sketches**; their finer kinds and a subassembly's
+  since mitcad#5530: app/COMMANDS.md, "Show in Subassembly and Display
+  States"), actions of mode Any without a ribbon
   place (in the layout's View menu only), checkable entries of the View menu's **Show**
   submenu (object name `viewShowMenu`) in the Docked and the Floating
   layouts alike, and so of the macOS native frontend's menu bar, which
@@ -12056,7 +12157,10 @@ post written anyway: 1 problem(s) listed at its start`.
   Distance, Entry Positions (picked vertices, points or circular edges,
   any number, shown while Side is not On the Line; LK5a), Tangential Extension (the model's
   `tangential_extension`, empty None, shown while Side is not On the
-  Line) and Holding Tabs with their count, width and height
+  Line) and Holding Tabs with Tab Layout (By Count, the default, or By
+  Spacing; GitHub #1770), Tab Count (4, shown By Count) or Tab Spacing
+  (100 mm, a tab about that far apart along each outline, at least one,
+  shown By Spacing), Tab Width and Tab Height
   (Contour), under a Passes heading Multiple Finishing Passes (Number of
   Finishing Passes, 2, and Stepover, 0.5 mm), Finish Feedrate (empty: the
   cutting feed), Repeat Finishing Pass and Finishing Overlap (empty:
@@ -13260,9 +13364,10 @@ the view) and `MainWindowForm.cpp` (Edit Form opened for a Form feature).
   element); the `form_cage` answer is the state's object `cage`, read again
   after each edit and each change of the model (`modelChanged`: an undo),
   the picks the cage no longer has dropped.
-  - **Edit**: Move, Rotate, Scale, Extrude Faces, Insert Edge Loop, Delete
-    Edge Loop, Crease, Uncrease, Delete Faces, Symmetry, Fill Hole, Bridge,
-    in this order.
+  - **Edit**: Transform (the default; COMMANDS.md, "Edit Form: Transform",
+    mitcad#5529), Move, Rotate, Scale, Extrude Faces, Insert Edge Loop,
+    Delete Edge Loop, Crease, Uncrease, Delete Faces, Symmetry, Fill Hole,
+    Bridge, in this order.
     **Select** (Faces, Edges, Vertices) is shown for the edits that take
     more than one kind (Move, Rotate, Scale any; Crease, Uncrease edges or
     vertices; the others say their own kind); a change of either drops
@@ -13326,6 +13431,28 @@ the view) and `MainWindowForm.cpp` (Edit Form opened for a Form feature).
     edited cage's edges and the outline of its limit mesh (the mesh's
     edges between two cage faces' regions and on its boundary,
     `forms::limitOutline`) drawn as the command's lines over the view.
+  - **Display** (mitcad#5525): **Box** or **Smooth** (default), a view
+    setting only. Box leaves the Form's own bodies (uids `F3.b…`) out of
+    the view while the panel is open (`FormEditHooks::display`,
+    `MainWindow::setFormBoxDisplay`, `m_formBodiesLeftOut` in
+    `displayBodies`; no light bulb changes), draws the cage's faces flat
+    shaded under its edges and vertices, the far ones first, without the
+    edges and vertices only faces turned away carry
+    (`FormCageOverlay::setBoxLook`), and the preview as the edited cage
+    alone (`Form edit preview: 48 lines (cage only)`). Smooth is the
+    picture as before: the body, the cage's lines, the preview with the
+    limit outline. Picking, hover, the handles and the vertex drag are the
+    same in both. Close, Esc, Undo All Edits and any other end of the
+    panel draw the body again (`endFormEdit`). The choice is kept for the
+    next Edit Form in the settings (`formEdit/display`; no Make Default),
+    never in the design, adds no undo step and changes no `form.*`
+    command. No default shortcut. A Form joined to or cut from another
+    body has no body of its own to leave out: that body stays drawn.
+    Logs: `Form edit display Box: the bodies of Form1 not drawn`, `Form
+    edit display Smooth: the bodies of Form1 drawn`, `Form cage look:
+    shaded faces` (`lines`). UI test `tools/ui-scripts/form.mitcad-ui`
+    (Linux, Windows, macOS): Box chosen, a face picked and moved, Smooth
+    again; Box chosen before Close, the body drawn after it.
   - **The edits' row**: `N edit(s) applied in this panel` with **Undo Last
     Edit** and **Undo All Edits** (`undo` for this panel's edits): Undo
     All Edits and Close are Cancel.
@@ -13774,7 +13901,9 @@ workspace selector opens it there too (mitcad#2082).
   groups, as high as Design's groups (the panel keeps its height,
   `Ribbon panel height RENDER`). **Live** first: Pause (Resume while
   paused: one button, its icon and label following) and the render method
-  (an icon button with ˅: GPU where available or CPU); its caption is
+  (an icon button with ˅: GPU where available or CPU; once the worker is
+  ready, GPU where available names the device in use, `GPU where
+  available (CPU: …)`, logged `Render method item: …`, mitcad#5527); its caption is
   the live view's status (`Live · w × h · s/t`, `Paused · …`, `Live ·
   resting` while an image renders, `No renderer`), the words in its
   tooltip. Then the stage's own: Look's **Pick** (Body, Face, Component:
@@ -18724,14 +18853,23 @@ words and the layout: [ui-conventions.md](../docs/ui-conventions.md),
   heading's icon and its labels that much narrower, so that every control
   starts and ends at one x; a hidden field changes no other control's
   width (mitcad#2691, `labelColumn()`). At the form's width (mitcad#2868:
-  a 264 px tool card) the column is at most 45 % of it, and a row whose
-  label is longer, or whose control would not show its value whole past
-  the column (a field its text, a spin box its number and arrows, a
-  drop-down its longest choice), has its label above its control
-  (`forms::LabelledRow`), the control as wide as the row; the column then
-  only as wide as the labels left on their lines. No value is elided; a
-  label only where the row itself is narrower, its whole text first in
-  its tooltip. The same for *Preset*/*Row* and the leading rows. The
+  a 264 px tool card) a row whose label is longer than the column may be,
+  or whose control would not show its value whole past the column (a
+  field its text, a spin box its number and arrows, a drop-down its
+  longest choice; at least the control's least width, 64 px), has its
+  label above its control (`forms::LabelledRow`), the control as wide as
+  the row; the column then only as wide as the labels left on their
+  lines. The decision is made for a group of rows at once (mitcad#5566):
+  the leading rows with *Preset*/*Row*, the fields of no group, each
+  section's own fields; the column up to its most first (220, 120 compact),
+  so that a room with space for every label and control stacks nothing,
+  and at most 45 % of the form's width instead when that keeps more rows
+  on their lines. When a stacked row's value does not show whole beside
+  the row's buttons, every stacked row has its buttons on its label's
+  line (`forms::RowLayout::ButtonsAbove`), the controls across the rows'
+  whole width. No value is elided; a label only where the row itself is
+  narrower, its whole text first in its tooltip. `relayout()` lays the
+  rows out again after a leading row's control changed its choices. The
   rules' warnings under the fields are sentences (`forms::sentence`).
 - **Edits:** each is one `configure` with one value
   (`{"cmd": "configure", "values": {"Width": 3}}`): a field on Enter or
@@ -18759,7 +18897,11 @@ words and the layout: [ui-conventions.md](../docs/ui-conventions.md),
   `isPublished`); the group at the top of the table is **Published**. The
   column comes right after Name (moved in the header, its logical index
   kept), its header the yellow favorite star with the tooltip *Published:
-  on the design's form and listed first*. The Published section stays
+  on the design's form and listed first. Other designs do not see it.*
+  (mitcad#5678; a user parameter's ★ box: *Published: on the design's
+  form (Form tab, Published Parameters card). Other designs do not see
+  it.*; the Strict header and box say both states: *refuse a value below
+  Min or above Max. Off: such a value is set to Min or Max.*). The Published section stays
   folded as the user folded it, per design, for the session (logged
   `Parameters section Published expanded|collapsed`).
 - **Form Properties…** (`forms/FormPropertiesDialog.*`,

@@ -525,7 +525,7 @@ ui_expect_new "Drawing hint: Click a straight edge for its length, or the edges,
 # views, and on the front view away from its edges.
 ui_mark
 ui_step "the empty sheet"                  sheet_click 120 220
-ui_expect_new "Message band: hint Click on a view." "off the views: a hint"
+ui_expect_new "Message band: hint Click on a view, or on a line or a circle drawn on the sheet." "off the views: a hint"
 ui_step "the front view, off its edges"    sheet_click 100 128
 ui_expect_new "Drawing pick: nothing at" "nothing picked on the view"
 ui_expect_new "Message band: hint Nothing to pick there: " "a missed pick: a hint"
@@ -963,6 +963,8 @@ ui_step "Export…"                          ui_click_logged "Drawing Export"
 ui_step "PDF… (Down, Enter)"               ui_key Down Return
 ui_step "type the path, Enter"             ui_type_path "Export Drawing" "$WORK/drawing.pdf"
 ui_focus_main
+# The design's only drawing suggests the design's file name (mitcad#5484).
+ui_expect_new "Export Drawing suggests block.pdf" "the design's file name suggested"
 ui_expect_new "Exported $WORK/drawing.pdf: drawing Drawing1, 1 sheets" "the PDF written" 30
 [ "$(head -c 8 "$WORK/drawing.pdf")" = "%PDF-1.4" ] || ui_fail "no PDF file"
 grep -aq "/Type /Page " "$WORK/drawing.pdf" || ui_fail "the PDF has no page"
@@ -1185,6 +1187,7 @@ ui_step "Export…"                          ui_click_logged "Drawing Export"
 ui_step "SVG… (Down, Down, Enter)"         ui_key Down Down Return
 ui_step "type the path, Enter"             ui_type_path "Export Drawing" "$WORK/assembly.svg"
 ui_focus_main
+ui_expect_new "Export Drawing suggests assembly.svg" "the design's file name suggested (mitcad#5484)"
 ui_expect_new "Exported $WORK/assembly.svg: drawing Drawing1, 1 sheets" "the SVG written" 30
 grep -q "BILL OF MATERIALS" "$WORK/assembly.svg" || ui_fail "the SVG has no parts list"
 grep -q "Component2" "$WORK/assembly.svg" || ui_fail "the SVG's parts list has no Component2"
@@ -1406,6 +1409,7 @@ ui_step "Export…"                          ui_click_logged "Drawing Export"
 ui_step "DXF… (Down, Enter)"               ui_key Down Return
 ui_step "type the path, Enter"             ui_type_path "Export Cut Sheet" "$WORK/parts.dxf"
 ui_focus_main
+ui_expect_new "Export Cut Sheet suggests plates.dxf" "the design's file name suggested (mitcad#5484)"
 ui_expect_new "Exported $WORK/parts.dxf: cut sheet CutSheet1, 2 parts" "the DXF written" 30
 grep -q "CUT_OUTER" "$WORK/parts.dxf" || ui_fail "the DXF has no layer CUT_OUTER"
 grep -q "CIRCLE" "$WORK/parts.dxf" || ui_fail "the DXF has no circle (the disk)"

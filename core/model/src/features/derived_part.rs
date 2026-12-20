@@ -724,6 +724,12 @@ fn shared_mitre_tilt<K: Kernel>(
 impl<K: Kernel> Evaluate<K> for DerivedPartDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let source = ctx.source(self.source)?;
+        // A section of a sketch of the design (mitcad#5762): its sketch and
+        // region still there, read so that the part follows the sketch.
+        if let Some(section) = &source.section {
+            crate::build::sketch_section::check_section(ctx, section)
+                .map_err(|e| format!("{}: {e}", source.label()))?;
+        }
         let meta = match &source.build {
             Some(build) => BuildMeta::read(build)?,
             None => BuildMeta::default(),

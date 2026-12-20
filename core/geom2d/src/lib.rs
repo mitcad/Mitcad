@@ -22,6 +22,10 @@ pub mod offset;
 #[cfg(test)]
 mod offset_sharp_round_4016_tests;
 
+// Polylines of lines and arcs by bulges with widths: pieces, offsets,
+// fillets and chamfers at vertices, ends moved (mitcad#4742).
+pub mod bulge;
+
 /// A refusal in words, with the detail for agents and the log (the
 /// model's feature error text, as the sketch's refusals are).
 #[doc(hidden)]

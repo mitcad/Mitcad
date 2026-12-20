@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! `model_export`'s plan (mitcad#689, mitcad#4333): the model command a
+//! `model_export`'s plan (mitcad#689, mitcad#4333, mitcad#5131): the model command a
 //! `model_export` call runs to write `path`, the same in the headless and
 //! the live server, from the call's arguments and the path alone. The
 //! servers check the path and complete the command for their document
@@ -28,6 +28,59 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
         "step" | "iges" | "brep" | "stl" | "obj" | "3mf" | "usdz" | "urdf" | "dxf" | "pdf" | "svg"
     ) {
         return Err(format!("unknown export format “{format}”"));
+    }
+    // A drawing's 2D drafting (mitcad#5131): DXF of its model space with
+    // its sheets as layouts, or of one of its blocks, in its own DXF
+    // version or one chosen (drafting_export_dxf).
+    if given_field(arguments, "drafting") {
+        if format != "dxf" {
+            return Err("a drawing's 2D drafting is written as DXF".to_owned());
+        }
+        if let Some(key) = [
+            "drawing",
+            "cut_sheet",
+            "labels",
+            "sketch",
+            "flat_pattern",
+            "bodies",
+            "construction",
+            "points",
+        ]
+        .into_iter()
+        .chain(THREE_MF_FIELDS)
+        .chain(BED_FIELDS)
+        .chain(["occurrence", "refinement", "animation", "print_colors"])
+        .chain(URDF_FIELDS)
+        .find(|k| given_field(arguments, k))
+        {
+            return Err(format!("drafting does not take {key}"));
+        }
+        let drawing = string(arguments, "drafting")?;
+        require_extension(path, "dxf")?;
+        let text = path_text(path)?;
+        let mut command = json!({"cmd": "drafting_export_dxf", "path": text, "drawing": drawing});
+        for key in DRAFTING_FIELDS {
+            if given_field(arguments, key) {
+                command[key] = match key {
+                    // Write Block's objects (mitcad#5223): as given;
+                    // drafting_export_dxf reads and checks them.
+                    "handles" | "sheet" | "base" => arguments[key].clone(),
+                    _ => json!(string(arguments, key)?),
+                };
+            }
+        }
+        return Ok(ExportPlan {
+            command,
+            extra: Vec::new(),
+        });
+    }
+    if let Some(key) = DRAFTING_FIELDS
+        .into_iter()
+        .find(|k| given_field(arguments, k))
+    {
+        return Err(format!(
+            "{key} is only accepted with drafting (a drawing's 2D drafting written as DXF)"
+        ));
     }
     // A cut sheet kept in the design (mitcad#853): DXF or SVG of its parts'
     // outlines, their names on the layer LABEL with labels.
@@ -248,10 +301,41 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
     if let Some(bodies) = bodies {
         command["bodies"] = bodies.clone();
     }
+    if shown_bodies_by_default(format, body_export, bodies.is_some(), &given) {
+        command["visible"] = json!(true);
+    }
     for key in given {
         command[key] = arguments[key].clone();
     }
     Ok(ExportPlan { command, extra })
+}
+
+/// Whether a `model_export` writes only the bodies the design shows
+/// (mitcad#5702, GitHub #1788), as File › Export's Visible bodies does
+/// (mitcad#3191): an STL or a 3MF of the bodies (with a slicer's settings
+/// and on the print bed too) with no `bodies` given. `export`'s `visible`
+/// then leaves out the hidden bodies, those of hidden occurrences and,
+/// while something is isolated, what the isolation hides, each body at its
+/// shown placements, and refuses before writing anything when nothing is
+/// shown. Listed `bodies` (`[]` for every body, hidden ones too), the print
+/// plates (`plates`, `plate`) and the placements chosen (`occurrence`,
+/// `occurrences`, `whole`) keep their own scopes; the other formats, the
+/// model's `export` and the CLI keep writing every body.
+fn shown_bodies_by_default(
+    format: &str,
+    body_export: bool,
+    bodies_given: bool,
+    given: &[&str],
+) -> bool {
+    matches!(format, "stl" | "3mf")
+        && body_export
+        && !bodies_given
+        && !given.iter().any(|k| {
+            matches!(
+                *k,
+                "plates" | "plate" | "occurrence" | "occurrences" | "whole"
+            )
+        })
 }
 
 /// The defaults `model_export`'s schema declares for the fields
@@ -316,6 +400,12 @@ const BED_FIELDS: [&str; 6] = [
     "bed_face",
     "spacing",
 ];
+
+/// The `drafting_export_dxf` fields that `model_export` passes on with
+/// `drafting` (mitcad#5131): one of the drawing's blocks alone, and the DXF
+/// version written; Write Block's objects of a space with their sheet and
+/// base point, and the model space alone (mitcad#5223).
+const DRAFTING_FIELDS: [&str; 6] = ["block", "version", "handles", "sheet", "base", "space"];
 
 /// A nonempty string field.
 fn string<'a>(value: &'a Value, field: &str) -> Result<&'a str, String> {

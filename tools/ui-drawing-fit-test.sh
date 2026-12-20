@@ -85,8 +85,12 @@ check_layout() {
 
 ui_start_display
 check_layout floating F6
-# Apply a key through the same setting as Keyboard Shortcuts for the Docked run.
+# Apply a key through the same setting as Keyboard Shortcuts for the Docked run:
+# F7, a key no command has: not one of the 2D drafting's toggle keys (F3,
+# F8, F10, F11), which the drawing's sheet takes before the window's
+# shortcuts (DraftSnapToggles, mitcad#5618), and not F9, Send Feedback on a
+# Region's, which a saved Fit on it conflicts with and disables.
 mkdir -p "$XDG_CONFIG_HOME/Mitcad"
-printf '\n[shortcuts]\nview.fit=F8\n' >> "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf"
-check_layout docked F8
+printf '\n[shortcuts]\nview.fit=F7\n' >> "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf"
+check_layout docked F7
 ui_finish "Fit the drawing sheet"

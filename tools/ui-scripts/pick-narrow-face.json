@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "pick-narrow-face.mitcad-ui on Linux (tools/ui-pick-short-edges-test.sh, mitcad#5463): a 60 x 0.5 x 5 mm strip, Box1 (F1, F1.b0), whose top face F1:top is half a millimetre wide, as tools/ui-macos-pick-test.sh makes it."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 0.5, "height": 5, "operation": "new_body"}}
+]

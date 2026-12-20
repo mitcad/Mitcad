@@ -11,7 +11,7 @@ use mitcad_model::{BodyUid, ComponentUid, Document, EdgeName, FaceName, Kernel, 
 
 use crate::geom::{self, mm, mm3};
 use crate::history::{Sig, StoredBody};
-use crate::report::{BodyReport, DeviationPart};
+use crate::report::{BodyReport, DeviationPart, DeviationSide};
 use std::sync::Arc;
 
 // Planar faces for sketch and construction planes, and the planar faces and
@@ -1806,6 +1806,23 @@ fn deviation_in_part(c: &mitcad_model::analysis::Comparison) -> Option<Deviation
     })
 }
 
+/// A comparison's two sides as the report gives them, the replay's then
+/// the file's (mitcad#4992).
+fn deviation_sides(c: &mitcad_model::analysis::Comparison) -> [DeviationSide; 2] {
+    let side = |d: &mitcad_model::analysis::Deviation| DeviationSide {
+        max: d.max,
+        measured: d.samples,
+        points: d.points,
+        every_face: d.every_face,
+        seconds: d.seconds,
+        searched: d.searched,
+        searched_seconds: d.searched_seconds,
+        free_form_seconds: d.free_form_seconds,
+        classified_seconds: d.classified_seconds,
+    };
+    [side(&c.a_to_b), side(&c.b_to_a)]
+}
+
 /// How long the comparison of a body of the same measures as the file's
 /// may take, s: its points only (mitcad#4936).
 const IDENTICAL_COMPARE_SECONDS: f64 = 2.0;
@@ -2000,7 +2017,7 @@ impl TraceCuts {
         ));
         let cut = |x: &K::Shape, y: &K::Shape| -> CutSide {
             if monitor.is_cancelled() {
-                return CutSide::Stopped(self.why_stopped(budget));
+                return CutSide::Stopped(self.why_not_started(budget));
             }
             let result = kernel.interruptible(&monitor, || {
                 kernel.boolean(mitcad_model::BooleanOp::Cut, &[x], y)
@@ -2050,6 +2067,27 @@ impl TraceCuts {
         } else {
             format!(
                 "the cut was stopped after {} s, the trace's time for a body",
+                self.each
+            )
+        }
+    }
+
+    /// Why a body's cut given `budget` seconds was not started: the body's
+    /// first cut ran to the end of that time, or a stop came (its words).
+    /// The second side was told as "stopped after 4 s" too, though it never
+    /// ran: a design's trace read as two cuts of 4 s each where one cut had
+    /// taken the body's time (mitcad#5494).
+    fn why_not_started(&self, budget: f64) -> String {
+        if let Some(words) = self.stop_words() {
+            format!("the cut was not started: {words}")
+        } else if budget < self.each {
+            format!(
+                "the cut was not started: the body's first cut used what was left of the trace's {} s for all bodies",
+                self.all
+            )
+        } else {
+            format!(
+                "the cut was not started: the body's first cut used the trace's {} s for a body",
                 self.each
             )
         }
@@ -2165,6 +2203,7 @@ pub(crate) fn compare_bodies<K: Kernel>(
             volume_difference: None,
             max_deviation: None,
             deviation_in_part: None,
+            deviation_sides: None,
             relative_difference: None,
             file_faces: (sig.faces > 0).then_some(sig.faces),
             mitcad_faces: None,
@@ -2182,8 +2221,15 @@ pub(crate) fn compare_bodies<K: Kernel>(
             report.mitcad_volume = Some(mine.volume);
             report.mitcad_faces = (mine.faces > 0).then_some(mine.faces);
             // (For traces with MITCAD_IMPORT_DUMP: the two bodies, so that
-            // their comparison can be run on them alone, mitcad#5280.)
-            crate::geometric::dump_final_pair(kernel, &report.file, shape, &body.shape);
+            // their comparison can be run on them alone, mitcad#5280; named
+            // by both bodies, mitcad#5505.)
+            crate::geometric::dump_final_pair(
+                kernel,
+                &report.file,
+                &uid.to_string(),
+                shape,
+                &body.shape,
+            );
             // Where the replay's body has fewer faces than the file's: how
             // many of the file's are its splits and slivers, which the replay
             // need not make (mitcad#4832).
@@ -2422,11 +2468,12 @@ fn compare_body<K: Kernel>(
             // four corner faces 0.067 mm off read as within 0.00001 mm,
             // mitcad#4992.)
             report.deviation_in_part = deviation_in_part(&c);
+            report.deviation_sides = Some(deviation_sides(&c));
         }
         // Where each side's farthest sample lies (mitcad#4542: a
         // deviation of whole millimetres on bodies whose volumes
         // agree within 1e-5 is one place to look at), and how much of
-        // each side was measured in what time.
+        // each side was measured in what time, and where that went.
         if crate::tracing() {
             let faces = |every: bool| {
                 if every {
@@ -2435,21 +2482,31 @@ fn compare_body<K: Kernel>(
                     ", not every face"
                 }
             };
+            let spent = |d: &mitcad_model::analysis::Deviation| {
+                format!(
+                    "{:.2} s: {} points searched through every face and edge near them in {:.2} s, free-form faces' searches {:.2} s, whether points lie in faces {:.2} s",
+                    d.seconds,
+                    d.searched,
+                    d.searched_seconds,
+                    d.free_form_seconds,
+                    d.classified_seconds
+                )
+            };
             eprintln!(
-                "import: deviation of {}: the replay's samples {:.4} mm from the file's body at most (at {:?}, {} of {} samples{} in {:.2} s), the file's {:.4} mm from the replay's (at {:?}, {} of {} samples{} in {:.2} s)",
+                "import: deviation of {}: the replay's samples {:.4} mm from the file's body at most (at {:?}, {} of {} samples{} in {}), the file's {:.4} mm from the replay's (at {:?}, {} of {} samples{} in {})",
                 name,
                 c.a_to_b.max,
                 c.a_to_b.at,
                 c.a_to_b.samples,
                 c.a_to_b.points,
                 faces(c.a_to_b.every_face),
-                c.a_to_b.seconds,
+                spent(&c.a_to_b),
                 c.b_to_a.max,
                 c.b_to_a.at,
                 c.b_to_a.samples,
                 c.b_to_a.points,
                 faces(c.b_to_a.every_face),
-                c.b_to_a.seconds
+                spent(&c.b_to_a)
             );
         }
         report.relative_difference = c.relative_difference;
@@ -6052,7 +6109,8 @@ mod trace_cut_tests {
         }
     }
 
-    /// A cut that would run long stops at the time of a body and says so;
+    /// A cut that would run long stops at the time of a body and says so,
+    /// and the body's other cut, not started then, says that (mitcad#5494);
     /// the next body's cut gets what is left of the time for all, and the
     /// one after it none: each says why, and all of them end well within a
     /// second or two.
@@ -6069,7 +6127,7 @@ mod trace_cut_tests {
         let first = cuts.differences(&kernel, &shape("slow"), &shape("slow"), 10);
         assert_eq!(
             first,
-            "material only in the replay not known: the cut was stopped after 0.2 s, the trace's time for a body; only in the file not known: the cut was stopped after 0.2 s, the trace's time for a body"
+            "material only in the replay not known: the cut was stopped after 0.2 s, the trace's time for a body; only in the file not known: the cut was not started: the body's first cut used the trace's 0.2 s for a body"
         );
         let second = cuts.differences(&kernel, &shape("slow"), &shape("file"), 10);
         assert!(
@@ -6132,7 +6190,7 @@ mod trace_cut_tests {
         stopper.join().expect("stopper");
         assert_eq!(
             told,
-            "material only in the replay not known: the cut was stopped: the process is low on memory; only in the file not known: the cut was stopped: the process is low on memory"
+            "material only in the replay not known: the cut was stopped: the process is low on memory; only in the file not known: the cut was not started: the process is low on memory"
         );
         // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the slow cut's 30 s.
         assert!(begun.elapsed().as_secs_f64() < 3.0);
@@ -6167,7 +6225,7 @@ mod trace_cut_tests {
         let mut timed = TraceCuts::with_limits(stops(), 0.2, 1.0);
         assert_eq!(
             timed.differences(&kernel, &shape("slow"), &shape("slow"), 10),
-            "material only in the replay not known: the cut was stopped after 0.2 s, the trace's time for a body; only in the file not known: the cut was stopped after 0.2 s, the trace's time for a body"
+            "material only in the replay not known: the cut was stopped after 0.2 s, the trace's time for a body; only in the file not known: the cut was not started: the body's first cut used the trace's 0.2 s for a body"
         );
         // The memory's stop comes while the first cut runs (cancelled
         // without a reason, as the import's memory guard does it).
@@ -6180,11 +6238,11 @@ mod trace_cut_tests {
         let begun = Instant::now();
         let told = cuts.differences(&kernel, &shape("slow"), &shape("slow"), 10);
         stopper.join().expect("stopper");
-        let words = "the cut was stopped: the memory in use reached 60 % of the import's limit (2.5 GiB of 4.0 GiB)";
+        let words = "the memory in use reached 60 % of the import's limit (2.5 GiB of 4.0 GiB)";
         assert_eq!(
             told,
             format!(
-                "material only in the replay not known: {words}; only in the file not known: {words}"
+                "material only in the replay not known: the cut was stopped: {words}; only in the file not known: the cut was not started: {words}"
             )
         );
         assert!(!told.contains("the import was stopped"), "{told}");
@@ -6383,6 +6441,45 @@ mod deviation_part_tests {
             ..report
         };
         assert!(serde_json::to_value(&measured).unwrap()["deviation_in_part"].is_null());
+    }
+
+    /// Each side's points and where their time went, the replay's first.
+    #[test]
+    fn each_sides_points_and_time_are_reported() {
+        let compared = Comparison {
+            a_to_b: Deviation {
+                max: 0.067,
+                searched: 12,
+                searched_seconds: 0.5,
+                free_form_seconds: 0.25,
+                classified_seconds: 0.75,
+                seconds: 1.5,
+                ..side(600, 600, true)
+            },
+            b_to_a: Deviation {
+                max: 0.0625,
+                ..side(650, 650, true)
+            },
+            complete: true,
+            ..Comparison::default()
+        };
+        let sides = deviation_sides(&compared);
+        assert_eq!((sides[0].measured, sides[0].points), (600, 600));
+        assert_eq!((sides[0].searched, sides[0].seconds), (12, 1.5));
+        assert_eq!(sides[1].max, 0.0625);
+        let report = BodyReport {
+            file: "Body1".to_owned(),
+            max_deviation: Some(0.067),
+            deviation_sides: Some(sides),
+            ..BodyReport::default()
+        };
+        let json = serde_json::to_value(&report).unwrap();
+        assert_eq!(json["deviation_sides"][0]["searched_seconds"], 0.5);
+        assert_eq!(json["deviation_sides"][0]["free_form_seconds"], 0.25);
+        assert_eq!(json["deviation_sides"][0]["classified_seconds"], 0.75);
+        assert_eq!(json["deviation_sides"][1]["measured"], 650);
+        assert_eq!(json["deviation_sides"][1]["every_face"], true);
+        assert!(serde_json::to_value(BodyReport::default()).unwrap()["deviation_sides"].is_null());
     }
 
     /// Bodies of more than COMPARE_FACES faces are measured only where

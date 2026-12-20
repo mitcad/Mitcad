@@ -11,7 +11,9 @@
 # history are counted too: only full replays (the report's replay kept, its
 # `replay_result` matching), the replays the stored bodies replace apart
 # (mitcad#3429). The test fails when an import ends
-# without a report otherwise (a crash), or when fewer parts pass than the
+# without a report otherwise (a crash; each such part is named with the
+# import's exit and the end of its errors; a report counts only when the
+# import wrote it into the file emptied before it), or when fewer parts pass than the
 # share MITCAD_SLDPRT_MIN_PASS (0 to 1; 0 when unset). Skipped without the
 # corpus. A part whose file holds the same bytes as another's is imported
 # once and counted with that one's outcome (mitcad#4853). A part of 120 s
@@ -19,7 +21,13 @@
 # slow item with the steps of its translation (mitcad#2930), and where the
 # builds of its bodies of 100 stored faces or more went (mitcad#4954). The
 # features are counted by kind: read, translated and how they came in
-# (mitcad#2930).
+# (mitcad#2930). Each part's parametric sketches of those read are listed,
+# and each sketch of a replayed history that did not come in parametric
+# with the replay's notes of it, so that two runs' logs name the parts whose
+# counts moved (mitcad#5581). The extrusions whose file lists their regions
+# are counted by what the replay made of the list (taken, taken with the
+# regions the stored bodies show emptied besides, or not taken), and each
+# not taken is listed with why (mitcad#5733).
 #
 #   cmake -DCLI=<mitcad-cli> -DWORK=<dir> [-DRUNNER=<mitcad_run_parallel>]
 #         [-DSHARD=<k> -DSHARDS=<n>] [-DSIZE=small|large -DLARGE=<bytes>]
@@ -93,7 +101,12 @@ endfunction()
 function(check_part part id)
   set(report "${WORK}/${id}.json")
   was_slow("${id}" traced)
-  string(TIMESTAMP started "%s")
+  # The report of this run is the one the import writes into the file
+  # emptied here; an earlier run's never counts. (Not by comparing the
+  # report's time with the start's in whole seconds: a fast import that
+  # began late in one second and wrote its report before the next one was
+  # taken for an earlier run's and counted without a report.)
+  file(WRITE "${report}" "")
   if(traced)
     execute_process(
       COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1
@@ -112,29 +125,55 @@ function(check_part part id)
     message("== ${id}: ${over_limit}")
     return()
   endif()
+  # A report of this run: the file written again, a JSON report with its
+  # verdict (`pass`).
+  set(fresh FALSE)
+  set(json "")
+  if(EXISTS "${report}")
+    file(READ "${report}" json)
+    if(NOT json STREQUAL "")
+      string(JSON pass_type ERROR_VARIABLE json_error TYPE "${json}" pass)
+      if(NOT json_error)
+        set(fresh TRUE)
+      endif()
+    endif()
+  endif()
   # Slow or not this time, for the next run.
   set(marker "")
-  if(EXISTS "${report}")
-    file(TIMESTAMP "${report}" written_at "%s")
-    if(written_at GREATER_EQUAL started)
-      file(READ "${report}" json)
-      string(JSON seconds ERROR_VARIABLE json_error GET "${json}" seconds)
-      if(NOT json_error AND seconds MATCHES "^([0-9]+)")
-        if(CMAKE_MATCH_1 GREATER_EQUAL slow)
-          set(marker "slow")
-        endif()
+  if(fresh)
+    string(JSON seconds ERROR_VARIABLE json_error GET "${json}" seconds)
+    if(NOT json_error AND seconds MATCHES "^([0-9]+)")
+      if(CMAKE_MATCH_1 GREATER_EQUAL slow)
+        set(marker "slow")
       endif()
     endif()
   endif()
   file(WRITE "${WORK}/${id}.slow" "${marker}")
   set(outcome "no report")
-  # A report of this run (one of an earlier run is older).
-  set(written 0)
-  if(EXISTS "${report}")
-    file(TIMESTAMP "${report}" written "%s")
+  if(NOT fresh)
+    # Why, for the summary (the part's file name and stem replaced, as in a
+    # slow part's trace): the import's exit and the end of its errors.
+    if(traced AND EXISTS "${WORK}/${id}.trace.log")
+      file(READ "${WORK}/${id}.trace.log" err)
+    endif()
+    get_filename_component(file_name "${part}" NAME)
+    get_filename_component(stem "${part}" NAME_WE)
+    string(REPLACE "${file_name}" "<part>" err "${err}")
+    if(NOT stem STREQUAL "")
+      string(REPLACE "${stem}" "<part>" err "${err}")
+    endif()
+    string(STRIP "${err}" err)
+    string(LENGTH "${err}" err_length)
+    if(err_length GREATER 600)
+      math(EXPR err_from "${err_length} - 600")
+      string(SUBSTRING "${err}" ${err_from} -1 err)
+    endif()
+    string(REPLACE "\r" "" err "${err}")
+    string(REPLACE "\n" " | " err "${err}")
+    string(REPLACE ";" "," err "${err}")
+    file(WRITE "${WORK}/${id}.why" "the import ended with ${status}, no report written; its errors' end: ${err}")
   endif()
-  if(written GREATER_EQUAL started)
-    file(READ "${report}" json)
+  if(fresh)
     # Its feature history: replayed only when the replay was kept, a full
     # one (`replay_result` matching); a replay the stored bodies replace
     # is counted apart, never as replayed (mitcad#3429).
@@ -289,6 +328,7 @@ math(EXPR last "${count} - 1")
 foreach(id IN LISTS ids)
   file(WRITE "${WORK}/${id}.outcome" "no report")
   file(WRITE "${WORK}/${id}.replay" "not replayed")
+  file(WRITE "${WORK}/${id}.why" "")
 endforeach()
 # (A slow part's trace of this run is no older than this.)
 string(TIMESTAMP run_started "%s")
@@ -352,6 +392,16 @@ foreach(id IN LISTS ids)
   elseif(outcome STREQUAL "no report")
     math(EXPR no_report "${no_report} + ${n}")
     math(EXPR no_report_imports "${no_report_imports} + 1")
+    # Which part, and why (the child's note; none when the child itself
+    # ended before writing its outcome).
+    set(why "")
+    if(EXISTS "${WORK}/${id}.why")
+      file(READ "${WORK}/${id}.why" why)
+    endif()
+    if(why STREQUAL "")
+      set(why "its child ended without an outcome")
+    endif()
+    message("sldprt corpus: part ${id} ended without a report: ${why}")
   endif()
   string(MAKE_C_IDENTIFIER "${outcome}" key)
   if(NOT DEFINED kind_${key})
@@ -418,12 +468,12 @@ foreach(id IN LISTS ids)
           continue()
         endif()
         foreach(o IN LISTS feature_outcomes)
-          string(JSON count ERROR_VARIABLE none GET "${by_kind}" "${kind}" "${o}")
-          if(count MATCHES "^[0-9]+$")
+          string(JSON feature_count ERROR_VARIABLE none GET "${by_kind}" "${kind}" "${o}")
+          if(feature_count MATCHES "^[0-9]+$")
             string(MAKE_C_IDENTIFIER "${o}" okey)
-            math(EXPR kind_${okey}_${key} "${kind_${okey}_${key}} + ${count} * ${n}")
+            math(EXPR kind_${okey}_${key} "${kind_${okey}_${key}} + ${feature_count} * ${n}")
             if(o STREQUAL "parametric" AND replay STREQUAL "replayed")
-              math(EXPR kind_whole_${key} "${kind_whole_${key}} + ${count} * ${n}")
+              math(EXPR kind_whole_${key} "${kind_whole_${key}} + ${feature_count} * ${n}")
             endif()
           endif()
         endforeach()
@@ -438,6 +488,144 @@ foreach(kind IN LISTS feature_kinds)
   math(EXPR not_replayed "${kind_read_${key}} - ${replayed_items}")
   message("sldprt corpus: features of kind ${kind}: ${kind_read_${key}} read, ${kind_translated_${key}} translated, ${kind_parametric_${key}} parametric (${kind_whole_${key}} in parts replayed), ${kind_partial_${key}} partial, ${kind_fallback_${key}} fallback, ${kind_skipped_${key}} skipped, ${kind_no_item_${key}} without an item, ${not_replayed} in parts whose history was not replayed")
 endforeach()
+# Each part's sketches (mitcad#5581), so that a change of the counts above
+# is traced to its parts by comparing two runs' logs, without a run of its
+# own: the parts whose histories hold sketches, each as its content's id
+# with its parametric sketches of those read (`-` where its history was not
+# replayed, `xN` where N parts hold its file), twenty to a line; then each
+# sketch of a replayed history that did not come in parametric, by its
+# place in the history (not its name), with its outcome and the replay's
+# notes of it (its line in the report's replay text after `->`; the part's
+# file name and stem replaced, as in a slow part's trace).
+set(sketch_parts "")
+set(sketch_lines "")
+# The extrusions by the regions the file lists (mitcad#5733), from their
+# notes in the replay's text: taken as the file lists them, taken with the
+# regions the stored bodies show emptied besides, and not taken (chosen by
+# the stored bodies), each of these with its part, its place in the
+# history and why; once per content.
+set(listed_taken 0)
+set(listed_rest 0)
+set(listed_not 0)
+set(listed_lines "")
+foreach(i RANGE ${last})
+  list(GET ids ${i} id)
+  list(GET parts ${i} part)
+  if(NOT EXISTS "${WORK}/${id}.json")
+    continue()
+  endif()
+  file(READ "${WORK}/${id}.outcome" outcome)
+  if(outcome STREQUAL "no report" OR outcome STREQUAL over_limit)
+    continue()
+  endif()
+  file(READ "${WORK}/${id}.json" json)
+  string(JSON read ERROR_VARIABLE none GET "${json}" history counts sketch read)
+  if(NOT read MATCHES "^[1-9][0-9]*$")
+    continue()
+  endif()
+  string(JSON by_kind ERROR_VARIABLE no_by_kind GET "${json}" history by_kind)
+  if(no_by_kind)
+    set(parametric "-")
+  else()
+    string(JSON parametric ERROR_VARIABLE none GET "${json}" history by_kind sketch parametric)
+    if(NOT parametric MATCHES "^[0-9]+$")
+      set(parametric 0)
+    endif()
+  endif()
+  set(entry "${id} ${parametric}/${read}")
+  if(copies_${id} GREATER 1)
+    string(APPEND entry " x${copies_${id}}")
+  endif()
+  list(APPEND sketch_parts "${entry}")
+  # Its sketches that did not come in parametric.
+  string(JSON n ERROR_VARIABLE no_items LENGTH "${json}" history replay items)
+  if(no_items OR NOT n GREATER 0)
+    continue()
+  endif()
+  string(JSON text ERROR_VARIABLE no_text GET "${json}" history replay text)
+  if(no_text)
+    set(text "")
+  endif()
+  get_filename_component(file_name "${part}" NAME)
+  get_filename_component(stem "${part}" NAME_WE)
+  string(REPLACE "${file_name}" "<part>" text "${text}")
+  if(NOT stem STREQUAL "")
+    string(REPLACE "${stem}" "<part>" text "${text}")
+  endif()
+  # (One list item a line.)
+  string(REPLACE "\r" "" text "${text}")
+  string(REPLACE ";" "," text "${text}")
+  string(REPLACE "[" "(" text "${text}")
+  string(REPLACE "]" ")" text "${text}")
+  string(REPLACE "\\" "/" text "${text}")
+  string(REPLACE "\n" ";" text_lines "${text}")
+  foreach(line IN LISTS text_lines)
+    if(line MATCHES "the regions the file lists and those the stored bodies show it emptied")
+      math(EXPR listed_rest "${listed_rest} + 1")
+    elseif(line MATCHES "^ *([0-9]+) .*the regions the file lists are not taken: (.*)$")
+      math(EXPR listed_not "${listed_not} + 1")
+      string(SUBSTRING "${CMAKE_MATCH_2}" 0 400 why)
+      list(APPEND listed_lines
+           "sldprt corpus: part ${id}: item #${CMAKE_MATCH_1}: the regions the file lists are not taken: ${why}")
+    elseif(line MATCHES "the regions the file lists")
+      math(EXPR listed_taken "${listed_taken} + 1")
+    endif()
+  endforeach()
+  math(EXPR last_item "${n} - 1")
+  foreach(k RANGE ${last_item})
+    string(JSON type ERROR_VARIABLE none GET "${json}" history replay items ${k} type)
+    string(JSON result ERROR_VARIABLE none GET "${json}" history replay items ${k} outcome)
+    if(NOT type STREQUAL "Sketch" OR result STREQUAL "parametric")
+      continue()
+    endif()
+    string(JSON index ERROR_VARIABLE none GET "${json}" history replay items ${k} index)
+    set(notes "")
+    foreach(line IN LISTS text_lines)
+      if(line MATCHES "^ *${index} " AND line MATCHES " -> (.*)$")
+        string(SUBSTRING "${CMAKE_MATCH_1}" 0 400 notes)
+        break()
+      endif()
+    endforeach()
+    list(APPEND sketch_lines "sldprt corpus: part ${id}: sketch #${index} ${result}: ${notes}")
+  endforeach()
+endforeach()
+list(LENGTH sketch_parts sketch_parts_n)
+if(sketch_parts_n GREATER 0)
+  math(EXPR last_entry "${sketch_parts_n} - 1")
+  set(row "")
+  foreach(e RANGE ${last_entry})
+    list(GET sketch_parts ${e} entry)
+    list(APPEND row "${entry}")
+    list(LENGTH row row_n)
+    if(row_n EQUAL 20 OR e EQUAL last_entry)
+      list(JOIN row ", " row)
+      message("sldprt corpus: sketches by part (parametric/read): ${row}")
+      set(row "")
+    endif()
+  endforeach()
+endif()
+foreach(line IN LISTS sketch_lines)
+  message("${line}")
+endforeach()
+math(EXPR listed_all "${listed_taken} + ${listed_rest} + ${listed_not}")
+set(listed_census "sldprt corpus: extrusions whose file lists their regions, checked against the stored bodies: ${listed_all}: ${listed_taken} take the regions the file lists, ${listed_rest} those and the regions the stored bodies show they emptied, ${listed_not} are chosen by the stored bodies (the list not taken)")
+message("${listed_census}")
+foreach(line IN LISTS listed_lines)
+  message("${line}")
+endforeach()
+# The same lines kept in the work folder, one file per shard (mitcad#5769):
+# a check keeps no lines of a passing test, so the census summed over the
+# shards is read from these files after the check.
+set(census_name "listed-census")
+if(DEFINED SIZE AND DEFINED LARGE)
+  string(APPEND census_name "-${SIZE}")
+endif()
+if(DEFINED SHARD AND DEFINED SHARDS AND SHARDS GREATER 1)
+  string(APPEND census_name "-${SHARD}-of-${SHARDS}")
+endif()
+string(TIMESTAMP census_at "%Y-%m-%dT%H:%M:%SZ" UTC)
+list(JOIN listed_lines "\n" listed_text)
+file(WRITE "${WORK}/${census_name}.txt" "${census_at}\n${listed_census}\n${listed_text}\n")
 # Where a slow part's time went (mitcad#5048), from its report of this run:
 # a part of `slow` seconds or more (the time an idle node is asked to
 # import a part in) prints its steps' times (`step_seconds`: its stored

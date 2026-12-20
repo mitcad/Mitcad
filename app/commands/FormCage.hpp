@@ -135,12 +135,13 @@ enum class Action {
   Symmetry,
   FillHole, // mitcad#1941
   Bridge,
+  Transform, // mitcad#5529: turned and moved at once
 };
 QString actionKey(Action action); // "move", "rotate", ...: the choice's values
 std::optional<Action> actionOf(const QString& key);
 // The kind of element an edit takes, when it takes one kind only (Extrude:
 // faces, Insert Edge Loop, Fill Hole, Bridge: edges); none when the Select choice says
-// (Move, Rotate, Scale: any; Crease, Uncrease: edges or vertices) or the
+// (Transform, Move, Rotate, Scale: any; Crease, Uncrease: edges or vertices) or the
 // edit takes none (Symmetry).
 std::optional<Kind> onlyKind(Action action);
 // Whether the edit takes picks of `kind`.
@@ -152,7 +153,10 @@ QString stepName(Action action);
 // An edit's values, in millimetres and radians.
 struct Edit {
   Action action = Action::Move;
-  Point move{};      // Move: along x, y and z
+  Point move{};      // Move and Transform: along x, y and z
+  // Transform (mitcad#5529): about the axes x, then y, then z through the
+  // picks' middle, before the move.
+  Point turn{};
   int axis = 2;      // Rotate: about x (0), y (1) or z (2) through the picks' middle
   double angle = 0;  // Rotate
   double factor = 1; // Scale: every axis, about the picks' middle

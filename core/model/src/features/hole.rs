@@ -68,14 +68,20 @@ pub const DEFAULT_TIP_ANGLE: f64 = 118.0 * std::f64::consts::PI / 180.0;
 /// (mitcad#436). Such a thread leaves no piece of the wall, or only pieces
 /// outside its part (mitcad#628). Also a wall with a thread undercut's
 /// recess, modelled or cosmetic (mitcad#3137), which takes the wall's end or
-/// splits it. The hole makes the wall and threads it in one step, so no
-/// body before the hole has it; the threads query measures the thread on
-/// this.
+/// splits it. Also a wall with a cosmetic tapering taper pipe thread
+/// (mitcad#5137), whose cone takes the wall along the thread's part. The
+/// hole makes the wall and threads it in one step, so no body before the
+/// hole has it; the threads query measures the thread on this.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThreadedWall {
     pub body: BodyUid,
     pub wall: FaceName,
     pub cylinder: Cylinder,
+    /// The hole's start is the high end of the cylinder's axis (the axis
+    /// points out of the material), where the thread's part is measured
+    /// from and a taper pipe thread starts (mitcad#5137).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub start_high: bool,
 }
 
 /// Where the holes are.
@@ -2091,13 +2097,20 @@ fn planar_slot_ends(
 
 impl HoleDef {
     /// The holes' tool at `positions`, sized against `participants`, its
-    /// faces named after `feature`.
+    /// faces named after `feature`. `factor`: what the diameters are
+    /// multiplied by (a Size per Step's copy, mitcad#5626; 1 for the
+    /// feature itself): the hole's, a counterbore's, countersink's or
+    /// counterdrill's, a press fit's nominal diameter (its interference
+    /// its own), a nut pocket's across the flats (its depth its own), and
+    /// a thread's major diameter, which takes the size of its series at
+    /// or below it ([`scaled_thread`], mitcad#5645).
     fn hole_tool<'a, K: Kernel>(
         &'a self,
         ctx: &mut EvalContext<'_, K>,
         feature: FeatureUid,
         positions: &[Axis],
         participants: &[(BodyUid, K::Shape)],
+        factor: f64,
     ) -> Result<HoleTool<'a, K::Shape>, String> {
         let picked_bore = match (&self.kind, &self.placement) {
             (HoleKind::NutPocket { existing: true, .. }, HolePlacement::At { at }) => {
@@ -2111,31 +2124,41 @@ impl HoleDef {
             }
             _ => None,
         };
-        // The size: the table's, or a custom thread's (mitcad#893).
+        // The size: the table's, or a custom thread's (mitcad#893). A
+        // scaled copy's (mitcad#5645): the size of the thread's series at or
+        // below its major diameter times the factor, a custom thread's
+        // major diameter times it at its pitch.
         let thread = match &self.thread {
             Some(thread) => {
                 let data = size_of(ctx, &thread.size(), thread.custom.as_ref(), Some(true))?;
+                let data = if (factor - 1.0).abs() <= f64::EPSILON {
+                    data
+                } else {
+                    scaled_thread(thread, &data, factor)?
+                };
                 Some((thread, data))
             }
             None => None,
         };
         // A tapering taper pipe thread's hole is drilled at its diameter,
         // the tap drill (mitcad#733); another's bore is the size's minor
-        // diameter.
+        // diameter. A nut pocket on an existing hole takes its rim's
+        // diameter (a scaled copy's times the factor, as the copy of that
+        // hole is scaled).
         let diameter = match (&thread, picked_bore) {
-            (_, Some(seat)) => seat.diameter,
+            (_, Some(seat)) => seat.diameter * factor,
             (Some((t, data)), _) if !t.tapers() => data.minor,
-            _ => ctx.positive(self.diameter)?,
+            _ => ctx.positive(self.diameter)? * factor,
         };
         let mut slot_ends = Vec::new();
         let shape = match &self.kind {
             HoleKind::Simple => HoleShape::Simple,
             HoleKind::Counterbore { diameter: d, depth } => HoleShape::Counterbore {
-                diameter: ctx.positive(*d)?,
+                diameter: ctx.positive(*d)? * factor,
                 depth: ctx.positive(*depth)?,
             },
             HoleKind::Countersink { diameter: d, angle } => HoleShape::Countersink {
-                diameter: ctx.positive(*d)?,
+                diameter: ctx.positive(*d)? * factor,
                 angle: ctx.positive(*angle)?,
             },
             HoleKind::Counterdrill {
@@ -2143,7 +2166,7 @@ impl HoleDef {
                 depth,
                 angle,
             } => HoleShape::Counterdrill {
-                diameter: ctx.positive(*d)?,
+                diameter: ctx.positive(*d)? * factor,
                 depth: ctx.positive(*depth)?,
                 angle: ctx.positive(*angle)?,
             },
@@ -2159,7 +2182,9 @@ impl HoleDef {
                 let mut optional = |id: Option<ParamId>| id.map(|id| ctx.param(id)).transpose();
                 let (angle, offset, slot) =
                     (optional(*angle)?, optional(*offset)?, optional(*slot)?);
-                let width = ctx.param(*across_flats)?;
+                // (A scaled copy's across the flats times the factor, its
+                // depth, offset and slot its own: mitcad#5645.)
+                let width = ctx.param(*across_flats)? * factor;
                 let depth = ctx.param(*depth)?;
                 let shape = nut_pocket(width, depth, angle, offset, slot)?;
                 if width <= diameter {
@@ -2299,29 +2324,81 @@ impl HoleDef {
 
     /// The tool of a table pattern's row (mitcad#2691): the holes where
     /// the row's values put them (their sketch solved with them), sized by
-    /// them and moved by `placement`, faces named after `feature`.
+    /// them and moved by `placement`, faces named after `feature`. A Size
+    /// per Step's copy (mitcad#5626): `placement` a rigid motion with the
+    /// uniform `factor` (1 otherwise), which puts the holes' starts and
+    /// multiplies their diameters; their axes keep their unit length.
     fn placed_holes<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
         feature: FeatureUid,
         placement: &Transform,
+        factor: f64,
     ) -> Result<K::Shape, String> {
         let positions: Vec<Axis> = self
             .positions(ctx)?
             .iter()
-            .map(|axis| Axis {
-                origin: placement.apply_point(axis.origin),
-                direction: placement.apply_vector(axis.direction),
+            .map(|axis| {
+                let direction = placement.apply_vector(axis.direction);
+                let length = norm(direction);
+                Axis {
+                    origin: placement.apply_point(axis.origin),
+                    direction: if length > f64::EPSILON {
+                        scale(direction, 1.0 / length)
+                    } else {
+                        direction
+                    },
+                }
             })
             .collect();
         let participants = participant_bodies(ctx, Operation::Cut, &self.participants)?;
         // Objects the original took away are found as it found them.
         let outer = ctx.objects_before.replace(feature);
-        let built = self.hole_tool(ctx, feature, &positions, &participants);
+        let built = self.hole_tool(ctx, feature, &positions, &participants, factor);
         ctx.objects_before = outer;
         Ok(built?.tool)
     }
 }
+
+/// A scaled copy's thread (mitcad#5645): a table thread's size of its
+/// series at or below its major diameter times `factor`
+/// ([`super::thread_table::size_at_most`]), a custom thread's major
+/// diameter times it at its own pitch. Says so in words when no size of
+/// the series is that small.
+fn scaled_thread(
+    thread: &HoleThread,
+    data: &ThreadData,
+    factor: f64,
+) -> Result<ThreadData, String> {
+    scaled_thread_size(thread.standard, thread.custom.as_ref(), data, factor)
+}
+
+/// The size a scaled copy of a thread of `standard` takes (mitcad#5645):
+/// of `data`, its size, the size of its series at or below its major
+/// diameter times `factor`, a custom thread's (`custom`) major diameter
+/// times it at its own pitch, on its basis and named by that size
+/// (`<major>x<pitch>`: a designation given names the original's size).
+/// The threads query lists a scaled copy's thread at this size
+/// (mitcad#5684), as the copy is built. Says so in words when no size of
+/// the series is that small.
+pub fn scaled_thread_size<P>(
+    standard: ThreadStandard,
+    custom: Option<&CustomSize<P>>,
+    data: &ThreadData,
+    factor: f64,
+) -> Result<ThreadData, String> {
+    match custom {
+        Some(custom) if standard == ThreadStandard::Custom => {
+            ThreadData::custom_on(custom.basis, data.major * factor, data.pitch, "")
+        }
+        _ => super::thread_table::size_at_most(data, data.major * factor)
+            .ok_or_else(|| NO_SCALED_THREAD.to_owned()),
+    }
+}
+
+/// Why a scaled copy of a tapped hole has no thread (mitcad#5645).
+const NO_SCALED_THREAD: &str =
+    "its thread has no standard size as small as the scaled copy in the same series";
 
 impl<K: Kernel> Evaluate<K> for HoleDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
@@ -2344,7 +2421,7 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
             diameter,
             sheet_depth,
             thread,
-        } = self.hole_tool(ctx, uid, &positions, &participants)?;
+        } = self.hole_tool(ctx, uid, &positions, &participants, 1.0)?;
         let sheet_body = match participants.as_slice() {
             [(body, shape)] => Some((*body, shape.clone())),
             _ => None,
@@ -2542,6 +2619,8 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
                 whole_faces: false,
             };
             let recessed = spec.undercut.is_some();
+            // A cosmetic tapering thread's cone (mitcad#5137).
+            let coned = !thread.modeled && spec.taper.is_some();
             let cut = ctx
                 .kernel
                 .modeled_thread(shape, &spec)
@@ -2551,20 +2630,26 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
             // where the thread runs, mitcad#628), as they were; and every
             // wall with a recess, modelled thread or cosmetic (mitcad#3137:
             // the recess takes the wall's end, or splits it, and the threads
-            // query measures the thread on the wall as it was).
-            for wall in faces.iter().filter(|_| thread.modeled || recessed) {
+            // query measures the thread on the wall as it was), or with a
+            // cosmetic tapering thread's cone, which takes the wall along
+            // the thread's part (mitcad#5137).
+            for wall in faces.iter().filter(|_| thread.modeled || recessed || coned) {
                 let Ok(cylinder) = ctx.kernel.face_cylinder(shape, wall) else {
                     continue;
                 };
                 let crest_off = thread.modeled
                     && (data.minor / 2.0 + radial_clearance - cylinder.radius).abs()
                         > super::thread::CREST_ON_FACE;
-                if recessed || crest_off || ctx.kernel.count_faces(&cut, wall).is_ok_and(|n| n == 0)
+                if recessed
+                    || coned
+                    || crest_off
+                    || ctx.kernel.count_faces(&cut, wall).is_ok_and(|n| n == 0)
                 {
                     threaded.push(ThreadedWall {
                         body: *body,
                         wall: wall.clone(),
                         cylinder,
+                        start_high,
                     });
                 }
             }
@@ -2586,7 +2671,48 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
         if !ctx.rebuild_tools || self.cut_scope.is_some() || !placement.is_rigid() {
             return None;
         }
-        Some(self.placed_holes(ctx, feature, placement))
+        Some(self.placed_holes(ctx, feature, placement, 1.0))
+    }
+
+    /// The holes' starts on their face, their middle (mitcad#5626): a Size
+    /// per Step scales the copies about it (holes with a cut scope too,
+    /// mitcad#5645: their starts are in their component's coordinates, as
+    /// the pattern's copies are).
+    fn scale_anchor(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        _feature: FeatureUid,
+    ) -> Option<Result<[f64; 3], String>> {
+        Some(self.positions(ctx).and_then(|positions| {
+            if positions.is_empty() {
+                return Err("the hole has no position".to_owned());
+            }
+            let n = positions.len() as f64;
+            let sum = positions
+                .iter()
+                .fold([0.0; 3], |sum, axis| add(sum, axis.origin));
+            Ok(scale(sum, 1.0 / n))
+        }))
+    }
+
+    /// A Size per Step's copy (mitcad#5626): the holes built again with
+    /// their starts where `placement` puts them (on the face, as the copy
+    /// is scaled about their start), their depth and extent their own and
+    /// their diameters, a counterbore's, countersink's or counterdrill's
+    /// too, times `factor`. So are tapped holes (their thread the size of
+    /// its series at or below the scaled one), press fits (their
+    /// interference their own), nut pockets (their across the flats
+    /// scaled, their depth their own) and holes with a cut scope, sized by
+    /// the bodies of their component the pattern's copies cut
+    /// (mitcad#5645): a hole through the plate stays through.
+    fn scaled_tool(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        placement: &Transform,
+        factor: f64,
+    ) -> Option<Result<K::Shape, String>> {
+        Some(self.placed_holes(ctx, feature, placement, factor))
     }
 }
 

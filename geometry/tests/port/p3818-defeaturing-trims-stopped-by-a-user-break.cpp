@@ -10,8 +10,12 @@
 // smaller than half the thickness: a strip 0.01 high of each side face is
 // left between the two roundings. Those six strips removed by OCCT's
 // defeaturing, as MitCad's 0.1 % smaller retry removes the strips it
-// leaves, with a progress indicator that asks for a break once kBreakAt
-// seconds have passed. The defeaturing grows the faces round the strips,
+// leaves, with the bottom's two straight roundings (so that the corner
+// roundings next to them are grown all the way round: with port patch 4956
+// the strips alone come away in a few seconds, the corner roundings grown
+// across the strips only), with a progress indicator that asks for a break
+// once kBreakAt seconds have passed (the removal took 55 s in the OCCT lab
+// without a break). The defeaturing grows the faces round the strips,
 // the 9.99 rounding's corners among them (spindle tori), and trims each by
 // a general fuse: before the patch without the range, so no break was asked
 // for up to 81 s while one face was trimmed, and the defeaturing returned
@@ -28,6 +32,7 @@
 #include <mutex>
 #include <vector>
 
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -146,6 +151,18 @@ NCollection_List<TopoDS_Shape> strips_of(const TopoDS_Shape& shape) {
   return strips;
 }
 
+// The straight roundings of radius r of `shape` (cylinders of that radius).
+NCollection_List<TopoDS_Shape> straight_roundings_of(const TopoDS_Shape& shape, double r) {
+  NCollection_List<TopoDS_Shape> roundings;
+  for (TopExp_Explorer ex(shape, TopAbs_FACE); ex.More(); ex.Next()) {
+    BRepAdaptor_Surface surface(TopoDS::Face(ex.Current()));
+    if (surface.GetType() == GeomAbs_Cylinder && std::abs(surface.Cylinder().Radius() - r) < 1.0e-9) {
+      roundings.Append(ex.Current());
+    }
+  }
+  return roundings;
+}
+
 void test_strips_removal_stopped_by_a_break() {
   const TopoDS_Shape body = wedge(120.0, 10.0);
   const auto at_height = [](double z) {
@@ -165,12 +182,15 @@ void test_strips_removal_stopped_by_a_break() {
   std::printf("the wedge's top rounded with 10, its bottom with 9.99: %d faces, %d strips\n",
               port::count_of(smaller, TopAbs_FACE), strips.Extent());
   CHECK(strips.Extent() == 6);
-  if (strips.Extent() != 6) {
+  const NCollection_List<TopoDS_Shape> bottom = straight_roundings_of(smaller, 9.99);
+  CHECK(bottom.Extent() == 2);
+  if (strips.Extent() != 6 || bottom.Extent() != 2) {
     return;
   }
   BRepAlgoAPI_Defeaturing defeaturing;
   defeaturing.SetShape(smaller);
   defeaturing.AddFacesToRemove(strips);
+  defeaturing.AddFacesToRemove(bottom);
   defeaturing.SetRunParallel(false);
   defeaturing.SetToFillHistory(false);
   const occ::handle<BreakAfter> breaker = new BreakAfter(kBreakAt);

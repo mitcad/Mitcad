@@ -61,6 +61,10 @@
 
 #include "../browser/BrowserController.hpp"
 #include "../browser/DocumentSnapshot.hpp"
+#include "../drawings/DraftXrefReport.hpp"
+// Recover of a damaged DXF or DWG file (mitcad#5229).
+#include "../drawings/DraftRecoverReport.hpp"
+#include "../drawings/DrawingWorkspace.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
@@ -154,6 +158,23 @@ void showDone(DocumentHost& host, const QString& done, const QStringList& warnin
   host.showStatus(QObject::tr("%1 %n warning(s): %2", nullptr, static_cast<int>(warnings.size()))
                       .arg(done, warnings.first()),
                   NoticeLevel::Warning);
+}
+
+// The log's line of a drawing's regions whose body MitCad cannot read
+// (mitcad#5317), with their handles; empty when every region was read.
+QString unreadRegionsLog(const QString& name, const QJsonObject& answer) {
+  const QJsonObject unread = answer.value(QStringLiteral("unread_regions")).toObject();
+  QStringList handles;
+  for (const QJsonValue& handle : unread.value(QStringLiteral("handles")).toArray()) {
+    handles << handle.toString();
+  }
+  if (handles.isEmpty()) {
+    return QString();
+  }
+  return QStringLiteral("Opened %1: %2 regions not read, kept as stored and not drawn: %3")
+      .arg(name)
+      .arg(handles.size())
+      .arg(handles.join(QStringLiteral(", ")));
 }
 
 // A result's warnings: its warning notices, or its `warnings` (mitcad#1040).
@@ -368,6 +389,9 @@ void MainWindow::registerFileCommands() {
   svgSketch.tooltip = tr("Brings an SVG drawing into the sketch");
   svgSketch.mode = CommandDef::Mode::Sketch;
   m_registry->add(svgSketch);
+  // The panel both open once the file is chosen (mitcad#5709,
+  // files/MainWindowSvgPlace.cpp).
+  m_registry->add(svgPlacementCommand());
   // Point files and airfoils (mitcad#2232).
   CommandDef pointsDef = def("insert.points", tr("Insert Points"), "insert-points",
                              tr("Brings x y coordinates of a file into a new sketch as a spline or points"),
@@ -388,7 +412,7 @@ void MainWindow::registerFileCommands() {
   // The ASSEMBLE menu's last section, with Insert from Library (mitcad#1778).
   component.keywords = {QStringLiteral("assembly"), QStringLiteral("external"), QStringLiteral("mitcad")};
   m_registry->add(component);
-  CommandDef openDesign = def("insert.open_design", tr("From an Open Design…"), "insert-component",
+  CommandDef openDesign = def("insert.open_design", tr("From an Open Design…"), "insert-open-design",
                               tr("Inserts another open design from its saved file, linked or as a copy"),
                               [this] { insertOpenDesign(); });
   openDesign.keywords = {QStringLiteral("window"), QStringLiteral("tab"), QStringLiteral("assembly"),
@@ -792,6 +816,63 @@ void MainWindow::openPath(const QString& path) {
   openChosenFile(path, replacing, false);
 }
 
+// ---------------------------------------------------------------------------
+// The drafting command line's external references (mitcad#5215)
+
+void MainWindow::connectDraftReferences() {
+  // Open Reference: after the command line's response is handled.
+  connect(m_drawingWorkspace, &drawings::DrawingWorkspace::openReferenceRequested, this, [this](const QString& file) {
+    QTimer::singleShot(0, this, [this, file] { openReferenceFile(file); });
+  });
+  m_drawingWorkspace->setUnsavedDrawingFiles([this] { return unsavedDrawingFiles(); });
+}
+
+QStringList MainWindow::unsavedDrawingFiles() const {
+  QStringList files;
+  if (m_windowManager == nullptr) {
+    return files;
+  }
+  for (MainWindow* window : m_windowManager->windows()) {
+    if (window == nullptr || !window->isModified()) {
+      continue;
+    }
+    // The drawing file a tab was opened from, or saved to.
+    for (const QString& path : {window->m_filePath, window->m_importedFrom}) {
+      const QString suffix = QFileInfo(path).suffix().toLower();
+      if (!path.isEmpty() && (suffix == QStringLiteral("dxf") || suffix == QStringLiteral("dwg"))) {
+        files << QFileInfo(path).absoluteFilePath();
+      }
+    }
+  }
+  return files;
+}
+
+void MainWindow::openReferenceFile(const QString& file) {
+  const QFileInfo info(file);
+  const QString absolute = info.absoluteFilePath();
+  qInfo().noquote() << QStringLiteral("Open Reference: %1").arg(QDir::toNativeSeparators(absolute));
+  if (m_windowManager == nullptr) {
+    showError(tr("%1 cannot be opened in a tab of its own here.").arg(info.fileName()));
+    return;
+  }
+  // A tab opened from the drawing file already comes forward, as a design
+  // open already does.
+  const QString key = info.canonicalFilePath();
+  for (MainWindow* window : m_windowManager->windows()) {
+    if (window != nullptr && !window->m_importedFrom.isEmpty() && !key.isEmpty() &&
+        QFileInfo(window->m_importedFrom).canonicalFilePath() == key) {
+      qInfo().noquote() << QStringLiteral("Open Reference: brought %1 forward").arg(info.fileName());
+      m_windowManager->present(window);
+      return;
+    }
+  }
+  QString error;
+  MainWindow* opened = m_windowManager->openFileBeside(this, absolute, error);
+  if (opened == nullptr && !error.isEmpty()) {
+    showError(tr("Could not open %1:\n%2").arg(info.fileName(), error));
+  }
+}
+
 void MainWindow::openExternalFile(const QString& path) {
   if (deferForNativeCommand([this, path] { openExternalFile(path); })) {
     return;
@@ -828,6 +909,14 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
     qDebug().noquote() << QStringLiteral("Open of %1 started at %2 ms since the epoch")
                               .arg(name)
                               .arg(QDateTime::currentMSecsSinceEpoch());
+    // And how long the window's thread had waited for a processor by
+    // then (mitcad#5495): a test's goal takes off what a loaded machine
+    // gave to other work meanwhile.
+    if (const double waited = processorWaitMs(); waited >= 0.0) {
+      qDebug().noquote() << QStringLiteral("Open of %1 started: the UI thread had waited %2 ms for a processor")
+                                .arg(name)
+                                .arg(qRound64(waited));
+    }
   }
   // A STEP assembly's choice, asked when the user opens it (mitcad#1274).
   QString structure;
@@ -852,10 +941,13 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
   }
   QJsonObject result;
   QString sketch;
+  // A damaged DXF file read with Recover (mitcad#5229): asked for by the
+  // offer after it was refused, or by Recover on the command line.
+  const bool recover = kind == FileKind::Drawing && !isSvgDrawing(file) && drawings::takeDraftRecover(file);
   // Import into a document owned by the opening job. The active model,
   // its history, edit lock and recovery stay until the whole import works.
   const DocumentMaker read = [&](ModelJob& job) {
-    job.setStage(tr("Importing %1").arg(name));
+    job.setStage(recover ? tr("Recovering %1").arg(name) : tr("Importing %1").arg(name));
     rust::Box<Document> document = new_document();
     const AttachedJob attached(*document, job);
     const auto run = [&](const QJsonObject& command) {
@@ -868,14 +960,19 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
       }
       return answer;
     };
-    if (kind == FileKind::Drawing) {
+    if (kind == FileKind::Drawing && !isSvgDrawing(file)) {
+      // A DXF file opened is a design with one drawing whose model space
+      // holds its 2D content (mitcad#4736); Insert still brings one into a
+      // sketch.
+      QJsonObject command = cmd("drafting_import_dxf", {{QStringLiteral("path"), file}});
+      if (recover) {
+        command.insert(QStringLiteral("recover"), true);
+      }
+      result = run(command);
+    } else if (kind == FileKind::Drawing) {
       const QJsonObject created = run(cmd("sketch.create", {{QStringLiteral("plane"), QStringLiteral("xy")}}));
       sketch = created.value(QStringLiteral("uid")).toString();
-      result = isSvgDrawing(file) ? run(cmd("sketch.import_svg", {{QStringLiteral("sketch"), sketch},
-                                                                 {QStringLiteral("path"), file}}))
-                                  : run(cmd("sketch.import_dxf", {{QStringLiteral("sketch"), sketch},
-                                                                 {QStringLiteral("path"), file},
-                                                                 {QStringLiteral("unit"), QStringLiteral("mm")}}));
+      result = run(cmd("sketch.import_svg", {{QStringLiteral("sketch"), sketch}, {QStringLiteral("path"), file}}));
       run(cmd("merge_undo", {{QStringLiteral("depth"), 0},
                               {QStringLiteral("label"), tr("Insert %1").arg(name)}}));
     } else if (kind == FileKind::Board) {
@@ -913,7 +1010,41 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
   noteImportedFrom(path, result);
   updateWindowTitle();
   m_autosave->saveSoon();
-  if (kind == FileKind::Drawing) {
+  if (kind == FileKind::Drawing && !isSvgDrawing(file)) {
+    // The drawing the DXF file became (mitcad#4736): what was read, what
+    // is not read yet and the file's defects, for the UI tests.
+    qInfo().noquote() << QStringLiteral("Opened %1 as the drawing %2: %3 entities read, %4 not read, %5 warnings")
+                             .arg(name, result.value(QStringLiteral("name")).toString())
+                             .arg(result.value(QStringLiteral("entities")).toInt())
+                             .arg(result.value(QStringLiteral("refused")).toInt())
+                             .arg(result.value(QStringLiteral("warnings")).toArray().size());
+    // Its external references, loaded from their files (mitcad#5192):
+    // those not found said once, as a warning with their count.
+    qInfo().noquote() << drawings::draftXrefOpenLog(name, result);
+    const QString xrefs = drawings::draftXrefOpenMessage(result);
+    // A damaged file read with Recover (mitcad#5229): what was mended, in
+    // words, before the references' warning.
+    QStringList said;
+    if (const QString recovered = noteDraftRecovered(name, result); !recovered.isEmpty()) {
+      said << recovered;
+    }
+    // Its regions whose body MitCad cannot read (mitcad#5317): counted in
+    // words, their handles in the log.
+    if (const QString unread = unreadRegionsLog(name, result); !unread.isEmpty()) {
+      qInfo().noquote() << unread;
+      said << mitcad::modelMessage(result.value(QStringLiteral("unread_regions"))
+                                       .toObject()
+                                       .value(QStringLiteral("note"))
+                                       .toString()) +
+                  QLatin1Char('.');
+    }
+    if (!xrefs.isEmpty()) {
+      said << xrefs;
+    }
+    if (!said.isEmpty()) {
+      showStatus(said.join(QLatin1Char(' ')), NoticeLevel::Warning);
+    }
+  } else if (kind == FileKind::Drawing) {
     const QJsonObject model = queryObject({{QStringLiteral("query"), QStringLiteral("sketch")},
                                            {QStringLiteral("uid"), sketch}});
     qInfo().noquote() << QStringLiteral("Inserted %1 into %2: %3 curves, %4 points, %5 texts, %6 profiles, "
@@ -931,6 +1062,11 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
       qDebug().noquote() << QStringLiteral("Open of %1 ended at %2 ms since the epoch")
                                 .arg(name)
                                 .arg(QDateTime::currentMSecsSinceEpoch());
+      if (const double waited = processorWaitMs(); waited >= 0.0) {
+        qDebug().noquote() << QStringLiteral("Open of %1 ended: the UI thread had waited %2 ms for a processor")
+                                  .arg(name)
+                                  .arg(qRound64(waited));
+      }
     }
     showHint(tr("Inserted %1. Extrude (E) a profile of it.").arg(name));
   } else if (kind == FileKind::Board) {
@@ -1631,6 +1767,26 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
   const QString file = QFileInfo(path).absoluteFilePath();
   // An SVG drawing (mitcad#473) or a DXF one.
   const bool svg = isSvgDrawing(path);
+  // With MITCAD_LOG_TIMING, when the insert's work starts (its dialog
+  // answered) and when it ends, on the clock UI tests read, with how long
+  // the window's thread had waited for a processor by then, as the open's
+  // lines (startImportedDocument): the dense drawing's UI tests time
+  // File > Import (mitcad#5618), now that --open opens a DXF file as a
+  // drawing (mitcad#4736).
+  const QString insertName = QFileInfo(path).fileName();
+  const auto logInsertTime = [&insertName](const QString& edge) {
+    if (!timingLogged()) {
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("Insert of %1 %2 at %3 ms since the epoch")
+                              .arg(insertName, edge)
+                              .arg(QDateTime::currentMSecsSinceEpoch());
+    if (const double waited = processorWaitMs(); waited >= 0.0) {
+      qDebug().noquote() << QStringLiteral("Insert of %1 %2: the UI thread had waited %3 ms for a processor")
+                                .arg(insertName, edge)
+                                .arg(qRound64(waited));
+    }
+  };
   const auto report = [this, &path, svg](const QJsonObject& result, const QString& sketch) {
     // The sketch's name from the snapshot the refresh read and its profiles
     // counted by the command (mitcad#4966): a whole `sketch` query, read
@@ -1662,8 +1818,10 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
       return false;
     }
   }
-  const auto ask = [this, &path, &info, svg](const QVector<QPair<QString, QString>>& planes) {
-    return svg ? askSvgInsert(this, path, planes, info) : askDxfInsert(this, path, planes, info);
+  // A DXF drawing's dialog; an SVG drawing is placed by Insert SVG's panel
+  // instead (mitcad#5709, startSvgPlacement).
+  const auto ask = [this, &path, &info](const QVector<QPair<QString, QString>>& planes) {
+    return askDxfInsert(this, path, planes, info);
   };
   // Where it goes and which layers.
   const auto importCommand = [&file, svg](const QString& sketch, const DxfChoice& choice) {
@@ -1690,6 +1848,9 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
   };
   // In sketch mode, into the sketch being edited.
   if (m_mode == Mode::Sketch) {
+    if (svg && interactive) {
+      return startSvgPlacement(file, info, m_sketch->uid(), {}, QJsonValue(), QString(), error);
+    }
     DxfChoice choice;
     choice.unit = QStringLiteral("mm");
     if (interactive) {
@@ -1700,6 +1861,7 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
       }
       choice = *chosen;
     }
+    logInsertTime(QStringLiteral("started"));
     QJsonObject result;
     if (!runCommand(importCommand(m_sketch->uid(), choice), &result)) {
       *error = m_lastError;
@@ -1707,6 +1869,7 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
     }
     refreshScene();
     report(result, m_sketch->uid());
+    logInsertTime(QStringLiteral("ended"));
     return true;
   }
   if (!canChangeModel()) {
@@ -1732,6 +1895,9 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
   planes.append({QStringLiteral("xy"), tr("XY plane")});
   planes.append({QStringLiteral("xz"), tr("XZ plane")});
   planes.append({QStringLiteral("yz"), tr("YZ plane")});
+  if (svg && interactive) {
+    return startSvgPlacement(file, info, QString(), planes, selectedPlane, selectedOccurrence, error);
+  }
   DxfChoice choice;
   choice.plane = planes.first().first;
   choice.unit = QStringLiteral("mm");
@@ -1743,6 +1909,7 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
     }
     choice = *chosen;
   }
+  logInsertTime(QStringLiteral("started"));
   const bool selected = choice.plane == QStringLiteral("selected");
   const QJsonValue plane = selected ? selectedPlane : QJsonValue(choice.plane);
   QJsonObject fields{{QStringLiteral("plane"), plane}};
@@ -1753,6 +1920,44 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
     fields.insert(QStringLiteral("occurrence"), selectedOccurrence);
   }
   const int depth = undoDepth();
+  if (!svg && choice.perLayer) {
+    // One sketch per layer (mitcad#5748): the model reads the drawing
+    // once, makes a sketch named as each checked layer on this plane, all
+    // placed by the one point the dialog worked out, as one undo step, and
+    // takes them all back when a layer fails.
+    QJsonObject command = cmd("sketch.import_dxf_layers", {{QStringLiteral("path"), file},
+                                                           {QStringLiteral("unit"), choice.unit},
+                                                           {QStringLiteral("layers"),
+                                                            QJsonArray::fromStringList(choice.layers)}});
+    for (auto it = fields.constBegin(); it != fields.constEnd(); ++it) {
+      command.insert(it.key(), it.value());
+    }
+    if (choice.x != 0.0 || choice.y != 0.0) {
+      command.insert(QStringLiteral("at"), QJsonArray{choice.x, choice.y});
+    }
+    QJsonObject result;
+    if (!runCommand(command, &result)) {
+      *error = m_lastError;
+      return false;
+    }
+    const QString name = QFileInfo(path).fileName();
+    runCommand(
+        cmd("merge_undo", {{QStringLiteral("depth"), depth}, {QStringLiteral("label"), tr("Insert %1").arg(name)}}));
+    refreshScene();
+    const QJsonArray sketches = result.value(QStringLiteral("sketches")).toArray();
+    for (const QJsonValue& made : sketches) {
+      const QJsonObject one = made.toObject();
+      report(one, one.value(QStringLiteral("uid")).toString());
+    }
+    logInsertTime(QStringLiteral("ended"));
+    showHint(sketches.size() == 1
+                 ? tr("Inserted %1 into a sketch of its layer. Extrude (E) a profile of it.").arg(name)
+                 : tr("Inserted %1 into %2 sketches, one per layer. Extrude (E) a profile of them.")
+                       .arg(name)
+                       .arg(sketches.size()));
+    m_viewer->fitAll();
+    return true;
+  }
   QJsonObject created;
   if (!runCommand(cmd("sketch.create", fields), &created)) {
     *error = m_lastError;
@@ -1773,6 +1978,7 @@ bool MainWindow::importDrawing(const QString& path, bool interactive, QString* e
                                 {QStringLiteral("label"), tr("Insert %1").arg(QFileInfo(path).fileName())}}));
   refreshScene();
   report(result, sketch);
+  logInsertTime(QStringLiteral("ended"));
   const QJsonArray filled = result.value(QStringLiteral("filled")).toArray();
   if (svg && !filled.isEmpty()) {
     // The regions the drawing fills, selected for Extrude (mitcad#473).
@@ -2533,6 +2739,10 @@ void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, b
   m_import = new F3dImport(path, this);
   if (!rerun.isEmpty()) {
     m_import->setOptions(rerun);
+  } else if (fileKind(path) == FileKind::Dwg && drawings::takeDraftRecover(path)) {
+    // A damaged .dwg read with Recover (mitcad#5229): its 2D content by
+    // drafting_import_dwg's `recover` in the import process.
+    m_import->setOptions(QJsonObject{{QStringLiteral("recover"), true}});
   }
   m_import->setAskChoices(ask);
   if (batch) {
@@ -2586,6 +2796,14 @@ void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, b
               if (error.isEmpty()) {
                 showHint(tr("Import of %1 canceled.").arg(name));
                 return;
+              }
+              // A .dwg the reader refuses: Recover offered, the reason with
+              // it (mitcad#5229), unless this was Recover already.
+              if (fileKind(path) == FileKind::Dwg && !options.value(QStringLiteral("recover")).toBool()) {
+                qWarning().noquote() << QStringLiteral("Import of %1 failed: %2").arg(name, error);
+                if (offerDraftRecover(path, error)) {
+                  return;
+                }
               }
               const QString message = tr("Could not import %1:\n%2").arg(QDir::toNativeSeparators(path), error);
               qWarning().noquote() << QStringLiteral("Import of %1 failed: %2").arg(name, error);
@@ -2698,6 +2916,37 @@ void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, b
             QStringList warned = resultWarnings(result);
             if (!stop.isEmpty()) {
               warned.prepend(tr("stopped early, the rest came in as the file's bodies"));
+            }
+            // A drawing's 2D content as a drawing of the design
+            // (mitcad#4752; its notes are among the warnings): logged as a
+            // DXF file's; a drawing with only 2D content opens as one,
+            // without the 3D import's report.
+            const QJsonObject drawing2d = result.value(QStringLiteral("drawing_2d")).toObject();
+            if (!drawing2d.isEmpty()) {
+              qInfo().noquote() << QStringLiteral("Opened %1 as the drawing %2: %3 entities read, %4 not read, "
+                                                  "%5 warnings")
+                                       .arg(name, drawing2d.value(QStringLiteral("name")).toString())
+                                       .arg(drawing2d.value(QStringLiteral("entities")).toInt())
+                                       .arg(drawing2d.value(QStringLiteral("refused")).toInt())
+                                       .arg(drawing2d.value(QStringLiteral("warnings")).toArray().size());
+              // Its external references (mitcad#5192; those not found
+              // are among the warnings).
+              qInfo().noquote() << drawings::draftXrefOpenLog(name, drawing2d);
+              // Its regions whose body MitCad cannot read (mitcad#5317;
+              // their count is among the warnings): their handles.
+              if (const QString unread = unreadRegionsLog(name, drawing2d); !unread.isEmpty()) {
+                qInfo().noquote() << unread;
+              }
+              // Read with Recover (mitcad#5229): what was mended, in words,
+              // first among the warnings.
+              if (const QString recovered = noteDraftRecovered(name, drawing2d); !recovered.isEmpty()) {
+                warned.prepend(recovered);
+              }
+            }
+            if (!drawing2d.isEmpty() && bodies == 0) {
+              showDone(*this, tr("Opened %1 as a drawing.").arg(name), warned,
+                       QStringLiteral("Import of %1").arg(name));
+              return;
             }
             showDone(*this, tr("Imported %1.").arg(name), warned, QStringLiteral("Import of %1").arg(name));
             showImportReport(this, name, result, bodies);
@@ -3109,9 +3358,29 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
     qWarning().noquote()
         << QStringLiteral("Export: the visible bodies could not be read: %1").arg(QString::fromUtf8(e.what()));
   }
-  const std::optional<ExportChoice> choice =
-      askExport(this, suggested, static_cast<int>(selected.size()), static_cast<int>(visible.size()), sketches,
-                sketch, !m_snapshot.occurrences.isEmpty(), lengthUnit(), plates, frames, others, startOther);
+  // The design's Display States (mitcad#5547), each with the bodies it
+  // shows as the model works them out without applying it: what Visible
+  // bodies writes by that state.
+  QVector<QPair<QString, int>> displayStates;
+  try {
+    for (const QJsonValue& value : queryArray(QStringLiteral("display_states"))) {
+      const QString name = value.toObject().value(QStringLiteral("name")).toString();
+      QSet<QString> shownByState;
+      const QJsonArray instances = query(QJsonObject{{QStringLiteral("query"), QStringLiteral("instances")},
+                                                     {QStringLiteral("display_state"), name}})
+                                       .toArray();
+      for (const QJsonValue& instance : instances) {
+        shownByState.insert(instance.toObject().value(QStringLiteral("body")).toString());
+      }
+      displayStates.append({name, static_cast<int>(shownByState.size())});
+    }
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Export: the display states could not be read: %1")
+                                .arg(QString::fromUtf8(e.what()));
+  }
+  const std::optional<ExportChoice> choice = askExport(
+      this, suggested, static_cast<int>(selected.size()), static_cast<int>(visible.size()), sketches, sketch,
+      !m_snapshot.occurrences.isEmpty(), lengthUnit(), plates, frames, others, startOther, displayStates);
   if (!choice) {
     return;
   }
@@ -3235,6 +3504,12 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
       // Only the bodies the design shows (mitcad#3191): the hidden ones
       // left out of an STL or a 3MF file.
       command.insert(QStringLiteral("visible"), true);
+      // By a Display State, without applying it (mitcad#5547): the
+      // design's display and its undo history stay as they are.
+      if (!choice->displayState.isEmpty()) {
+        command.insert(QStringLiteral("display_state"), choice->displayState);
+        qInfo().noquote() << QStringLiteral("Export by the display state %1").arg(choice->displayState);
+      }
     }
     if (choice->format == QStringLiteral("step")) {
       command.insert(QStringLiteral("schema"), choice->schema);

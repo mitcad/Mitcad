@@ -58,6 +58,19 @@
 #ifdef WITH_OPENIMAGEDENOISE
 #include <OpenImageDenoise/oidn.h>
 #endif
+// Cycles' own checks of a GPU type's driver and kernels (cyclesGpuTypes).
+#ifdef WITH_CUDA
+#include "device/cuda/device.h"
+#endif
+#ifdef WITH_OPTIX
+#include "device/optix/device.h"
+#endif
+#ifdef WITH_HIP
+#include "device/hip/device.h"
+#endif
+#ifdef WITH_ONEAPI
+#include "device/oneapi/device.h"
+#endif
 
 namespace mitcad::render {
 
@@ -2719,6 +2732,50 @@ std::unique_ptr<Renderer> makeCyclesRenderer(FrameSink& sink, const RendererOpti
     return nullptr;
   }
   return renderer;
+}
+
+// The GPU types this build of Cycles was compiled with (its WITH_* device
+// definitions, the prefix's MITCAD_CYCLES_DEVICES without the CPU) in the
+// automatic choice's order, and why this machine lists no device of a type
+// (mitcad#5527). Cycles' device_*_init, which available_devices calls too,
+// loads the type's driver library (CUDA and OptiX: the NVIDIA driver's
+// libcuda through cuew; HIP: the HIP runtime through hipew) and then looks
+// for the kernels' folder (<kernelFolder>/lib); it is false when either is
+// missing, and the folder tells which. Metal and oneAPI have no such step:
+// no device of theirs is "device".
+std::vector<GpuTypeInfo> cyclesGpuTypes(const std::string& kernelFolder) {
+  initCycles(kernelFolder);
+  const ccl::vector<ccl::DeviceInfo> devices = allCyclesDevices();
+  std::vector<GpuTypeInfo> types;
+  const auto add = [&devices, &types](ccl::DeviceType type, bool initialised) {
+    GpuTypeInfo info;
+    info.type = ccl::Device::string_from_type(type);
+    const bool listed = std::any_of(devices.begin(), devices.end(),
+                                    [type](const ccl::DeviceInfo& device) { return device.type == type; });
+    if (!listed) {
+      info.missing = initialised                                ? kGpuMissingDevice
+                     : ccl::path_exists(ccl::path_get("lib")) ? kGpuMissingDriver
+                                                                : kGpuMissingKernels;
+    }
+    types.push_back(info);
+  };
+#ifdef WITH_OPTIX
+  add(ccl::DEVICE_OPTIX, ccl::device_optix_init());
+#endif
+#ifdef WITH_CUDA
+  add(ccl::DEVICE_CUDA, ccl::device_cuda_init());
+#endif
+#ifdef WITH_HIP
+  add(ccl::DEVICE_HIP, ccl::device_hip_init());
+#endif
+#ifdef WITH_METAL
+  add(ccl::DEVICE_METAL, true);
+#endif
+#ifdef WITH_ONEAPI
+  add(ccl::DEVICE_ONEAPI, ccl::device_oneapi_init());
+#endif
+  (void)add; // a build with the CPU only
+  return types;
 }
 
 } // namespace mitcad::render

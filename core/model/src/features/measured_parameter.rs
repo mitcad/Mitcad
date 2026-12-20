@@ -11,11 +11,19 @@
 //! the Total area of several faces, the Volume of a body, the Diameter or
 //! Radius of a round edge or face; between a pick and a second one their
 //! Distance (two parallel planes: across them; else the closest), their
-//! Minimum distance or their Angle.
+//! Minimum distance or their Angle, and as Measure's Main Distance gives
+//! them (mitcad#5597) their Axis distance or their Maximum distance (two
+//! round picks' farthest points across their parallel axes). Of several
+//! faces (mitcad#5629, as Measure's Selection 1 holds them) their
+//! boundary's length, its outer loop's or its holes' loops' (`boundary.rs`);
+//! of a sheet-metal body its Flat Pattern's boundary length, outer or
+//! inner, the developed blank's at this point of the timeline.
 //!
 //! A pick that is gone, or a value its picks do not give, fails the
 //! feature, and the parameter keeps its last value (as a bound length's,
 //! `bound_length.rs`, which this follows).
+
+mod boundary;
 
 use serde::{Deserialize, Serialize};
 
@@ -24,14 +32,16 @@ use super::geom_ref::{GeomRef, Want};
 use super::joint::OccurrencePath;
 use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
 use crate::analysis::{Measurement, Selection};
+use crate::constraints::ANGULAR;
 use crate::datum::{
     CurveGeometry, Datum, DatumAxis, DatumPlane, DatumPoint, SurfaceGeometry, Vec3,
 };
 use crate::expr::{Dims, ParamKind, Unit};
 use crate::ids::FeatureUid;
 use crate::kernel::Kernel;
+use crate::measure_axes;
 use crate::parameters::{ParamId, Parameters};
-use crate::topo::TopoName;
+use crate::topo::{FaceName, TopoName};
 use crate::transform::Transform;
 
 /// The size of the shape a plane, axis or point is measured on, as the
@@ -77,6 +87,54 @@ pub enum MeasuredValue {
     /// Between the pick and the second one: the angle of their planes,
     /// lines or axes.
     Angle,
+    /// Between the pick and the second one, an axis on one side at least
+    /// (a round face, a circular edge, an axis): the distance of that
+    /// axis from the other side's axis, line, point or parallel plane, as
+    /// Measure's Axis distance (mitcad#5597).
+    AxisDistance,
+    /// Between two round picks with parallel axes (cylindrical faces,
+    /// circles or arcs): their farthest points across the axes, as
+    /// Measure's Maximum distance (mitcad#5597).
+    MaximumDistance,
+    /// The boundary of the picked faces: the edges that bound one of them
+    /// alone, added together, as Measure's Boundary length of several
+    /// faces (mitcad#5629).
+    BoundaryLength,
+    /// That boundary's outer loop alone, as Measure's Outer of several
+    /// faces.
+    OuterBoundary,
+    /// That boundary's other loops (the holes') added together, as
+    /// Measure's Inner of several faces.
+    InnerBoundary,
+    /// A sheet-metal body's Flat Pattern: the developed blank's outer
+    /// boundary and all its holes and cut-outs added together, as
+    /// Measure's Total boundary length of the body's Flat Pattern
+    /// (mitcad#5629).
+    FlatTotal,
+    /// The Flat Pattern's outer boundary alone, as Measure's Outer.
+    FlatOuter,
+    /// The Flat Pattern's holes and cut-outs added together, as Measure's
+    /// Inner.
+    FlatInner,
+}
+
+/// Which part of a boundary a value is: all its loops, the outer one or
+/// the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BoundaryPart {
+    Total,
+    Outer,
+    Inner,
+}
+
+impl BoundaryPart {
+    fn of(self, total: f64, outer: f64, inner: f64) -> f64 {
+        match self {
+            Self::Total => total,
+            Self::Outer => outer,
+            Self::Inner => inner,
+        }
+    }
 }
 
 impl MeasuredValue {
@@ -92,6 +150,36 @@ impl MeasuredValue {
             Self::Distance => "distance",
             Self::MinimumDistance => "minimum_distance",
             Self::Angle => "angle",
+            Self::AxisDistance => "axis_distance",
+            Self::MaximumDistance => "maximum_distance",
+            Self::BoundaryLength => "boundary_length",
+            Self::OuterBoundary => "outer_boundary",
+            Self::InnerBoundary => "inner_boundary",
+            Self::FlatTotal => "flat_total",
+            Self::FlatOuter => "flat_outer",
+            Self::FlatInner => "flat_inner",
+        }
+    }
+
+    /// The part of the picked faces' boundary it is (mitcad#5629); None
+    /// for any other value.
+    fn face_set_part(self) -> Option<BoundaryPart> {
+        match self {
+            Self::BoundaryLength => Some(BoundaryPart::Total),
+            Self::OuterBoundary => Some(BoundaryPart::Outer),
+            Self::InnerBoundary => Some(BoundaryPart::Inner),
+            _ => None,
+        }
+    }
+
+    /// The part of a sheet-metal body's Flat Pattern boundary it is
+    /// (mitcad#5629); None for any other value.
+    fn flat_part(self) -> Option<BoundaryPart> {
+        match self {
+            Self::FlatTotal => Some(BoundaryPart::Total),
+            Self::FlatOuter => Some(BoundaryPart::Outer),
+            Self::FlatInner => Some(BoundaryPart::Inner),
+            _ => None,
         }
     }
 
@@ -107,12 +195,20 @@ impl MeasuredValue {
 
     /// Whether it is measured between the picks and a second pick.
     pub fn between(self) -> bool {
-        matches!(self, Self::Distance | Self::MinimumDistance | Self::Angle)
+        matches!(
+            self,
+            Self::Distance
+                | Self::MinimumDistance
+                | Self::Angle
+                | Self::AxisDistance
+                | Self::MaximumDistance
+        )
     }
 
-    /// Whether several picks are added together.
+    /// Whether several picks are added together (a face set's boundary:
+    /// several faces together).
     pub fn totals(self) -> bool {
-        matches!(self, Self::TotalLength | Self::TotalArea)
+        matches!(self, Self::TotalLength | Self::TotalArea) || self.face_set_part().is_some()
     }
 
     /// Its name without an article, for messages ("the face has no length").
@@ -128,6 +224,14 @@ impl MeasuredValue {
             Self::Distance => "distance",
             Self::MinimumDistance => "minimum distance",
             Self::Angle => "angle",
+            Self::AxisDistance => "axis distance",
+            Self::MaximumDistance => "maximum distance",
+            Self::BoundaryLength => "boundary length",
+            Self::OuterBoundary => "outer boundary length",
+            Self::InnerBoundary => "inner boundary length",
+            Self::FlatTotal => "Flat Pattern boundary length",
+            Self::FlatOuter => "Flat Pattern outer boundary length",
+            Self::FlatInner => "Flat Pattern inner boundary length",
         }
     }
 
@@ -144,6 +248,14 @@ impl MeasuredValue {
             Self::Distance => "a distance",
             Self::MinimumDistance => "a minimum distance",
             Self::Angle => "an angle",
+            Self::AxisDistance => "an axis distance",
+            Self::MaximumDistance => "a maximum distance",
+            Self::BoundaryLength => "a boundary length",
+            Self::OuterBoundary => "an outer boundary length",
+            Self::InnerBoundary => "an inner boundary length",
+            Self::FlatTotal => "a Flat Pattern boundary length",
+            Self::FlatOuter => "a Flat Pattern outer boundary length",
+            Self::FlatInner => "a Flat Pattern inner boundary length",
         }
     }
 }
@@ -261,11 +373,29 @@ impl FeatureInfo for MeasuredParameterDef {
             }
             if several && !self.value.totals() {
                 return Err(format!(
-                    "{} is measured on one pick; several are added together as a total length \
-                     or a total area",
+                    "{} is measured on one pick; several are added together as a total length, \
+                     a total area or a boundary length",
                     self.value.words()
                 ));
             }
+        }
+        // A face set's boundary of faces (mitcad#5629), a Flat Pattern's
+        // of a body.
+        let noun = self.value.noun();
+        if self.value.face_set_part().is_some()
+            && let Some(other) = self
+                .picks
+                .iter()
+                .find(|p| !matches!(p.geometry, GeomRef::Face { .. }))
+        {
+            return Err(other
+                .geometry
+                .error(|what| format!("{what} has no {noun}: pick faces")));
+        }
+        if self.value.flat_part().is_some() && !matches!(self.picks[0].geometry, GeomRef::Body(_)) {
+            return Err(self.picks[0]
+                .geometry
+                .error(|what| format!("{what} has no {noun}: pick a sheet-metal body")));
         }
         let picks: Vec<&MeasuredPick> = self.all_picks().collect();
         for (i, pick) in picks.iter().enumerate() {
@@ -324,6 +454,10 @@ struct Picked<S> {
     name: Option<TopoName>,
     placement: Transform,
     element: Option<Element>,
+    /// A datum's plane, axis or point as Measure's axes take it
+    /// (mitcad#5597); a face's, edge's or vertex's is asked when needed
+    /// ([`Picked::axes`]).
+    datum: Option<measure_axes::Element>,
 }
 
 impl<S> Picked<S> {
@@ -332,6 +466,23 @@ impl<S> Picked<S> {
             shape: &self.shape,
             name: self.name.as_ref(),
         }
+    }
+
+    /// Its plane, axis, line or point as the `measure` query takes it for
+    /// the axis distance (mitcad#5597), in the feature's coordinates; None
+    /// for a body or geometry with none.
+    fn axes<K: Kernel<Shape = S>>(&self, kernel: &K) -> Option<measure_axes::Element> {
+        match &self.name {
+            Some(name) => measure_axes::element_of(kernel, &self.shape, name)
+                .and_then(|element| measure_axes::moved_element(&element, &self.placement)),
+            None => self.datum,
+        }
+    }
+
+    /// Its cylinder or circle as the Maximum distance takes it
+    /// (mitcad#5597); None for any other pick.
+    fn round<K: Kernel<Shape = S>>(&self, kernel: &K) -> Option<measure_axes::RoundPick<S>> {
+        measure_axes::round_pick(kernel, &self.shape, self.name.as_ref()?, &self.placement)
     }
 }
 
@@ -394,6 +545,7 @@ fn pick<K: Kernel>(
             name: None,
             placement: Transform::IDENTITY,
             element: Some(element),
+            datum: measure_axes::datum_element(&datum),
         })
     };
     match geometry {
@@ -430,6 +582,7 @@ fn pick<K: Kernel>(
                 name: Some(TopoName::Face(face)),
                 placement,
                 element,
+                datum: None,
             })
         }
         GeomRef::Edge { body, edge } => {
@@ -455,6 +608,7 @@ fn pick<K: Kernel>(
                 name: Some(TopoName::Edge(edge)),
                 placement,
                 element,
+                datum: None,
             })
         }
         GeomRef::Vertex { body, vertex } => {
@@ -464,6 +618,7 @@ fn pick<K: Kernel>(
                 name: Some(TopoName::Vertex(vertex.clone())),
                 placement,
                 element: Some(Element::Point),
+                datum: None,
             })
         }
         GeomRef::Body(body) => {
@@ -473,6 +628,7 @@ fn pick<K: Kernel>(
                 name: None,
                 placement,
                 element: None,
+                datum: None,
             })
         }
         other => Err(other.error(|what| {
@@ -569,6 +725,38 @@ impl MeasuredParameterDef {
                 .ok_or("a distance or an angle needs a second pick")?;
             let other = pick(ctx, second)?;
             let first = &picked[0];
+            // Measure's Axis and Maximum distances (mitcad#5597): worked
+            // out as the `measure` query works them out (`measure_axes`),
+            // each pick placed in the feature's coordinates.
+            match self.value {
+                MeasuredValue::AxisDistance => {
+                    let found = first
+                        .axes(kernel)
+                        .zip(other.axes(kernel))
+                        .and_then(|(a, b)| measure_axes::between(&a, &b, ANGULAR).axis_distance);
+                    return found.ok_or_else(|| {
+                        "the picks have no axis distance: pick a round face, a circular edge or \
+                         an axis, and an axis, a straight edge, a point or a plane along it"
+                            .to_owned()
+                    });
+                }
+                MeasuredValue::MaximumDistance => {
+                    let found = first
+                        .round(kernel)
+                        .zip(other.round(kernel))
+                        .and_then(|(a, b)| {
+                            measure_axes::farthest_on_picks(kernel, &a, &b, ANGULAR)
+                        });
+                    return found
+                        .map(|[p, q]| mitcad_vec3::distance(p, q))
+                        .ok_or_else(|| {
+                            "the picks have no maximum distance: pick two round faces or circular \
+                             edges with parallel axes whose farthest points lie on them"
+                                .to_owned()
+                        });
+                }
+                _ => {}
+            }
             // In one frame: their bodies' own shapes when one rigid motion
             // places both, else each placed in the feature's coordinates.
             let failed = |e: crate::kernel::KernelError| {
@@ -615,6 +803,14 @@ impl MeasuredParameterDef {
                     }),
             };
         }
+        // The boundary of the faces (mitcad#5629), a sheet's Flat Pattern
+        // boundary.
+        if let Some(part) = self.value.face_set_part() {
+            return self.face_set_length(kernel, &picked, part);
+        }
+        if let Some(part) = self.value.flat_part() {
+            return flat_length(ctx, &self.picks[0].geometry, part);
+        }
         let mut total = 0.0;
         for (p, found) in self.picks.iter().zip(&picked) {
             let measured = measure_alone(kernel, found, &p.geometry)?;
@@ -631,9 +827,17 @@ impl MeasuredParameterDef {
                 MeasuredValue::Volume => measured.volume,
                 MeasuredValue::Diameter => measured.circle.map(|c| 2.0 * c.radius),
                 MeasuredValue::Radius => measured.circle.map(|c| c.radius),
-                MeasuredValue::Distance | MeasuredValue::MinimumDistance | MeasuredValue::Angle => {
-                    None
-                }
+                MeasuredValue::Distance
+                | MeasuredValue::MinimumDistance
+                | MeasuredValue::Angle
+                | MeasuredValue::AxisDistance
+                | MeasuredValue::MaximumDistance
+                | MeasuredValue::BoundaryLength
+                | MeasuredValue::OuterBoundary
+                | MeasuredValue::InnerBoundary
+                | MeasuredValue::FlatTotal
+                | MeasuredValue::FlatOuter
+                | MeasuredValue::FlatInner => None,
             };
             match value {
                 Some(value) if value.is_finite() => total += value,
@@ -642,6 +846,143 @@ impl MeasuredParameterDef {
         }
         Ok(total)
     }
+}
+
+impl MeasuredParameterDef {
+    /// The boundary of the picked faces (mitcad#5629): of the faces of each
+    /// body placement their boundary (`boundary.rs`), as Measure's rows of
+    /// several faces give it, the placements' added together.
+    fn face_set_length<K: Kernel>(
+        &self,
+        kernel: &K,
+        picked: &[Picked<K::Shape>],
+        part: BoundaryPart,
+    ) -> Result<f64, String> {
+        // The faces by the body placement they lie on: the first pick on
+        // it, and its faces.
+        let mut sets: Vec<(usize, Vec<FaceName>)> = Vec::new();
+        for (i, (p, found)) in self.picks.iter().zip(picked).enumerate() {
+            let (GeomRef::Face { body, .. }, Some(TopoName::Face(face))) =
+                (&p.geometry, &found.name)
+            else {
+                return Err(p
+                    .geometry
+                    .error(|what| format!("{what} has no {}", self.value.noun())));
+            };
+            let same = sets.iter_mut().find(|(first, _)| {
+                let q = &self.picks[*first];
+                q.occurrence == p.occurrence
+                    && matches!(&q.geometry, GeomRef::Face { body: other, .. } if other == body)
+            });
+            match same {
+                Some((_, faces)) => faces.push(face.clone()),
+                None => sets.push((i, vec![face.clone()])),
+            }
+        }
+        let failed = |e: crate::kernel::KernelError| {
+            crate::notice::FeatureError::new(
+                "the boundary of the picked faces could not be measured",
+            )
+            .with_detail(format!(
+                "the boundary of the picked faces could not be measured: {e}"
+            ))
+            .text()
+        };
+        let (mut total, mut outer, mut inner) = (0.0, 0.0, 0.0);
+        for (first, faces) in &sets {
+            let found = &picked[*first];
+            // On the body's own shape when a rigid motion places it (its
+            // lengths stay), else on a placed copy, as `measure_alone`.
+            let placed;
+            let shape = if found.placement.is_rigid() {
+                &found.shape
+            } else {
+                placed = kernel
+                    .transform_shape(&found.shape, &found.placement, None)
+                    .map_err(failed)?;
+                &placed
+            };
+            let edges = kernel.face_set_edges(shape, faces).map_err(failed)?;
+            let boundary = boundary::face_set_boundary(&edges.edges, &edges.faces);
+            total += boundary.total;
+            outer += boundary.outer_length;
+            inner += boundary.inner_length;
+        }
+        Ok(part.of(total, outer, inner))
+    }
+}
+
+/// A sheet-metal body's Flat Pattern boundary at this point of the
+/// timeline (mitcad#5629): its sheet there developed as the `measure`
+/// query's `flat_pattern` develops it (`Document::flat_pattern_boundary`),
+/// the blank's loops measured as the Flat Pattern DXF cuts them. A body
+/// that is no sheet here, or whose Flat Pattern cannot be developed, gives
+/// none: the Flat Pattern's reason in words.
+fn flat_length<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    geometry: &GeomRef,
+    part: BoundaryPart,
+) -> Result<f64, String> {
+    use crate::notice::FeatureError;
+    let GeomRef::Body(body) = *geometry else {
+        return Err(
+            geometry.error(|what| format!("{what} has no Flat Pattern: pick a sheet-metal body"))
+        );
+    };
+    let Some(state) = ctx.sheet(body) else {
+        return Err(FeatureError::new(
+            "the body is not a sheet-metal body at this point of the timeline: it has no Flat \
+             Pattern",
+        )
+        .with_detail(format!(
+            "body {body} is not a sheet-metal body at this point of the timeline"
+        ))
+        .text());
+    };
+    let refused = |shown: &str, detail: &str| {
+        FeatureError::new(format!(
+            "the Flat Pattern of the body cannot be developed: {shown}"
+        ))
+        .with_detail(format!(
+            "the Flat Pattern of {body} cannot be developed: {detail}"
+        ))
+        .text()
+    };
+    if state.value.status() != "valid" {
+        let why = ctx.sheet_refusal(&state.value);
+        return Err(refused(&why, &why));
+    }
+    ctx.require_sheet(body)
+        .map_err(|e| refused("the sheet does not match the body's geometry", &e))?;
+    let rules = ctx.sheet_rules(state.value.rules).ok();
+    let env = ctx.env;
+    let name = |feature: FeatureUid| {
+        env.feature(feature)
+            .map_or_else(|| feature.to_string(), |f| f.name.clone())
+    };
+    let edges = |feature: FeatureUid| {
+        env.feature(feature)
+            .map_or(crate::sheet::EdgeChange::Other, |f| {
+                crate::sheet::EdgeChange::of(&f.def)
+            })
+    };
+    let noted = |_: FeatureUid| -> Option<String> { None };
+    let words = crate::sheet::FeatureWords {
+        name: &name,
+        edges: &edges,
+        noted: &noted,
+    };
+    let pattern =
+        crate::sheet::flat::evaluate_state(ctx.kernel, body, &state, rules.as_ref(), &words)
+            .map_err(|failure| {
+                refused(&failure.diagnostics.join("; "), &failure.agent_reasons())
+            })?;
+    let lengths = crate::sheet::flat_dxf::boundary_lengths(&pattern.regions).map_err(|e| {
+        FeatureError::new("the outline of the Flat Pattern could not be measured")
+            .with_detail(format!("the outline of the Flat Pattern of {body}: {e}"))
+            .text()
+    })?;
+    Ok(part.of(lengths.outer + lengths.inner, lengths.outer, lengths.inner))
 }
 
 impl<K: Kernel> Evaluate<K> for MeasuredParameterDef {

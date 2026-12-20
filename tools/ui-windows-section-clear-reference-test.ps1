@@ -91,6 +91,14 @@ Write-Host '--- 2. YZ picked next, cleared'
 Ui-Mark
 Ui-PickOriginRow 'YZ'
 Ui-ExpectNew 'Section Analysis Faces/Plane: 1 plane [plane yz]' 'YZ picked'
+# YZ cuts at x = 0 first, with the same totals as x = 5 (the block's end,
+# 40 x 10 mm): measured before the mark, so the totals awaited below are
+# x = 5's and none of them come after the clear's mark (0.94.0-rc8: the
+# x = 0 totals answered, x = 5's came after the clear).
+Ui-ExpectNew 'Section analysis at {"plane":{"normal":[1,0,0],"origin":[0,0,0]}}' 'cut at x = 0' 12
+Ui-ExpectNew 'Inspect Section Analysis: area 400, length 100' 'x = 0 measured' 12
+Ui-WaitIdle
+Ui-Mark
 Ui-Step '5 along X'                         { Ui-TypeIn 'Panel Section Analysis input offset' '5' }
 Ui-ExpectNew 'Section analysis at {"plane":{"normal":[1,0,0],"origin":[5,0,0]}}' 'cut at x = 5' 12
 Ui-ExpectNew 'Inspect Section Analysis: area 400, length 100' 'the cut beside the hole' 12

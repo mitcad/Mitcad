@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# The accent whatever the platform's highlight is (mitcad#5565), the input
+# script of tools/ui-accent-highlight-test.sh: the application's palette and
+# the palettes Qt's GTK theme gives the menus, text fields, text boxes and
+# lists have the accent's Highlight, HighlightedText and Accent, and a
+# menu's highlighted row is the accent's band, inset and rounded, not the
+# square band of the platform's highlight colour. Once the test's colour
+# scheme (MITCAD_TEST_COLOR_SCHEME) is in effect.
+expect-ever 'Colour scheme in effect: ' 30
+expect-accent-highlight

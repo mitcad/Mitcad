@@ -407,12 +407,14 @@ fn lines_arcs_and_texts_are_drawn_on_the_sheet_and_in_views() {
     let saved = doc.to_json();
     let file: Value = serde_json::from_str(&saved).unwrap();
     let sheet_file = &file["drawings"][0]["sheets"][0];
-    assert_eq!(sheet_file["sketch"][0]["type"], "line");
+    // The sheet's line in its paper space (mitcad#4734), the view's text
+    // in the view.
+    assert_eq!(paper_entity(&file, 0, line)["type"], "LINE");
     assert_eq!(sheet_file["views"][0]["sketch"][1]["type"], "text");
     let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(loaded.to_json(), saved);
     // Refused: what they have not, too few points, a text on the sheet in
-    // the sketch list.
+    // the sketch list of before (mitcad#4734: it stays there, refused).
     for (cmd, message) in [
         (
             json!({"cmd": "add_drawing_annotation", "drawing": "D1", "type": "arc", "sheet": 0,
@@ -449,10 +451,8 @@ fn lines_arcs_and_texts_are_drawn_on_the_sheet_and_in_views() {
         assert!(error.contains(message), "{error}");
     }
     let mut bad: Value = serde_json::from_str(&saved).unwrap();
-    bad["drawings"][0]["sheets"][0]["sketch"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"type": "text", "id": 99, "text": "X", "at": [1, 1]}));
+    bad["drawings"][0]["sheets"][0]["sketch"] =
+        json!([{"type": "text", "id": 99, "text": "X", "at": [1, 1]}]);
     let Err(error) = Document::from_json(&bad.to_string(), MockKernel::default()) else {
         panic!("a text in the sheet's sketch was read");
     };
@@ -529,8 +529,10 @@ fn an_extra_thick_line_and_arc_are_drawn_0_7_mm_wide_and_kept() {
     let saved = doc.to_json();
     let file: Value = serde_json::from_str(&saved).unwrap();
     let sheet_file = &file["drawings"][0]["sheets"][0];
-    assert_eq!(sheet_file["sketch"][0]["pen"], "extra_thick");
-    assert_eq!(sheet_file["sketch"][1]["pen"], "extra_thick");
+    // The sheet's lines in its paper space with ISO 128's extra wide
+    // line weight, 0.7 mm (mitcad#4734).
+    assert_eq!(paper_entity(&file, 0, line)["lineweight"], 70);
+    assert_eq!(paper_entity(&file, 0, edited)["lineweight"], 70);
     assert_eq!(sheet_file["views"][0]["sketch"][0]["pen"], "extra_thick");
     let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(loaded.to_json(), saved);
@@ -947,7 +949,7 @@ fn files_without_the_new_fields_read_as_before() {
     assert_eq!(drawing.defaults, Default::default());
     let view = &drawing.sheets[0].views[0];
     assert_eq!(view.rotation, 0.0);
-    assert!(view.sketch.is_empty() && drawing.sheets[0].sketch.is_empty());
+    assert!(view.sketch.is_empty() && drawing.sheets[0].legacy_sketch.is_empty());
     assert_eq!(view.annotations[0].height, None);
     assert_eq!(view.annotations[0].turn, None);
     drawing.check().unwrap();
@@ -963,6 +965,21 @@ fn files_without_the_new_fields_read_as_before() {
 
 /// The sheet's pen a drawn line of this width and pattern is drawn with
 /// (mitcad#1447): the five pens of before by their names.
+/// The entity of a sheet's item `id` in its paper space, as a saved design
+/// file of one file keeps it (mitcad#4734): an item's id is its entity's
+/// handle.
+fn paper_entity(file: &Value, sheet: usize, id: u64) -> Value {
+    let drawing = &file["drawings"][0];
+    let key = drawing["sheets"][sheet]["paper"].as_str().unwrap();
+    let chunks = drawing["drafting"]["papers"][key].as_array().unwrap();
+    chunks
+        .iter()
+        .flat_map(|chunk| chunk["entities"].as_array().unwrap().iter())
+        .find(|e| u64::from_str_radix(e["handle"].as_str().unwrap(), 16).unwrap() == id)
+        .unwrap_or_else(|| panic!("no entity {id} in {key}"))
+        .clone()
+}
+
 fn sheet_pen(width: &str, pattern: &str) -> String {
     match (width, pattern) {
         (w, "continuous") => w.to_owned(),
@@ -1069,33 +1086,19 @@ fn a_drawn_lines_width_and_pattern_combine_and_old_pens_read_as_before() {
                "pen": "thin"}),
     );
 
-    // Saved: a pen of before by its name (thin left out), the others by
-    // their two parts; read again the same.
+    // Saved: the sheet's lines in its paper space (mitcad#4734), each
+    // with its width's line weight and its pattern's line type, the same
+    // line type for the same pattern; read again the same.
     let saved = doc.to_json();
     let file: Value = serde_json::from_str(&saved).unwrap();
-    let items = file["drawings"][0]["sheets"][0]["sketch"]
-        .as_array()
-        .unwrap();
+    let weights = [("thin", 18), ("thick", 35), ("extra_thick", 70)];
     for (id, width, pattern) in &lines {
-        let item = items.iter().find(|i| i["id"] == *id).unwrap();
-        let pen = sheet_pen(width, pattern);
-        match pen.as_str() {
-            "thin" => assert!(
-                item.get("pen").is_none() && item.get("width").is_none(),
-                "{item}"
-            ),
-            "thick" | "extra_thick" | "hidden" | "chain" => {
-                assert_eq!(item["pen"], pen.as_str(), "{item}");
-                assert!(
-                    item.get("width").is_none() && item.get("pattern").is_none(),
-                    "{item}"
-                );
-            }
-            _ => {
-                assert!(item.get("pen").is_none(), "{item}");
-                assert_eq!(item["width"], *width, "{item}");
-                assert_eq!(item["pattern"], *pattern, "{item}");
-            }
+        let entity = paper_entity(&file, 0, *id);
+        let weight = weights.iter().find(|w| w.0 == *width).unwrap().1;
+        assert_eq!(entity["lineweight"], weight, "{entity}");
+        for (other, _, other_pattern) in &lines {
+            let same = paper_entity(&file, 0, *other)["linetype"] == entity["linetype"];
+            assert_eq!(same, other_pattern == pattern, "{id} and {other}");
         }
     }
     let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
@@ -1143,7 +1146,7 @@ fn a_drawn_lines_width_and_pattern_combine_and_old_pens_read_as_before() {
     });
     let drawing: Drawing = serde_json::from_value(old.clone()).unwrap();
     let pens: Vec<SketchPen> = drawing.sheets[0]
-        .sketch
+        .legacy_sketch
         .iter()
         .filter_map(|item| match item {
             SketchItem::Line { pen, .. } | SketchItem::Arc { pen, .. } => Some(*pen),

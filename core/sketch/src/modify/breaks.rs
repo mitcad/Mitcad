@@ -35,6 +35,15 @@ pub enum BreakAt {
     Point(EntityUid),
 }
 
+/// What a break did: the pieces in order along the curve (the curve
+/// first), or, for Split at Point at a joint (mitcad#5551), the joint
+/// separated.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BreakOutcome {
+    Pieces(Vec<EntityUid>),
+    Separated(crate::separate::Separation),
+}
+
 /// One place a curve is split: its parameter on the solved curve, the
 /// pieces' shared end there and the existing point it joined.
 struct Split {
@@ -76,6 +85,23 @@ impl SketchEdit<'_> {
         at: BreakAt,
         mode: BreakMode,
     ) -> Result<Vec<EntityUid>, String> {
+        Ok(match self.break_or_separate(id, at, mode)? {
+            BreakOutcome::Pieces(pieces) => pieces,
+            BreakOutcome::Separated(_) => vec![id],
+        })
+    }
+
+    /// [`SketchEdit::break_curve`], where Split at Point at an end of the
+    /// curve that is a joint (mitcad#5551: another curve ends there, or a
+    /// Coincident holds another curve's end there) separates the joint
+    /// ([`SketchEdit::separate_point`]) instead of refusing. At a free end
+    /// it is refused: the curve already ends there and nothing is joined.
+    pub fn break_or_separate(
+        &mut self,
+        id: EntityUid,
+        at: BreakAt,
+        mode: BreakMode,
+    ) -> Result<BreakOutcome, String> {
         self.curve(id)?;
         if self.def.entity(id).is_some_and(|e| e.axis.is_some()) {
             return Err(crate::said(
@@ -173,9 +199,26 @@ impl SketchEdit<'_> {
                     || matches!(at, BreakAt::Point(q)
                         if kind.ends().is_some_and(|(s, e)| s == q || e == q));
                 if at_end {
+                    // The end picked: the point named, else the end nearer
+                    // the pick. Where curves meet there, they are separated
+                    // (mitcad#5551).
+                    let (s, e) = kind.ends().expect("an open curve");
+                    let end_point = match at {
+                        BreakAt::Point(q) if q == s || q == e => q,
+                        _ if dist(on, start) <= dist(on, end) => s,
+                        _ => e,
+                    };
+                    if self.joined_at(end_point) {
+                        let separated = self.separate_point(end_point, &[])?;
+                        return Ok(BreakOutcome::Separated(separated));
+                    }
                     return Err(crate::said(
-                        "the curve already ends there",
-                        format!("c{} ends at the split point", id.0),
+                        "the curve already ends there and nothing is joined there",
+                        format!(
+                            "c{} ends at the split point p{}, which no other curve's end shares \
+                             or is held at",
+                            id.0, end_point.0
+                        ),
                     ));
                 }
                 let (point, joined) = match at {
@@ -227,7 +270,7 @@ impl SketchEdit<'_> {
         )?;
         let joined: Vec<EntityUid> = splits.iter().filter_map(|s| s.joined).collect();
         self.drop_idle_after_trim(&joined, &ids);
-        Ok(ids)
+        Ok(BreakOutcome::Pieces(ids))
     }
 
     /// The pieces of an open curve between its splits: `id` keeps the

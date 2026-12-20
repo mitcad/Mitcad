@@ -1,0 +1,228 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a piece of a constant-radius rounding that goes on from the piece
+before it on the same two faces, past the seam of one of them, takes the
+piece before's quasi-angular sections (mitcad#5549, follow-up of
+mitcad#5545).
+
+The case: the rims of two holes of radius 3.5 through an arm's end, each
+running over the arm's side, its top chamfer and the chamfer's foot
+rounding, rounded with 0.5 (a chain of three edges round each rim). The
+contact on the hole's wall crosses the wall's seam part of the way along
+the chain; the walk (PerformSetOfSurfOnElSpine) ends its piece there, the
+contact on the wall's edge, and walks the next piece on the same two faces
+past the seam. Each piece takes its sections' form from its own widest
+section (BlendFunc::GetShape): the rational form of one span (degree 2, 3
+poles across) up to a third of a turn, the quasi-angular one (degree 6, 7
+poles) beyond. On one rim the section narrows from 130 degrees at the
+piece's start to 101 at the seam and on to 90, on the other from 137 to 111
+and on to 102: the piece before the seam came out quasi-angular, the piece
+past it rational, two surfaces of other forms across that meet along the
+section at the seam. The faces' join of one rounding's pieces on B-spline
+surfaces of their own takes pieces of one form across only (a joined
+surface of the two forms would be a new approximation), so each rounding
+stayed two faces where the stored body has one face across the seam.
+
+- PerformSetOfSurfOnElSpine: the general piece (no obstacle) whose walk
+  starts at the end of the piece before it (ref, within 10 tolerances of
+  the spine) with a side's face taken again (RecS1 or RecS2) and both its
+  faces those of that piece (the contact crossed a seam), while that
+  piece's surface has the quasi-angular sections (a rational B-spline of
+  degree 6 and 7 poles across), sets ChFi3d_SetQuasiAngularCarried for its
+  walk (ChFi3d_QuasiAngularScope), traced under MITCAD_TRACE_FILLET_WALK.
+  Simulated walks are left as they are.
+- ChFi3d_FilBuilder::PerformSurf, the constant-radius walk between two
+  surfaces: while that is set and the fillet's shape is the rational one,
+  the walk's function takes the quasi-angular sections
+  (BlendFunc_QuasiAngular), which hold any angle; its surface then has the
+  form of the piece before across (the same degree, poles and knots), and
+  the two meet along the section at the seam.
+
+Elsewhere nothing changes: a piece past a seam after a rational piece, a
+piece on other faces, a rounding of variable radius and a chamfer walk as
+before. A piece before the seam that is rational while the piece past it
+needs the quasi-angular sections keeps the two forms (the piece before is
+built first); such a piece is traced under MITCAD_TRACE_FILLET_WALK ("the
+piece past a seam has the quasi-angular sections, the piece before the
+rational ones", mitcad#5557), so that a run with the trace finds it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5549.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 12318bcc..8883afbd 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -1380,6 +1380,82 @@ static thread_local bool ChFi3d_NarrowNotPast = false;
+ static thread_local int ChFi3d_PivotStartSides = 0;
+ void                    ChFi3d_SetStartsAtPieceBefore(const bool theValue);
+ 
++// (mitcad#5549) The constant-radius walk of the surfaces' blend takes the
++// quasi-angular sections while set (ChFi3d_FilBuilder.cxx).
++void ChFi3d_SetQuasiAngularCarried(const bool theValue);
++
++// (mitcad#5549) Whether the blend of theSD has quasi-angular sections: a
++// rational B-spline surface of degree 6 and 7 poles across (BlendFunc::
++// GetShape's form for sections wider than a third of a turn).
++static bool ChFi3d_HasQuasiAngularSections(const TopOpeBRepDS_DataStructure&   DStr,
++                                           const occ::handle<ChFiDS_SurfData>& theSD)
++{
++  if (theSD.IsNull() || theSD->Surf() <= 0)
++  {
++    return false;
++  }
++  const occ::handle<Geom_BSplineSurface> aBS =
++    occ::down_cast<Geom_BSplineSurface>(DStr.Surface(theSD->Surf()).Surface());
++  return !aBS.IsNull() && aBS->UDegree() == 6 && aBS->NbUPoles() == 7 && aBS->IsURational();
++}
++
++// (mitcad#5549) Whether the piece walked next from theRef's end (the
++// guide's parameter theFirst or theLast, the walk's start) goes on from
++// theRef on the same two faces, a side's face taken again (theRec1,
++// theRec2): the walk ended theRef only where a contact crossed the seam of
++// its face (a hole's wall), and the next piece starts on that face past
++// the seam.
++static bool ChFi3d_GoesOnOverSeam(const TopOpeBRepDS_DataStructure&       DStr,
++                                  const occ::handle<ChFiDS_SurfData>&     theRef,
++                                  const occ::handle<BRepAdaptor_Surface>& theHS1,
++                                  const occ::handle<BRepAdaptor_Surface>& theHS2,
++                                  const bool                              theRec1,
++                                  const bool                              theRec2,
++                                  const bool                              theForward,
++                                  const double                            theFirst,
++                                  const double                            theLast,
++                                  const double                            theTol)
++{
++  if (theRef.IsNull() || theHS1.IsNull() || theHS2.IsNull() || (!theRec1 && !theRec2)
++      || theRef->IndexOfS1() <= 0 || theRef->IndexOfS2() <= 0)
++  {
++    return false;
++  }
++  const double aEnd = theForward ? theRef->LastSpineParam() : theRef->FirstSpineParam();
++  if (std::abs(theFirst - aEnd) > theTol && std::abs(theLast - aEnd) > theTol)
++  {
++    return false;
++  }
++  return theHS1->Face().IsSame(DStr.Shape(theRef->IndexOfS1()))
++         && theHS2->Face().IsSame(DStr.Shape(theRef->IndexOfS2()));
++}
++
++// (mitcad#5549) Sets ChFi3d_SetQuasiAngularCarried for its lifetime.
++struct ChFi3d_QuasiAngularScope
++{
++  explicit ChFi3d_QuasiAngularScope(const bool theOn)
++      : myOn(theOn)
++  {
++    if (myOn)
++    {
++      ChFi3d_SetQuasiAngularCarried(true);
++    }
++  }
++
++  ~ChFi3d_QuasiAngularScope()
++  {
++    if (myOn)
++    {
++      ChFi3d_SetQuasiAngularCarried(false);
++    }
++  }
++
++  ChFi3d_QuasiAngularScope(const ChFi3d_QuasiAngularScope&)            = delete;
++  ChFi3d_QuasiAngularScope& operator=(const ChFi3d_QuasiAngularScope&) = delete;
++
++  bool myOn;
++};
++
+ // Face F's unbounded face while ChFi3d_NarrowFaces holds it, in F's
+ // orientation; else null.
+ static TopoDS_Face ChFi3d_UnboundedFaceOf(const TopoDS_Face& F)
+@@ -7713,6 +7789,10 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+   bool   forward = true;
+   bool   Inside  = false;
+   double First   = wf;
++  // (mitcad#5557) The piece walked goes on past a seam from a piece of the
++  // same two faces with the rational sections: traced when it takes the
++  // quasi-angular ones (the opposite order, two forms across).
++  bool aOverSeamAfterRational = false;
+   double Last    = wl;
+   bool   Ok1 = true, Ok2 = true;
+   // (The start found as an edge overflow, StartSolOverflow, at guide
+@@ -9016,6 +9096,26 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+                      int(RecS2), int(obstacleon1), int(obstacleon2), aQ1.X(), aQ1.Y(), aQ1.Z(), aQ2.X(), aQ2.Y(),
+                      aQ2.Z());
+       }
++      // (mitcad#5549) A piece that goes on from the piece before it on the
++      // same two faces, past the seam of one of them, takes the piece
++      // before's quasi-angular sections: each piece chose its sections by
++      // its own widest one, and a rounding whose section narrows below a
++      // third of a turn just past a hole wall's seam came out in two
++      // surfaces of other forms, which the faces' join cannot make one
++      // face, where the stored bodies have one face across the seam.
++      const bool aCarried =
++        !Simul && ChFi3d_HasQuasiAngularSections(DStr, ref)
++        && ChFi3d_GoesOnOverSeam(DStr, ref, HS1, HS2, RecS1, RecS2, forward, First, Last, 10. * tolesp);
++      if (aCarried && ChFi3d_TracingWalkOnSpine())
++      {
++        std::fprintf(stderr,
++                     "fillet walk: the piece goes on past a seam with the quasi-angular sections of the "
++                     "piece before\n");
++      }
++      aOverSeamAfterRational =
++        !Simul && !aCarried && ChFi3d_TracingWalkOnSpine() && !ref.IsNull() && ref->Surf() > 0
++        && ChFi3d_GoesOnOverSeam(DStr, ref, HS1, HS2, RecS1, RecS2, forward, First, Last, 10. * tolesp);
++      const ChFi3d_QuasiAngularScope aCarriedSections(aCarried);
+       // (A chamfer whose end meets another across tangent edges at a
+       // corner, ChFi3d_ChBuilder::ExtentTwoCorner: walked over the common
+       // face's surface, unbounded, so that past the corner's vertex its
+@@ -9198,8 +9298,15 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+                      aF1.Point().Z(), int(aF1.IsOnArc()), aF2.Point().X(), aF2.Point().Y(), aF2.Point().Z(),
+                      int(aF2.IsOnArc()), aL1.Point().X(), aL1.Point().Y(), aL1.Point().Z(), int(aL1.IsOnArc()),
+                      aL2.Point().X(), aL2.Point().Y(), aL2.Point().Z(), int(aL2.IsOnArc()));
++        if (aOverSeamAfterRational && ChFi3d_HasQuasiAngularSections(DStr, SD))
++        {
++          std::fprintf(stderr,
++                       "fillet walk: the piece past a seam has the quasi-angular sections, the piece before the "
++                       "rational ones (two forms across)\n");
++        }
+       }
+     }
++    aOverSeamAfterRational = false;
+ 
+     if (!done)
+     { // Case of fail
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+index fe7acec6..434efb34 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+@@ -118,6 +118,18 @@ bool ChFi3d_FoldWalkOf(const occ::handle<ChFiDS_Spine>& Spine,
+ bool BRepBlend_FoldWalk();
+ void BRepBlend_SetFoldWalk(const bool theOn);
+ 
++// (mitcad#5549) While set, the constant-radius walk between two surfaces
++// (PerformSurf) takes quasi-angular sections where its shape is the
++// rational one: the piece goes on, past a seam, from a piece of the same
++// faces that took them (ChFi3d_Builder_2.cxx, PerformSetOfSurfOnElSpine),
++// and so has its surface of the same form across.
++static thread_local bool ChFi3d_QuasiAngularCarried = false;
++
++void ChFi3d_SetQuasiAngularCarried(const bool theValue)
++{
++  ChFi3d_QuasiAngularCarried = theValue;
++}
++
+ namespace
+ {
+ //! Marks the walks made while it lives as across a fold of a contact line (or not), and
+@@ -2493,6 +2505,11 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+     Func.Set(fsp->Radius(), Choix);
+     FInv.Set(fsp->Radius(), Choix);
+     Func.Set(myShape);
++    // (mitcad#5549) The quasi-angular sections of the piece before, past a seam.
++    if (ChFi3d_QuasiAngularCarried && myShape == BlendFunc_Rational)
++    {
++      Func.Set(BlendFunc_QuasiAngular);
++    }
+     // A walk across a stretch where a contact line folds over itself takes the rules for one
+     // (BRepBlend_Walking and the rest, while aFoldWalk lives: the walk, its approximation and
+     // its storing below); where the contact on the other face does not fold, it holds the

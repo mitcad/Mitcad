@@ -1915,7 +1915,9 @@ Either way the component records `library` (in the design file too):
 commit's tag), `component`, `path`, `config`, `license`, `authors`,
 `designation` (`ISO 4762 M5x16`), `standard` and `supplier_parts` (below)
 and, for a part not for print services, `"non_printable": true` ([Print
-service check](printing.md#print-service-check)). The component
+service check](printing.md#print-service-check)); a linked part whose
+design has options, `"options": true` (its options can be changed:
+[Which components have options](parameters.md#which-components-have-options)). The component
 is named after the designation unless `name` is given; the undo step is
 `Insert <name>`. A library's origins and joint origins are hidden for the
 inserted component unless `show_origins` says otherwise ([Origins of
@@ -2670,7 +2672,7 @@ becomes used in the design and embeds it with `embed_library_texture`.
   names, by the look's id or name: a body's or a face's appearance, a
   component's, a material's default or list (a built-in material named by
   its id or name counts with its appearances; the default material's look
-  always counts), a feature's, a linked design's record, or a text literal
+  counts while a body shows it), a feature's, a linked design's record, or a text literal
   of an expression a body or face follows, of a parameter, a
   configuration's cell or a table (`'wood_walnut'`). A use by an item
   Optimize Design lists as unused counts too, as the file keeps that item.
@@ -3939,11 +3941,17 @@ a construction feature's datums are:
   result, or hold a piece no fixed path holds, stays as it is and is listed
   as left out with its reason (`… : its path along Skeleton:1, left out:
   its curves have no result to freeze`).
-- The Pipe, Sweep and Loft panels write the links for a path, a guide
-  rail, a rail or a centerline picked in another component's occurrence
-  and keep them when such a feature is edited, also the link of a Sweep's
-  or a Loft's auxiliary curve, which the panels keep without showing it
-  (`app/commands/PathLinks.hpp`).
+- The Pipe, Sweep, Loft, Surface Sweep and Surface Loft panels write the
+  links for a path, a guide rail, a rail or a centerline picked in another
+  component's occurrence and keep them when such a feature is edited, also
+  the link of a Sweep's, a Surface Sweep's or a Loft's auxiliary curve,
+  which the panels keep without showing it (`app/commands/PathLinks.hpp`).
+- The fixed curves of a frozen path are named `fixed1`, `fixed2`, ... by
+  their place, not after the curves they stand for. The faces and edges
+  of a Pipe, Sweep or Loft are named after its section's or profile's
+  sides and its caps, never after its path's pieces, so a later feature
+  that picked one of them finds it in the saved design under the same
+  name.
 
 Code: `features/path.rs` (`CurvePath::resolve_linked`,
 `FeatureDef::path_links`, `check_path_links`), `features/pipe.rs`,
@@ -3958,3 +3966,71 @@ save and reopen, refused without the link;
 `a_sweep_with_a_linked_auxiliary_curve_is_written_again_unchanged`;
 `save_component_freezes_pipes_along_curves_outside`), and the app's unit
 test `path_links_edit`.
+
+## The linked parameter beside a driven dimension
+
+A design linked for its sketches (a design of common parameters,
+[skeletons](solid-features.md#designs-without-bodies-linked-for-their-sketches-and-construction-geometry)) brings its
+sketches in as fixed geometry, without their dimensions. A driven dimension
+that measures a circle or an arc projected from one of them with Projection
+Link on names the parameter that drives that curve in the linked design:
+the `parameters` query gives its row
+`source_parameter` (the parameter's exact name there) and
+`source_component` (the linked component's name), and Edit Parameters
+shows `from <name>` beside the local name, in TextSecondary, with the
+whole text in the Name cell's tooltip (`d1 measures Tube_Diameter of the
+linked component Common`). The local name stays the parameter's; only it
+is renamed, and the dimension's value, expression and comment are as
+before.
+
+```json
+{"query": "parameters"}
+```
+```json
+[{"name": "d1", "kind": "reference", "owner": "F4", "value": 30.0,
+  "source_parameter": "Tube_Diameter", "source_component": "Common", "…": "…"}]
+```
+
+- **Found by the geometry, never by the value.** The driven dimension
+  (radius, diameter, arc length or arc angle of one curve) measures a curve
+  that exactly one projection of its sketch made, as that projection's only
+  curve; the projection's source is a curve of a sketch of a linked
+  component, seen through an occurrence of that component; the link's record
+  names the design's sketch that sketch stands for; and exactly one
+  parameter drives that measure of that curve there (one or more active
+  driving dimensions of the same kind, all with that parameter). A
+  projection of a curve that comes out as a circle or an arc lies in a plane
+  parallel to the source's, so the measure is the same on both. The source's
+  dimensions and constraints are not brought in.
+- **Nothing is named** for a projection whose source is gone, or that keeps
+  its last geometry (its follow report), for Projection Link off (the record
+  in `unlinked_projections`), for a curve the linked design lost (kept for
+  the projection, `gone`), for a curve with no driving dimension of that
+  measure or with several naming different parameters, for a section, for a
+  driven dimension of anything else and for every other parameter.
+- **When it is read.** The design's driving dimensions are read with it:
+  on insert, Update Link, Update All Links and Edit in Place, kept in the
+  link's record in memory (`LinkedReference::dimensions`), never in the
+  file. Opening the design reads them from the linked file when it is the
+  revision the link holds (its digest), so projects saved by earlier versions
+  name them too; a file that cannot be read, or that changed and was not
+  taken, names nothing. A parameter renamed in the linked design shows its
+  new name once the link takes the file again, also when no value changed;
+  Undo of that Update Link shows the old one.
+
+Code: `core/model/src/document/link_parameter_names.rs`
+(`source_dimensions`, `Document::linked_source_parameters`,
+`read_link_source_dimensions`), `document/link_references.rs`
+(`reference_read`, `plan_reference_update`), `assembly.rs`
+(`SourceDimension`), the `parameters` query in `core/model-api/src/lib.rs`,
+`app/browser/ParametersDialog.cpp` (`NameDelegate::paint`, `addRow`) and
+`app/browser/ParameterColumns.cpp` (`widestCellText` counts the text in).
+Tests: `core/model-tests/links/src/skeleton_links_3537_tests.rs`
+(`a_skeleton_drives_a_part_and_an_assembly_through_updates_and_reopening`:
+two parameters of equal values each by its own name, a local circle of the
+same size by nothing, a rename and Update Link with its undo, save and
+reopen, Projection Link off and on, a circle the design lost),
+`core/model-tests/files-designs/src/linked_source_parameters_reported_5756_tests.rs`
+(the reporter's project), the app.unit test `parameterColumnsTests`
+(`sourceTextTests`) and the UI test
+`tools/ui-parameter-linked-source-reported-test.sh` (both layouts).

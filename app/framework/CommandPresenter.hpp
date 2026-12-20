@@ -4,13 +4,16 @@
 #include <functional>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include <QPoint>
 #include <QRect>
 #include <QString>
 
 #include "Command.hpp"
+#include "InputPicks.hpp"
 #include "NoticeLevel.hpp"
+#include "Theme.hpp"
 
 namespace mitcad {
 
@@ -187,13 +190,37 @@ public:
   // clear of the panel). Null when not shown or the frontend cannot tell.
   virtual QRect okShownRect() const { return QRect(); }
   virtual QRect shownRect() const { return QRect(); }
-  virtual QColor colorOf(const QString& key) const = 0;
+  QColor colorOf(const QString& key) const { return m_inputColors.value(key, commandInputColor(0)); }
+  void setInputBackgroundDark(bool dark) { m_inputBackgroundDark = dark; }
+  quint64 inputColorRevision() const { return m_inputColorRevision; }
   virtual bool focusFirstValue() = 0;
   virtual bool focusValue(const QString& key) = 0;
   // As focusValue, the keyboard given by the session rather than chosen by
   // the user (a drag's handoff, mitcad#3828): the field's first typed key
   // may open the value editor in the view (givenValueTyped, mitcad#4142).
   virtual bool focusValueGiven(const QString& key) { return focusValue(key); }
+  // A stop of the panel's Tab (mitcad#1181): an input's field (a value or
+  // text field, a tile, a choice's rows) or, `settings`, the settings
+  // button after it (mitcad#3246), by the input's scoped key ("distance",
+  // "<list>.<row>.<id>").
+  struct TabStop {
+    QString key;
+    bool settings = false;
+    // Shown and enabled now: the panel's own Tab reaches it.
+    bool shown = false;
+  };
+  // Every Tab stop of the panel in the order its own Tab and Shift+Tab
+  // follow, list rows included; hidden and disabled ones too, marked so
+  // (mitcad#5623: Tab in the 3D View's value editor goes on from its
+  // input in this order, also from a field folded away). Never OK or
+  // Cancel. Empty when the frontend has no such order.
+  virtual std::vector<TabStop> tabStops() const { return {}; }
+  // Gives the keyboard to a stop of tabStops as the panel's Tab reaches it
+  // (`back`: Shift+Tab's), a field's text selected whole; a value field is
+  // marked as given (focusValueGiven, mitcad#4142), so that its first
+  // typed key may open the value editor at its arrow or ring. False, and
+  // the keyboard stays, when the stop is not shown or disabled.
+  virtual bool focusTabStop(const TabStop& /*stop*/, bool /*back*/) { return false; }
   // Inserts text (a parameter's name) at a value field's cursor, gives the
   // field the keyboard again and reports the edit as typed text
   // (textEdited); false when the field is not shown (mitcad#250).
@@ -229,8 +256,20 @@ public:
   // row of the arrow the pointer is on.
   virtual void setInputEditedInView(const QString& /*key*/, bool /*on*/) {}
 
+protected:
+  void refreshInputColors(const CommandDef& def, const CommandState& state) {
+    auto colors = commandInputColors(def.inputs, state, m_inputBackgroundDark);
+    if (m_inputColors != colors) {
+      m_inputColors = std::move(colors);
+      ++m_inputColorRevision;
+    }
+  }
+
 private:
   Actions m_actions;
+  bool m_inputBackgroundDark = false;
+  QHash<QString, QColor> m_inputColors;
+  quint64 m_inputColorRevision = 0;
 };
 
 } // namespace mitcad

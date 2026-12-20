@@ -99,3 +99,12 @@ mod mount_cell_4578_tests;
 mod mount_repeat_4606_tests;
 // A shaft mounted into a hole by Mount Component (mitcad#4605).
 mod mount_shaft_4605_tests;
+// A BUILD joint keeps its name while joints are named after their type
+// (mitcad#5485).
+mod joint_kind_names_5485_tests;
+// Profiles along sketch lines as one frame: one component, one folded
+// timeline group, size and part swapped for all members (mitcad#5579).
+mod line_frame_5579_tests;
+// A sketch's region as a profile's section: Custom Sketch Profile
+// (mitcad#5762).
+mod sketch_section_5762_tests;

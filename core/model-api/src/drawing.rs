@@ -200,10 +200,16 @@ pub(super) struct ThreadOf {
     /// starts, and its major diameter there, which a dimension of its
     /// lines measures.
     pub(super) gauge: Option<(f64, f64)>,
-    /// Its axis from where it starts to where it ends, in its body's
-    /// component's coordinates.
+    /// Its axis, in its body's component's coordinates: the `threads`
+    /// query's `start` and `end` (a pick of the line across one of its
+    /// ends names that end).
     pub(super) start: Vec3,
     pub(super) end: Vec3,
+    /// Whether a tapering thread starts at `end` rather than `start` (the
+    /// query's `taper_from_end`, mitcad#5137), where its start diameters
+    /// are: the view draws it from there (mitcad#5546). None where the
+    /// query does not say.
+    pub(super) starts_at_end: Option<bool>,
     /// A tapped hole's thread along part of its wall: its depth from the
     /// hole's start (mitcad#3310).
     depth: Option<f64>,
@@ -262,6 +268,7 @@ pub(super) fn threads_of(threads: &Value) -> Vec<ThreadOf> {
                     .zip(t.get("gauge_major_diameter").and_then(Value::as_f64)),
                 start: t.get("start").and_then(vec3)?,
                 end: t.get("end").and_then(vec3)?,
+                starts_at_end: t.get("taper_from_end").and_then(Value::as_bool),
                 depth: t.get("depth").and_then(Value::as_f64),
             })
         })
@@ -299,15 +306,26 @@ pub(super) fn placed_threads<'t>(
             // A tapering thread's lines start from its diameters where it
             // starts (mitcad#4653).
             let (major, minor) = t.drawn_diameters();
+            // The convention's axis runs from where it starts (mitcad#5546):
+            // a tapering thread that starts at the query's `end` has its
+            // axis turned, and one the query says where it starts is
+            // started there, not at the end a face ends.
+            let tapers = t.taper > 0.0;
+            let (start, end) = if tapers && t.starts_at_end == Some(true) {
+                (t.end, t.start)
+            } else {
+                (t.start, t.end)
+            };
             out.push((
                 ThreadInput {
-                    start: s.transform.apply_point(t.start),
-                    end: s.transform.apply_point(t.end),
+                    start: s.transform.apply_point(start),
+                    end: s.transform.apply_point(end),
                     major,
                     minor,
                     internal: t.internal,
                     taper: t.taper,
                     source: Some(index),
+                    start_known: tapers && t.starts_at_end.is_some(),
                 },
                 t,
             ));
@@ -732,6 +750,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
             exported: 0,
             defaults: Default::default(),
             cut_sheet: None,
+            drafting: Default::default(),
         };
         Ok(AutoDrawing {
             drawing,
@@ -1141,6 +1160,24 @@ impl<K: Kernel> DrawingLocal<K> for Document<K> {
                 );
             }
         }
+        // The sheets' 2D drafting as plotted (mitcad#4749): a PDF's and an
+        // SVG's viewports and paper space drawn with the sheets' plot
+        // settings, as the drafting view draws them.
+        // Their own warnings (a plot style table not in the drawing) also
+        // apart, as `plot_warnings` (mitcad#5618): a print or plot says
+        // only those; the drawing's own (an annotation's reference gone)
+        // its sheet says.
+        let mut plot_warnings: Vec<String> = Vec::new();
+        let plots = if matches!(format, Format::Pdf | Format::Svg) {
+            super::drafting_plot::export_plots(&drawing, &indices, &mut sheets, &mut plot_warnings)
+        } else {
+            Vec::new()
+        };
+        for w in &plot_warnings {
+            if !warnings.contains(w) {
+                warnings.push(w.clone());
+            }
+        }
         let composed: Vec<&Composed> = sheets.iter().map(|s| &s.composed).collect();
         for c in &composed {
             warnings.extend(c.warnings.iter().cloned());
@@ -1199,14 +1236,18 @@ impl<K: Kernel> DrawingLocal<K> for Document<K> {
         match format {
             Format::Pdf => {
                 let pages: Vec<_> = composed.iter().map(|c| c.sheet.clone()).collect();
-                write(&command.path, &pdf::write(&pages, &document_title))?;
+                write(
+                    &command.path,
+                    &pdf::write_plotted(&pages, &plots, &document_title),
+                )?;
                 files.push(command.path.clone());
             }
             Format::Svg | Format::Dxf | Format::Dwg => {
                 for (i, c) in composed.iter().enumerate() {
                     let path = paths[i].clone();
                     let bytes = if format == Format::Svg {
-                        svg::write(&c.sheet).into_bytes()
+                        svg::write_plotted(&c.sheet, plots.get(i).and_then(Option::as_ref))
+                            .into_bytes()
                     } else if format == Format::Dwg {
                         // Line work without the shading: a shaded view's
                         // strokes drawn without Edges kept (mitcad#4621).
@@ -1302,6 +1343,10 @@ impl<K: Kernel> DrawingLocal<K> for Document<K> {
         // The review marks drawn (mitcad#3649), when they were asked for.
         if command.include_view_warnings {
             result["view_warnings"] = json!(view_warnings);
+        }
+        // The sheets' plot settings' own warnings, when there are any.
+        if !plot_warnings.is_empty() {
+            result["plot_warnings"] = json!(plot_warnings);
         }
         if format == Format::Dxf {
             // The length unit of the (first) DXF file.

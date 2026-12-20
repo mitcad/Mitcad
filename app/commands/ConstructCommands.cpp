@@ -24,6 +24,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "CommandSupport.hpp"
+#include "FramePicks.hpp"
 #include "PlaceInputs.hpp"
 #include "SpatialPaths.hpp"
 
@@ -164,6 +165,13 @@ const std::vector<Spec>& specs() {
        QT_TRANSLATE_NOOP("QObject", "Along a straight edge"),
        "construction_axis", "edge",
        {{"edge", QT_TRANSLATE_NOOP("QObject", "Edge"), Field::Line}}},
+      // Through a point, parallel to an axis, a straight edge or a sketch
+      // line (mitcad#5563).
+      {"construct.axis_parallel_point", QT_TRANSLATE_NOOP("QObject", "Axis Parallel Through Point"), "construction-axis",
+       QT_TRANSLATE_NOOP("QObject", "Through a point, parallel to an axis or straight edge"),
+       "construction_axis", "parallel_through_point",
+       {{"line", QT_TRANSLATE_NOOP("QObject", "Line"), Field::Line},
+        {"point", QT_TRANSLATE_NOOP("QObject", "Point"), Field::Point}}},
       {"construct.axis_normal_face", QT_TRANSLATE_NOOP("QObject", "Axis Perpendicular to Face at Point"), "construction-axis",
        QT_TRANSLATE_NOOP("QObject", "Through a point, along the face's normal nearest to it"),
        "construction_axis", "normal_to_face_at_point",
@@ -495,11 +503,13 @@ InputDef fieldInput(const FieldSpec& field, const CommandContext& context) {
           return sketchPlaneItem(item, context);
         });
   case Field::Line:
-    return selectionInput(key, name, SelectKind::Axis | SelectKind::Edge | SelectKind::SketchCurve, 1, 1)
-        .withTooltip(QObject::tr("An axis, a straight edge or a sketch line"))
-        .withAccepts([](const SelectionItem& item) {
-          return item.kind == SelectKind::Axis || isLine(item);
-        });
+    // A curve feature's straight curve too (mitcad#5478: a Curve Through
+    // Points of two points made Straight); the model says in words when
+    // the curve is not one straight line.
+    return selectionInput(key, name, kLineInputKinds, 1, 1)
+        .withTooltip(QObject::tr("An axis, a straight edge, a sketch line or a curve feature's straight curve"))
+        .withAccepts(isLineInputItem)
+        .withRefusedHint([](const SelectionItem& item, const CommandState&) { return notACurveFeature(item); });
   case Field::Point:
     return selectionInput(key, name, kPointKinds, 1, 1)
         .withTooltip(QObject::tr("A vertex, a sketch point or a construction point"));
@@ -772,8 +782,10 @@ bool addDatumLink(QJsonObject& links, const SelectionItem& item, const DatumHome
 // Picks the model reads from a construction feature or a sketch (the item's
 // owner) rather than from a body.
 bool onDatumOrSketch(const SelectionItem& item) {
+  // A curve feature's curve (mitcad#5478), which the model reads through
+  // the same links.
   return item.kind == SelectKind::Plane || item.kind == SelectKind::Axis || item.kind == SelectKind::Point ||
-         item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint;
+         item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint || isFeatureCurve(item);
 }
 
 // A construction plane, axis or point (mitcad#1035), or a sketch curve or
@@ -1411,16 +1423,29 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
 // edges, axes or faces (reference/construction-measure.md, "coordinate_system").
 
 // What gives an axis's direction: an axis, a straight or circular edge, a
-// sketch line, a cylinder, cone or torus face, a plane or a planar face.
-bool givesDirection(const SelectionItem& item) {
-  return isAxial(item) || isPlanar(item);
+// sketch line, a cylinder, cone or torus face, a plane or a planar face;
+// a sketch circle or arc, a curve feature's straight curve and a point
+// (the direction from Origin to it) too (mitcad#5478).
+InputDef directionInput(const QString& key, const QString& label, const QString& tooltip) {
+  return selectionInput(key, label, kFrameDirectionKinds, 0, 1)
+      .withTooltip(tooltip)
+      .withAccepts(isFrameDirection)
+      .withRefusedHint([](const SelectionItem& item, const CommandState&) { return notACurveFeature(item); });
 }
 
-InputDef directionInput(const QString& key, const QString& label, const QString& tooltip) {
-  return selectionInput(key, label, kAxisKinds | SelectKind::Plane, 0, 1)
-      .withTooltip(tooltip)
-      .withAccepts(givesDirection);
+// Which of Z Axis, X Axis and Y Axis follows from the other two
+// (mitcad#5478, the model's `coordinate_system`): Y unless Y Axis has a
+// pick, then Z when X Axis has one too, else X. Its flip is hidden and
+// not written: the flips of the axes given turn it.
+QString followingAxis(const CommandState& state) {
+  if (state.items(QStringLiteral("y_axis")).isEmpty()) {
+    return QStringLiteral("y_axis");
+  }
+  return state.items(QStringLiteral("x_axis")).isEmpty() ? QStringLiteral("x_axis") : QStringLiteral("z_axis");
 }
+
+// The flip of an axis, shown and written unless the axis follows.
+bool flipApplies(const CommandState& state, const QString& axis) { return followingAxis(state) != axis; }
 
 // Why a pick cannot be used: geometry of another component than the
 // coordinate system's own, which it reads only in its component (empty
@@ -1544,18 +1569,30 @@ CommandDef coordinateSystem(const CommandContext& context) {
   def.keywords = {QStringLiteral("frame"), QStringLiteral("triad"), QStringLiteral("ucs"),
                   QStringLiteral("datum"), QStringLiteral("construction")};
   def.featureType = QStringLiteral("coordinate_system");
+  // A sketch circle's center too, of a 2D or a 3D sketch (mitcad#5478).
   def.inputs = {
-      selectionInput(QStringLiteral("origin"), QObject::tr("Origin"), kPointKinds | SelectKind::Edge, 1, 1)
-          .withTooltip(QObject::tr("A vertex, a point, a circle's center or a sketch point"))
-          .withAccepts([](const SelectionItem& item) { return item.kind != SelectKind::Edge || isCircular(item); }),
+      selectionInput(QStringLiteral("origin"), QObject::tr("Origin"), kFrameOriginKinds, 1, 1)
+          .withTooltip(QObject::tr("A vertex, a point, a sketch point, or the center of a circular edge or a "
+                                   "sketch circle"))
+          .withAccepts(isFrameOrigin),
       directionInput(QStringLiteral("z_axis"), QObject::tr("Z Axis"),
-                     QObject::tr("An edge, an axis, a plane (its normal) or a cylinder (its axis); the "
-                                 "component's Z when empty")),
-      flipInput(QStringLiteral("flip_z"), QObject::tr("Flip Z")).withTooltip(QObject::tr("Turn the Z axis round")),
-      directionInput(QStringLiteral("x_axis"), QObject::tr("X Axis"),
-                     QObject::tr("An edge, an axis, a plane or a cylinder, turned square to Z; the component's X "
+                     QObject::tr("An edge, axis, straight curve, circle, plane, cylinder or point; the component's Z "
                                  "when empty")),
-      flipInput(QStringLiteral("flip_x"), QObject::tr("Flip X")).withTooltip(QObject::tr("Turn the X axis round")),
+      flipInput(QStringLiteral("flip_z"), QObject::tr("Flip Z"))
+          .withTooltip(QObject::tr("Turn the Z axis round"))
+          .withVisible([](const CommandState& state) { return flipApplies(state, QStringLiteral("z_axis")); }),
+      directionInput(QStringLiteral("x_axis"), QObject::tr("X Axis"),
+                     QObject::tr("As Z Axis takes, turned square to Z; the component's X when empty")),
+      flipInput(QStringLiteral("flip_x"), QObject::tr("Flip X"))
+          .withTooltip(QObject::tr("Turn the X axis round"))
+          .withVisible([](const CommandState& state) { return flipApplies(state, QStringLiteral("x_axis")); }),
+      // Origin + X Axis + Y Axis (mitcad#5478): with Z Axis empty, Z is
+      // X × Y; with X Axis empty, X is Y × Z.
+      directionInput(QStringLiteral("y_axis"), QObject::tr("Y Axis"),
+                     QObject::tr("Instead of Z or X, as they take; the axis left empty follows from the other two")),
+      flipInput(QStringLiteral("flip_y"), QObject::tr("Flip Y"))
+          .withTooltip(QObject::tr("Turn the Y axis round"))
+          .withVisible([](const CommandState& state) { return flipApplies(state, QStringLiteral("y_axis")); }),
       // An arrow along Z and a ring about it in the view (mitcad#4639).
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Along the Z axis"))
@@ -1568,7 +1605,8 @@ CommandDef coordinateSystem(const CommandContext& context) {
 
   def.build = [](const CommandState& state, const CommandContext& context) {
     const DatumHome home = homeOf(state, context);
-    for (const QString& key : {QStringLiteral("origin"), QStringLiteral("z_axis"), QStringLiteral("x_axis")}) {
+    const QStringList axes = {QStringLiteral("z_axis"), QStringLiteral("x_axis"), QStringLiteral("y_axis")};
+    for (const QString& key : QStringList{QStringLiteral("origin")} + axes) {
       for (const SelectionItem& item : state.items(key)) {
         const QString refusal = foreignPick(item, home, context);
         if (!refusal.isEmpty()) {
@@ -1576,16 +1614,22 @@ CommandDef coordinateSystem(const CommandContext& context) {
         }
       }
     }
+    // Two of the three axes at most (mitcad#5478).
+    if (std::all_of(axes.begin(), axes.end(), [&state](const QString& key) { return !state.items(key).isEmpty(); })) {
+      return Built::failure(QObject::tr("Pick two of Z Axis, X Axis and Y Axis."), QStringLiteral("y_axis"));
+    }
     QJsonObject frame{{QStringLiteral("type"), QStringLiteral("coordinate_system")},
                       {QStringLiteral("origin"), state.items(QStringLiteral("origin")).first().reference()}};
-    for (const QString& key : {QStringLiteral("z_axis"), QStringLiteral("x_axis")}) {
+    for (const QString& key : axes) {
       const Selection& items = state.items(key);
       if (!items.isEmpty()) {
         frame.insert(key, items.first().reference());
       }
     }
-    for (const QString& key : {QStringLiteral("flip_z"), QStringLiteral("flip_x")}) {
-      if (state.checked(key)) {
+    // The flip of the axis that follows is hidden and not written.
+    for (const QString& axis : axes) {
+      const QString key = QStringLiteral("flip_") + axis.left(1);
+      if (state.checked(key) && flipApplies(state, axis)) {
         frame.insert(key, true);
       }
     }
@@ -1599,12 +1643,13 @@ CommandDef coordinateSystem(const CommandContext& context) {
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     state.setItems(QStringLiteral("origin"), {itemOf(feature.value(QStringLiteral("origin")), context)});
-    for (const QString& key : {QStringLiteral("z_axis"), QStringLiteral("x_axis")}) {
+    // Y Axis and Flip Y too (mitcad#5478).
+    for (const QString& key : {QStringLiteral("z_axis"), QStringLiteral("x_axis"), QStringLiteral("y_axis")}) {
       if (feature.contains(key)) {
         state.setItems(key, {itemOf(feature.value(key), context)});
       }
     }
-    for (const QString& key : {QStringLiteral("flip_z"), QStringLiteral("flip_x")}) {
+    for (const QString& key : {QStringLiteral("flip_z"), QStringLiteral("flip_x"), QStringLiteral("flip_y")}) {
       state.setChecked(key, feature.value(key).toBool());
     }
     for (const QString& key : {QStringLiteral("offset"), QStringLiteral("angle")}) {
@@ -1624,7 +1669,7 @@ CommandDef coordinateSystem(const CommandContext& context) {
   };
 
   def.canEdit = [&context](const QJsonObject& feature) {
-    for (const char* key : {"origin", "z_axis", "x_axis"}) {
+    for (const char* key : {"origin", "z_axis", "x_axis", "y_axis"}) {
       const QJsonValue ref = feature.value(QLatin1String(key));
       if (!ref.isUndefined() && !isShowable(ref, context)) {
         return false;

@@ -551,7 +551,18 @@ impl ProjectRepo {
         let path = self.relative(file)?;
         let there = self.path_at(commit, file, &path)?;
         let data = self.read_at(commit, &there)?;
+        // The process's guard (mitcad-cli: the design open in a running
+        // MitCad, or an edit lock someone else holds, mitcad#5703) before
+        // anything is written or recorded: a refusal leaves the file, the
+        // store and the history as they were. The edit lock is compared
+        // with the session of the version's author (mitcad#5718: the
+        // command line's `--author`, else git's configured author).
         if is_design_file(&path) {
+            mitcad_model::file::check_design_write_by(
+                &self.root.join(&path),
+                Some(&author.to_string()),
+            )
+            .map_err(VcsError::File)?;
             let references = std::str::from_utf8(&data)
                 .ok()
                 .and_then(|text| mitcad_model::file::brep_references(text).ok())

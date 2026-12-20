@@ -29,7 +29,9 @@
 
 #include "Json.hpp"
 #include "bridge/shape.hpp"
+#include "mitcad/geometry/import.hpp"
 #include "mitcad/io/mesh.hpp"
+#include "view/ViewEdges.hpp"
 #include "view/ViewTessellation.hpp"
 
 namespace mitcad {
@@ -425,6 +427,57 @@ DisplayShapes previewDonors(const Document& document, const QJsonObject& report)
     }
   }
   return shapes;
+}
+
+DisplayShapes previewChangedBodies(const Document& document, const QJsonObject& report) {
+  DisplayShapes shapes;
+  if (report.value(QStringLiteral("status")).toString() != QStringLiteral("ok")) {
+    return shapes;
+  }
+  for (const QJsonValue& value : report.value(QStringLiteral("bodies")).toArray()) {
+    const QJsonObject body = value.toObject();
+    if (body.value(QStringLiteral("changed")).toBool()) {
+      const std::shared_ptr<geometry::Shape> shape =
+          document.preview_body_shape(body.value(QStringLiteral("uid")).toString().toStdString());
+      if (shape && std::find(shapes.begin(), shapes.end(), shape) == shapes.end()) {
+        shapes.push_back(shape);
+      }
+    }
+  }
+  return shapes;
+}
+
+void prepareEdgeCopies(const DisplayShapes& bodies, ModelJob& job, DisplayMeshing& meshing) {
+  QElapsedTimer clock;
+  clock.start();
+  for (const std::shared_ptr<geometry::Shape>& shape : bodies) {
+    if (job.control().is_cancelled() || meshing.edgeBodies >= ViewEdges::kPreparedBodies) {
+      break;
+    }
+    // A stand-in is drawn for the preview only, a mesh body from its mesh
+    // (OcctViewer::drawBody).
+    if (!shape || shape->display_interactive() || shape->occt().IsNull() ||
+        geometry::body_kind(shape->occt()) == geometry::BodyKind::Mesh) {
+      continue;
+    }
+    try {
+      const std::shared_ptr<const ViewEdges> edges = ViewEdges::prepareForBody(shape->occt(), shape.get());
+      if (!edges) {
+        continue; // made and kept already
+      }
+      ++meshing.edgeBodies;
+      meshing.edgesMade += edges->made();
+      meshing.edgesTaken += edges->fromBodies();
+      meshing.edgeSeamsMs += edges->steps().seams;
+      meshing.edgeWalkMs += edges->steps().walk;
+      meshing.edgeMadeMs += edges->steps().made;
+      meshing.edgeDrawnMs += edges->steps().drawn;
+    } catch (const Standard_Failure&) {
+      // Left to the view, which makes them as before.
+    } catch (const std::exception&) {
+    }
+  }
+  meshing.edgeMilliseconds = clock.elapsed();
 }
 
 DisplayMeshing meshForDisplay(const DisplayShapes& shapes, ModelJob& job, DisplayTier tier,
@@ -1307,6 +1360,25 @@ void logDisplayMeshing(const DisplayMeshing& meshing, const QString& label) {
                               .arg(meshing.milliseconds)
                               .arg(meshing.tier == DisplayTier::Interactive ? QStringLiteral(" (interactive)")
                                                                             : QString());
+  }
+  // The bodies' edge copies made in the job (prepareEdgeCopies,
+  // mitcad#5609).
+  if (meshing.edgeBodies > 0) {
+    // With their steps' times (mitcad#5649): the smooth seams, the walk
+    // over the edges with the copies found by their curves, the copies
+    // made and the compound drawn.
+    qDebug().noquote() << QStringLiteral("Display edge copies of %1: %2 bodies in %3 ms on the model's thread, "
+                                         "%4 made, %5 taken from the bodies made before by their curves; "
+                                         "smooth seams %6 ms, walk %7 ms, made %8 ms, drawn %9 ms")
+                              .arg(label)
+                              .arg(static_cast<qulonglong>(meshing.edgeBodies))
+                              .arg(meshing.edgeMilliseconds)
+                              .arg(static_cast<qulonglong>(meshing.edgesMade))
+                              .arg(static_cast<qulonglong>(meshing.edgesTaken))
+                              .arg(meshing.edgeSeamsMs, 0, 'f', 1)
+                              .arg(meshing.edgeWalkMs, 0, 'f', 1)
+                              .arg(meshing.edgeMadeMs, 0, 'f', 1)
+                              .arg(meshing.edgeDrawnMs, 0, 'f', 1);
   }
   if (meshing.report.overdue > 0) {
     qWarning().noquote() << QStringLiteral("Display meshes of %1: %2 faces given up after %3 s each (%4 tier), "

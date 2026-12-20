@@ -4,16 +4,21 @@
 //! whole of it; the SVG and the PDF paint their lines, arrows and texts in
 //! it, the DXF and the DWG put them on layers of their own in its color
 //! index (the entities by layer); Auto writes the sheet as before.
+//! Since mitcad#5680 every annotation, a text, a finish symbol and a table
+//! on the sheet take one, and their texts a color apart from their lines
+//! (a group's `text_color`): red lines with a black text in every writer.
 
 use mitcad_dwg::objects::{Color, Kind};
 use mitcad_dxf::Drawing;
 
 use crate::annotate::{
-    Along, AnnotationColor, AnnotationType, Frame, Seen, ValueText, ViewAnnotation, lay_out,
+    Along, AnnotationColor, AnnotationType, CustomTable, Frame, Seen, SheetNote, SurfaceFinish,
+    TextColor, ValueText, ViewAnnotation, lay_out, lay_out_note, paint,
 };
 use crate::clip::ViewMap;
 use crate::compose::Bounds;
 use crate::sheet::{Group, Item, Pen, Sheet};
+use crate::tables::{TableData, lay_out_table};
 use crate::{Standard, dwg, dxf, pdf, svg};
 
 /// View (0, 0) at sheet (100, 100), 1:1.
@@ -118,21 +123,34 @@ fn the_annotations_that_take_a_color_carry_it_into_their_group() {
         // Auto: the sheet's ink.
         assert_eq!(laid(1, kind, &seen, None).color, None, "{kind:?}");
     }
-    // What takes none is refused a color, in words.
+    // Every kind takes one since mitcad#5680; what writes no text is
+    // refused a text color, in words.
     for kind in [
         AnnotationType::Note,
         AnnotationType::Datum,
+        AnnotationType::Frame,
+        AnnotationType::Finish,
+        AnnotationType::Weld,
+        AnnotationType::EdgeBreak,
+        AnnotationType::Balloon,
+        AnnotationType::EdgeExtension,
         AnnotationType::HoleTable,
+        AnnotationType::PartsList,
+        AnnotationType::BendTable,
+    ] {
+        assert!(kind.takes_color(), "{kind:?}");
+    }
+    for kind in [
+        AnnotationType::CenterMark,
+        AnnotationType::Centerline,
+        AnnotationType::CenterPattern,
         AnnotationType::EdgeExtension,
     ] {
-        assert!(!kind.takes_color(), "{kind:?}");
+        assert!(!kind.takes_text_color(), "{kind:?}");
         let mut annotation = ViewAnnotation::new(1, kind, Vec::new());
-        annotation.color = red;
+        annotation.text_color = Some(TextColor::Red);
         let error = annotation.check().unwrap_err();
-        assert!(
-            error.contains("has a color of its own"),
-            "{kind:?}: {error}"
-        );
+        assert!(error.contains("no text color"), "{kind:?}: {error}");
     }
     // The file's names and the palette: the standard color indices.
     let keys: Vec<&str> = AnnotationColor::ALL.iter().map(|c| c.key()).collect();
@@ -379,4 +397,316 @@ fn the_dwg_keeps_the_colored_layers_and_draws_by_layer() {
         }
     }
     assert!(colored > 0, "the red dimension's entities");
+}
+
+// --- Texts, symbols and tables, texts apart from lines (mitcad#5680) -------
+
+/// A leader note `DEBURR` on the box's left side in these colors.
+fn note(id: u32, color: Option<AnnotationColor>, text: Option<TextColor>) -> Group {
+    let mut annotation = ViewAnnotation::new(id, AnnotationType::Note, Vec::new());
+    annotation.text = Some("DEBURR".to_owned());
+    annotation.color = color;
+    annotation.text_color = text;
+    let map = map();
+    lay_out(&annotation, &sides()[..1], &frame(&map), None, &[])
+        .expect("a note")
+        .group
+}
+
+/// A red dimension (A1) whose value is in `text`.
+fn dimension(text: Option<TextColor>) -> Group {
+    let mut group = laid(
+        1,
+        AnnotationType::Linear,
+        &sides(),
+        Some(AnnotationColor::Red),
+    );
+    let mut annotation = ViewAnnotation::new(1, AnnotationType::Linear, Vec::new());
+    annotation.color = Some(AnnotationColor::Red);
+    annotation.text_color = text;
+    paint(&mut group, &annotation);
+    group
+}
+
+fn one(groups: Vec<Group>) -> Sheet {
+    Sheet {
+        width: 297.0,
+        height: 210.0,
+        title: "Colors".to_owned(),
+        groups,
+        widths: Default::default(),
+    }
+}
+
+/// The texts of a group in the DXF drawing, with their layers.
+fn text_layers(drawing: &Drawing) -> Vec<(String, String)> {
+    drawing
+        .entities
+        .iter()
+        .filter_map(|e| match &e.geometry {
+            mitcad_dxf::Geometry::Text(t) => Some((t.content.clone(), e.layer.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_leader_note_takes_a_color_and_its_text_one_apart() {
+    let red = Some(AnnotationColor::Red);
+    // Same as Color: its leader, arrow and text in its color.
+    let same = note(2, red, None);
+    assert_eq!((same.color, same.text_color), (red, red));
+    for kind in ["line", "fill", "text"] {
+        assert!(
+            same.items.iter().any(|i| match i {
+                Item::Line { .. } | Item::Polyline { .. } => kind == "line",
+                Item::Fill { .. } => kind == "fill",
+                Item::Text { .. } => kind == "text",
+                _ => false,
+            }),
+            "its {kind}: {:?}",
+            same.items
+        );
+    }
+    // Red lines, a black (Auto) text: the commenter's picture.
+    let black = note(2, red, Some(TextColor::Auto));
+    assert_eq!((black.color, black.text_color), (red, None));
+    // Auto lines, a blue text.
+    let blue = note(2, None, Some(TextColor::Blue));
+    assert_eq!(
+        (blue.color, blue.text_color),
+        (None, Some(AnnotationColor::Blue))
+    );
+    // Neither: the sheet's ink, as before.
+    let plain = note(2, None, None);
+    assert_eq!((plain.color, plain.text_color), (None, None));
+
+    // The DXF: its lines on NOTE_RED_…, its text on TEXT (Auto) or on
+    // NOTE_BLUE_TEXT.
+    let drawing = dxf::drawing(&one(vec![black.clone()]));
+    assert!(
+        drawing.layer("NOTE_RED_THIN").is_some(),
+        "{:?}",
+        drawing.layers
+    );
+    assert!(drawing.layer("NOTE_RED_TEXT").is_none());
+    assert_eq!(
+        text_layers(&drawing),
+        [("DEBURR".to_owned(), "TEXT".to_owned())]
+    );
+    let drawing = dxf::drawing(&one(vec![note(2, red, Some(TextColor::Blue))]));
+    assert_eq!(drawing.layer("NOTE_BLUE_TEXT").map(|l| l.color), Some(5));
+    assert_eq!(
+        text_layers(&drawing),
+        [("DEBURR".to_owned(), "NOTE_BLUE_TEXT".to_owned())]
+    );
+    // The SVG: its leader red, its text without a paint (black).
+    let svg = svg::write(&one(vec![black]));
+    let group = svg_group(&svg, "A2");
+    assert!(group.contains(r##"stroke="#ff0000""##), "{group}");
+    let text = group
+        .lines()
+        .find(|l| l.starts_with("<text"))
+        .expect("its text");
+    assert!(!text.contains("fill="), "{text}");
+}
+
+#[test]
+fn a_dimension_has_red_lines_and_a_black_value_in_every_writer() {
+    let sheet = one(vec![dimension(Some(TextColor::Auto))]);
+    assert_eq!(sheet.groups[0].color, Some(AnnotationColor::Red));
+    assert_eq!(sheet.groups[0].text_color, None);
+    // SVG: red lines and arrows, the value without a paint of its own.
+    let svg = svg::write(&sheet);
+    let group = svg_group(&svg, "A1");
+    assert!(group.contains(r##"stroke="#ff0000""##), "{group}");
+    assert!(
+        group.contains(r##"fill="#ff0000" stroke="none""##),
+        "{group}"
+    );
+    let text = group.lines().find(|l| l.contains(">40</text>")).unwrap();
+    assert!(!text.contains("fill="), "{text}");
+    // PDF: the group's red, its value in black in a state of its own.
+    let bytes = pdf::write(std::slice::from_ref(&sheet), "Colors");
+    let pdf = String::from_utf8_lossy(&bytes);
+    let red = pdf.find("1 0 0 RG 1 0 0 rg").expect("the red ink");
+    let black = pdf[red..].find("q 0 G 0 g BT").expect("the value's black") + red;
+    let value = pdf[black..].find("(40) Tj").expect("the value") + black;
+    let back = pdf[value..].find(" ET Q").expect("the red back") + value;
+    assert!(red < black && black < value && value < back);
+    // DXF: its lines on DIMENSION_RED_…, its value on TEXT.
+    let drawing = dxf::drawing(&sheet);
+    assert!(drawing.layer("DIMENSION_RED_THIN").is_some());
+    assert!(drawing.layer("DIMENSION_RED_TEXT").is_none());
+    assert_eq!(
+        text_layers(&drawing),
+        [("40".to_owned(), "TEXT".to_owned())]
+    );
+    // DWG read back: the same layers.
+    let file = mitcad_dwg::read(&dwg::write(&sheet).unwrap()).unwrap();
+    let back = mitcad_dwg::flat::drawing(&file);
+    assert_eq!(back.layer("DIMENSION_RED_THIN").map(|l| l.color), Some(1));
+    assert!(back.layer("DIMENSION_RED_TEXT").is_none());
+    // A green value: on DIMENSION_GREEN_TEXT, filled green in the SVG.
+    let sheet = one(vec![dimension(Some(TextColor::Green))]);
+    let svg = svg::write(&sheet);
+    assert!(
+        svg_group(&svg, "A1").contains(r##" fill="#00ff00">40</text>"##),
+        "{svg}"
+    );
+    let bytes = pdf::write(std::slice::from_ref(&sheet), "Colors");
+    assert!(String::from_utf8_lossy(&bytes).contains("q 0 1 0 RG 0 1 0 rg BT"));
+    let drawing = dxf::drawing(&sheet);
+    assert_eq!(
+        text_layers(&drawing),
+        [("40".to_owned(), "DIMENSION_GREEN_TEXT".to_owned())]
+    );
+    // Same as Color writes as before: the value red, no state of its own.
+    let same = one(vec![dimension(None)]);
+    assert_eq!(
+        svg::write(&same),
+        svg::write(&one(vec![laid(
+            1,
+            AnnotationType::Linear,
+            &sides(),
+            Some(AnnotationColor::Red)
+        )]))
+    );
+    let bytes = pdf::write(&[same], "Colors");
+    assert!(!String::from_utf8_lossy(&bytes).contains(" ET Q"));
+}
+
+#[test]
+fn a_table_takes_a_color_for_its_grid_and_one_for_its_cells() {
+    let data = TableData {
+        title: "PARTS LIST".to_owned(),
+        header: vec!["ITEM".to_owned(), "NAME".to_owned()],
+        rows: vec![vec!["1".to_owned(), "Plate".to_owned()]],
+        ..TableData::default()
+    };
+    for (kind, class, category) in [
+        (AnnotationType::PartsList, "parts-list", "PARTS_LIST"),
+        (AnnotationType::HoleTable, "hole-table", "HOLE_TABLE"),
+        (AnnotationType::BendTable, "bend-table", "BEND_TABLE"),
+    ] {
+        let mut group = lay_out_table(5, class, &data, [20.0, 100.0], 1.0).group;
+        let mut annotation = ViewAnnotation::new(5, kind, Vec::new());
+        annotation.color = Some(AnnotationColor::Blue);
+        annotation.text_color = Some(TextColor::Green);
+        paint(&mut group, &annotation);
+        assert_eq!(group.color, Some(AnnotationColor::Blue), "{kind:?}");
+        assert_eq!(group.text_color, Some(AnnotationColor::Green), "{kind:?}");
+        let sheet = one(vec![group]);
+        let svg = svg::write(&sheet);
+        let own = svg_group(&svg, "A5");
+        assert!(own.contains(r##"stroke="#0000ff""##), "{kind:?}: {own}");
+        assert!(
+            own.contains(r##" fill="#00ff00">Plate</text>"##),
+            "{kind:?}: {own}"
+        );
+        let drawing = dxf::drawing(&sheet);
+        let texts = text_layers(&drawing);
+        assert!(!texts.is_empty());
+        assert!(
+            texts
+                .iter()
+                .all(|(_, l)| *l == format!("{category}_GREEN_TEXT")),
+            "{kind:?}: {texts:?}"
+        );
+        assert!(
+            drawing
+                .entities
+                .iter()
+                .any(|e| e.layer.starts_with(&format!("{category}_BLUE_"))),
+            "{kind:?}: its grid"
+        );
+        // Set back: the sheet's ink.
+        let mut group = sheet.groups[0].clone();
+        paint(&mut group, &ViewAnnotation::new(5, kind, Vec::new()));
+        assert_eq!((group.color, group.text_color), (None, None));
+    }
+}
+
+#[test]
+fn a_text_a_finish_symbol_and_a_table_on_the_sheet_take_their_colors() {
+    // A text: its letters in its color.
+    let mut text = SheetNote::text(3, "GENERAL NOTE", [20.0, 30.0]);
+    text.color = Some(AnnotationColor::Magenta);
+    text.check().unwrap();
+    let group = lay_out_note(&text, 3.5).group;
+    assert_eq!(group.class, "note");
+    assert_eq!(group.text_color, Some(AnnotationColor::Magenta));
+    let drawing = dxf::drawing(&one(vec![group]));
+    assert_eq!(
+        text_layers(&drawing),
+        [("GENERAL NOTE".to_owned(), "NOTE_MAGENTA_TEXT".to_owned())]
+    );
+    // A surface finish symbol: red lines, its requirement black.
+    let mut finish = SheetNote::text(4, "", [60.0, 30.0]);
+    finish.finish = Some(SurfaceFinish {
+        text: Some("Ra 6.3".to_owned()),
+        ..SurfaceFinish::default()
+    });
+    finish.color = Some(AnnotationColor::Red);
+    finish.text_color = Some(TextColor::Auto);
+    finish.check().unwrap();
+    let group = lay_out_note(&finish, 3.5).group;
+    assert_eq!(group.class, "surface-finish");
+    assert_eq!(
+        (group.color, group.text_color),
+        (Some(AnnotationColor::Red), None)
+    );
+    let drawing = dxf::drawing(&one(vec![group]));
+    assert!(
+        drawing
+            .entities
+            .iter()
+            .any(|e| e.layer.starts_with("SURFACE_FINISH_RED_")),
+        "{:?}",
+        drawing.layers
+    );
+    assert!(text_layers(&drawing).iter().all(|(_, l)| l == "TEXT"));
+    // A custom table: a cyan grid, gray cells.
+    let mut table = SheetNote::text(5, "", [100.0, 100.0]);
+    let mut cells = CustomTable::default();
+    cells.rows[0].cells[0].text = "LENGTH".to_owned();
+    table.table = Some(cells);
+    table.color = Some(AnnotationColor::Cyan);
+    table.text_color = Some(TextColor::Gray);
+    table.check().unwrap();
+    let group = lay_out_note(&table, 3.5).group;
+    assert_eq!(group.class, "custom-table");
+    let sheet = one(vec![group]);
+    let svg = svg::write(&sheet);
+    let own = svg_group(&svg, "A5");
+    assert!(own.contains(r##"stroke="#00ffff""##), "{own}");
+    assert!(own.contains(r##" fill="#808080">LENGTH</text>"##), "{own}");
+    let drawing = dxf::drawing(&sheet);
+    assert_eq!(
+        text_layers(&drawing),
+        [("LENGTH".to_owned(), "CUSTOM_TABLE_GRAY_TEXT".to_owned())]
+    );
+    assert_eq!(
+        drawing.layer("CUSTOM_TABLE_GRAY_TEXT").map(|l| l.color),
+        Some(8)
+    );
+    assert!(drawing.layer("CUSTOM_TABLE_CYAN_THIN").is_some());
+    // Auto and Same as Color: as before, no layer of its own.
+    let plain = lay_out_note(&SheetNote::text(3, "GENERAL NOTE", [20.0, 30.0]), 3.5).group;
+    assert_eq!((plain.color, plain.text_color), (None, None));
+    let drawing = dxf::drawing(&one(vec![plain]));
+    assert_eq!(
+        text_layers(&drawing),
+        [("GENERAL NOTE".to_owned(), "TEXT".to_owned())]
+    );
+    // Files written before read the same: no color, Same as Color.
+    let old: SheetNote =
+        serde_json::from_value(serde_json::json!({"id": 3, "text": "A", "at": [1, 2]})).unwrap();
+    assert_eq!((old.color, old.text_color), (None, None));
+    let json = serde_json::to_value(&old).unwrap();
+    assert!(json.get("color").is_none() && json.get("text_color").is_none());
+    let json = serde_json::to_value(&table).unwrap();
+    assert_eq!(json["color"], "cyan");
+    assert_eq!(json["text_color"], "gray");
+    assert_eq!(serde_json::to_value(TextColor::Auto).unwrap(), "auto");
 }

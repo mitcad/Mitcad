@@ -32,8 +32,10 @@ parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#
 # by the design under the record of the component a later item moved it
 # into, so no body record named either body the item adds. Both are the
 # causes of ranks 134 to 136 (`d03dcc34`, another save of this design, the
-# same history state by state), and mitcad#5104 fixes them on its branch,
-# where #17 still falls back (its letters' pieces make profile loops that
-# do not close). The row returns with mitcad#5104, whose branch takes the
-# line below out with its own row's.
-out of the test: items #17 and #21 fall back until mitcad#5104
+# same history state by state), and mitcad#5104 fixed them, where #17
+# still fell back (its letters' pieces made profile loops that did not
+# close). Back in the test with `d03dcc34`'s row (mitcad#5497): the
+# text's profile curve takes each edge of the file's letters as its
+# Bézier pieces, no longer as one curve of a higher degree. Its
+# check time is that of `d03dcc34`, the same items state by state.
+check time: 85

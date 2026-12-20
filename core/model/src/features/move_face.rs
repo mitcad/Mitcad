@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use super::face_refs::{add_faces, check_faces, kernel_error, require_faces};
 use super::mapping::map_params;
-use super::moves::MoveSpec;
+use super::moves::{MoveSpec, Moving};
 use super::reference::{Across, ExtentObject, LINE_ANGLE};
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
@@ -97,7 +97,7 @@ impl<K: Kernel> Evaluate<K> for MoveFaceDef {
         let given = match &self.to_object {
             Some(_) => None,
             None => {
-                let motion = self.transform.resolve(ctx, None)?;
+                let motion = self.transform.resolve(ctx, None, Moving::Faces)?;
                 if !motion.is_rigid() {
                     return Err("the faces' motion must be a rotation and a translation".to_owned());
                 }

@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# The 2D drafting layers and the Properties palette (mitcad#4743) on
+# drafting-layers.json: Drawing1 with one A3 sheet, two model space
+# viewports (views 1 and 2) of a line, and a line on the sheet itself.
+#   1. The sheet panel's New Layer adds Layer1.
+#   2. View 1's VP Freeze freezes Layer1 in that viewport only: thawed in
+#      view 2 and in the drawing.
+#   3. The sheet's line selected, the Properties palette moves it to
+#      Layer1 and gives it the DASHED line type, one undo step each.
+# Run by tools/ui-windows-drafting-layers-test.ps1 (Windows),
+# tools/ui-drafting-layers-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-layers-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing panel draftLayerList width '
+look-picture layers-sheet-panel
+wait-idle
+
+# 1. A layer made: New Layer in the sheet panel's Layers section.
+mark
+reveal-widget draftLayerTools
+click-logged '^Drawing panel draftLayerNew at '
+wait-log '^Drawing command: .*"cmd":"drafting_add_layer"'
+look-picture layers-new-layer
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Layer1.on' '^true$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'current' '^0$'
+expect-no-log '^Drawing command refused'
+
+# 2. Frozen in view 1 only: its panel's layer list has VP Freeze.
+mark
+click-logged '^Drawing view 1 at '
+# The view's panel is longer than a small window (the build VM's): its
+# Layers section is scrolled into sight first.
+wait-log '^Drawing panel draftLayerList (at|out of sight)'
+reveal-widget draftLayerList
+wait-log '^Drawing panel draftLayerList width '
+wait-log '^Drawing panel draftLayerList cell Layer1/viewport_frozen at '
+look-picture layers-view-panel
+click-logged '^Drawing panel draftLayerList cell Layer1/viewport_frozen at '
+wait-log '^Drawing command: .*"cmd":"drafting_viewport_layers"'
+look-picture layers-vp-frozen
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1","view":1}' 'layers.name=Layer1.viewport_frozen' '^true$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1","view":2}' 'layers.name=Layer1.viewport_frozen' '^false$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Layer1.frozen' '^false$'
+expect-model-text '{"query":"document"}' 'undo' '^Change the layers of view 1 of Drawing1$'
+expect-no-log '^Drawing command refused'
+
+# 3. The sheet's line selected (the sheet's only annotation): its
+#    Properties, Layer and Line Type changed.
+mark
+click-logged '^Drawing annotation [0-9]+ at '
+wait-log '^Drafting properties: (?=.*"count":1)(?=.*"layer":"0")'
+reveal-widget draftPropertiesLayer
+qt-choice draftPropertiesLayer Layer1
+wait-log '^Drafting properties: (?=.*"count":1)(?=.*"layer":"Layer1")'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Change the properties of an entity of the paper space of Sheet1 of Drawing1$'
+reveal-widget draftPropertiesLinetype
+qt-choice draftPropertiesLinetype DASHED
+wait-log '^Drafting properties: (?=.*"layer":"Layer1")(?=.*"linetype":"DASHED")'
+look-picture layers-properties-dashed
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

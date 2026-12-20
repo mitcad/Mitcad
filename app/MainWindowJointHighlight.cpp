@@ -322,6 +322,9 @@ void MainWindow::appendDrawnJoints(std::vector<DatumDisplay>& datums) {
       if (!shownPath(placing)) {
         continue; // hidden with its occurrence, or left out by Isolate
       }
+      if (!m_snapshot.kindShownAt(QStringLiteral("joints"), placing)) {
+        continue; // View › Show's Joints hidden in this subassembly (mitcad#5530)
+      }
       const JointHighlight joint = jointHighlightOf(entry, placing);
       const double size = jointTriadSize(joint);
       const gp_Trsf placement = placementOf(joint.placing).Transformation();

@@ -11,10 +11,10 @@ use serde::{Deserialize, Serialize};
 use super::FeatureEntry;
 use super::geom_ref::{GeomRef, Resolver, Want, resolve_axis, resolve_point};
 use super::mapping::map_params;
-use super::pattern::{Combine, ComputeOption, Element, PatternObjects, repeat};
+use super::pattern::{Combine, ComputeOption, Element, PatternObjects, check_join, repeat};
 use super::{
     CheckContext, Datum, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
-    OccurrencePath, PlacementChange, References, SketchOutput,
+    OccurrencePath, PlacementChange, References, SketchOutput, is_false,
 };
 use mitcad_vec3::sub;
 
@@ -46,6 +46,15 @@ pub struct PointPatternDef<P = ParamId> {
     pub context: Option<OccurrencePath>,
     #[serde(default)]
     pub compute: ComputeOption,
+    /// Joins each copy of a body to its original where they touch, as a
+    /// rectangular pattern's `combine` (mitcad#5483); bodies and patterns
+    /// of bodies only.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub combine: bool,
+    /// With `combine`: a copy joins every body of the pattern it touches,
+    /// as a rectangular pattern's `combine_any` (mitcad#5483).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub combine_any: bool,
     /// Of components (mitcad#3657): the copies released from it, ordinary
     /// occurrences now, which it no longer makes, by their sources and
     /// targets ([`super::component_pattern::ReleasedCopy`]). An edit that
@@ -190,6 +199,10 @@ fn hash_point<H: Hasher>(reference: &PointReference, hasher: &mut H) {
             feature.hash(hasher);
             name.hash(hasher);
         }
+        GeomRef::FeatureCurve(feature) => {
+            12u8.hash(hasher);
+            feature.hash(hasher);
+        }
     }
     reference
         .occurrence
@@ -235,6 +248,8 @@ impl<P> PointPatternDef<P> {
             anchor: clone,
             context: clone,
             compute: copy,
+            combine: copy,
+            combine_any: copy,
             released: clone,
             marker: phantom,
         }
@@ -365,8 +380,15 @@ impl<P> PointPatternDef<P> {
                 else {
                     continue;
                 };
+                // The same refusal and message as the other patterns of
+                // components (component_pattern.rs, mitcad#5528).
                 if component.is_root() || assembly.contains(component, entry.component) {
-                    return Err("the repeated component would contain itself".to_owned());
+                    return Err(
+                        "the picked component is the active component or contains it, so \
+                         it cannot be copied into itself: choose Activate Component on its \
+                         parent component (or the root), then run the command again"
+                            .to_owned(),
+                    );
                 }
             }
         }
@@ -397,11 +419,22 @@ impl FeatureInfo for PointPatternDef {
                         );
                     }
                 }
+                // Copies of components are not joined (mitcad#5483), as
+                // the other patterns' are not.
+                super::component_pattern::check_options(
+                    false,
+                    self.combine || self.combine_any,
+                    false,
+                )?;
             }
             PatternObjects::Faces { .. } => {
                 return Err("select bodies, features or components".to_owned());
             }
-            _ => self.objects.check(ctx)?,
+            _ => {
+                self.objects.check(ctx)?;
+                // Join (mitcad#5483), as a rectangular pattern's.
+                check_join(ctx, &self.objects, self.combine, self.combine_any)?;
+            }
         }
         if self.targets.is_empty() || self.targets.len() > 10_000 {
             return Err("select between 1 and 10000 target points".to_owned());
@@ -479,6 +512,14 @@ impl<K: Kernel> Resolver for PointResolver<'_, '_, K> {
     fn mount(&mut self, feature: FeatureUid, name: &str) -> Result<Transform, String> {
         self.ctx.mount(feature, name)
     }
+    // A curve feature's curve as a frame's axis (mitcad#5478), in its
+    // component's coordinates.
+    fn feature_curve(
+        &mut self,
+        feature: FeatureUid,
+    ) -> Result<Arc<Vec<crate::sweeps::PathCurve>>, String> {
+        self.ctx.feature_curve_in(feature, self.component)
+    }
     // A 3D sketch's points and curves (mitcad#1832), in its component's
     // coordinates as its planar sketches are.
     fn spatial_path(
@@ -519,6 +560,22 @@ pub(crate) fn point_in<K: Kernel>(
     let component = crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &path.0)?;
     let transform = from_world.after(&placement(ctx, path)?);
     let p = resolve_point(&mut PointResolver { ctx, component }, point)?;
+    Ok(transform.apply_point(p))
+}
+
+/// A move's point of the component the occurrence path (absolute) ends in
+/// (mitcad#5474: a planar face its middle,
+/// [`super::geom_ref::resolve_move_point`]), placed as [`point_in`] places
+/// a point.
+pub(crate) fn move_point_in<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    point: &GeomRef,
+    path: &OccurrencePath,
+    from_world: &Transform,
+) -> Result<[f64; 3], String> {
+    let component = crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &path.0)?;
+    let transform = from_world.after(&placement(ctx, path)?);
+    let p = super::geom_ref::resolve_move_point(&mut PointResolver { ctx, component }, point)?;
     Ok(transform.apply_point(p))
 }
 
@@ -790,7 +847,7 @@ impl<K: Kernel> Evaluate<K> for PointPatternDef {
             self.compute,
             false,
             &elements[1..],
-            Combine::No,
+            Combine::of(self.combine, self.combine_any),
             None,
             &[],
         )

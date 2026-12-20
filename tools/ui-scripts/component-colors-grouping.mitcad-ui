@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+# View › Component Colors' groupings (mitcad#5523), on the design of
+# tools/ui-scripts/component-colors-grouping.json: a body in the root, Frame
+# placed twice at the top level (Frame:1, Frame:2), each holding Rail twice
+# (Rail:1, Rail:2) and Plate once (Plate:1). The automatic palette indices:
+# Frame 0, Rail 1, Plate 2; the occurrences depth first Frame:1 0, its
+# Rail:1 1, Rail:2 2, Plate:1 3, Frame:2 4, its Rail:1 5, Rail:2 6,
+# Plate:1 7; the root's body -1 (the root's color) in every grouping.
+#   1. The submenu's toggle turns Component Colors on and off, by component.
+#   2. Each grouping from the submenu: on at once, each body's index.
+#   3. Back to For Each Component, then the toggle off; For Each
+#      Top-Level Occurrence chosen and left on for the second start
+#      (component-colors-grouping-restart.mitcad-ui).
+wait-idle
+
+# 1. The toggle in its submenu.
+mark
+menu 'View/Component Colors/Component Colors'
+expect-log '^Component colors on \(by component\)$'
+mark
+menu 'View/Component Colors/Component Colors'
+expect-log '^Component colors off$'
+
+# 2. A grouping chosen while Component Colors is off turns it on.
+mark
+menu 'View/Component Colors/For Each Occurrence'
+expect-log '^Component colors on \(by occurrence\)$'
+expect-log '^Component color groups by occurrence: [^;/]+ -1; Frame:1/Plate:1/[^;/]+ 3; Frame:1/Rail:1/[^;/]+ 1; Frame:1/Rail:2/[^;/]+ 2; Frame:2/Plate:1/[^;/]+ 7; Frame:2/Rail:1/[^;/]+ 5; Frame:2/Rail:2/[^;/]+ 6$'
+mark
+menu 'View/Component Colors/For Each Top-Level Component'
+expect-log '^Component colors on \(by top-level component\)$'
+expect-log '^Component color groups by top-level component: [^;/]+ -1; Frame:1/Plate:1/[^;/]+ 0; Frame:1/Rail:1/[^;/]+ 0; Frame:1/Rail:2/[^;/]+ 0; Frame:2/Plate:1/[^;/]+ 0; Frame:2/Rail:1/[^;/]+ 0; Frame:2/Rail:2/[^;/]+ 0$'
+mark
+menu 'View/Component Colors/For Each Top-Level Occurrence'
+expect-log '^Component colors on \(by top-level occurrence\)$'
+expect-log '^Component color groups by top-level occurrence: [^;/]+ -1; Frame:1/Plate:1/[^;/]+ 0; Frame:1/Rail:1/[^;/]+ 0; Frame:1/Rail:2/[^;/]+ 0; Frame:2/Plate:1/[^;/]+ 1; Frame:2/Rail:1/[^;/]+ 1; Frame:2/Rail:2/[^;/]+ 1$'
+mark
+menu 'View/Component Colors/For Each Component'
+expect-log '^Component colors on \(by component\)$'
+expect-log '^Component color groups by component: [^;/]+ -1; Frame:1/Plate:1/[^;/]+ 2; Frame:1/Rail:1/[^;/]+ 1; Frame:1/Rail:2/[^;/]+ 1; Frame:2/Plate:1/[^;/]+ 2; Frame:2/Rail:1/[^;/]+ 1; Frame:2/Rail:2/[^;/]+ 1$'
+
+# 3. Off again; then For Each Top-Level Occurrence, kept for the restart.
+mark
+command view.component_colors
+expect-log '^Component colors off$'
+mark
+command view.component_colors_by_top_level_occurrence
+expect-log '^Component colors on \(by top-level occurrence\)$'

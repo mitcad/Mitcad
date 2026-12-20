@@ -18,7 +18,9 @@ ui_fail() { UI_FAILURES=$((UI_FAILURES + 1)); echo "Observed failure candidate: 
 for scheme in light dark; do
   export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$scheme
   mkdir -p "$MITCAD_SETTINGS_DIR"
-  MITCAD_TEST_COLOR_SCHEME=$scheme MITCAD_TEST_INPUT=$here/ui-scripts/native-settings-failure.mitcad-ui \
+  # The failure is intended: no picture of the screen (mitcad#5742).
+  MITCAD_TEST_FAILURE_PICTURE= MITCAD_TEST_COLOR_SCHEME=$scheme \
+    MITCAD_TEST_INPUT=$here/ui-scripts/native-settings-failure.mitcad-ui \
     ui_run_app "failure-$scheme" --ui=native --demo --no-recovery --no-mcp
   [ "$UI_EXIT" = 1 ] && [ "$UI_TIMED_OUT" = 0 ] && [ "$UI_ASSERTION_FAILED" = 0 ] && \
     [ -z "$UI_SIGNAL" ] && [ "$UI_FAILURES" = 1 ] || { ui_log_tail; exit 1; }

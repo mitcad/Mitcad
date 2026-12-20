@@ -1404,3 +1404,187 @@ commands-2.md	cam-work-zero-on-a-point-of-the-stocks-box-or-of-the-models-2026-1
 commands.md	drawn-rectangles-edited-as-one-mitcad5357	drawing-annotations	drawn-rectangles-edited-as-one-mitcad5357	Drawn rectangles edited as one (mitcad#5357)
 commands.md	deep-assemblies-import-on-a-stack-of-their-own-mitcad4325	import-export	deep-assemblies-import-on-a-stack-of-their-own-mitcad4325	Deep assemblies import on a stack of their own (mitcad#4325)
 commands.md	movement-levels-of-components-mitcad5279	assemblies	movement-levels-of-components	Movement levels of components (mitcad#5279)
+commands.md	2d-drafting-mitcad4729	drafting	2d-drafting	2D drafting
+commands.md	a-drawings-model-space-and-its-sheets-paper-spaces-mitcad4734	drafting	a-drawings-model-space-and-its-sheets-paper-spaces	A drawing's model space and its sheets' paper spaces
+commands.md	drafting_add	drafting	drafting_add	`drafting_add`
+commands.md	drafting_modify	drafting	drafting_modify	`drafting_modify`
+commands.md	drafting_erase	drafting	drafting_erase	`drafting_erase`
+commands.md	drafting_pick	drafting	drafting_pick	`drafting_pick`
+commands.md	drafting_query	drafting	drafting_query	`drafting_query`
+commands.md	the-command-line-mitcad4735	drafting	the-command-line	The command line
+commands.md	reading-a-dxf-file-into-a-drawing-mitcad4736	drafting	reading-a-dxf-file-into-a-drawing	Reading a DXF file into a drawing
+commands.md	a-files-own-data-and-the-further-kinds-follow-up-of-mitcad4733	drafting	a-files-own-data-and-the-further-kinds	A file's own data and the further kinds
+commands.md	drawing-units-and-header-variables-mitcad4900	drafting	drawing-units-and-header-variables	Drawing units and header variables
+commands.md	drafting_units	drafting	drafting_units	`drafting_units`
+commands.md	the-command-lines-keys-aliases-and-overrides-mitcad4735	drafting	the-command-lines-keys-aliases-and-overrides	The command line's keys, aliases and overrides
+commands.md	the-command-line-as-a-json-command-mitcad4735	drafting	the-command-line-as-a-json-command	The command line as a JSON command
+commands.md	drafting_command_line	drafting	drafting_command_line	`drafting_command_line`
+commands.md	drafting_aliases	drafting	drafting_aliases	`drafting_aliases`
+commands.md	drafting_commands	drafting	drafting_commands	`drafting_commands`
+commands.md	a-dxf-file-opened-as-a-drawing-mitcad4736	drafting	a-dxf-file-opened-as-a-drawing	A DXF file opened as a drawing
+commands.md	drafting_import_dxf	drafting	drafting_import_dxf	`drafting_import_dxf`
+commands.md	snaps-and-tracking-mitcad4738	drafting	snaps-and-tracking	Snaps and tracking
+commands.md	drafting_snap_settings	drafting	drafting_snap_settings	`drafting_snap_settings`
+commands.md	drafting_snap	drafting	drafting_snap	`drafting_snap`
+commands.md	layers-line-types-line-weights-colors-and-the-properties-palette-mitcad4743	drafting	layers-line-types-line-weights-colors-and-the-properties-palette	Layers, line types, line weights, colors and the Properties palette
+commands.md	drafting_add_layer	drafting	drafting_add_layer	`drafting_add_layer`
+commands.md	drafting_edit_layer	drafting	drafting_edit_layer	`drafting_edit_layer`
+commands.md	drafting_current_layer	drafting	drafting_current_layer	`drafting_current_layer`
+commands.md	drafting_isolate_layers	drafting	drafting_isolate_layers	`drafting_isolate_layers`
+commands.md	drafting_unisolate_layers	drafting	drafting_unisolate_layers	`drafting_unisolate_layers`
+commands.md	drafting_layer_previous	drafting	drafting_layer_previous	`drafting_layer_previous`
+commands.md	drafting_match_layer	drafting	drafting_match_layer	`drafting_match_layer`
+commands.md	drafting_load_linetype	drafting	drafting_load_linetype	`drafting_load_linetype`
+commands.md	drafting_line_display	drafting	drafting_line_display	`drafting_line_display`
+commands.md	drafting_viewport_layers	drafting	drafting_viewport_layers	`drafting_viewport_layers`
+commands.md	drafting_set_properties	drafting	drafting_set_properties	`drafting_set_properties`
+commands.md	drafting_match_properties	drafting	drafting_match_properties	`drafting_match_properties`
+commands.md	drafting_layers	drafting	drafting_layers	`drafting_layers`
+commands.md	drafting_properties	drafting	drafting_properties	`drafting_properties`
+commands.md	the-drafting-view-mitcad4737	drafting	the-drafting-view	The drafting view
+commands.md	drafting_view	drafting	drafting_view	`drafting_view`
+commands.md	selection-and-grips-mitcad4739	drafting	selection-and-grips	Selection and grips
+commands.md	drafting_select	drafting	drafting_select	`drafting_select`
+commands.md	drafting_selection	drafting	drafting_selection	`drafting_selection`
+commands.md	draw-commands-mitcad4740	drafting	draw-commands	Draw commands
+commands.md	the-modify-commands-transforms-mitcad4741	drafting	the-modify-commands-transforms	The modify commands: transforms
+commands.md	modify-commands-mitcad4742	drafting	modify-commands	Modify commands
+commands.md	texts-multileaders-tables-and-text-styles-mitcad4744	drafting	texts-multileaders-tables-and-text-styles	Texts, multileaders, tables and text styles
+commands.md	drafting_add_text_style	drafting	drafting_add_text_style	`drafting_add_text_style`
+commands.md	drafting_edit_text_style	drafting	drafting_edit_text_style	`drafting_edit_text_style`
+commands.md	drafting_text_styles	drafting	drafting_text_styles	`drafting_text_styles`
+commands.md	hatches-mitcad4746	drafting	hatches	Hatches
+commands.md	blocks-mitcad4747	drafting	blocks	Blocks
+commands.md	drafting_define_block	drafting	drafting_define_block	`drafting_define_block`
+commands.md	drafting_insert_block	drafting	drafting_insert_block	`drafting_insert_block`
+commands.md	drafting_set_attributes	drafting	drafting_set_attributes	`drafting_set_attributes`
+commands.md	drafting_explode	drafting	drafting_explode	`drafting_explode`
+commands.md	drafting_edit_block	drafting	drafting_edit_block	`drafting_edit_block`
+commands.md	drafting_close_block	drafting	drafting_close_block	`drafting_close_block`
+commands.md	drafting_blocks	drafting	drafting_blocks	`drafting_blocks`
+commands.md	measure-inquiry-and-the-clipboard-mitcad4750	drafting	measure-inquiry-and-the-clipboard	Measure, inquiry and the clipboard
+commands.md	the-command-lines-clipboard	drafting	the-command-lines-clipboard	The command line's clipboard
+commands.md	drafting_copy	drafting	drafting_copy	`drafting_copy`
+commands.md	drafting_paste	drafting	drafting_paste	`drafting_paste`
+commands.md	annotation-scaling-mitcad4901	drafting	annotation-scaling	Annotation scaling
+commands.md	drafting_annotation_scale	drafting	drafting_annotation_scale	`drafting_annotation_scale`
+commands.md	drafting_scale_list	drafting	drafting_scale_list	`drafting_scale_list`
+commands.md	drafting_object_scales	drafting	drafting_object_scales	`drafting_object_scales`
+commands.md	drafting_scales	drafting	drafting_scales	`drafting_scales`
+commands.md	user-coordinate-systems-mitcad4902	drafting	user-coordinate-systems	User coordinate systems
+commands.md	shape-fonts-and-their-substitution-mitcad4903	drafting	shape-fonts-and-their-substitution	Shape fonts and their substitution
+commands.md	drafting_font_setup	drafting	drafting_font_setup	`drafting_font_setup`
+commands.md	drafting_fonts	drafting	drafting_fonts	`drafting_fonts`
+commands.md	complex-line-types-mitcad4903	drafting	complex-line-types	Complex line types
+commands.md	the-users-hatch-pattern-file-mitcad4746	drafting	the-users-hatch-pattern-file	The user's hatch pattern file
+commands.md	drafting_hatch_patterns	drafting	drafting_hatch_patterns	`drafting_hatch_patterns`
+commands.md	dimensions-and-dimension-styles-mitcad4745	drafting	dimensions-and-dimension-styles	Dimensions and dimension styles
+commands.md	2d-drafting-dxf-read-and-write-of-a-drawings-spaces-mitcad4748	drafting	2d-drafting-dxf-read-and-write-of-a-drawings-spaces	2D drafting: DXF read and write of a drawing's spaces
+commands.md	drafting_export_dxf	drafting	drafting_export_dxf	`drafting_export_dxf`
+commands.md	plotting-mitcad4749	drafting	plotting	Plotting
+commands.md	drafting_page_setup	drafting	drafting_page_setup	`drafting_page_setup`
+commands.md	drafting_plot_style_table	drafting	drafting_plot_style_table	`drafting_plot_style_table`
+commands.md	drafting_plot_setup	drafting	drafting_plot_setup	`drafting_plot_setup`
+commands.md	2d-drafting-agents-and-mitcad-cli-mitcad4751	drafting	2d-drafting-agents-and-mitcad-cli	2D drafting: agents and mitcad-cli
+commands.md	2d-drafting-a-dxf-layouts-paper-size-mitcad5032	drafting	2d-drafting-a-dxf-layouts-paper-size	2D drafting: a DXF layout's paper size
+commands.md	2d-drafting-gradients-plotted-mitcad5034	drafting	2d-drafting-gradients-plotted	2D drafting: gradients plotted
+commands.md	2d-drafting-a-dimension-styles-own-variables-mitcad5031	drafting	2d-drafting-a-dimension-styles-own-variables	2D drafting: a dimension style's own variables
+commands.md	drafting_edit_dim_style	drafting	drafting_edit_dim_style	`drafting_edit_dim_style`
+commands.md	drafting_dim_styles	drafting	drafting_dim_styles	`drafting_dim_styles`
+commands.md	2d-drafting-text-boxes-annotative-context-data-line-type-elements-and-the-grid-mitcad5015	drafting	2d-drafting-text-boxes-annotative-context-data-line-type-elements-and-the-grid	2D drafting: text boxes, annotative context data, line type elements and the grid
+commands.md	2d-drafting-an-erased-entitys-objects-in-dxf-mitcad5065	drafting	2d-drafting-an-erased-entitys-objects-in-dxf	2D drafting: an erased entity's objects in DXF
+commands.md	2d-drafting-the-dxf-writers-files-in-a-strict-reader-mitcad5033	drafting	2d-drafting-the-dxf-writers-files-in-a-strict-reader	2D drafting: the DXF writer's files in a strict reader
+commands.md	2d-drafting-a-scripts-dimension-blocks-tested-mitcad5086	drafting	2d-drafting-a-scripts-dimension-blocks-tested	2D drafting: a script's dimension blocks tested
+commands.md	2d-drafting-made-context-data-at-its-own-scale-mitcad5085	drafting	2d-drafting-made-context-data-at-its-own-scale	2D drafting: made context data at its own scale
+commands.md	2d-drafting-a-dxf-layout-with-an-empty-paper-space-mitcad5084	drafting	2d-drafting-a-dxf-layout-with-an-empty-paper-space	2D drafting: a DXF layout with an empty paper space
+commands.md	2d-drafting-a-files-layouts-written-as-the-drawings-sheets-are-mitcad5105	drafting	2d-drafting-a-files-layouts-written-as-the-drawings-sheets-are	2D drafting: a file's layouts written as the drawing's sheets are
+commands.md	2d-drafting-a-dwg-file-opened-as-a-drawing-mitcad4752	drafting	2d-drafting-a-dwg-file-opened-as-a-drawing	2D drafting: a DWG file opened as a drawing
+commands.md	drafting_import_dwg	drafting	drafting_import_dwg	`drafting_import_dwg`
+commands.md	2d-drafting-constraints-mitcad4753	drafting	2d-drafting-constraints	2D drafting: constraints
+commands.md	drafting_add_constraint	drafting	drafting_add_constraint	`drafting_add_constraint`
+commands.md	drafting_edit_constraint	drafting	drafting_edit_constraint	`drafting_edit_constraint`
+commands.md	drafting_delete_constraints	drafting	drafting_delete_constraints	`drafting_delete_constraints`
+commands.md	drafting_convert_dimensions	drafting	drafting_convert_dimensions	`drafting_convert_dimensions`
+commands.md	drafting_constraints	drafting	drafting_constraints	`drafting_constraints`
+commands.md	2d-drafting-constraints-drawn-and-plotted-mitcad4753	drafting	2d-drafting-constraints-drawn-and-plotted	2D drafting: constraints drawn and plotted
+commands.md	2d-drafting-constraint-marks-kept-between-views-mitcad5132	drafting	2d-drafting-constraint-marks-kept-between-views	2D drafting: constraint marks kept between views
+commands.md	2d-drafting-the-dxf-version-written-mitcad5131	drafting	2d-drafting-the-dxf-version-written	2D drafting: the DXF version written
+commands.md	2d-drafting-sketch-interop-mitcad4754	drafting	2d-drafting-sketch-interop	2D drafting: sketch interop
+commands.md	drafting_from_sketch	drafting	drafting_from_sketch	`drafting_from_sketch`
+commands.md	drafting_to_sketch	drafting	drafting_to_sketch	`drafting_to_sketch`
+commands.md	drafting_clip_outline	drafting	drafting_clip_outline	`drafting_clip_outline`
+commands.md	2d-drafting-dynamic-blocks-and-external-references-mitcad4755	drafting	2d-drafting-dynamic-blocks-and-external-references	2D drafting: dynamic blocks and external references
+commands.md	drafting_attach_xref	drafting	drafting_attach_xref	`drafting_attach_xref`
+commands.md	drafting_reload_xref	drafting	drafting_reload_xref	`drafting_reload_xref`
+commands.md	drafting_bind_xref	drafting	drafting_bind_xref	`drafting_bind_xref`
+commands.md	drafting_detach_xref	drafting	drafting_detach_xref	`drafting_detach_xref`
+commands.md	drafting_xrefs	drafting	drafting_xrefs	`drafting_xrefs`
+commands.md	drafting_dynamic_blocks	drafting	drafting_dynamic_blocks	`drafting_dynamic_blocks`
+commands.md	drafting_set_visibility_state	drafting	drafting_set_visibility_state	`drafting_set_visibility_state`
+commands.md	2d-drafting-plot-to-the-systems-printer-mitcad4756	drafting	2d-drafting-plot-to-the-systems-printer	2D drafting: plot to the system's printer
+commands.md	2d-drafting-purge-audit-and-overkill-mitcad4757	drafting	2d-drafting-purge-audit-and-overkill	2D drafting: purge, audit and overkill
+commands.md	drafting_purge	drafting	drafting_purge	`drafting_purge`
+commands.md	drafting_purgeable	drafting	drafting_purgeable	`drafting_purgeable`
+commands.md	drafting_audit	drafting	drafting_audit	`drafting_audit`
+commands.md	drafting_overkill	drafting	drafting_overkill	`drafting_overkill`
+commands.md	2d-drafting-dynamic-block-values-mitcad5191	drafting	2d-drafting-dynamic-block-values	2D drafting: dynamic block values
+commands.md	drafting_set_dynamic_value	drafting	drafting_set_dynamic_value	`drafting_set_dynamic_value`
+commands.md	2d-drafting-external-references-on-opening-base-points-and-nested-references-mitcad5192	drafting	2d-drafting-external-references-on-opening-base-points-and-nested-references	2D drafting: external references on opening, base points and nested references
+commands.md	2d-drafting-the-command-lines-history-undo-and-redo-typed-line-type-match-properties-units-and-variables-mitcad5228	drafting	2d-drafting-the-command-lines-history-undo-and-redo-typed-line-type-match-properties-units-and-variables	2D drafting: the command line's history, Undo and Redo typed, Line Type, Match Properties, Units and variables
+commands.md	2d-drafting-quick-select-and-select-similar-mitcad5216	drafting	2d-drafting-quick-select-and-select-similar	2D drafting: Quick Select and Select Similar
+commands.md	2d-drafting-the-properties-palette-of-every-entity-kind-mitcad5217	drafting	2d-drafting-the-properties-palette-of-every-entity-kind	2D drafting: the Properties palette of every entity kind
+commands.md	2d-drafting-layer-delete-and-merge-layer-states-and-the-layer-tools-mitcad5224	drafting	2d-drafting-layer-delete-and-merge-layer-states-and-the-layer-tools	2D drafting: layer delete and merge, layer states and the layer tools
+commands.md	drafting_delete_layers	drafting	drafting_delete_layers	`drafting_delete_layers`
+commands.md	drafting_merge_layers	drafting	drafting_merge_layers	`drafting_merge_layers`
+commands.md	drafting_layer_state	drafting	drafting_layer_state	`drafting_layer_state`
+commands.md	drafting_all_layers	drafting	drafting_all_layers	`drafting_all_layers`
+commands.md	2d-drafting-regions-mitcad5218	drafting	2d-drafting-regions	2D drafting: regions
+commands.md	drafting_boundary	drafting	drafting_boundary	`drafting_boundary`
+commands.md	drafting_region	drafting	drafting_region	`drafting_region`
+commands.md	drafting_region_boolean	drafting	drafting_region_boolean	`drafting_region_boolean`
+commands.md	2d-drafting-images-and-pdf-underlays-mitcad5219	drafting	2d-drafting-images-and-pdf-underlays	2D drafting: images and PDF underlays
+commands.md	drafting_attach_image-drafting_attach_pdf	drafting	drafting_attach_image-drafting_attach_pdf	`drafting_attach_image`, `drafting_attach_pdf`
+commands.md	drafting_clip_image	drafting	drafting_clip_image	`drafting_clip_image`
+commands.md	drafting_adjust_image	drafting	drafting_adjust_image	`drafting_adjust_image`
+commands.md	drafting_underlay_layer-drafting_detach_image-drafting_image_settings	drafting	drafting_underlay_layer-drafting_detach_image-drafting_image_settings	`drafting_underlay_layer`, `drafting_detach_image`, `drafting_image_settings`
+commands.md	query-drafting_images	drafting	query-drafting_images	Query `drafting_images`
+commands.md	2d-drafting-edit-spline-mitcad5220	drafting	2d-drafting-edit-spline	2D drafting: Edit Spline
+commands.md	drafting_edit_spline	drafting	drafting_edit_spline	`drafting_edit_spline`
+commands.md	2d-drafting-edit-polyline-mitcad5221	drafting	2d-drafting-edit-polyline	2D drafting: Edit Polyline
+commands.md	drafting_edit_polyline	drafting	drafting_edit_polyline	`drafting_edit_polyline`
+commands.md	2d-drafting-rich-multiline-texts-mitcad5222	drafting	2d-drafting-rich-multiline-texts	2D drafting: rich multiline texts
+commands.md	drafting_mtext_format	drafting	drafting_mtext_format	`drafting_mtext_format`
+commands.md	drafting_mtext_codes	drafting	drafting_mtext_codes	`drafting_mtext_codes`
+commands.md	2d-drafting-write-block-mitcad5223	drafting	2d-drafting-write-block	2D drafting: Write Block
+commands.md	2d-drafting-plot-style-tables-the-plot-style-mode-and-named-plot-styles-mitcad5225	drafting	2d-drafting-plot-style-tables-the-plot-style-mode-and-named-plot-styles	2D drafting: plot style tables, the plot style mode and named plot styles
+commands.md	drafting_plot_style_table-mitcad5225	drafting	drafting_plot_style_table-tables-made-edited-and-saved	`drafting_plot_style_table`: tables made, edited and saved
+commands.md	drafting_plot_style_mode	drafting	drafting_plot_style_mode	`drafting_plot_style_mode`
+commands.md	drafting_current_plot_style	drafting	drafting_current_plot_style	`drafting_current_plot_style`
+commands.md	the-other-commands-and-queries	drafting	the-other-commands-and-queries	The other commands and queries
+commands.md	2d-drafting-recover-of-a-damaged-dxf-or-dwg-file-mitcad5229	drafting	2d-drafting-recover-of-a-damaged-dxf-or-dwg-file	2D drafting: Recover of a damaged DXF or DWG file
+commands.md	2d-drafting-dynamic-block-grips-versions-and-constraint-values-mitcad5230	drafting	2d-drafting-dynamic-block-grips-versions-and-constraint-values	2D drafting: dynamic block grips, versions and constraint values
+commands.md	2d-drafting-references-clipped-opened-and-edited-in-place-mitcad5215	drafting	2d-drafting-references-clipped-opened-and-edited-in-place	2D drafting: references clipped, opened and edited in place
+commands.md	drafting_clip_xref	drafting	drafting_clip_xref	`drafting_clip_xref`
+commands.md	drafting_set_clip_frame	drafting	drafting_set_clip_frame	`drafting_set_clip_frame`
+commands.md	drafting_xref_file	drafting	drafting_xref_file	`drafting_xref_file`
+commands.md	drafting_edit_xref	drafting	drafting_edit_xref	`drafting_edit_xref`
+commands.md	drafting_close_xref_edit	drafting	drafting_close_xref_edit	`drafting_close_xref_edit`
+commands.md	2d-drafting-named-views-mitcad5226	drafting	2d-drafting-named-views	2D drafting: named views
+commands.md	2d-drafting-a-dwg-reference-saved-back-loses-nothing-mitcad5313	drafting	2d-drafting-a-dwg-reference-saved-back-loses-nothing	2D drafting: a DWG reference saved back loses nothing
+commands.md	2d-drafting-picks-and-selection-of-a-clipped-reference-by-what-it-shows-mitcad5314	drafting	2d-drafting-picks-and-selection-of-a-clipped-reference-by-what-it-shows	2D drafting: picks and selection of a clipped reference by what it shows
+commands.md	2d-drafting-regions-that-cannot-be-read-in-the-imports-notes-mitcad5317	drafting	2d-drafting-regions-that-cannot-be-read-in-the-imports-notes	2D drafting: regions that cannot be read in the import's notes
+commands.md	2d-drafting-the-spline-fits-type-and-segments-set-at-the-command-line-mitcad5320	drafting	2d-drafting-the-spline-fits-type-and-segments-set-at-the-command-line	2D drafting: the spline fit's type and segments set at the command line
+commands.md	2d-drafting-a-long-multiline-text-panned-mitcad5321	drafting	2d-drafting-a-long-multiline-text-panned	2D drafting: a long multiline text panned
+commands.md	2d-drafting-a-dynamic-blocks-parameters-held-but-not-read-mitcad5327	drafting	2d-drafting-a-dynamic-blocks-parameters-held-but-not-read	2D drafting: a dynamic block's parameters held but not read
+commands.md	2d-drafting-radius-diameter-and-arc-length-on-a-polylines-arc-segment-mitcad5350	drafting	2d-drafting-radius-diameter-and-arc-length-on-a-polylines-arc-segment	2D drafting: Radius, Diameter and Arc Length on a polyline's arc segment
+commands.md	2d-drafting-a-dimensions-pick-area-mitcad5351	drafting	2d-drafting-a-dimensions-pick-area	2D drafting: a dimension's pick area
+commands.md	2d-drafting-live-previews-of-the-running-command-mitcad5542	drafting	2d-drafting-live-previews-of-the-running-command	2D drafting: live previews of the running command
+commands.md	drafting_preview	drafting	drafting_preview	`drafting_preview`
+commands.md	2d-drafting-what-new-entities-take-the-drawing-panels-defaults-mitcad5543	drafting	2d-drafting-what-new-entities-take-the-drawing-panels-defaults	2D drafting: what new entities take, the drawing panel's defaults
+commands.md	drafting_set_variables	drafting	drafting_set_variables	`drafting_set_variables`
+commands.md	2d-drafting-a-dimension-by-clicking-the-line-mitcad5562	drafting	2d-drafting-a-dimension-by-clicking-the-line	2D drafting: a dimension by clicking the line
+commands.md	2d-drafting-the-model-space-on-a-sheet-mitcad5584	drafting	2d-drafting-the-model-space-on-a-sheet	2D drafting: the model space on a sheet
+commands.md	drafting_add_viewport	drafting	drafting_add_viewport	`drafting_add_viewport`
+commands.md	drafting_edit_viewport	drafting	drafting_edit_viewport	`drafting_edit_viewport`
+commands.md	drafting_viewport_fit-query	drafting	drafting_viewport_fit-query	`drafting_viewport_fit` query
+commands.md	drafting_extents-query	drafting	drafting_extents-query	`drafting_extents` query

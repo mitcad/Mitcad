@@ -428,3 +428,64 @@ fn dimensions_along_and_square_to_a_beveled_edge_follow_the_part_and_the_view() 
     // The other one, on edges still there, is drawn.
     assert!(near(value(&gone, parallel), along));
 }
+
+/// Re-attach with the Type Parallel to Edge or Perpendicular to Edge
+/// (mitcad#5674, GitHub #1771): a horizontal dimension between the corner
+/// and the hole's centre takes the same picks again with `along` and the
+/// bevel as its `reference` in one `edit_drawing_annotation`, one undo
+/// step, and measures along the bevel or square to it; a radius re-attached
+/// so becomes such a linear dimension.
+#[test]
+fn a_dimension_re_attached_takes_an_edge_direction_in_one_edit() {
+    let (mut doc, names) = plate();
+    let (along, across) = expected(rise_for(30.0));
+    let picks = json!([{"body": "F2.b0", "edge": names[RIGHT], "point": "end"},
+                       {"body": "F2.b0", "edge": names[OTHERS], "point": "center"}]);
+    let beside = on_top(&doc, [120.0, 80.0]);
+    let id = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear",
+               "picks": picks, "along": "horizontal", "at": beside}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    assert!(near(value(&doc, id), 50.0));
+    let edge = json!({"body": "F2.b0", "edge": names[BEVEL]});
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
+               "picks": picks, "type": "linear", "along": "parallel_to_edge",
+               "reference": edge}),
+    );
+    let entry = annotation(&doc, id);
+    assert_eq!(entry["along"], "parallel_to_edge", "{entry}");
+    assert_eq!(entry["reference"]["edge"], names[BEVEL].as_str(), "{entry}");
+    assert!(near(value(&doc, id), along), "{entry}");
+    // One step: undone, horizontal again without an edge.
+    command(&mut doc, json!({"cmd": "undo"}));
+    let entry = annotation(&doc, id);
+    assert!(entry.get("reference").is_none(), "{entry}");
+    assert!(near(value(&doc, id), 50.0), "{entry}");
+
+    // A radius of the hole re-attached to the corner and the centre, square
+    // to the bevel: a linear dimension with the bevel as its edge.
+    let inside = on_top(&doc, [70.0, 50.0]);
+    let radius = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "radius",
+               "picks": [{"body": "F2.b0", "edge": names[OTHERS]}], "at": inside}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": radius,
+               "picks": picks, "type": "linear", "along": "perpendicular_to_edge",
+               "reference": edge}),
+    );
+    let entry = annotation(&doc, radius);
+    assert_eq!(entry["type"], "linear", "{entry}");
+    assert_eq!(entry["along"], "perpendicular_to_edge", "{entry}");
+    assert_eq!(entry["reference"]["edge"], names[BEVEL].as_str(), "{entry}");
+    assert!(near(value(&doc, radius), across), "{entry}");
+}

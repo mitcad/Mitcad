@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+# Extrude started after Sketch Fillet and Trim (mitcad#5659, GitHub
+# mitcad/Mitcad#1782: the app aborted as Extrude's Profiles input logged
+# where its sketch curves are picked). The fixture's Sketch1: two framing
+# points at (-40, -30) and (40, 30), a 40 x 20 mm rectangle from (-20, -10)
+# to (20, 10) and a line across it at x = 12. As the report did: the
+# corner (20, 10) rounded, Finish Sketch, the sketch edited again, the top
+# line trimmed between the line across and the fillet, Finish Sketch, then
+# Extrude by its command. Every sketch curve and point has its pick place
+# logged (the UI tests' MITCAD_LOG_PICKS), none is left out for an edge
+# without a curve, and the app runs on.
+wait-idle
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+
+# The corner point at (20, 10) selected: Sketch Fillet rounds it with the
+# default radius 2.
+mark
+sketch-click 20 10
+expect-selection 1 0
+mark
+command sketch.fillet
+wait-log '^Command Sketch Fillet started'
+wait-log '^Preview Sketch Fillet: ok'
+mark
+key Return
+wait-log 'Sketch fillet of p[0-9]+, radius 2'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# Edited again: the top line's piece from the line across (x = 12) to the
+# fillet (x = 18) trimmed away.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+mark
+command sketch.trim
+wait-log '^Sketch tool Trim$'
+mark
+sketch-click 15 10
+wait-log '^Trimmed c[0-9]+ at '
+key Escape
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# Extrude started: its Profiles input takes sketch curves and logs where
+# each is picked.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Sketch entity F1/c[0-9]+ at '
+screenshot '${MITCAD_TEST_WORK}/sketch-fillet-trim-extrude.png'
+key Escape
+wait-idle
+expect-never 'has an edge without a curve|an edge of it has no curve|Recompute failed|TestDriver: FAIL'

@@ -9,13 +9,15 @@
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 
+#include "bridge/profile_feature.hpp"
 #include "mitcad/geometry/face_revolve.hpp"
 #include "mitcad_bridge/kernel/face_revolve.h"
 
 namespace mitcad::bridge {
 
 std::shared_ptr<geometry::Shape> revolve_face(rust::Str feature, const geometry::Shape& body, rust::Str face,
-                                              rust::Str key, const FaceRevolution& revolution) {
+                                              rust::Str key, const FaceRevolution& revolution,
+                                              const TargetInput& target, const ShapeList& bodies) {
   const auto& d = revolution.axis_direction;
   if (!(std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) > 1.0e-12)) {
     throw std::invalid_argument("the revolve axis has no direction");
@@ -30,6 +32,8 @@ std::shared_ptr<geometry::Shape> revolve_face(rust::Str feature, const geometry:
   if (revolution.two_sides) {
     spec.angle2 = revolution.angle2;
   }
+  // Up to an object (mitcad#5751).
+  spec.target = target_of(target, bodies);
   return geometry::revolve_face(body, spec);
 }
 

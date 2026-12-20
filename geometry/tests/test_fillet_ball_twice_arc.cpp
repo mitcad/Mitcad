@@ -35,7 +35,11 @@
 //   the material added at 0.8 within 1e-3 mm^3 of that at both) and by
 //   MitCad's, and the stored body after the rounding, `after.brep`, is
 //   measured against the result round the 0.4 arcs (printed: the stored
-//   corner faces are not the rolling ball's). Past each 0.4 arc the walked
+//   corner faces are not the rolling ball's; since port patch 4997 the
+//   corner where the chain runs from a side wall over a 0.4 arc onto a 1.25
+//   arc is the 0.4 arc's own ball rolled between the roundings, as the
+//   stored body's, 0.001 mm from it instead of 0.032, and what is left is
+//   the other corner's 0.003 mm). Past each 0.4 arc the walked
 //   blend twists and is filled with a patch that comes to a point; the
 //   filling's check of its tangent fields read numerical noise where they
 //   vanish there, so the rounding ended in one of two ways, 0.04 mm apart,

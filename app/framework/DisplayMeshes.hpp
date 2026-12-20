@@ -134,6 +134,19 @@ struct DisplayMeshing {
   // (meshOpenedForDisplay, with or without the store).
   std::size_t shown = 0;
   std::size_t triangles = 0;
+  // The bodies' edge copies made after the meshing (prepareEdgeCopies,
+  // mitcad#5609): bodies, copies made and copies taken from the bodies
+  // made before by their curves, and how long that took.
+  std::size_t edgeBodies = 0;
+  std::size_t edgesMade = 0;
+  std::size_t edgesTaken = 0;
+  qint64 edgeMilliseconds = 0;
+  // Their steps' times summed over the bodies (ViewEdges::Steps,
+  // mitcad#5649), in milliseconds.
+  double edgeSeamsMs = 0.0;
+  double edgeWalkMs = 0.0;
+  double edgeMadeMs = 0.0;
+  double edgeDrawnMs = 0.0;
 };
 
 // Meshes the shapes that have faces without a triangulation as the view
@@ -156,6 +169,24 @@ struct DisplayMeshing {
 // shapes may take (only bodies meshed to the end by a job are read).
 DisplayMeshing meshForDisplay(const DisplayShapes& shapes, ModelJob& job, DisplayTier tier = DisplayTier::Final,
                               const DisplayShapes& donors = {});
+
+// The detached copies of the bodies' edges the view draws their lines from
+// (ViewEdges::prepareForBody, mitcad#5609), made in the job after
+// meshForDisplay, so that the view takes them instead of making them on the
+// window's thread (a dense design's body: 1 s each time it was drawn anew).
+// Only for `bodies` the view draws in their own style (a command's shown
+// bodies, a preview's changed ones), not stand-ins or mesh bodies, nor a
+// body whose copies are made and kept already; at most
+// ViewEdges::kPreparedBodies of them, the others left to the view. Copies
+// of edges on the curves of the bodies made before are taken from them
+// (ViewEdges::forBody). Counted in `meshing` (edgeBodies, edgesMade,
+// edgesTaken, edgeMilliseconds) and logged with it.
+void prepareEdgeCopies(const DisplayShapes& bodies, ModelJob& job, DisplayMeshing& meshing);
+
+// A preview's changed bodies as it has them (its report's `bodies` with
+// `changed`), which the view draws in their own style: those
+// prepareEdgeCopies makes copies for.
+DisplayShapes previewChangedBodies(const Document& document, const QJsonObject& report);
 
 // The shown bodies of a design being opened meshed for display with the
 // result store (mitcad#858): a body whose shape (by its version) has

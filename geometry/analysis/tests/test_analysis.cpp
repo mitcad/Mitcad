@@ -2095,6 +2095,40 @@ void test_compare_leaves_out_slivers() {
   CHECK(near(other_side.a_to_b.max, 2.5, 1e-6));
 }
 
+// Where a comparison's time goes (mitcad#4992). A block against itself made
+// of splines: every point lies on a face of the other, found within the
+// resolution, so no point is searched through every face and edge near it;
+// the block's points on the spline faces are found by the descent from the
+// faces' grid points, without OCCT's searches on them. A boss 0.05 mm
+// taller: its points off the other block are searched in full, the others
+// not.
+void test_compare_where_the_time_goes() {
+  using mitcad::analysis::compare;
+  const TopoDS_Shape block = box(0, 0, 0, 10, 20, 30);
+  const TopoDS_Shape splines = BRepBuilderAPI_NurbsConvert(block).Shape();
+  const auto same = compare(block, splines);
+  CHECK(same.complete && same.max_deviation < 1e-7);
+  CHECK(same.a_to_b.samples > 1000 && same.b_to_a.samples > 1000);
+  CHECK(same.a_to_b.searched == 0 && same.b_to_a.searched == 0);
+  CHECK(same.a_to_b.free_form_seconds == 0.0 && same.b_to_a.free_form_seconds == 0.0);
+  if (same.a_to_b.searched != 0 || same.a_to_b.free_form_seconds != 0.0) {
+    std::fprintf(stderr, "  the block's points: %zu of %zu searched in full, %.3f s in the splines' searches\n",
+                 same.a_to_b.searched, same.a_to_b.points, same.a_to_b.free_form_seconds);
+  }
+
+  const auto with_boss = [](double height) {
+    return BRepAlgoAPI_Fuse(box(0, 0, 0, 10, 20, 30), box(4, 9, 30, 1, 1, height)).Shape();
+  };
+  const auto boss = compare(with_boss(1.0), with_boss(1.05));
+  CHECK(boss.complete && near(boss.max_deviation, 0.05, 1e-6));
+  CHECK(boss.a_to_b.searched > 0 && boss.a_to_b.searched < boss.a_to_b.points / 2);
+  CHECK(boss.a_to_b.searched_seconds <= boss.a_to_b.seconds && boss.b_to_a.searched_seconds <= boss.b_to_a.seconds);
+  // The questions whether points lie in a face are part of the points'
+  // time, and asked: every point's minimum on a face is one.
+  CHECK(boss.a_to_b.classified_seconds > 0.0 && boss.a_to_b.classified_seconds <= boss.a_to_b.seconds);
+  CHECK(boss.b_to_a.classified_seconds > 0.0 && boss.b_to_a.classified_seconds <= boss.b_to_a.seconds);
+}
+
 // A box against its top face with a lip of 0.05 mm past the side x = 10
 // (its tip at (10.05, 5, 10)), and a strip 1e-4 mm tall hanging from the
 // lip's first edge (mitcad#5097: a stored rounding stopped short of its
@@ -2191,6 +2225,51 @@ void test_compare_resolution_of_a_rounded_bore() {
   }
 }
 
+// A prism over a closed cubic of 60 spans as B-spline surfaces: its side
+// one spline face of 60 spans one way and one span the other, bounded by
+// two edges of 60 spans, as a modelled thread's flank over all its turns
+// (mitcad#5494). Against a copy of itself with the import's resolution
+// (0.001 mm), each point is found by the quick search (the side's seeds,
+// the edges' points) where it lies on the other shape: every point is
+// measured, within the resolution. Against itself moved 0.05 mm, where
+// the quick search finds no point within the resolution, the largest
+// distance is the one the kernel's own resolution reads.
+void test_compare_quick_search_of_a_many_span_side() {
+  using mitcad::analysis::compare;
+  const occ::handle<Geom_BSplineCurve> curve = closed_spline(100.0, 50.0, 30.0, 20.0, 60, 0.01);
+  CHECK(curve->NbKnots() > 60);
+  const TopoDS_Face profile =
+      BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(curve).Edge()).Wire()).Face();
+  const TopoDS_Shape prism =
+      BRepBuilderAPI_NurbsConvert(BRepPrimAPI_MakePrism(profile, gp_Vec(0.0, 0.0, 40.0)).Shape()).Shape();
+  CHECK(!face_of_type(prism, GeomAbs_BSplineSurface).IsNull());
+  const TopoDS_Shape copy = BRepBuilderAPI_Copy(prism).Shape();
+
+  mitcad::analysis::CompareOptions import;
+  import.samples = 600;
+  import.booleans_above = std::numeric_limits<double>::infinity();
+  import.resolution = 1e-3;
+  const auto same = compare(prism, copy, import);
+  CHECK(same.complete);
+  CHECK(same.a_to_b.samples == same.a_to_b.points && same.b_to_a.samples == same.b_to_a.points);
+  CHECK(same.max_deviation <= 1e-3);
+
+  gp_Trsf shift;
+  shift.SetTranslation(gp_Vec(0.05, 0.0, 0.0));
+  const TopoDS_Shape apart = moved(prism, shift);
+  mitcad::analysis::CompareOptions fine = import;
+  fine.resolution = 1e-5;
+  const auto exact = compare(prism, apart, fine);
+  const auto measured = compare(prism, apart, import);
+  CHECK(exact.complete && measured.complete);
+  CHECK(exact.max_deviation > 0.03 && exact.max_deviation <= 0.05 + 1e-6);
+  CHECK(near(measured.max_deviation, exact.max_deviation, 1e-6));
+  if (!near(measured.max_deviation, exact.max_deviation, 1e-6)) {
+    std::fprintf(stderr, "  moved 0.05 mm: %.9g with the import's resolution, %.9g with the kernel's\n",
+                 measured.max_deviation, exact.max_deviation);
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(geometry_analysis) {
@@ -2223,8 +2302,10 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_boundary_split();
     test_curved_boundary_split();
     test_compare_leaves_out_slivers();
+    test_compare_where_the_time_goes();
     test_compare_leaves_out_sliver_boundaries();
     test_compare_resolution_of_a_rounded_bore();
+    test_compare_quick_search_of_a_many_span_side();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "unexpected exception: %s\n", error.what());
     return 1;

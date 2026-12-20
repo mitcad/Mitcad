@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-selection.mitcad-ui (mitcad#4739): Drawing1 (D1) with one A3 sheet; in its model space two horizontal lines, 10,10 to 40,10 and 10,30 to 40,30, and a vertical one, 60,10 to 60,40."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1",
+   "entities": [{"type": "LINE", "start": [10, 10], "end": [40, 10]},
+                {"type": "LINE", "start": [10, 30], "end": [40, 30]},
+                {"type": "LINE", "start": [60, 10], "end": [60, 40]}]}
+]

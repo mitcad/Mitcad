@@ -55,6 +55,10 @@ struct Part {
   // `part.parameters`; empty for a row as it is. A part with options has
   // an options key (optionsKey).
   QJsonObject parameters;
+  // A profile whose section is a closed region of a sketch of the design
+  // (mitcad#5762, Profile's Custom Sketch Profile): `build_place`'s
+  // `part.section`, {"sketch", "region"}; empty for a library's part.
+  QJsonObject section;
   // Whether its table is open: options, not only rows.
   bool openTable() const;
 
@@ -67,8 +71,8 @@ struct Part {
   QString slotsText() const;
   // How the picker lists it: "Profile 30x30 B-type slot 8 - B8 30, 4 slots - Motedis P30_N8_B".
   QString label() const;
-  // `build_place`'s `part`: the source when the design has it, else the
-  // library reference.
+  // `build_place`'s `part`: a sketch's section alone (mitcad#5762), else the
+  // source when the design has it, else the library reference.
   QJsonObject ref() const;
   // Whether every word is in its name, designation, ids, supplier, part
   // number, system, size or library.

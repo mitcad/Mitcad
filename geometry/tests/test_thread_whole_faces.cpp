@@ -18,14 +18,18 @@
 // diameter (an internal one), and a rod with a rounded G 1 thread
 // (mitcad#4160, the profile of some of the threads in the reported
 // designs), also with its arcs joined (ThreadOptions::join_arcs,
-// mitcad#4964; its centre of mass printed, each joined face against its
-// pieces, not checked: mitcad#5395; with the probe of mitcad#5398, its
-// `probe:` lines printed on every run, passed or failed). The plate's pieces joined as the
+// mitcad#4964; its centre of mass checked as the others' since mitcad#5398,
+// after the probe's `probe:` lines, each joined face against its pieces,
+// printed on every run, passed or failed). The plate's pieces joined as the
 // thread joins them, checked before (join_surface_pieces' pieces_checked,
-// mitcad#5395), give the faces of the join checked in full.
+// mitcad#5395), give the faces of the join checked in full. Blind holes cut
+// beside the plate's whole thread into the face it starts from are valid
+// under OCCT's whole check, the check where they changed counting the faces
+// it checked only as neighbours (mitcad#5491).
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <set>
 #include <string>
@@ -48,14 +52,17 @@
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec2d.hxx>
+#include <gp_XYZ.hxx>
 
 #include "../analysis/src/face_integral.hpp"
 #include "../src/face_join.hpp"
 #include "../src/thread_options.hpp"
+#include "../src/util.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/boolean.hpp"
@@ -149,15 +156,21 @@ int groove_faces(const Shape& body, const std::string& face) {
 // times tighter than the .f3d import's match of a result with the file's
 // history (Sig::matches, 1e-3). With a rounded thread's arcs joined the
 // import measured the bodies' centres 0.13 to 0.16 mm apart (6.7e-3) at the
-// same volume and area, and both of a design's rounded threads fell back.
+// same volume and area, and both of a design's rounded threads fell back;
+// the arcs joined are checked with it too (mitcad#5398).
 constexpr double kCentre = 1.0e-4;
 
-// The probe of mitcad#5398 (printed, not checked): where a joined face and
-// its pieces differ, if they do. Each line starts `probe:`.
+// The probe of mitcad#5398 (printed; the body's centre checked after it):
+// where a joined face and its pieces differ, if they do. Each line starts
+// `probe:`.
 // - volume: the volume integral about the origin (its mass and first
 //   moments) by MitCad's measure (analysis::detail::integrate_face, face by
 //   face) and by OCCT's adaptive rule, of the pieces and of the whole face,
-//   and the integration's pieces across and along (IntegralCost);
+//   MitCad's also with the direction across forced to u and to v (its
+//   integration across or along at fault, if one direction alone differs),
+//   and the integration's pieces across and along, the faces integrated
+//   across u and the boundary points clamped to the face's bounds
+//   (IntegralCost);
 // - surface: the whole face's surface, its natural bounds and the face's
 //   (BRepTools::UVBounds), and how far the pieces' surfaces lie from it at
 //   the same parameters (5 x 5 points of each piece's bounds);
@@ -212,20 +225,24 @@ void add_domain(const TopoDS_Face& face, double& area, double& su, double& sv) {
 }
 
 void probe_face(const TopoDS_Shape& pieces, const TopoDS_Face& whole) {
+  using mitcad::analysis::detail::Across;
   using mitcad::analysis::detail::Integral;
   using mitcad::analysis::detail::IntegralCost;
   using mitcad::analysis::detail::integrate_face;
-  const auto own = [](const TopoDS_Shape& faces, IntegralCost& cost) {
+  // (`across_u` counts the faces integrated across u, `clamped` adds up.)
+  const auto own = [](const TopoDS_Shape& faces, IntegralCost& cost, Across across = Across::Auto) {
     Moments sums;
     for (TopExp_Explorer f(faces, TopAbs_FACE); f.More(); f.Next()) {
       IntegralCost one;
-      if (const auto p = integrate_face(TopoDS::Face(f.Current()), gp::Origin(), Integral::Volume, &one)) {
+      if (const auto p = integrate_face(TopoDS::Face(f.Current()), gp::Origin(), Integral::Volume, &one, across)) {
         sums.add(*p);
       }
       cost.across_pieces += one.across_pieces;
       cost.along_pieces += one.along_pieces;
       cost.curves += one.curves;
       cost.boundary_points += one.boundary_points;
+      cost.evaluations += one.across_u ? 1 : 0;
+      cost.clamped += one.clamped;
     }
     return sums;
   };
@@ -246,10 +263,19 @@ void probe_face(const TopoDS_Shape& pieces, const TopoDS_Face& whole) {
   print_moments("MitCad, the whole", own_whole);
   print_moments("adaptive, the pieces", adaptive(pieces));
   print_moments("adaptive, the whole", adaptive(whole));
-  std::printf("probe:   MitCad's pieces across x along, curves, boundary points: pieces %zu x %zu, %zu, %zu; "
-              "whole %zu x %zu, %zu, %zu\n",
+  // The same measure with the direction across forced (mitcad#5398): where
+  // only one direction differs from the adaptive rule, that direction's
+  // integration is at fault.
+  IntegralCost ignored;
+  print_moments("MitCad across u, the pieces", own(pieces, ignored, Across::U));
+  print_moments("MitCad across u, the whole", own(whole, ignored, Across::U));
+  print_moments("MitCad across v, the pieces", own(pieces, ignored, Across::V));
+  print_moments("MitCad across v, the whole", own(whole, ignored, Across::V));
+  std::printf("probe:   MitCad's pieces across x along, curves, boundary points, faces across u, points clamped: "
+              "pieces %zu x %zu, %zu, %zu, %zu, %zu; whole %zu x %zu, %zu, %zu, %zu, %zu\n",
               cost_pieces.across_pieces, cost_pieces.along_pieces, cost_pieces.curves, cost_pieces.boundary_points,
-              cost_whole.across_pieces, cost_whole.along_pieces, cost_whole.curves, cost_whole.boundary_points);
+              cost_pieces.evaluations, cost_pieces.clamped, cost_whole.across_pieces, cost_whole.along_pieces,
+              cost_whole.curves, cost_whole.boundary_points, cost_whole.evaluations, cost_whole.clamped);
   // The surface.
   TopLoc_Location location;
   const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(whole, location);
@@ -349,7 +375,8 @@ void probe_face(const TopoDS_Shape& pieces, const TopoDS_Face& whole) {
 // their areas as MitCad measures them (mass_properties of the faces alone),
 // and the whole face's by OCCT's adaptive rule as well, so that a face
 // measured otherwise than its pieces shows whether its geometry or its
-// measure differs (mitcad#5395, for the arcs joined: printed, not checked).
+// measure differs (mitcad#5395, for the arcs joined: printed, each face not
+// checked; the body's centre is, mitcad#5398).
 void print_faces_against_pieces(const char* what, const Shape& pieces, const Shape& whole) {
   for (int w = 0; w < whole.face_count(); ++w) {
     const NameList& names = whole.face_names(w);
@@ -388,11 +415,145 @@ void print_faces_against_pieces(const char* what, const Shape& pieces, const Sha
   }
 }
 
+// The point the analysis library takes a body's integrals about: the mean
+// of its vertices (reference_point, analysis/src/common.cpp).
+gp_Pnt vertex_mean(const TopoDS_Shape& shape) {
+  gp_XYZ sum(0.0, 0.0, 0.0);
+  int count = 0;
+  for (TopExp_Explorer it(shape, TopAbs_VERTEX); it.More(); it.Next()) {
+    sum += BRep_Tool::Pnt(TopoDS::Vertex(it.Current())).XYZ();
+    ++count;
+  }
+  return gp_Pnt(count > 0 ? sum / count : sum);
+}
+
+// MitCad's volume integrals of the faces of `faces` about `at`, as mass and
+// first moments about the origin (each face's centre times its mass): a
+// closed body's totals are the same about any point.
+Moments volume_moments(const TopoDS_Shape& faces, const gp_Pnt& at) {
+  using mitcad::analysis::detail::Integral;
+  using mitcad::analysis::detail::integrate_face;
+  Moments sums;
+  for (TopExp_Explorer f(faces, TopAbs_FACE); f.More(); f.Next()) {
+    if (const auto p = integrate_face(TopoDS::Face(f.Current()), at, Integral::Volume)) {
+      sums.add(*p);
+    }
+  }
+  return sums;
+}
+
+// Each edge of a face: its curve on the face (stored, or made anew from the
+// curve in space as OCCT does on a plane), the farthest of 65 points of it
+// from the curve in space, its range and its ends on the face.
+void print_edges(const char* label, const TopoDS_Face& face) {
+  const TopoDS_Face forward = TopoDS::Face(face.Oriented(TopAbs_FORWARD));
+  TopLoc_Location location;
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(forward, location);
+  int edges = 0;
+  for (TopExp_Explorer e(forward, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    ++edges;
+    double f = 0.0, l = 0.0, cf = 0.0, cl = 0.0;
+    bool stored = false;
+    const occ::handle<Geom2d_Curve> c = BRep_Tool::CurveOnSurface(edge, forward, f, l, &stored);
+    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, cf, cl);
+    if (c.IsNull() || curve.IsNull() || surface.IsNull()) {
+      std::printf("probe:     %s edge %d: no curve%s\n", label, edges, c.IsNull() ? " on the face" : " in space");
+      continue;
+    }
+    double off = 0.0;
+    for (int k = 0; k <= 64; ++k) {
+      const double t = f + (l - f) * k / 64.0;
+      const gp_Pnt2d uv = c->Value(t);
+      off = std::max(off, surface->Value(uv.X(), uv.Y()).Transformed(location.Transformation()).Distance(
+                              curve->Value(t)));
+    }
+    const gp_Pnt2d a = c->Value(f);
+    const gp_Pnt2d b = c->Value(l);
+    std::printf("probe:     %s edge %d %s, %s on the face (%s), range %.9g..%.9g (in space %.9g..%.9g), tolerance "
+                "%.3g, curves %.3g mm apart, on the face from (%.9g, %.9g) to (%.9g, %.9g)\n",
+                label, edges, edge.Orientation() == TopAbs_REVERSED ? "reversed" : "forward",
+                c->DynamicType()->Name(), stored ? "stored" : "made anew", f, l, cf, cl, BRep_Tool::Tolerance(edge),
+                off, a.X(), a.Y(), b.X(), b.Y());
+  }
+}
+
+// Every face of `whole` (the end faces too, mitcad#5398's second probe)
+// against the pieces holding its names: MitCad's volume integrals about the
+// origin and about the whole body's vertex mean, and the bodies' totals
+// about the origin and about each body's vertex mean. A face that differs
+// has its edges and its pieces' printed. Where the totals differ only about
+// the vertex means, the faces do not close (an edge's curves on its two
+// faces bound different regions); where one face differs, its region does.
+void print_all_faces(const char* what, const Shape& pieces, const Shape& whole) {
+  const gp_Pnt at_pieces = vertex_mean(pieces.occt());
+  const gp_Pnt at_whole = vertex_mean(whole.occt());
+  std::printf("probe: %s, every face: vertex means (%.9g, %.9g, %.9g) of the pieces' body, (%.9g, %.9g, %.9g) of "
+              "the whole\n",
+              what, at_pieces.X(), at_pieces.Y(), at_pieces.Z(), at_whole.X(), at_whole.Y(), at_whole.Z());
+  const struct {
+    const char* label;
+    gp_Pnt at;
+  } points[] = {{"the origin", gp::Origin()},
+                {"the pieces' vertex mean", at_pieces},
+                {"the whole's vertex mean", at_whole}};
+  for (const auto& point : points) {
+    const Moments p = volume_moments(pieces.occt(), point.at);
+    const Moments w = volume_moments(whole.occt(), point.at);
+    std::printf("probe:   totals about %s: pieces mass %.9g, moments (%.6f, %.6f, %.6f); whole mass %.9g, moments "
+                "(%.6f, %.6f, %.6f)\n",
+                point.label, p.m, p.x, p.y, p.z, w.m, w.x, w.y, w.z);
+  }
+  for (int w = 0; w < whole.face_count(); ++w) {
+    const NameList& names = whole.face_names(w);
+    const std::set<std::string> held(names.begin(), names.end());
+    BRep_Builder builder;
+    TopoDS_Compound own;
+    builder.MakeCompound(own);
+    int count = 0;
+    for (int i = 0; i < pieces.face_count(); ++i) {
+      bool in = false;
+      for (const std::string& name : pieces.face_names(i)) {
+        in = in || held.count(name) != 0;
+      }
+      if (in) {
+        builder.Add(own, pieces.face(i));
+        ++count;
+      }
+    }
+    const TopoDS_Face face = TopoDS::Face(whole.face(w));
+    TopLoc_Location location;
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
+    double worst = 0.0;
+    std::printf("probe:   face %d %s (%s, %s), %d pieces:", w, names.empty() ? "(no name)" : names.front().c_str(),
+                surface.IsNull() ? "no surface" : surface->DynamicType()->Name(),
+                face.Orientation() == TopAbs_REVERSED ? "reversed" : "forward", count);
+    for (const gp_Pnt& at : {gp::Origin(), at_whole}) {
+      const Moments a = volume_moments(own, at);
+      const Moments b = volume_moments(face, at);
+      worst = std::max({worst, std::abs(a.m - b.m), std::abs(a.x - b.x), std::abs(a.y - b.y), std::abs(a.z - b.z)});
+      std::printf(" %s mass %.9g against %.9g, moments differ by (%.6f, %.6f, %.6f);",
+                  at.IsEqual(gp::Origin(), 0.0) ? "about the origin" : "about the whole's vertex mean", a.m, b.m,
+                  b.x - a.x, b.y - a.y, b.z - a.z);
+    }
+    std::printf("\n");
+    if (worst > 1.0e-2) {
+      print_edges("whole", face);
+      int k = 0;
+      for (TopExp_Explorer f(own, TopAbs_FACE); f.More() && k < 8; f.Next(), ++k) {
+        const std::string label = "piece " + std::to_string(k + 1);
+        print_edges(label.c_str(), TopoDS::Face(f.Current()));
+      }
+    }
+  }
+}
+
 // The body threaded a face a turn and whole; the checks above, and the
-// centres of mass within kCentre where `centre` (the arcs joined: printed
-// with each face against its pieces instead). Returns the whole body's
-// groove faces (-1 where it did not build).
-int check_whole(const char* what, const Shape& body, ThreadSpec spec, bool centre = true) {
+// centres of mass within kCentre. With `probe` (the arcs joined) each face
+// is printed against its pieces first (mitcad#5398), and the centres are
+// checked after those lines, so that a failure's last lines are the probe's.
+// Returns the whole body's groove faces (-1 where it did not build).
+int check_whole(const char* what, const Shape& body, ThreadSpec spec, bool probe = false) {
   const std::string& face = spec.faces.front();
   const ShapePtr pieces = modeled_thread(body, spec);
   spec.whole_faces = true;
@@ -410,9 +571,7 @@ int check_whole(const char* what, const Shape& body, ThreadSpec spec, bool centr
   const double off = a.center.Distance(b.center);
   const double size = std::cbrt(std::abs(a.volume));
   std::printf("%s: centres of mass %.3g mm apart (%.3g of the size)\n", what, off, off / size);
-  if (centre) {
-    CHECK(off <= kCentre * size);
-  } else {
+  if (probe) {
     GProp_GProps pa, pb;
     BRepGProp::VolumeProperties(pieces->occt(), pa, 1.0e-7);
     BRepGProp::VolumeProperties(whole->occt(), pb, 1.0e-7);
@@ -423,7 +582,15 @@ int check_whole(const char* what, const Shape& body, ThreadSpec spec, bool centr
                 what, a.center.X(), a.center.Y(), a.center.Z(), b.center.X(), b.center.Y(), b.center.Z(), pa.Mass(),
                 pb.Mass(), ca.X(), ca.Y(), ca.Z(), cb.X(), cb.Y(), cb.Z(), ca.Distance(cb));
     print_faces_against_pieces(what, *pieces, *whole);
+    print_all_faces(what, *pieces, *whole);
+    // (The probe's lines before the check's, as the output is piped.)
+    std::fflush(stdout);
   }
+  if (off > kCentre * size) {
+    std::fprintf(stderr, "%s: the whole body's centre of mass lies %.3g mm from the pieces' (%.3g of the size)\n", what,
+                 off, off / size);
+  }
+  CHECK(off <= kCentre * size);
   // Every piece's name finds a face of the whole body.
   int lost = 0;
   for (int i = 0; i < pieces->face_count(); ++i) {
@@ -468,21 +635,28 @@ void test_rounded_whole() {
   spec.flank_angle = 27.5 * kPi / 180.0;
   spec.rounding = 0.137329 * pitch;
   const ShapePtr rod = cylinder("F1", kG1.major / 2.0, 0.0, 13.0);
+  // (Its arcs a face a turn, as MITCAD_THREAD_JOIN_ARCS=0 leaves them,
+  // whatever the environment says; joined, the default since mitcad#5517,
+  // the next test's case.)
+  detail::ThreadOptions options = detail::thread_options();
+  options.join_arcs = false;
+  const detail::ThreadOptionsScope scope(options);
   const int grooves = check_whole("G 1 rounded", *rod, spec);
   // The two flanks each one face; the crests' and the roots' arcs, on
-  // rational B-spline surfaces, a face a turn as before (same_surface
-  // leaves rational pieces apart: joined with their edges they took a
-  // rounded thread on a face sized by offsets past the time the .f3d
-  // import gives it, mitcad#4833): 2 flanks and 28 arcs' pieces.
+  // rational B-spline surfaces, a face a turn (same_surface leaves rational
+  // pieces apart without `rational`): 2 flanks and 28 arcs' pieces.
   CHECK(grooves == 30);
 }
 
 // The rounded G 1 thread with its arcs joined too (ThreadOptions::join_arcs,
-// MITCAD_THREAD_JOIN_ARCS=1, mitcad#4964: the comparison that finds what the
-// arcs' join costs): the same checks (valid, the same volume and area as a
-// face a turn, every piece's name found, nothing left to join), and the
-// crests' and roots' arcs whole as well: far fewer groove faces than the 30
-// above.
+// mitcad#4964, the default since mitcad#5517): the same checks (valid, the
+// same volume and area as a face a turn, the same centre of mass within
+// kCentre, every piece's name found, nothing left to join), and the crests'
+// and roots' arcs whole as well: 2 flanks, 4 arcs and the crest's cylinder,
+// against the 30 groove faces above. Its centre lay 0.0115 mm (5.3e-4 of
+// the size) off a face a turn's while the measure left out the helix's
+// knots: the arcs, joined over all their turns, were integrated along the
+// helix in one piece, wrong about any point off the axis (mitcad#5398).
 void test_rounded_arcs_joined() {
   const double pitch = 25.4 / 11.0;
   ThreadSpec spec = spec_of("F1:side0", pitch, kG1);
@@ -492,11 +666,10 @@ void test_rounded_arcs_joined() {
   detail::ThreadOptions options = detail::thread_options();
   options.join_arcs = true;
   const detail::ThreadOptionsScope scope(options);
-  // (Its centre of mass printed, each joined face against its pieces, with
-  // the probe's lines, on every run: the import measured it apart from a
-  // face a turn's, mitcad#5395; the cause is mitcad#5398's.)
-  const int grooves = check_whole("G 1 rounded, arcs joined", *rod, spec, false);
-  CHECK(grooves > 0 && grooves <= 8);
+  // (Each joined face against its pieces, the probe's lines, on every run,
+  // before its centre of mass is checked, mitcad#5395 and mitcad#5398.)
+  const int grooves = check_whole("G 1 rounded, arcs joined", *rod, spec, true);
+  CHECK(grooves == 7);
 }
 
 // The join as the thread makes it, its pieces checked first
@@ -555,6 +728,81 @@ void test_whole_faces_off() {
   }
 }
 
+// A blind hole's tool beside the plate's bore: a cylinder of `radius` on
+// the axis through (x, 0), from z0 to z1.
+ShapePtr cylinder_at(const std::string& feature, double x, double radius, double z0, double z1) {
+  PrimitiveSpec spec;
+  spec.feature = feature;
+  spec.kind = PrimitiveKind::Cylinder;
+  spec.frame.origin = gp_Pnt(x, 0.0, z0);
+  spec.a = radius;
+  spec.c = z1 - z0;
+  return primitive(spec);
+}
+
+// (mitcad#5491) Cuts into the face a tapped hole's thread whole over all its
+// turns starts from (a second tapped hole on the same face, a pattern's
+// copies of it): the boolean checks where its result changed, and the
+// thread's faces there, kept as they were, meet the changed top at a
+// vertex. They are checked as the checker checks them but for whether
+// their outlines cross (the crest's two long helices, intersected with each
+// other again, took a second at every such cut). The results are valid
+// under OCCT's whole check, and the check counts faces it checked only as
+// such neighbours. A tool the checker found valid gives its faces the
+// result keeps as they were (a blind hole's bottom, turned over in the
+// cut): more faces among the neighbours.
+void test_cut_beside_whole_thread() {
+  const BooleanResult bored =
+      boolean(BooleanOp::Cut, {box("F1", 30.0, 0.0, 12.0).get()}, *cylinder("F2", k6H.minor / 2.0, -1.0, 13.0));
+  CHECK(bored.pieces.size() == 1);
+  if (bored.pieces.size() != 1) {
+    return;
+  }
+  ThreadSpec spec = spec_of("F2:side0", 1.5, k6H);
+  spec.whole_faces = true;
+  const ShapePtr threaded = modeled_thread(*bored.pieces.front().shape, spec);
+  CHECK(threaded != nullptr);
+  if (threaded == nullptr) {
+    return;
+  }
+  CHECK(threaded->checked_valid().value_or(false));
+  CHECK(groove_faces(*threaded, "F2:side0") == 3);
+
+  // A blind hole beside the bore, its tool not checked.
+  const ShapePtr plain_tool = cylinder_at("F3", 9.0, 2.0, 6.0, 13.0);
+  const detail::ChecksWhereChanged before = detail::checks_where_changed();
+  const BooleanResult plain = boolean(BooleanOp::Cut, {threaded.get()}, *plain_tool);
+  const detail::ChecksWhereChanged after = detail::checks_where_changed();
+  CHECK(plain.pieces.size() == 1);
+  if (plain.pieces.size() != 1) {
+    return;
+  }
+  CHECK(BRepCheck_Analyzer(plain.pieces.front().shape->occt()).IsValid());
+  CHECK(plain.pieces.front().shape->face_count() == threaded->face_count() + 2);
+  CHECK(after.checks > before.checks);
+  const std::size_t near_plain = after.nearby - before.nearby;
+  const std::size_t faces_plain = after.faces - before.faces;
+  CHECK(near_plain > 0);
+  CHECK(static_cast<int>(faces_plain) < plain.pieces.front().shape->face_count());
+
+  // The same hole on the other side of the bore, its tool found valid.
+  const ShapePtr valid_tool = cylinder_at("F3", -9.0, 2.0, 6.0, 13.0);
+  valid_tool->set_checked_valid(true);
+  const detail::ChecksWhereChanged before_valid = detail::checks_where_changed();
+  const BooleanResult valid = boolean(BooleanOp::Cut, {threaded.get()}, *valid_tool);
+  const detail::ChecksWhereChanged after_valid = detail::checks_where_changed();
+  CHECK(valid.pieces.size() == 1);
+  if (valid.pieces.size() != 1) {
+    return;
+  }
+  CHECK(BRepCheck_Analyzer(valid.pieces.front().shape->occt()).IsValid());
+  CHECK(valid.pieces.front().shape->face_count() == threaded->face_count() + 2);
+  const std::size_t near_valid = after_valid.nearby - before_valid.nearby;
+  CHECK(near_valid > near_plain);
+  std::printf("cuts beside the whole thread: %zu faces checked, %zu of them as neighbours (tool found valid: %zu)\n",
+              faces_plain, near_plain, near_valid);
+}
+
 } // namespace
 } // namespace test
 
@@ -565,6 +813,7 @@ MITCAD_BUNDLED_TEST(thread_whole_faces) {
   test::guarded("test_rounded_arcs_joined", test::test_rounded_arcs_joined);
   test::guarded("test_whole_faces_off", test::test_whole_faces_off);
   test::guarded("test_join_pieces_checked", test::test_join_pieces_checked);
+  test::guarded("test_cut_beside_whole_thread", test::test_cut_beside_whole_thread);
   if (test::failures == 0) {
     std::puts("test_thread_whole_faces: all checks passed");
   }

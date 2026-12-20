@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-dimension-picks.mitcad-ui (mitcad#5674): a plate 100 x 60 x 10 (F2.b0) whose four vertical edges are rounded by 10 (F3). Drawing1 (D1, A3, mm) has its top view at 1:1 with the plate's middle at (200, 150): the model's (x, y) on the sheet at (150 + x, 120 + y), the bottom side from (160, 120) to (240, 120), the top side at y 180, the left side at x 150 and the right side at x 250 from y 130 to 170, the top right rounding's arc about (240, 170). Annotation 1: a Linear Dimension between the bottom and the top side, 60. All geometry is synthetic."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 100, "height": 60},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0",
+    "edges": ["E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}", "E{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])}",
+              "E{F2:side(c3[c2,c4])|F2:side(c4[c3,c1])}", "E{F2:side(c4[c3,c1])|F2:side(c1[c4,c2])}"],
+    "radius": 10}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [200, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "picks": [[200, 120], [200, 180]]}
+]

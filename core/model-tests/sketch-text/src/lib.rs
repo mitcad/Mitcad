@@ -37,3 +37,6 @@ mod sketch_general_face_4312_tests;
 mod sketch_code_numbers_4390_tests;
 // A whole sketch text as one profile that follows the text (mitcad#4339).
 mod whole_text_profile_4339_tests;
+// Insert SVG placed by its corners: svg_info's box and preview, the
+// drawing at half its size where a corner drag leaves it (mitcad#5709).
+mod svg_place_5709_tests;

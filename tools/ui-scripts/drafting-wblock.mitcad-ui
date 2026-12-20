@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MIT
+# Write Block of 2D drafting (mitcad#5223) on drafting-wblock.json:
+# Drawing1 whose model space has a line from 20,20 to 60,20, and Drawing2
+# with nothing drawn.
+#   1. Write Block… of the Drawing tab on the Model tab: the command line's
+#      Write Block starts; Objects, base point 20,20, the line picked by a
+#      window, Convert to block; the save dialog asks for the file (its
+#      file types the DXF versions, the drawing's own first): piece.dxf is
+#      written and the line is now a reference of the block piece where it
+#      was.
+#   2. The file inserted into Drawing2 (attached and bound as an insert at
+#      100,100): the block piece holds the line, drawn from 100,100.
+# Run by tools/ui-windows-drafting-wblock-test.ps1 (Windows),
+# tools/ui-drafting-wblock-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-wblock-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+look-picture wblock-start
+wait-idle
+
+# 1. Write Block… of the Drawing tab: the command line's steps, then the
+#    save dialog.
+mark
+command drawing.write_block
+wait-log '^Write Block started from the Drawing tab: D1$'
+wait-log '^Drafting command line: (?=.*"command":"wblock")(?=.*"prompt":"Source")'
+look-picture wblock-source
+focus-widget draft_command_field
+type objects
+key Return
+wait-log '^Drafting command line: (?=.*"command":"wblock")(?=.*"prompt":"Base point")'
+type 20,20
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select objects")'
+type window
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"First corner of the window")'
+type 10,10
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Opposite corner")'
+mark
+type 80,40
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select objects")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Originals")'
+look-picture wblock-originals
+mark
+type convert
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"File name and path")'
+focus-dialog '^Write Block$'
+look-picture wblock-save-dialog dialog
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/piece.dxf"
+key Return
+expect-dialog-gone '^Write Block$'
+focus-main
+wait-log '^Write Block dialog: version R[0-9]+ [(]'
+wait-log '^Write Block file: .*piece[.]dxf, DXF R[0-9]+$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*Wrote piece[.]dxf, and the objects are now the block piece)'
+look-picture wblock-done
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=piece.entities' '^1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[40,20],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. The file inserted into Drawing2 at 100,100.
+mark
+model-command '{"cmd":"drafting_attach_xref","drawing":"D2","path":"${MITCAD_TEST_WORK}/piece.dxf","name":"piece","at":[100,100]}'
+wait-log '^TestDriver model command: drafting_attach_xref'
+wait-idle
+mark
+model-command '{"cmd":"drafting_bind_xref","drawing":"D2","xref":"piece","mode":"insert"}'
+wait-log '^TestDriver model command: drafting_bind_xref'
+wait-idle
+expect-model-text '{"query":"drafting_blocks","drawing":"D2"}' 'blocks.name=piece.entities' '^1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D2","at":[120,100],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -1664,7 +1664,9 @@ pub fn parse_text(seg: &Segment, o: &Object) -> Option<TextRaw> {
 /// text's own constraint (`TextBoxConstraint`, `TextPathConstraint`); so do
 /// the side of the path a text lies on (`isAbovePath`, from the order of
 /// its characters' placements) and where a whole circle as its path starts
-/// (`_f3d.pathStart`) and whether it turns clockwise (`_f3d.pathClockwise`).
+/// (`_f3d.pathStart`) and whether it turns clockwise (`_f3d.pathClockwise`),
+/// and, on an open arc, whether the characters' up points away from the
+/// arc's centre (`_f3d.pathUpOutward`, [`up_outward`]).
 pub fn text_value(
     seg: &Segment,
     text: u64,
@@ -1705,6 +1707,7 @@ pub fn text_value(
     };
     let mut definition = serde_json::Map::new();
     let mut path_start = None;
+    let mut path_up_outward = false;
     match (&tie, raw.kind) {
         (Some((c, pc)), 1) if pc.mask == 0x200_0000_0000 => {
             definition.insert("_type".into(), json!("AlongPathTextDefinition"));
@@ -1713,13 +1716,26 @@ pub fn text_value(
                 definition.insert("path".into(), path);
             }
             let placed = seg.object(*c).and_then(|o| text_path(seg, o));
-            if let Some(above) = placed.as_ref().and_then(|p| above_path(p, &raw.text)) {
+            // Only an arc or circle record is read as one: `arc` reads any
+            // object's numbers, and a line as the path (mitcad#5379's
+            // labels) gave an arc of its own numbers that could turn its
+            // text round (mitcad#5628).
+            let path_arc = curve
+                .filter(|&e| seg.guid_of(e) == Some(SKETCH_ARC))
+                .and_then(|e| seg.object(e))
+                .and_then(|o| arc(seg, o));
+            if let Some(above) = placed
+                .as_ref()
+                .and_then(|p| above_path(p, &raw.text, path_arc.as_ref(), raw.height))
+            {
                 definition.insert("isAbovePath".into(), json!(above));
             }
-            path_start = curve
-                .and_then(|e| seg.object(e))
-                .and_then(|o| arc(seg, o))
-                .and_then(|a| circle_path_start(&a));
+            path_up_outward = placed
+                .as_ref()
+                .zip(path_arc.as_ref())
+                .and_then(|(p, a)| up_outward(p, &raw.text, a))
+                .unwrap_or(false);
+            path_start = path_arc.as_ref().and_then(circle_path_start);
         }
         _ => {
             definition.insert("_type".into(), json!("MultiLineTextDefinition"));
@@ -1767,20 +1783,101 @@ pub fn text_value(
             value["_f3d"]["pathClockwise"] = json!(true);
         }
     }
+    if path_up_outward {
+        value["_f3d"]["pathUpOutward"] = json!(true);
+    }
     value
 }
 
+/// Whether a text along an arc that is not a whole circle has its
+/// characters' up pointing away from the arc's centre (mitcad#5628), from
+/// its characters' placements ([`TextPathRaw`]): their up (each matrix's
+/// second column) against the direction from the arc's centre to their
+/// pen, by the majority. `None` for a whole circle, or when the placements
+/// are not one per character.
+///
+/// Which side a text lies on and which way it reads are one fact the
+/// placements give: a text whose up points to the arc's centre reads
+/// along a counter-clockwise arc (MitCad's own text on its path: on its
+/// left, or hanging on its right); one whose up points away reads against
+/// it. `isAbovePath` ([`above_path`]) says only whether the text stands on
+/// the arc with its baseline or hangs from it. A reported ring's text
+/// (mitcad#5404) stands on its arc on the side of the centre; a reported
+/// turned body's text stands on its arc of 50 mm from outside, each of its
+/// 24 characters' up within 4° of the direction away from the centre, its
+/// pens 7.60 to 7.72 mm out from the arc, reading clockwise.
+fn up_outward(placed: &TextPathRaw, text: &str, path: &ArcGeom) -> Option<bool> {
+    if path.is_circle()
+        || placed.characters.is_empty()
+        || placed.characters.len() != text.chars().count()
+    {
+        return None;
+    }
+    let outward = placed
+        .characters
+        .iter()
+        .filter(|m| {
+            let (dx, dy) = (m[3] - path.center[0], m[7] - path.center[1]);
+            dx * m[1] + dy * m[5] > 0.0
+        })
+        .count();
+    Some(2 * outward > placed.characters.len())
+}
+
 /// Whether a text lies above its path (on its left, reading along it) or
-/// hangs below it, from the order its characters' placements are stored
-/// in ([`TextPathRaw`]): along the reading direction above, against it
-/// below. `None` when the placements are not one per character or do not
-/// tell (fewer than two, or the first two at one place).
-fn above_path(placed: &TextPathRaw, text: &str) -> Option<bool> {
+/// hangs below it, from its characters' placements ([`TextPathRaw`]).
+///
+/// On an arc that is not a whole circle (`path`), from where the
+/// characters stand (mitcad#5404): each placement's pen lies on the font's
+/// ascender line, so its distance from the arc along the character's up
+/// is the ascender (about 1.26 times a capitals' height) for a text
+/// standing on the arc with its baseline, and the ascender less the
+/// height it hangs by (about a quarter of a capitals' height) for one
+/// hanging from it; above where the mean distance is over half the text's
+/// `height` (cm). A reported ring's text stands on its arc, on the side of
+/// the arc's centre, 7.53 mm from it (Arial's ascender at its 6 mm
+/// capitals: 7.58 mm), its characters stored against their reading
+/// direction: the order follows the arc's own direction, not the side.
+///
+/// Otherwise (a whole circle, or no arc) from the order the placements
+/// are stored in: along the reading direction above, against it below
+/// (the drill index of mitcad#1177 round its circle).
+///
+/// `None` when the placements are not one per character or do not tell
+/// (fewer than two, or the first two at one place).
+fn above_path(
+    placed: &TextPathRaw,
+    text: &str,
+    path: Option<&ArcGeom>,
+    height: f64,
+) -> Option<bool> {
     let [m0, m1, ..] = placed.characters[..] else {
         return None;
     };
     if placed.characters.len() != text.chars().count() {
         return None;
+    }
+    if let Some(a) = path.filter(|a| !a.is_circle() && a.radius > 0.0 && height > 0.0) {
+        // The pen's distance from the arc along the character's up (its
+        // matrix's second column), positive on the up side.
+        let standing: f64 = placed
+            .characters
+            .iter()
+            .map(|m| {
+                let (dx, dy) = (m[3] - a.center[0], m[7] - a.center[1]);
+                let from_centre = dx.hypot(dy);
+                let up_inward = dx * m[1] + dy * m[5] < 0.0;
+                if up_inward {
+                    a.radius - from_centre
+                } else {
+                    from_centre - a.radius
+                }
+            })
+            .sum::<f64>()
+            / placed.characters.len() as f64;
+        if standing.is_finite() {
+            return Some(standing > height / 2.0);
+        }
     }
     let along = (m1[3] - m0[3]) * m0[0] + (m1[7] - m0[7]) * m0[4];
     (along.abs() > 1e-9).then_some(along > 0.0)

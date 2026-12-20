@@ -132,16 +132,11 @@ InputDef lengthInput(const QString& id, const QString& suffix) {
       });
 }
 
-// The Operation of Mirror and Circular Pattern (mitcad#539, mitcad#2617):
-// New Body or Join, shown for bodies only; the definition's `combine`
-// (setPatternOperation, patternOperationOf).
-InputDef operationInput(const QString& tooltip) {
-  return choiceInput(QStringLiteral("operation"), QObject::tr("Operation"),
-                     {{newBodyOperation(), QStringLiteral("New Body")}, {joinOperation(), QStringLiteral("Join")}},
-                     newBodyOperation())
-      .withTooltip(tooltip)
-      .withVisible(choiceIs(QStringLiteral("object_type"), QStringLiteral("bodies")));
-}
+// The Operation of Mirror and the patterns (mitcad#539, mitcad#2617,
+// mitcad#5483): New Body or Join, shown for bodies only; the definition's
+// `combine` (PatternOptions: patternOperationInput, setPatternOperation,
+// patternOperationOf).
+InputDef operationInput(const QString& tooltip) { return patternOperationInput(tooltip); }
 
 // Components (mitcad#3111): the copies are occurrences of the picked
 // occurrences' components, placed in the active component.
@@ -973,6 +968,8 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       flipInput(QStringLiteral("flip3"), QObject::tr("Flip 3"))
           .withTooltip(QObject::tr("Copies against the third direction"))
           .withVisible([third, shown = flipShown("3")](const CommandState& s) { return third(s) && shown(s); }),
+      // Join (mitcad#5483): as Circular Pattern's.
+      operationInput(QObject::tr("Join the copies to their original body where they touch")),
       // A click on a dot also picks an override's copy (mitcad#5440).
       suppressedInput(CellOf([](int element, const CommandState& state) {
         const bool twoSided = layoutIn(state) == twoSidedLayout();
@@ -1006,6 +1003,11 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
   increments += incrementInputs(
       QStringLiteral("3"), QStringLiteral("3"), false,
       [third, placed](const CommandState& s) { return third(s) && placed(s); }, spaced, context);
+  // Size per Step across the pattern only (mitcad#5710): in the plane of
+  // Directions 1 and 2, each copy keeping its depth or height.
+  increments += checkInput(QStringLiteral("size_step_in_plane"), QObject::tr("Scale Across the Pattern Only"), false)
+                    .withTooltip(QObject::tr("Size per Step only across Directions 1 and 2: a cut keeps its depth"))
+                    .withVisible([second, placed](const CommandState& s) { return second(s) && placed(s); });
   def.inputs += increments;
   def.inputs += {
       selectionInput(QStringLiteral("boundary"), QObject::tr("Boundary"), SelectKind::Face | SelectKind::Profile, 0, 1)
@@ -1118,6 +1120,9 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
                   {QStringLiteral("distance_type"), distanceType}};
     if (!state.items(QStringLiteral("direction2")).isEmpty()) {
       result.def.insert(QStringLiteral("direction2"), direction("2"));
+      // Scale Across the Pattern Only (mitcad#5710); left out when off.
+      setSizeStepMode(result.def,
+                      !componentsMode(state) && state.checked(QStringLiteral("size_step_in_plane")));
     }
     setLayout(result.def, layout);
     if (third) {
@@ -1146,6 +1151,8 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
                               unpicked);
       }
     }
+    setPatternOperation(result.def, state.choice(QStringLiteral("object_type")),
+                        state.choice(QStringLiteral("operation")));
     addCompute(result.def, state);
     addSuppressed(result.def, state);
     setCellNames(result.def, state.choice(QStringLiteral("object_type")), state);
@@ -1187,6 +1194,9 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       // Its increments (mitcad#5440).
       loadIncrements(d, state, suffix, QStringLiteral("distance_step"), feature, context);
     }
+    // Scale Across the Pattern Only (mitcad#5710).
+    state.setChecked(QStringLiteral("size_step_in_plane"), scalesAcrossPatternOnly(feature));
+    state.setChoice(QStringLiteral("operation"), patternOperationOf(feature));
     loadSuppressed(feature, state);
     loadCellNames(feature, state);
     loadFollow(feature, state);
@@ -1536,6 +1546,8 @@ CommandDef pathPatternCommand(const CommandContext& context) {
       checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true)
           .withTooltip(QObject::tr("Also take the edges that continue the selected ones smoothly"))
           .withVisible([](const CommandState& s) { return ownRows(s) && pathHasEdges(s); }),
+      // Join (mitcad#5483): as Circular Pattern's.
+      operationInput(QObject::tr("Join the copies to their original body where they touch")),
       suppressedInput(),
   };
   // Increments along the path (mitcad#5440), after the rows that were
@@ -1638,6 +1650,8 @@ CommandDef pathPatternCommand(const CommandContext& context) {
         return Built::failure(QObject::tr("Choose the parameter of each parameter step."), missing);
       }
     }
+    setPatternOperation(result.def, state.choice(QStringLiteral("object_type")),
+                        state.choice(QStringLiteral("operation")));
     addCompute(result.def, state);
     addSuppressed(result.def, state);
     setCellNames(result.def, state.choice(QStringLiteral("object_type")), state);
@@ -1651,6 +1665,7 @@ CommandDef pathPatternCommand(const CommandContext& context) {
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadObjects(feature, state, context);
+    state.setChoice(QStringLiteral("operation"), patternOperationOf(feature));
     loadSuppressed(feature, state);
     loadCellNames(feature, state);
     loadFollow(feature, state);

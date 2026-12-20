@@ -107,6 +107,7 @@ round() {
   ui_expect_new "Selected: 1 profile [profile $RECT of F3]" "the square selected"
   expect_create "Extrude | Revolve | Sweep"
   ui_expect_new "Selection card create Extrude at " "its Extrude button laid out"
+  ui_expect_new "Selection card create labels: whole" "its labels whole at the card's width (mitcad#5574)"
 
   echo "--- 2. Its Extrude button"
   ui_mark

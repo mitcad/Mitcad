@@ -15,7 +15,11 @@
 # (mitcad#5393), with a selected top edge and a selected side face of it,
 # and with its faces in the timeline's hover (mitcad#5399: highlights drawn
 # as objects of their own, their lines by the body stencil in the
-# immediate layers). The same with the stiffener selected
+# immediate layers; mitcad#5486: the hover checked by pixels in the four
+# styles, only its x-ray of the hidden stiffener, a quarter of the hover
+# colour, and its outline, opaque, showing through the plate, as
+# docs/ui-conventions.md's "A hover of something hidden" says). The same
+# with the stiffener selected
 # (mitcad#5393): the shadow of its edges in the selection's look takes
 # part in the body stencil as its edges, and nothing of it shows through
 # the plate in the four styles. The input script

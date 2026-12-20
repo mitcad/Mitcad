@@ -409,7 +409,10 @@ void MainWindow::publishToLibrary() {
         const rust::String json = idleDocument().to_json();
         return QString::fromUtf8(json.data(), static_cast<qsizetype>(json.size()));
       },
-      [this] { return m_viewer->grabFramebuffer(); }, author.complete() ? author.author() : QString(), this);
+      // The preview: the bodies alone, fitted, without the view's own
+      // overlays (mitcad#5612: the view's frame had the cube, the grid and
+      // the construction planes around a small model).
+      [this] { return m_viewer->libraryPreview(); }, author.complete() ? author.author() : QString(), this);
   // MitCad Cloud first (mitcad#2907): Publish sends the library to the
   // Community library, turning MitCad Cloud on and signing in first as
   // Publish Design does; the group picker's Community tree (mitcad#2776).

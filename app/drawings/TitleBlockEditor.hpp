@@ -37,10 +37,29 @@ namespace mitcad::drawings {
 // template's `align`).
 enum class FieldAlign { Left, Center, Right };
 
+// A text's Bold, Italic and Underline (mitcad#5430; the template's `style`
+// and `label_style`); all off: Normal, left out of the template.
+struct FieldStyle {
+  bool bold = false;
+  bool italic = false;
+  bool underline = false;
+  bool normal() const { return !bold && !italic && !underline; }
+  bool operator==(const FieldStyle& other) const {
+    return bold == other.bold && italic == other.italic && underline == other.underline;
+  }
+  bool operator!=(const FieldStyle& other) const { return !(*this == other); }
+};
+
+// A style as the model reads it (`{"bold": true}`; empty when Normal), and
+// back.
+QJsonObject fieldStyleJson(const FieldStyle& style);
+FieldStyle fieldStyleOf(const QJsonObject& json);
+
 // A cell of the block: its label, its text with {name}s, its box (mm from
 // the block's lower left corner, y up: `y()` is its bottom), the text's
 // height (0: the model's 3.5 mm), the label's (0: the model's 2 mm;
-// mitcad#4505) and where both sit across the cell.
+// mitcad#4505), where both sit across the cell and their styles
+// (mitcad#5430).
 struct BlockField {
   QString label;
   QString text;
@@ -48,6 +67,8 @@ struct BlockField {
   double height = 0.0;
   double labelHeight = 0.0;
   FieldAlign align = FieldAlign::Left;
+  FieldStyle style;
+  FieldStyle labelStyle;
 };
 
 // A template's own property (mitcad#4505): its name, as a field's braces
@@ -174,6 +195,9 @@ public:
   // (mitcad#4505); false when it was so already.
   bool setFieldLabelHeight(double height);
   bool setFieldAlign(FieldAlign align);
+  // The selected field's label's (`label`) or value's Bold, Italic and
+  // Underline (mitcad#5430); false when it was so already.
+  bool setFieldStyle(bool label, const FieldStyle& style);
   // The selected field's or image's box, or the selected line, as typed
   // in the panel (mitcad#4505): kept inside the block, a box at least
   // 0.1 mm a side; false when nothing changed.

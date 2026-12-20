@@ -314,6 +314,14 @@ impl<K: Kernel> LibraryPartsBuild<K> for Document<K> {
         let mut planned = Vec::new();
         for (id, rev) in changes {
             let old = source_of(self.state(), *id).map_err(refuse)?;
+            // A sketch's section (mitcad#5762) follows its sketch.
+            if old.section.is_some() {
+                return Err(refuse(format!(
+                    "{} is a section of a sketch of this design: it follows its sketch, not a \
+                     library",
+                    old.label()
+                )));
+            }
             let read = resolver
                 .library_source(&mitcad_model::library::LibraryRequest {
                     library: old.library.library.clone(),

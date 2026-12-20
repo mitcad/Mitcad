@@ -1,0 +1,134 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a walk's contact that goes on onto a tangent face looks for the
+edge it lies on before it asks whether the faces of that edge are tangent
+(mitcad#5452).
+
+PerformSetOfSurfOnElSpine has two searches for an edge of the face a
+contact lies on across which the walk goes on: the contact of a side that
+found no obstacle switched onto the tangent face beyond (the walks around
+overlapping neighbours), and a side rolling before faces curving away
+going on across a tangent edge or a seam. Both went through every edge of
+that face and asked first whether the faces of the edge are tangent
+(IsG1, ChFi3d::IsTangentFaces), and only then whether the contact lies
+within a hair of the edge. On a face of many edges that is the dearest
+part of the build: a gear's end face picked whole (204 edges, rounded with
+1 mm, the tips narrower than twice the radius) spent three quarters of
+its build there, each question projecting the edge onto the end face's
+plane again (BRep_Tool::CurveOnPlane, the edges having no stored curve on
+it). The build took 35 to 57 s in the OCCT lab.
+
+- The edge's box (taken once per guide, BRepBndLib, enlarged by the hair)
+  and then the projection of the contact onto the edge come first; the
+  tangency is asked only of an edge the contact lies on.
+
+The conditions are the same, only their order changes: the same edge is
+found and the same results come out. The gear's end face is rounded in 12
+to 18 s.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 5452.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 13537b7b..06b48864 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -7579,6 +7579,28 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+                                                const bool                             Simul)
+ {
+   ChFiDS_ElSpine& Guide = *HGuide;
++  // (Whether a point lies within a tolerance of an edge's box: the edges a
++  // contact may go on across are looked for among a face's edges, and only
++  // those near it are tried, mitcad#5452. The boxes are taken once per guide
++  // and tolerance.)
++  NCollection_DataMap<TopoDS_Shape, Bnd_Box, TopTools_ShapeMapHasher> aEdgeBoxes;
++  double                                                             aEdgeBoxesTol = -1.;
++  const auto nearEdge = [&aEdgeBoxes, &aEdgeBoxesTol](const TopoDS_Edge& E, const gp_Pnt& P, const double theTol) {
++    if (theTol != aEdgeBoxesTol)
++    {
++      aEdgeBoxes.Clear();
++      aEdgeBoxesTol = theTol;
++    }
++    const Bnd_Box* aBox = aEdgeBoxes.Seek(E);
++    if (aBox == nullptr)
++    {
++      Bnd_Box aNew;
++      BRepBndLib::Add(E, aNew, false);
++      aNew.Enlarge(theTol);
++      aBox = aEdgeBoxes.Bound(E, aNew);
++    }
++    return !aBox->IsOut(P);
++  };
+ 
+   occ::handle<ChFiDS_ElSpine> OffsetHGuide;
+   occ::handle<ChFiDS_Spine>&  Spine = Stripe->ChangeSpine();
+@@ -8178,14 +8200,13 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+         {
+           const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
+           TopoDS_Face        Fv;
+-          if (BRep_Tool::Degenerated(E) || Spine->Index(E) != 0 || !myEFMap.Contains(E)
+-              || !IsG1(myEFMap, E, Fk, Fv) || Fv.IsNull() || Fv.IsSame(Fk))
++          if (BRep_Tool::Degenerated(E) || Spine->Index(E) != 0 || !myEFMap.Contains(E))
+           {
+             continue;
+           }
+           double                        f = 0., l = 0.;
+           const occ::handle<Geom_Curve> C = BRep_Tool::Curve(E, f, l);
+-          if (C.IsNull())
++          if (C.IsNull() || !nearEdge(E, CPk.Point(), aHair))
+           {
+             continue;
+           }
+@@ -8195,6 +8216,13 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+           {
+             continue;
+           }
++          // (Whether the faces of E are tangent is asked last, mitcad#5452:
++          // on a face of many edges, such as a gear's side face, it is the
++          // dearest test, and the contact lies on one edge at most.)
++          if (!IsG1(myEFMap, E, Fk, Fv) || Fv.IsNull() || Fv.IsSame(Fk))
++          {
++            continue;
++          }
+           double                          f2 = 0., l2 = 0.;
+           const occ::handle<Geom2d_Curve> PC = BRep_Tool::CurveOnSurface(E, Fv, f2, l2);
+           if (PC.IsNull())
+@@ -8249,6 +8277,19 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+           {
+             continue;
+           }
++          double                        f = 0., l = 0.;
++          const occ::handle<Geom_Curve> C = BRep_Tool::Curve(E, f, l);
++          if (C.IsNull() || !nearEdge(E, CPk.Point(), aHair))
++          {
++            continue;
++          }
++          GeomAPI_ProjectPointOnCurve aProj(CPk.Point(), C, f, l);
++          if (aProj.NbPoints() == 0 || aProj.LowerDistance() > aHair)
++          {
++            continue;
++          }
++          // (Whether the faces of E are tangent is asked once the contact is
++          // found on E, mitcad#5452, as in the switch above.)
+           // (A seam of Fk, used both ways in it: two faces on one surface
+           // share an edge with two curves on it too, each using it once.
+           // The face beyond is Fk itself, on the curve of this use.)
+@@ -8277,17 +8318,6 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+           {
+             continue;
+           }
+-          double                        f = 0., l = 0.;
+-          const occ::handle<Geom_Curve> C = BRep_Tool::Curve(E, f, l);
+-          if (C.IsNull())
+-          {
+-            continue;
+-          }
+-          GeomAPI_ProjectPointOnCurve aProj(CPk.Point(), C, f, l);
+-          if (aProj.NbPoints() == 0 || aProj.LowerDistance() > aHair)
+-          {
+-            continue;
+-          }
+           double                          f2 = 0., l2 = 0.;
+           const occ::handle<Geom2d_Curve> PC = BRep_Tool::CurveOnSurface(E, Fv, f2, l2);
+           if (PC.IsNull())

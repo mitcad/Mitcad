@@ -4,12 +4,12 @@
 # top front edge from (0, 0, 10) to (20, 0, 10); Block:1's box placed at
 # (60, 30, 0), its top front edge from (60, 30, 10) to (80, 30, 10) in the
 # design):
-#   1. No pick yet: the required-pick prompt "Select curve 1." under the
+#   1. No pick yet: the required-pick prompt "Select Curve 1." under the
 #      panel's title, no marker.
 #   2. The pointer over Box1's edge 3 mm from its end: a provisional End 1
 #      at (20, 0, 10); 3 mm from its start: at (0, 0, 10).
 #   3. The edge clicked near its end: End 1 at (20, 0, 10) at once, before
-#      Curve 2, no preview yet, the prompt "Select curve 2."; light and
+#      Curve 2, no preview yet, the prompt "Select Curve 2."; light and
 #      dark pictures of this first-pick state.
 #   4. Block:1's edge (a placed component) under the pointer near its
 #      start: a provisional End 2 where the view shows that end, (60, 30,
@@ -41,7 +41,7 @@ expect-view-background light
 mark
 command solid.blend_curve
 wait-log '^Command Blend Curve started'
-wait-log '^Panel Blend Curve prompt: Select curve 1[.]$'
+wait-log '^Panel Blend Curve prompt: Select Curve 1[.]$'
 wait-log '^Panel Blend Curve prompt at [0-9]+,[0-9]+$'
 expect-no-log '^Blend Curve pick markers: End'
 key F6
@@ -65,7 +65,7 @@ click-view-point 17,0,10
 wait-log '^Blend Curve Curve 1: '
 wait-log '^Blend Curve pick markers: End 1 [(]curve1[)]$'
 wait-log '^Pick marker Blend Curve End 1 world 20[.]000000,0[.]000000,10[.]000000 at .* on a light view$'
-wait-log '^Panel Blend Curve prompt: Select curve 2[.]$'
+wait-log '^Panel Blend Curve prompt: Select Curve 2[.]$'
 expect-no-log '^Preview Blend Curve: ok'
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/blend-curve-solid-first-pick-light.png'
@@ -81,7 +81,7 @@ wait-log '^Pick marker Blend Curve End 1 world 20[.]000000,0[.]000000,10[.]00000
 # The prompt still shown in the dark theme (its place is logged only when
 # the panel's layout moves, which a theme change does not).
 expect-widget-property commandPickPrompt visible true
-expect-widget-property commandPickPrompt text 'Select curve 2.'
+expect-widget-property commandPickPrompt text 'Select Curve 2.'
 screenshot '${MITCAD_TEST_WORK}/blend-curve-solid-first-pick-dark.png'
 color-scheme light
 wait-idle
@@ -116,7 +116,7 @@ expect-no-log '^Panel Blend Curve prompt: '
 mark
 button '.*' clear_curve2
 wait-log '^Blend Curve pick markers: End 1 [(]curve1[)]$'
-wait-log '^Panel Blend Curve prompt: Select curve 2[.]$'
+wait-log '^Panel Blend Curve prompt: Select Curve 2[.]$'
 click-logged '^Panel Blend Curve input curve2 at '
 wait-idle
 mark
@@ -145,7 +145,7 @@ click-view-point 17,-30,10
 wait-log '^Blend Curve Curve 1: '
 wait-log '^Blend Curve pick markers: End 1 [(]curve1[)]$'
 wait-log '^Pick marker Blend Curve End 1 world 20[.]000000,-30[.]000000,10[.]000000 at '
-wait-log '^Panel Blend Curve prompt: Select curve 2[.]$'
+wait-log '^Panel Blend Curve prompt: Select Curve 2[.]$'
 wait-idle
 mark
 click-view-point 43,-30,10
@@ -229,7 +229,7 @@ click-view-point 57,-30,10
 wait-log '^Blend Curve Curve 1: '
 wait-log '^Blend Curve pick markers: End 1 [(]curve1[)]$'
 wait-log '^Pick marker Blend Curve End 1 world 60[.]000000,-?0[.]000000,10[.]000000 at '
-wait-log '^Panel Blend Curve prompt: Select curve 2[.]$'
+wait-log '^Panel Blend Curve prompt: Select Curve 2[.]$'
 expect-no-log '^Preview Blend Curve: ok'
 wait-idle
 mark

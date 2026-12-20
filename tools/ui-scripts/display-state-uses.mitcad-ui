@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: MIT
+# Display States for a render shot, File › Export and a drawing view
+# (mitcad#5547, GitHub mitcad/Mitcad#1759) on display-state-uses.json:
+# Base, Wheel and Cover shown; the Display State Base Only shows Base alone;
+# the shot Front; Drawing1's front view (view 1). In the Floating layout:
+#   1. Render, Frame: the shot Front chosen, its Display State Base Only
+#      (one undo step); Render renders Base alone from the model's scene,
+#      while the 3D view still shows all three and no undo step is made.
+#   2. File › Export to an STL file: the Display State row lists the
+#      design's display (3) and Base Only (1); Base Only chosen, the file
+#      holds one body, the design's display and undo depth unchanged.
+#   3. Drawing1's view 1: Display State Base Only (one undo step), its
+#      Shows list checks 1 of 3 bodies and its panel says so. The state
+#      deleted (a model command): the panel marks it deleted with the
+#      model's warning, the Drawings card marks the view.
+#   4. Render again: the shot is marked in the lists, its render shows what
+#      the design shows (3 bodies) and says so; None clears the mark.
+# Run by tools/ui-display-state-uses-test.sh.
+set SHOWN '{"query":"instances","shown":true}'
+set Q '{"query":"drawing","drawing":"D1","geometry":false}'
+expect-ever 'View area' 60
+window-resize 1280 900
+wait-idle 600
+
+# 1. Render: the shot's Display State, and a render of it.
+mark
+workspace RENDER
+wait-log '^Render workspace opened$'
+wait-log '^Render shots. display states: Front: none$' 30
+wait-log '^Render stage Frame at ' 30
+mark
+click-logged '^Render stage Frame at '
+wait-log '^Render stage Frame$'
+wait-log '^Render frame shot Front at ' 30
+mark
+click-logged '^Render frame shot Front at '
+wait-log '^Render shot shot1 looked through$'
+wait-idle
+expect-widget-property renderShotDisplayState currentText 'None'
+capture-undo-depth chosen
+mark
+qt-choice renderShotDisplayState 'Base Only'
+wait-log '^Render shot shot1 display state Base Only$'
+wait-log '^Render shots. display states: Front: Base Only$'
+wait-idle
+expect-undo-depth ${chosen} 1
+expect-model-text '{"query":"render_settings"}' shots.0.display_state '^Base Only$'
+capture-undo-depth rendered
+mark
+click-logged '^Render workspace render at '
+wait-log '^Render image scene: display state Base Only, 1 bodies$' 60
+wait-log '^Render image started: .*, Front, 1 bodies ' 60
+wait-log '^Render image done: ' 120
+wait-idle
+expect-undo-depth ${rendered} 0
+expect-model-text ${SHOWN} 2.name '^Cover$'
+expect-model-text ${SHOWN} 1.name '^Wheel$'
+
+# 2. File › Export by the Display State, without applying it.
+mark
+workspace DESIGN
+wait-log '^Render workspace closed$' 30
+wait-idle
+capture-undo-depth exported
+mark
+command file.export
+focus-dialog '^Export$'
+wait-log '^Export dialog opened: '
+key ctrl+a
+type "${MITCAD_TEST_WORK}/base.stl"
+sleep 300
+wait-log '^Export dialog display states: The design.s display [(]3[)] [|] Base Only [(]1[)]$'
+focus-widget exportDisplayState
+key Down
+sleep 300
+key Return
+focus-main
+wait-log '^Export by the display state Base Only$' 30
+wait-log '^Exported ${MITCAD_TEST_WORK:re}/base\.stl: stl, 1 bod' 60
+expect-file "${MITCAD_TEST_WORK}/base.stl"
+wait-idle
+expect-undo-depth ${exported} 0
+expect-model-text ${SHOWN} 2.name '^Cover$'
+
+# 3. The drawing view's Display State; the state deleted.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+mark
+click-logged '^Drawing view 1 at '
+wait-log '^Drawing view 1 selected'
+wait-log '^Drawing panel drawingViewDisplayState (at |out of sight)'
+wait-idle
+expect-widget-property drawingViewDisplayState currentText 'None'
+capture-undo-depth viewed
+mark
+qt-choice drawingViewDisplayState 'Base Only'
+wait-log '^Drawing view 1 display state: Base Only$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"display_state")'
+wait-log '^Drawing view 1 panel display state: Base Only$' 30
+wait-log '^Drawing view 1 shows 1 of 3 bodies$' 30
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${viewed} 1
+expect-model-text ${Q} sheets.0.views.0.subject.type '^display_state$'
+expect-model-text ${Q} sheets.0.views.0.subject.name '^Base Only$'
+expect-widget-property drawingViewDisplayState currentText 'Base Only'
+expect-model-text ${SHOWN} 2.name '^Cover$'
+mark
+model-command '{"cmd":"delete_display_state","name":"Base Only"}'
+wait-log '^Drawing view 1 panel display state: Base Only [(]deleted[)]$' 30
+wait-log '^Drawings card sheet 1: .*Base View 1 [(]display state deleted[)]' 30
+wait-idle
+expect-widget-property drawingViewDisplayState currentText 'Base Only (deleted)'
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+
+# 4. Render again: the shot marked, its render the design's display.
+mark
+workspace RENDER
+wait-log '^Render workspace opened$'
+wait-log '^Render shots. display states: Front: Base Only [(]deleted[)]$' 30
+wait-log '^Render stage Frame at ' 30
+mark
+click-logged '^Render stage Frame at '
+wait-log '^Render stage Frame$'
+wait-log '^Render frame shot Front at ' 30
+mark
+click-logged '^Render frame shot Front at '
+wait-log '^Render shot shot1 looked through$'
+wait-idle
+expect-widget-property renderShotDisplayState currentText 'Base Only (deleted)'
+mark
+click-logged '^Render workspace render at '
+wait-log '^Render image scene: the display state Base Only is gone, the shown bodies, 3 bodies$' 60
+wait-log '^Render image started: .*, Front, 3 bodies ' 60
+wait-log '^Render image done: ' 120
+wait-idle
+# Render moved the workspace to Output: back to Frame and the shot.
+mark
+click-logged '^Render stage Frame at '
+wait-log '^Render stage Frame$'
+wait-log '^Render frame shot Front at ' 30
+mark
+click-logged '^Render frame shot Front at '
+wait-log '^Render shot shot1 looked through$'
+wait-idle
+expect-widget-property renderShotDisplayState currentText 'Base Only (deleted)'
+mark
+qt-choice renderShotDisplayState 'None'
+wait-log '^Render shot shot1 display state none$'
+wait-log '^Render shots. display states: Front: none$'
+expect-never 'TestDriver: FAIL'

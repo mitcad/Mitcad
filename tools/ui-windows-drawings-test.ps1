@@ -58,9 +58,10 @@ param(
 # Export, Add Revision and the tables' tools by keys of the test's own: in
 # session 0's 1024 px window the toolbar panel folds the DRAWING tab's
 # Tables and Export groups into its overflow (Ribbon more DRAWING) and
-# Sheet to its name (mitcad#2082).
-Ui-Init $App $Out $QtBin @{ 'file.create_drawing' = 'F5'; 'drawing.export_pdf' = 'F11'; 'drawing.export_dwg' = 'F12'
-                            'drawing.add_revision' = 'F8'; 'drawing.parts_list' = 'F7'
+# Sheet to its name (mitcad#2082). Not F8 or F11 alone: on the sheet
+# they are the drafting snap toggles' (Ortho, Tracking).
+Ui-Init $App $Out $QtBin @{ 'file.create_drawing' = 'F5'; 'drawing.export_pdf' = 'Shift+F11'; 'drawing.export_dwg' = 'F12'
+                            'drawing.add_revision' = 'Shift+F8'; 'drawing.parts_list' = 'F7'
                             'drawing.balloon' = 'Shift+F7'; 'view.property_sets' = 'Shift+F9' } -StepPause 0
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
   ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -290,7 +291,7 @@ Ui-ExpectNew 'Drawing tool: Dimension' 'the dimension tool is on'
 # views, and on the front view away from its edges.
 Ui-Mark
 Ui-Step 'the empty sheet'                 { Sheet-Click 120 220 }
-Ui-ExpectNew 'Message band: hint Click on a view.' 'off the views: a hint'
+Ui-ExpectNew 'Message band: hint Click on a view, or on a line or a circle drawn on the sheet.' 'off the views: a hint'
 Ui-Step 'the front view, off its edges'   { Sheet-Click 100 128 }
 Ui-ExpectNew 'Drawing pick: nothing at' 'nothing picked on the view'
 Ui-ExpectNew 'Message band: hint Nothing to pick there: ' 'a missed pick: a hint'
@@ -354,7 +355,7 @@ Ui-ExpectNew 'Drawing sheet drawn: 4 views' 'its four views kept'
 Write-Host '--- 5. Export a PDF'
 $pdf = Join-Path $work 'drawing.pdf'
 Ui-Mark
-Ui-Step 'Export PDF... (F11)'               { Ui-Key 'F11' }
+Ui-Step 'Export PDF... (Shift+F11)'         { Ui-Key 'shift+F11' }
 Ui-FocusDialog '^Export Drawing$'
 Ui-Step 'the path'                        { Ui-Key 'ctrl+a'; Ui-Type $pdf; Ui-Key 'Return' }
 Ui-FocusMain
@@ -377,7 +378,7 @@ if ($head -ne 'AC1015') { Ui-Fail "$dwg is no R2000 DWG" }
 if (-not (Test-Path (Join-Path $work 'drawing-2.dwg'))) { Ui-Fail 'no DWG file of the second sheet' }
 Write-Host "ok   $dwg is an R2000 DWG, a file per sheet"
 Ui-Mark
-Ui-Step 'Add Revision (F8)'               { Ui-Key 'F8' }
+Ui-Step 'Add Revision (Shift+F8)'         { Ui-Key 'shift+F8' }
 Ui-ExpectNew 'Drawing revision dialog opened: Add Revision' 'its dialog'
 Ui-Step 'its description'                 { Ui-FocusDialog '^Add Revision$'; Ui-Type 'First release'; Ui-Key 'Return'; Ui-FocusMain }
 Ui-ExpectNew 'Drawing revisions: A First release' 'the revision table has it'

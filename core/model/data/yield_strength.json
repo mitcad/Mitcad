@@ -1,0 +1,52 @@
+{
+  "about": "Yield strengths of the bundled material dataset's entries and of the built-in materials MitCad keeps its own entries for (mitcad#5713), by entry id, where the entry's own file gives none. MitCad's own data (MIT licence): each value a public source's, as it gives it. An entry no public source was found to give a value for is listed as missing; none is guessed.",
+  "property": "yield_strength",
+  "unit": "MPa",
+  "sources": {
+    "copper-development-assoc-1": "Copper Development Association - alloys.copper.org, C11000 data, https://alloys.copper.org/alloy/C11000",
+    "copper-development-assoc-2": "Copper Development Association - alloys.copper.org, C26000 data, https://alloys.copper.org/alloy/C26000",
+    "covestro-1": "Covestro - Makrolon 2405 product data sheet (ISO values; copy hosted by OKW), https://www.okw.ch/it/PC/RW_Makrolon_2405_en.pdf",
+    "eastman-1": "Eastman - Eastar copolyester 6763 Technical Data Sheet (copy hosted by a distributor), https://irp.cdn-website.com/111de763/files/uploaded/Eastman+Eastar-6763-copolyester+TDS.pdf",
+    "engineering-toolbox-1": "Engineering ToolBox - Young's Modulus, Tensile Strength and Yield Strength Values for some Materials, https://www.engineeringtoolbox.com/young-modulus-d_417.html",
+    "ineos-styrolution-1": "INEOS Styrolution - Styrolution PS 486N (High Impact Polystyrene) data sheet (copy hosted by Shanghai Susheng), https://sushengpolymer.com/media/pdf/bsuFCg_Styrolution-PS-486N.pdf",
+    "sd3d-1": "SD3D - PLA (Polylactic Acid) Technical Data Sheet (hosted by Harvard SEAS 3D printing lab), https://3dp.seas.harvard.edu/files/2023/01/PLAMDS.pdf"
+  },
+  "values": {
+    "3dprinting/pla/default": {"value": 35.9, "source": "sd3d-1"},
+    "3dprinting/hips/default": {"value": 24.0, "source": "ineos-styrolution-1"},
+    "3dprinting/nylon/default": {"value": 45, "source": "engineering-toolbox-1"},
+    "3dprinting/petg/default": {"value": 50, "source": "eastman-1"},
+    "3dprinting/polycarbonate/default": {"value": 65, "source": "covestro-1"},
+    "copper": {"value": 10, "unit": "ksi", "source": "copper-development-assoc-1"},
+    "brass": {"value": 15, "unit": "ksi", "source": "copper-development-assoc-2"}
+  },
+  "missing": [
+    "castiron/astm_a159/g1800",
+    "castiron/astm_a159/g2500",
+    "castiron/astm_a159/g3000",
+    "castiron/astm_a159/g3500",
+    "castiron/astm_a159/g4000",
+    "3dprinting/abs/default",
+    "3dprinting/asa/default",
+    "panel/chipboard",
+    "panel/mdf_raw",
+    "panel/osb3",
+    "panel/plywood_birch",
+    "panel/plywood_eucalyptus",
+    "panel/plywood_pine",
+    "panel/plywood_spruce",
+    "wood/birch",
+    "wood/cedar",
+    "wood/cherry",
+    "wood/douglas_fir",
+    "wood/eucalyptus",
+    "wood/maple",
+    "wood/oak",
+    "wood/pine",
+    "wood/teak",
+    "wood/walnut",
+    "glass",
+    "water",
+    "resin_standard"
+  ]
+}

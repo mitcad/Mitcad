@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: MIT
+# 2D drafting Quick Select and Select Similar on a large model space
+# (mitcad#5315) on drafting-quick-select-large.json (Drawing1, one empty A3
+# sheet) and the DXF file the wrapper writes (MITCAD_DRAFTING_DXF):
+# 100 000 lines, 8 long, in 250 rows 10 apart of 400 columns 10 apart, row
+# r on the layer Grid<r mod 5 + 1> (20 000 lines on each of Grid1 to
+# Grid5), read as the drawing Plan. Everything is typed at the command
+# line on the Model tab.
+#   1. Quick Select of the lines on Grid3 (Entire Drawing, Line, Layer, =,
+#      Grid3, Include): 20 000 selected, every one on Grid3.
+#   2. Select Similar from one line on Grid1 (clicked after a typed Zoom
+#      window round it): 20 000 selected, every one on Grid1.
+# Each answer of the command line ("Drafting command answered in <ms> ms",
+# the model's answer and the scene's refresh after it) and the query of
+# the selection's highlight ("Drafting selection asked in <ms> ms") under
+# 500 ms, the frame limit of the 2D drafting UI tests (as
+# drafting-model-tab.mitcad-ui has it for a frame: no visible stall).
+# Windows' session 0 paints a widget only when it is grabbed: the
+# selection is drawn (and its highlight asked) by a screenshot of the
+# drawing area (screenshot-widget).
+# Run by tools/ui-windows-drafting-quick-select-large-test.ps1 (Windows),
+# tools/ui-drafting-quick-select-large-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-quick-select-large-test.sh (macOS).
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_DRAFTING_DXF}","name":"Plan"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+dblclick-logged '^Browser Root/Drawings/Plan at '
+wait-log '^Drawing opened: D2 Plan, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D2'
+wait-log '^Drafting view: [0-9]+ tiles, [0-9]+ new, 100000 entities, pixel '
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/large-whole.png'
+wait-log '^Drafting frame: [0-9]+ ms, [0-9]+ tiles, 100000 entities'
+wait-log '^Drafting view origin '
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+wait-idle
+
+# 1. Quick Select: the lines on Grid3.
+mark
+type qselect
+key Return
+wait-log '^Drafting command line: (?=.*"command":"qselect")(?=.*"prompt":"Apply to")'
+type drawing
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Object type")(?=.*"name":"Line")'
+type line
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Property")(?=.*"name":"Layer")'
+type layer
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Operator")'
+type =
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Value")'
+type Grid3
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"How to apply")'
+type include
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*Quick Select found 20000 entities)'
+wait-log '^Drafting command answered in [0-9]+ ms'
+expect-no-log '^Drafting command answered in ([5-9][0-9]{2}|[0-9]{4,}) ms'
+expect-no-log '^Drawing command refused'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/large-quick-select.png'
+wait-log '^Drafting selection asked in [0-9]+ ms, 20000 selected'
+expect-no-log '^Drafting selection asked in ([5-9][0-9]{2}|[0-9]{4,}) ms'
+wait-log '^Drafting selection shown: 20000 selected'
+expect-no-log '^Drafting frame: ([5-9][0-9]{2}|[0-9]{4,}) ms'
+expect-model-text '{"query":"drafting_selection","drawing":"D2"}' 'count' '^20000$'
+expect-model-text '{"query":"drafting_properties","drawing":"D2","selected":true}' 'count' '^20000$'
+expect-model-text '{"query":"drafting_properties","drawing":"D2","selected":true}' 'type' '^LINE$'
+expect-model-text '{"query":"drafting_properties","drawing":"D2","selected":true}' 'layer' '^Grid3$'
+wait-idle
+
+# The selection cleared; a typed Zoom window round the first line of row
+# 0 (x 0 to 8, y 0, on Grid1), the next row 10 away.
+mark
+model-command '{"cmd":"drafting_select","drawing":"D2","how":"clear"}'
+wait-log '^TestDriver model command: drafting_select'
+wait-idle
+expect-model-text '{"query":"drafting_selection","drawing":"D2"}' 'count' '^0$'
+mark
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")(?=.*"prompt":"First corner of the window")'
+type -5,-5
+key Return
+type 45,25
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"view":\{"change":"window")'
+wait-log '^Drafting view change: window on the model space'
+wait-log '^Drafting view origin '
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/large-window.png'
+wait-log '^Drafting frame: '
+wait-idle
+
+# 2. Select Similar from that line: the lines on Grid1.
+mark
+drafting-click 4 0
+wait-log '^Drafting selection: 1 selected by click, picked '
+wait-idle
+expect-model-text '{"query":"drafting_properties","drawing":"D2","selected":true}' 'layer' '^Grid1$'
+mark
+type selectsimilar
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*Select Similar found 20000 entities)'
+wait-log '^Drafting command answered in [0-9]+ ms'
+expect-no-log '^Drafting command answered in ([5-9][0-9]{2}|[0-9]{4,}) ms'
+expect-no-log '^Drawing command refused'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/large-similar.png'
+wait-log '^Drafting selection asked in [0-9]+ ms, 20000 selected'
+expect-no-log '^Drafting selection asked in ([5-9][0-9]{2}|[0-9]{4,}) ms'
+wait-log '^Drafting selection shown: 20000 selected'
+expect-no-log '^Drafting frame: ([5-9][0-9]{2}|[0-9]{4,}) ms'
+expect-model-text '{"query":"drafting_selection","drawing":"D2"}' 'count' '^20000$'
+expect-model-text '{"query":"drafting_properties","drawing":"D2","selected":true}' 'count' '^20000$'
+expect-model-text '{"query":"drafting_properties","drawing":"D2","selected":true}' 'type' '^LINE$'
+expect-model-text '{"query":"drafting_properties","drawing":"D2","selected":true}' 'layer' '^Grid1$'
+wait-idle
+expect-never 'TestDriver: FAIL'

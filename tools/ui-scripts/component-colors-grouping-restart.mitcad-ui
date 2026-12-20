@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# View › Component Colors' grouping after a restart (mitcad#5523), the
+# second start of tools/ui-component-colors-grouping-test.sh: the first
+# left Component Colors on with For Each Top-Level Occurrence. The toggle
+# turns it off, and on again with the grouping kept.
+wait-idle
+mark
+command view.component_colors
+expect-log '^Component colors off$'
+mark
+command view.component_colors
+expect-log '^Component colors on \(by top-level occurrence\)$'

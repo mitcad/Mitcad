@@ -49,6 +49,7 @@ pub(crate) fn auxiliary_edge<K: Kernel>(
         .map_err(ApiError)?;
     let pick = match edge {
         PickInput::Pick(pick) => pick.clone(),
+        PickInput::Drawn(_) => return Err(ApiError(NOT_STRAIGHT.to_owned())),
         PickInput::Point(at) => {
             doc.pick_at(&view, *at, Want::Line)
                 .ok_or_else(|| ApiError(NOT_STRAIGHT.to_owned()))?

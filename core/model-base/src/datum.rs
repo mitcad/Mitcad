@@ -398,6 +398,25 @@ impl OriginDatum {
     }
 }
 
+/// Written by its id (`xy`, `y`, `origin`), also as a map key: a
+/// construction plane's `origin_links` (mitcad#5112).
+impl serde::Serialize for OriginDatum {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.id())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for OriginDatum {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let id = String::deserialize(deserializer)?;
+        Self::parse(&id).ok_or_else(|| {
+            serde::de::Error::custom(format!(
+                "unknown origin datum {id:?} (expected xy, xz, yz, x, y, z or origin)"
+            ))
+        })
+    }
+}
+
 /// The surface of a face as the kernel describes it. Normals are outward
 /// (the face orientation applied). The axes of cylinders, cones and tori
 /// point along their largest component (see [`canonical_axis`]), so they do

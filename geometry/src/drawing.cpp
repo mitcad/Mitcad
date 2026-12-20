@@ -32,12 +32,14 @@
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GCPnts_TangentialDeflection.hxx>
 #include <Extrema_ExtPC.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomConvert.hxx>
 #include <GeomConvert_ApproxCurve.hxx>
 #include <GeomAdaptor_Curve.hxx>
@@ -49,11 +51,13 @@
 #include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <HLRAlgo_BiPoint.hxx>
+#include <HLRAlgo_EdgeIterator.hxx>
 #include <HLRAlgo_EdgesBlock.hxx>
 #include <HLRAlgo_PolyAlgo.hxx>
 #include <HLRAlgo_PolyShellData.hxx>
 #include <HLRAlgo_Projector.hxx>
 #include <HLRAlgo_WiresBlock.hxx>
+#include <HLRBRep.hxx>
 #include <HLRBRep_Algo.hxx>
 #include <HLRBRep_Data.hxx>
 #include <HLRBRep_EdgeData.hxx>
@@ -62,6 +66,7 @@
 #include <HLRBRep_HLRToShape.hxx>
 #include <HLRBRep_PolyAlgo.hxx>
 #include <HLRBRep_PolyHLRToShape.hxx>
+#include <HLRBRep_ShapeBounds.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_IndexedDataMap.hxx>
@@ -116,7 +121,11 @@ constexpr double kTurn = 2.0 * kPi;
 // projection that does not finish (a crash OCCT's handlers turn into an
 // error jumps back past the view's line) shows the phase it was in: the one
 // after the last line. "rounds" (mitcad#4961) prints how the quick path drew
-// each run of a round edge (EdgeCurves::trace_round).
+// each run of a round edge (EdgeCurves::trace_round). "exact" (mitcad#5633)
+// projects every view the exact algorithm takes (neither in the polygonal
+// style nor of mesh bodies) with it where the quick path would be taken,
+// slow as it may be: its lines, to set beside the quick path's of the same
+// view in another run.
 struct TraceMode {
   bool on = false;
   bool compare = false;
@@ -124,6 +133,7 @@ struct TraceMode {
   bool edges = false;
   bool phases = false;
   bool rounds = false;
+  bool exact = false;
 };
 
 const TraceMode& trace_mode() {
@@ -151,6 +161,7 @@ const TraceMode& trace_mode() {
     m.edges = text.find("edges") != std::string::npos;
     m.phases = text.find("phases") != std::string::npos;
     m.rounds = text.find("rounds") != std::string::npos;
+    m.exact = text.find("exact") != std::string::npos;
     return m;
   }();
   return mode;
@@ -1412,7 +1423,8 @@ public:
       : eye_(toward_eye), x_(x_axis), y_(toward_eye.Crossed(x_axis)) {
     double nearest = -1e300;
     double farthest = 1e300;
-    for (const TopoDS_Shape& shape : shapes) {
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+      const TopoDS_Shape& shape = shapes[i];
       Bnd_Box box;
       // Around the faces themselves, not their triangles, which may lie
       // inside them.
@@ -1424,7 +1436,10 @@ public:
       box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
       Part part;
       part.shape = shape;
+      part.index = static_cast<int>(i);
       part.mesh = detail::has_mesh_faces(shape);
+      part.low = gp_XYZ(xmin, ymin, zmin);
+      part.high = gp_XYZ(xmax, ymax, zmax);
       for (int k = 0; k < 8; ++k) {
         const gp_XYZ corner((k & 1) ? xmax : xmin, (k & 2) ? ymax : ymin, (k & 4) ? zmax : zmin);
         const double u = corner.Dot(x_.XYZ());
@@ -1436,6 +1451,7 @@ public:
         part.y1 = std::max(part.y1, v);
         nearest = std::max(nearest, w);
         farthest = std::min(farthest, w);
+        part.w1 = std::max(part.w1, w);
       }
       parts_.push_back(std::move(part));
     }
@@ -1443,9 +1459,136 @@ public:
     depth_ = nearest - farthest + 2.0;
   }
 
-  bool outside(const Point2& p) {
+  bool outside(const Point2& p) { return clear(p, front_ - depth_); }
+
+  // What a line along the view met first in front of a point (the trace).
+  struct Met {
+    double distance = -1.0;  // how far in front of the point; -1 where not known (a mesh body's box)
+    bool own = false;        // on the face given as the point's own
+    double square = -1.0;    // the cosine of the angle between the line and that face's normal there
+    bool on_edge = false;    // the ray intersection took the point as on the face's boundary
+    int passed = 0;          // points passed over as beside their faces (within their edges' tolerance only)
+    double tolerance = -1.0; // the largest tolerance of the edges of the face met (or of the last passed over)
+    TopoDS_Face face;        // the face met
+    gp_Pnt at;               // where
+  };
+
+  // The point of the view's plane at `depth` in the model's space.
+  gp_Pnt point(const Point2& p, double depth) const {
+    return gp_Pnt(x_.XYZ() * p[0] + y_.XYZ() * p[1] + eye_.XYZ() * depth);
+  }
+
+  // The index of the shape a face is of, -1 where none (the trace).
+  int part_of(const TopoDS_Face& face) const {
+    for (std::size_t i = 0; i < parts_.size(); ++i) {
+      for (TopExp_Explorer e(parts_[i].shape, TopAbs_FACE); e.More(); e.Next()) {
+        if (e.Current().IsSame(face)) {
+          return static_cast<int>(i);
+        }
+      }
+    }
+    return -1;
+  }
+
+  // Whether the line along the view from the point of the view's plane at
+  // `depth` (along the view toward the eye) on toward the eye meets no face
+  // of the shapes: nothing lies in front of that point (mitcad#5633). Points
+  // where it meets the face `own` (when given) within `touch` in front of
+  // the point are passed over: the line touches that face there. So are
+  // points the ray intersection takes as on a face's boundary only because
+  // they lie within its edges' tolerance (it counts those as on the face):
+  // the face, bounded by its edges, does not reach the line. Where something
+  // is met, `met` (when given) tells what.
+  bool clear_in_front(const Point2& p, double depth, const TopoDS_Face* own = nullptr, double touch = 0.0,
+                      Met* met = nullptr) {
+    return clear(p, depth, true, own, touch, met);
+  }
+
+  // Whether the box of the shape of index `own` (among those given) meets
+  // the box of another shape: only there can one lie inside the other.
+  bool overlaps_other(int own) const {
+    const Part* mine = nullptr;
+    for (const Part& part : parts_) {
+      if (part.index == own) {
+        mine = &part;
+      }
+    }
+    if (mine == nullptr) {
+      return false;
+    }
+    for (const Part& part : parts_) {
+      if (&part != mine && !part.mesh && part.low.X() <= mine->high.X() && mine->low.X() <= part.high.X() &&
+          part.low.Y() <= mine->high.Y() && mine->low.Y() <= part.high.Y() && part.low.Z() <= mine->high.Z() &&
+          mine->low.Z() <= part.high.Z()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Whether a face of a shape other than the one of index `own` lies in
+  // front of the model point `p`, of a shape whose box holds `p`: where two
+  // shapes overlap, a point of one inside the other (mitcad#5771). The line
+  // along the view from `p` toward the eye must pass through such a face
+  // inside its boundary, more than `touch` in front of `p` and not along it
+  // (within kGrazing): a line that meets a face only at `p` itself (a face
+  // resting on another), across its edge or along it (the face's outline)
+  // touches the shape there and does not go behind it.
+  bool behind_other(const gp_Pnt& p, int own, double touch) {
+    const Point2 q{p.XYZ().Dot(x_.XYZ()), p.XYZ().Dot(y_.XYZ())};
+    const double depth = p.XYZ().Dot(eye_.XYZ());
     for (Part& part : parts_) {
-      if (p[0] < part.x0 || p[0] > part.x1 || p[1] < part.y0 || p[1] > part.y1) {
+      if (part.index == own || part.mesh || p.X() < part.low.X() || p.X() > part.high.X() ||
+          p.Y() < part.low.Y() || p.Y() > part.high.Y() || p.Z() < part.low.Z() || p.Z() > part.high.Z()) {
+        continue;
+      }
+      try {
+        if (!part.rays) {
+          part.rays = std::make_unique<IntCurvesFace_ShapeIntersector>();
+          part.rays->Load(part.shape, Precision::Confusion());
+        }
+        part.rays->Perform(gp_Lin(point(q, front_), eye_.Reversed()), 0.0, front_ - depth);
+        if (!part.rays->IsDone()) {
+          continue;
+        }
+        for (int k = 1; k <= part.rays->NbPnt(); ++k) {
+          const double distance = front_ - depth - part.rays->WParameter(k);
+          if (distance <= touch || part.rays->State(k) != TopAbs_IN) {
+            continue;
+          }
+          gp_Pnt at;
+          gp_Vec du;
+          gp_Vec dv;
+          BRepAdaptor_Surface(part.rays->Face(k), false)
+              .D1(part.rays->UParameter(k), part.rays->VParameter(k), at, du, dv);
+          const gp_Vec normal = du.Crossed(dv);
+          const double length = normal.Magnitude();
+          if (length > 0.0 && std::abs(normal.Dot(gp_Vec(eye_))) >= kGrazing * length) {
+            return true;
+          }
+        }
+      } catch (const Standard_Failure&) {
+        // Not known to lie behind it: as the algorithm drew it.
+      }
+    }
+    return false;
+  }
+
+private:
+  // The least cosine of the angle between a line along the view and the
+  // normal of a face it meets for behind_other to take the face as lying in
+  // front of the point, not along the line (about one degree off it).
+  static constexpr double kGrazing = 0.02;
+
+  // `bounded`: whether points within a face's edges' tolerance but outside
+  // its edges are passed over (clear_in_front).
+  bool clear(const Point2& p, double depth, bool bounded = false, const TopoDS_Face* own = nullptr,
+             double touch = 0.0, Met* met = nullptr) {
+    if (met != nullptr) {
+      *met = Met{};
+    }
+    for (Part& part : parts_) {
+      if (p[0] < part.x0 || p[0] > part.x1 || p[1] < part.y0 || p[1] > part.y1 || part.w1 <= depth) {
         continue;
       }
       if (part.mesh) {
@@ -1457,8 +1600,43 @@ public:
           part.rays->Load(part.shape, Precision::Confusion());
         }
         const gp_Pnt origin(x_.XYZ() * p[0] + y_.XYZ() * p[1] + eye_.XYZ() * front_);
-        part.rays->Perform(gp_Lin(origin, eye_.Reversed()), 0.0, depth_);
-        if (!part.rays->IsDone() || part.rays->NbPnt() > 0) {
+        part.rays->Perform(gp_Lin(origin, eye_.Reversed()), 0.0, front_ - depth);
+        if (!part.rays->IsDone()) {
+          return false;
+        }
+        // The points come sorted along the line: the last is the nearest to
+        // the point tested.
+        for (int k = part.rays->NbPnt(); k >= 1; --k) {
+          const double distance = front_ - depth - part.rays->WParameter(k);
+          const TopoDS_Face& face = part.rays->Face(k);
+          const bool on_own = own != nullptr && face.IsSame(*own);
+          if (on_own && distance <= touch) {
+            continue;
+          }
+          const bool on_edge = part.rays->State(k) == TopAbs_ON;
+          if (bounded && on_edge &&
+              within(face).Perform(gp_Pnt2d(part.rays->UParameter(k), part.rays->VParameter(k))) == TopAbs_OUT) {
+            if (met != nullptr) {
+              ++met->passed;
+              met->tolerance = largest_tolerance(face);
+            }
+            continue;
+          }
+          if (met != nullptr) {
+            met->distance = distance;
+            met->own = on_own;
+            met->on_edge = on_edge;
+            met->tolerance = largest_tolerance(face);
+            gp_Pnt at;
+            gp_Vec du;
+            gp_Vec dv;
+            BRepAdaptor_Surface(face, false).D1(part.rays->UParameter(k), part.rays->VParameter(k), at, du, dv);
+            const gp_Vec normal = du.Crossed(dv);
+            const double length = normal.Magnitude();
+            met->square = length > 0.0 ? std::abs(normal.Dot(gp_Vec(eye_))) / length : -1.0;
+            met->face = face;
+            met->at = at;
+          }
           return false;
         }
       } catch (const Standard_Failure&) {
@@ -1468,14 +1646,36 @@ public:
     return true;
   }
 
-private:
+  // The face's own bounds, to the parameters' confusion (no edge
+  // tolerance), made when first needed.
+  BRepTopAdaptor_FClass2d& within(const TopoDS_Face& face) {
+    std::unique_ptr<BRepTopAdaptor_FClass2d>& made =
+        within_[{face.TShape().get(), static_cast<int>(face.Orientation())}];
+    if (!made) {
+      made = std::make_unique<BRepTopAdaptor_FClass2d>(face, Precision::PConfusion());
+    }
+    return *made;
+  }
+
+  static double largest_tolerance(const TopoDS_Face& face) {
+    double largest = BRep_Tool::Tolerance(face);
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      largest = std::max(largest, BRep_Tool::Tolerance(TopoDS::Edge(e.Current())));
+    }
+    return largest;
+  }
+
   struct Part {
     TopoDS_Shape shape;
+    int index = -1; // among the shapes given
     bool mesh = false;
+    gp_XYZ low;  // its box in the model's space
+    gp_XYZ high;
     double x0 = 1e300;
     double y0 = 1e300;
     double x1 = -1e300;
     double y1 = -1e300;
+    double w1 = -1e300; // the depth of its box's corner nearest the eye
     std::unique_ptr<IntCurvesFace_ShapeIntersector> rays;
   };
   gp_Dir eye_;
@@ -1484,6 +1684,7 @@ private:
   double front_ = 0.0; // a depth in front of every shape
   double depth_ = 0.0; // from there through all of them
   std::vector<Part> parts_;
+  std::map<std::pair<const void*, int>, std::unique_ptr<BRepTopAdaptor_FClass2d>> within_;
 };
 
 // A point of the view's plane as a key, on a grid of a millionth of a
@@ -2258,7 +2459,7 @@ bool EdgeCurves::add_curve(const Edge& e, int index, const std::vector<Point2>& 
 
 // MITCAD_DRAWING_TRACE=rounds (mitcad#4961): a line per run of a round edge
 // on the quick path: the view's direction, the edge's mode, the run's ends
-// and box, each curve drawn for it (its box; an arc's circle and angles) and
+// and box, the edge's own ends, each curve drawn for it (its box; an arc's circle and angles) and
 // the ends it moved, all in the view's coordinates, so that a line drawn
 // wrong or missing is traced to the run that drew it.
 void EdgeCurves::trace_round(int index, const Edge& e, const std::vector<Point2>& points, bool closed,
@@ -2288,6 +2489,13 @@ void EdgeCurves::trace_round(int index, const Edge& e, const std::vector<Point2>
                 points.front()[0], points.front()[1], points.back()[0], points.back()[1], box(points).c_str(),
                 tolerance, e.tolerance, done ? 1 : 0);
   std::string line = text;
+  // The edge's own ends in the view: a run that ends on one ends where the
+  // edge does (at a vertex), not where it goes out of sight.
+  if (!e.points.empty()) {
+    std::snprintf(text, sizeof text, " edge_from=%.4f,%.4f edge_to=%.4f,%.4f", e.points.front()[0],
+                  e.points.front()[1], e.points.back()[0], e.points.back()[1]);
+    line += text;
+  }
   for (std::size_t k = before; k < out.size(); ++k) {
     const DrawnCurve& c = out[k];
     if (c.type == DrawnCurve::Type::Arc) {
@@ -2419,6 +2627,8 @@ bool holds(const std::set<PointKey>& keys, const Point2& p) {
 // outline: drawn seen, it stopped a tenth of a millimetre inside the
 // outline, where a line from the middle of each segment alone had found
 // free space). Returns the segments moved.
+void move_to_seen(std::vector<PolygonalLines>& all, const std::vector<std::vector<bool>>& moved);
+
 int see_outer_contour(std::vector<PolygonalLines>& all, OuterSpace& space, double shift) {
   std::set<PointKey> seen_ends;
   for (const PolygonalLines& l : all) {
@@ -2518,11 +2728,17 @@ int see_outer_contour(std::vector<PolygonalLines>& all, OuterSpace& space, doubl
   if (count == 0) {
     return 0;
   }
-  // The segments moved go to the seen lines of their kind and shape, so that
-  // they are fitted together with the seen segments they join (mitcad#2976):
-  // apart, each hidden piece of the contour became a curve of its own, a few
-  // tenths of a millimetre long between two seen ones, and a sheet leaves
-  // out lines shorter than its pen is wide.
+  move_to_seen(all, moved);
+  return count;
+}
+
+// The hidden segments flagged in `moved` (by lines and segment) moved to the
+// seen lines of their kind and shape, so that they are fitted together with
+// the seen segments they join (mitcad#2976): apart, each hidden piece of the
+// contour became a curve of its own, a few tenths of a millimetre long
+// between two seen ones, and a sheet leaves out lines shorter than its pen
+// is wide.
+void move_to_seen(std::vector<PolygonalLines>& all, const std::vector<std::vector<bool>>& moved) {
   const std::size_t before = all.size();
   for (std::size_t i = 0; i < before; ++i) {
     std::vector<Segment> kept;
@@ -2556,6 +2772,873 @@ int see_outer_contour(std::vector<PolygonalLines>& all, OuterSpace& space, doubl
     into.insert(into.end(), seen.begin(), seen.end());
     std::vector<int>& into_edges = all[to].lines.edges;
     into_edges.insert(into_edges.end(), seen_edges.begin(), seen_edges.end());
+  }
+}
+
+// --- The polygonal algorithm's outlines hidden past where they end in the open (mitcad#5633)
+
+// Segments of the view's plane by the square cells of a grid they pass
+// through (each segment listed in the cells of points along it at most half
+// a cell apart, so that one passing within a cell of a point is found in the
+// cells within two of the point's).
+class SegmentGrid {
+public:
+  explicit SegmentGrid(double cell) : cell_(cell > kOnChord ? cell : kOnChord) {}
+
+  void add(std::size_t index, const Point2& a, const Point2& b) {
+    const double length = std::hypot(b[0] - a[0], b[1] - a[1]);
+    const long long steps = static_cast<long long>(std::ceil(2.0 * length / cell_));
+    PointKey last{0, 0};
+    for (long long k = 0; k <= steps; ++k) {
+      const double t = steps == 0 ? 0.0 : static_cast<double>(k) / static_cast<double>(steps);
+      const PointKey c = cell_of({a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t});
+      if (k > 0 && c == last) {
+        continue;
+      }
+      cells_[c].push_back(index);
+      last = c;
+    }
+  }
+
+  // The segments listed in the cells within `reach` cells of the point's (a
+  // segment may come more than once).
+  template <class Visit> void around(const Point2& p, long long reach, const Visit& visit) const {
+    const PointKey c = cell_of(p);
+    for (long long dx = -reach; dx <= reach; ++dx) {
+      for (long long dy = -reach; dy <= reach; ++dy) {
+        const auto it = cells_.find({c.first + dx, c.second + dy});
+        if (it == cells_.end()) {
+          continue;
+        }
+        for (const std::size_t index : it->second) {
+          visit(index);
+        }
+      }
+    }
+  }
+
+private:
+  PointKey cell_of(const Point2& p) const {
+    return {static_cast<long long>(std::floor(p[0] / cell_)), static_cast<long long>(std::floor(p[1] / cell_))};
+  }
+
+  double cell_;
+  std::unordered_map<PointKey, std::vector<std::size_t>, PointKeyHash> cells_;
+};
+
+// How far off one of the algorithm's outline segments a point of a line it
+// gave may lie and still be a point of that segment (its lines are cut out
+// of those segments, kOnChord).
+constexpr double kOnOutline = kOnChord;
+
+// How far the view's true outline on a face may lie from the point the
+// polygonal algorithm put on it: the length of its outline segment there
+// (the triangle the point lies in is about that wide) and this many
+// triangulation deviations more.
+constexpr double kTrueOutlineReach = 10.0;
+
+// Newton steps taken toward the true outline from that point, and how near
+// square to the view the face's normal comes there (the cosine of its
+// angle with the view: well under a micrometre off the outline).
+constexpr int kTrueOutlineSteps = 30;
+constexpr double kSquareToView = 1e-9;
+
+// How far beside a point of the view's true outline (in the model's
+// millimetres, in the view's plane, on the side its face does not cover) a
+// line along the view is cast to tell whether anything lies in front of the
+// point: well clear of where the ray intersection takes a line as touching
+// the face (a hundredth of a micrometre), well inside any drawn width.
+constexpr double kBesideOutline = 1e-3;
+
+// The polygonal algorithm's outlines inside faces (its segments flagged as
+// internal lines, their points in the model's coordinates, each of one face)
+// for the lines it cut out of them, and the view's true outline on the face
+// that each point of those lines stands for. The algorithm puts an outline's
+// points on the face where the parameters between two corners of a triangle
+// interpolate the sign change of the normal's component along the view, not
+// where the normal is square to the view: on the side turned away, the face
+// itself may lie in front of the point. The segments are read from the
+// algorithm when first asked for; a face's surface when first needed.
+class OutlinePoints {
+public:
+  // `loaded`: the shapes as loaded into `algo`, in that order (its faces are
+  // known by their index among the faces of a compound of them,
+  // HLRBRep_PolyAlgo::Update); `deflection`: the triangulation's deviation.
+  OutlinePoints(HLRBRep_PolyAlgo& algo, const std::vector<TopoDS_Shape>& loaded, const gp_Dir& toward_eye,
+                const gp_Dir& x_axis, double cell, double deflection)
+      : algo_(algo), loaded_(loaded), eye_(toward_eye), x_(x_axis), y_(toward_eye.Crossed(x_axis)), grid_(cell),
+        deflection_(deflection) {}
+
+  // The point of the view's true outline that the point `t` (0 to 1) along a
+  // segment of a line the algorithm gave along its outlines stands for: in
+  // the view's plane (`at`) and its depth along the view toward the eye.
+  // Found on the face of the outline segment the line's segment is a piece
+  // of (both its ends on it; the one farthest from the eye where more are),
+  // from the face's point nearest the algorithm's, by Newton's steps on the
+  // normal's component along the view. False where there is none: no such
+  // segment, a face without a surface, no point square to the view within
+  // the reach (kTrueOutlineReach), or one outside the face. `outside`: the
+  // direction in the view's plane, square to the outline, to the side the
+  // face does not cover there (it bends away from the line along the view
+  // that touches it at the point toward the other side). `on`: the face.
+  bool on_true_outline(const Segment& s, double t, Point2& at, double& depth, Point2& outside,
+                       const TopoDS_Face*& on) {
+    std::size_t index = 0;
+    double t0 = 0.0;
+    double t1 = 0.0;
+    if (!find(s, index, t0, t1)) {
+      return false;
+    }
+    const Outline& o = outlines_[index];
+    const gp_XYZ given = o.p[0] + (o.p[1] - o.p[0]) * (t0 + (t1 - t0) * t);
+    Face* f = face(o.face);
+    if (f == nullptr) {
+      return false;
+    }
+    try {
+      f->project.Perform(gp_Pnt(given));
+      if (!f->project.IsDone() || f->project.NbPoints() < 1) {
+        return false;
+      }
+      double u = 0.0;
+      double v = 0.0;
+      f->project.LowerDistanceParameters(u, v);
+      for (int k = 0;; ++k) {
+        double g = 0.0;
+        double gu = 0.0;
+        double gv = 0.0;
+        if (!slope(*f, u, v, g, gu, gv)) {
+          return false;
+        }
+        if (std::abs(g) <= kSquareToView) {
+          break;
+        }
+        const double length2 = gu * gu + gv * gv;
+        if (k == kTrueOutlineSteps || !(length2 > 0.0)) {
+          return false;
+        }
+        u = std::clamp(u - g * gu / length2, f->u0, f->u1);
+        v = std::clamp(v - g * gv / length2, f->v0, f->v1);
+      }
+      gp_Pnt point;
+      gp_Vec du;
+      gp_Vec dv;
+      gp_Vec duu;
+      gp_Vec dvv;
+      gp_Vec duv;
+      f->surface->D2(u, v, point, du, dv, duu, dvv, duv);
+      const gp_XYZ p = point.XYZ();
+      if ((p - given).Modulus() > (o.p[1] - o.p[0]).Modulus() + kTrueOutlineReach * deflection_ ||
+          f->inside->Perform(gp_Pnt2d(u, v)) == TopAbs_OUT) {
+        return false;
+      }
+      // The view's direction lies in the face's tangent plane there: as
+      // a * du + b * dv, and how the face bends along it (its second
+      // derivative that way along the normal): the face lies on the side of
+      // the normal it bends to.
+      const double guu = du.Dot(du);
+      const double guv = du.Dot(dv);
+      const double gvv = dv.Dot(dv);
+      const double det = guu * gvv - guv * guv;
+      if (!(det > 0.0)) {
+        return false;
+      }
+      const gp_Vec e(eye_);
+      const double eu = e.Dot(du);
+      const double ev = e.Dot(dv);
+      const double a = (gvv * eu - guv * ev) / det;
+      const double b = (guu * ev - guv * eu) / det;
+      const gp_Vec normal = du.Crossed(dv);
+      const double bend = (duu * (a * a) + duv * (2.0 * a * b) + dvv * (b * b)).Dot(normal);
+      const gp_Vec away = normal * (bend > 0.0 ? -1.0 : 1.0);
+      const double ox = away.Dot(gp_Vec(x_));
+      const double oy = away.Dot(gp_Vec(y_));
+      const double length = std::hypot(ox, oy);
+      if (!(length > 0.0)) {
+        return false;
+      }
+      at = {p.Dot(x_.XYZ()), p.Dot(y_.XYZ())};
+      depth = p.Dot(eye_.XYZ());
+      outside = {ox / length, oy / length};
+      on = &f->face;
+      return true;
+    } catch (const Standard_Failure&) {
+      return false;
+    }
+  }
+
+  double deflection() const { return deflection_; }
+
+  // The outline segments read (for the trace).
+  std::size_t size() {
+    read();
+    return outlines_.size();
+  }
+
+private:
+  struct Outline {
+    Point2 a;
+    Point2 b;
+    gp_XYZ p[2];
+    int face = 0;
+  };
+
+  struct Face {
+    TopoDS_Face face;
+    occ::handle<Geom_Surface> surface;
+    double u0 = 0.0;
+    double u1 = 0.0;
+    double v0 = 0.0;
+    double v1 = 0.0;
+    GeomAPI_ProjectPointOnSurf project;
+    std::unique_ptr<BRepTopAdaptor_FClass2d> inside;
+  };
+
+  // The outline segment `s` is a piece of, and where along it its ends lie.
+  bool find(const Segment& s, std::size_t& index, double& t0, double& t1) {
+    read();
+    bool found = false;
+    double farthest = 0.0;
+    grid_.around(s[0], 1, [&](std::size_t i) {
+      const Outline& o = outlines_[i];
+      double a = 0.0;
+      double b = 0.0;
+      if (!on(o, s[0], a) || !on(o, s[1], b)) {
+        return;
+      }
+      const double depth = (o.p[0] + (o.p[1] - o.p[0]) * (0.5 * (a + b))).Dot(eye_.XYZ());
+      if (!found || depth < farthest) {
+        index = i;
+        t0 = a;
+        t1 = b;
+        farthest = depth;
+        found = true;
+      }
+    });
+    return found;
+  }
+
+  // The face of index `index` with its surface, or null for one without.
+  Face* face(int index) {
+    if (!faces_read_) {
+      faces_read_ = true;
+      BRep_Builder builder;
+      TopoDS_Compound all;
+      builder.MakeCompound(all);
+      for (const TopoDS_Shape& shape : loaded_) {
+        builder.Add(all, shape);
+      }
+      TopExp::MapShapes(all, TopAbs_FACE, face_map_);
+    }
+    const auto known = faces_.find(index);
+    if (known != faces_.end()) {
+      return known->second.get();
+    }
+    std::unique_ptr<Face>& made = faces_[index];
+    if (index < 1 || index > face_map_.Extent()) {
+      return nullptr;
+    }
+    try {
+      const TopoDS_Face& f = TopoDS::Face(face_map_.FindKey(index));
+      TopLoc_Location location;
+      if (BRep_Tool::Surface(f, location).IsNull()) {
+        return nullptr; // a mesh body's face
+      }
+      auto out = std::make_unique<Face>();
+      out->face = f;
+      out->surface = BRep_Tool::Surface(f);
+      BRepTools::UVBounds(f, out->u0, out->u1, out->v0, out->v1);
+      out->project.Init(out->surface, out->u0, out->u1, out->v0, out->v1);
+      out->inside = std::make_unique<BRepTopAdaptor_FClass2d>(f, Precision::PConfusion());
+      made = std::move(out);
+    } catch (const Standard_Failure&) {
+      made.reset();
+    }
+    return made.get();
+  }
+
+  // The component of the face's unit normal along the view at (u, v), and
+  // its derivatives in u and v (by differences over a millionth of the
+  // face's parameter range).
+  bool slope(const Face& f, double u, double v, double& g, double& gu, double& gv) const {
+    const auto along = [&](double pu, double pv, double& out) {
+      gp_Pnt point;
+      gp_Vec du;
+      gp_Vec dv;
+      f.surface->D1(pu, pv, point, du, dv);
+      const gp_Vec n = du.Crossed(dv);
+      const double length = n.Magnitude();
+      if (length <= 1e-12 * std::max(1.0, du.Magnitude() * dv.Magnitude())) {
+        return false;
+      }
+      out = n.Dot(gp_Vec(eye_)) / length;
+      return true;
+    };
+    const double hu = 1e-6 * std::max(f.u1 - f.u0, 1e-9);
+    const double hv = 1e-6 * std::max(f.v1 - f.v0, 1e-9);
+    const double ua = std::max(u - hu, f.u0);
+    const double ub = std::min(u + hu, f.u1);
+    const double va = std::max(v - hv, f.v0);
+    const double vb = std::min(v + hv, f.v1);
+    double g_ua = 0.0;
+    double g_ub = 0.0;
+    double g_va = 0.0;
+    double g_vb = 0.0;
+    if (!along(u, v, g) || !along(ua, v, g_ua) || !along(ub, v, g_ub) || !along(u, va, g_va) ||
+        !along(u, vb, g_vb) || !(ub > ua) || !(vb > va)) {
+      return false;
+    }
+    gu = (g_ub - g_ua) / (ub - ua);
+    gv = (g_vb - g_va) / (vb - va);
+    return true;
+  }
+
+  void read() {
+    if (read_) {
+      return;
+    }
+    read_ = true;
+    const occ::handle<HLRAlgo_PolyAlgo>& data = algo_.Algo();
+    if (data.IsNull()) {
+      return;
+    }
+    NCollection_Array1<occ::handle<HLRAlgo_PolyShellData>>& shells = data->ChangePolyShell();
+    for (int s = shells.Lower(); s <= shells.Upper(); ++s) {
+      if (shells.Value(s).IsNull()) {
+        continue;
+      }
+      for (NCollection_List<HLRAlgo_BiPoint>::Iterator it(shells.ChangeValue(s)->Edges()); it.More(); it.Next()) {
+        HLRAlgo_BiPoint& segment = it.ChangeValue();
+        if (!segment.IntLine()) {
+          continue;
+        }
+        const gp_XYZ& p1 = segment.Points().Pnt1;
+        const gp_XYZ& p2 = segment.Points().Pnt2;
+        Outline o;
+        o.a = {p1.Dot(x_.XYZ()), p1.Dot(y_.XYZ())};
+        o.b = {p2.Dot(x_.XYZ()), p2.Dot(y_.XYZ())};
+        o.p[0] = p1;
+        o.p[1] = p2;
+        o.face = segment.Indices().ShapeIndex; // the face's index (HLRBRep_PolyAlgo::InsertOnOutLine)
+        grid_.add(outlines_.size(), o.a, o.b);
+        outlines_.push_back(o);
+      }
+    }
+  }
+
+  // Whether `p` lies on the outline segment, and where along it (0 to 1).
+  static bool on(const Outline& o, const Point2& p, double& t) {
+    const double dx = o.b[0] - o.a[0];
+    const double dy = o.b[1] - o.a[1];
+    const double length2 = dx * dx + dy * dy;
+    if (distance_to_segment(p, o.a, o.b) > kOnOutline) {
+      return false;
+    }
+    t = length2 > 0.0 ? std::clamp(((p[0] - o.a[0]) * dx + (p[1] - o.a[1]) * dy) / length2, 0.0, 1.0) : 0.0;
+    return true;
+  }
+
+  HLRBRep_PolyAlgo& algo_;
+  const std::vector<TopoDS_Shape>& loaded_;
+  gp_Dir eye_;
+  gp_Dir x_;
+  gp_Dir y_;
+  SegmentGrid grid_;
+  double deflection_;
+  std::vector<Outline> outlines_;
+  bool read_ = false;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> face_map_;
+  bool faces_read_ = false;
+  std::map<int, std::unique_ptr<Face>> faces_;
+};
+
+// The least cosine of the angle by which a hidden outline may turn, from one
+// segment to the next, from the seen one whose end it goes on from, and
+// still be followed as that outline going on: 60 degrees, more than the
+// triangulation's chords turn (at most 30 degrees, quick_chord_angle), less
+// than where the outline doubles back at a cusp.
+constexpr double kOutlineGoesOn = 0.5;
+
+// Where along the hidden segment at which such an outline stops something
+// first lies in front of it: looked for at this many points along it, then
+// between the last clear one and the next by halving this many times (a
+// thousandth of the segment).
+constexpr int kClearSamples = 8;
+constexpr int kClearHalvings = 7;
+
+// The hidden pieces of outlines that go on from where a seen outline ends in
+// the open drawn seen as far as nothing lies in front of them (mitcad#5633).
+// A face's outline seen ends where it goes behind something, whose line then
+// passes through its end, or where the face turns away from the eye beyond
+// it (a cusp, on a saddle-shaped face, where the outline doubles back hidden
+// behind the face itself). The polygonal algorithm puts an outline's points
+// on the face off its true outline (OutlinePoints), and hides them behind
+// any triangle in front of them: where the point lies on the side the face
+// turns away to, the face's own triangles toward the eye do, and the outline
+// is hidden where the true one is seen. The top of a caster's housing in the
+// isometric views from below had its outline hidden 5.9 and 12 mm short of
+// the grease nipple it goes behind, where the exact algorithm draws it seen,
+// and it ended in the open with no line there (there, the faces themselves
+// lie in front of the algorithm's outline points too). see_outer_contour
+// does not reach it where it runs inside the view's contour or on behind a
+// part in front.
+//
+// From the end of each seen outline segment that ends where no other seen
+// line comes within `shift` (its own outline's segments aside) and a hidden
+// outline goes on from it, turning by less than kOutlineGoesOn, the hidden
+// outline is followed segment by segment, each drawn seen where nothing lies
+// in front of the true outline's points its ends and middle stand for (a
+// line along the view from a triangulation's deviation in front of each,
+// toward the eye, meets no face of the shapes): behind a part in front or
+// past a cusp, where the face itself comes in front, something does. It
+// stops at the first segment that is not, cut where something first comes in
+// front, where the outline turns more, where no true outline point is found,
+// and where the hidden outline ends or branches. Returns the segments moved.
+// `why` (the trace): a note for each hidden outline's end on a seen line's
+// end, with what was done there or why not.
+int see_open_outline_ends(std::vector<PolygonalLines>& all, OuterSpace& space, OutlinePoints& points,
+                          double shift, std::vector<std::string>* why = nullptr) {
+  const auto tell = [&](const Point2& p, const std::string& what) {
+    if (why != nullptr) {
+      char text[64];
+      std::snprintf(text, sizeof text, "open-end=%.4f,%.4f:", p[0], p[1]);
+      why->push_back(text + what);
+    }
+  };
+  struct Ref {
+    std::size_t lines;
+    std::size_t index;
+  };
+  // The hidden outline segments and where they meet.
+  std::vector<Ref> hidden;
+  std::map<PointKey, std::vector<std::size_t>> at;
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    const PolygonalLines& l = all[i];
+    if (l.visible || l.kind != DrawnKind::Outline) {
+      continue;
+    }
+    for (std::size_t k = 0; k < l.lines.segments.size(); ++k) {
+      at[key_of(l.lines.segments[k][0])].push_back(hidden.size());
+      at[key_of(l.lines.segments[k][1])].push_back(hidden.size());
+      hidden.push_back({i, k});
+    }
+  }
+  if (why != nullptr) {
+    why->push_back("open-ends-hidden=" + std::to_string(hidden.size()));
+  }
+  if (hidden.empty()) {
+    return 0;
+  }
+  // The seen segments and where they end.
+  std::vector<Segment> seen;
+  std::vector<bool> seen_outline;
+  std::map<PointKey, std::vector<std::size_t>> seen_at;
+  for (const PolygonalLines& l : all) {
+    if (!l.visible) {
+      continue;
+    }
+    for (const Segment& s : l.lines.segments) {
+      seen_at[key_of(s[0])].push_back(seen.size());
+      seen_at[key_of(s[1])].push_back(seen.size());
+      seen.push_back(s);
+      seen_outline.push_back(l.kind == DrawnKind::Outline);
+    }
+  }
+  const auto ending_at = [&](const Point2& p) {
+    std::vector<std::size_t> out;
+    const PointKey k = key_of(p);
+    for (long long dx = -1; dx <= 1; ++dx) {
+      for (long long dy = -1; dy <= 1; ++dy) {
+        const auto it = seen_at.find({k.first + dx, k.second + dy});
+        if (it != seen_at.end()) {
+          out.insert(out.end(), it->second.begin(), it->second.end());
+        }
+      }
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+  };
+  const auto segment_of = [&](std::size_t h) -> const Segment& {
+    return all[hidden[h].lines].lines.segments[hidden[h].index];
+  };
+  // The trace: each seen outline's end that meets no other seen segment's
+  // end, with how far the nearest hidden outline segment and its nearest end
+  // are.
+  if (why != nullptr) {
+    for (std::size_t j = 0; j < seen.size(); ++j) {
+      if (!seen_outline[j]) {
+        continue;
+      }
+      for (const Point2& q : seen[j]) {
+        if (ending_at(q).size() != 1) {
+          continue;
+        }
+        double to_end = 1e300;
+        double to_segment = 1e300;
+        for (std::size_t h = 0; h < hidden.size(); ++h) {
+          const Segment& s = segment_of(h);
+          to_end = std::min({to_end, std::hypot(s[0][0] - q[0], s[0][1] - q[1]),
+                             std::hypot(s[1][0] - q[0], s[1][1] - q[1])});
+          to_segment = std::min(to_segment, distance_to_segment(q, s[0], s[1]));
+        }
+        char text[80];
+        std::snprintf(text, sizeof text, "seen-outline-end(hidden-end=%.6f,hidden=%.6f)", to_end, to_segment);
+        tell(q, text);
+      }
+    }
+  }
+  // The direction from `from` to the other end of the segment, false for one
+  // too short to have one.
+  const auto direction = [](const Segment& s, const PointKey& from, Point2& d) {
+    const Point2& a = key_of(s[0]) == from ? s[0] : s[1];
+    const Point2& b = key_of(s[0]) == from ? s[1] : s[0];
+    const double length = std::hypot(b[0] - a[0], b[1] - a[1]);
+    if (length <= kOnOutline) {
+      return false;
+    }
+    d = {(b[0] - a[0]) / length, (b[1] - a[1]) / length};
+    return true;
+  };
+  // Where the walks start: a hidden outline's end (a point of one of its
+  // segments only) on the end of one seen outline segment alone, going on
+  // from it.
+  struct Start {
+    std::size_t hidden;
+    Point2 at;
+    Point2 way;
+  };
+  std::vector<Start> starts;
+  for (std::size_t h = 0; h < hidden.size(); ++h) {
+    const Segment& s = segment_of(h);
+    for (const Point2& p : s) {
+      const std::size_t meeting = at[key_of(p)].size();
+      const std::vector<std::size_t> ending = ending_at(p);
+      if (meeting != 1) {
+        if (!ending.empty()) {
+          tell(p, "hidden-meeting=" + std::to_string(meeting));
+        }
+        continue;
+      }
+      if (ending.size() != 1 || !seen_outline[ending[0]]) {
+        if (!ending.empty()) {
+          tell(p, "seen-ending=" + std::to_string(ending.size()) + (seen_outline[ending[0]] ? "" : "-not-outline"));
+        }
+        continue;
+      }
+      const Segment& before = seen[ending[0]];
+      // The seen segment's way into its end, the hidden one's on from it.
+      const bool at_second = std::hypot(before[1][0] - p[0], before[1][1] - p[1]) <=
+                             std::hypot(before[0][0] - p[0], before[0][1] - p[1]);
+      Point2 into{0.0, 0.0};
+      Point2 on{0.0, 0.0};
+      if (!direction(before, key_of(at_second ? before[0] : before[1]), into)) {
+        tell(p, "seen-too-short");
+        continue;
+      }
+      if (!direction(s, key_of(p), on)) {
+        tell(p, "hidden-too-short");
+        continue;
+      }
+      if (into[0] * on[0] + into[1] * on[1] < kOutlineGoesOn) {
+        char text[32];
+        std::snprintf(text, sizeof text, "turns=%.3f", into[0] * on[0] + into[1] * on[1]);
+        tell(p, text);
+        continue;
+      }
+      starts.push_back({h, p, on});
+    }
+  }
+  if (starts.empty()) {
+    return 0;
+  }
+  // The seen lines by where they pass, to tell an end in the open.
+  SegmentGrid grid(shift);
+  for (std::size_t j = 0; j < seen.size(); ++j) {
+    grid.add(j, seen[j][0], seen[j][1]);
+  }
+  const auto in_open = [&](const Start& start) {
+    // The seen outline's own segments within `shift` of its end.
+    std::set<std::size_t> own;
+    std::vector<Point2> todo{start.at};
+    while (!todo.empty()) {
+      const Point2 q = todo.back();
+      todo.pop_back();
+      for (const std::size_t j : ending_at(q)) {
+        if (!seen_outline[j] || !own.insert(j).second) {
+          continue;
+        }
+        const Segment& s = seen[j];
+        const bool first = std::hypot(s[0][0] - q[0], s[0][1] - q[1]) <= std::hypot(s[1][0] - q[0], s[1][1] - q[1]);
+        const Point2& other = first ? s[1] : s[0];
+        if (std::hypot(other[0] - start.at[0], other[1] - start.at[1]) <= shift) {
+          todo.push_back(other);
+        }
+      }
+    }
+    bool open = true;
+    grid.around(start.at, 2, [&](std::size_t j) {
+      if (open && own.count(j) == 0 && distance_to_segment(start.at, seen[j][0], seen[j][1]) <= shift) {
+        open = false;
+      }
+    });
+    if (!open) {
+      char text[48];
+      std::snprintf(text, sizeof text, "seen-line-near(own=%zu,shift=%.4f)", own.size(), shift);
+      tell(start.at, text);
+    }
+    return open;
+  };
+  // Whether nothing lies in front of the point of the view's true outline
+  // that the point `t` (0 to 1) along a hidden segment stands for: a line
+  // along the view just beside it (kBesideOutline), on the side its face
+  // does not cover, from its depth on toward the eye meets no face but its
+  // own within a triangulation's deviation in front. (A line through the
+  // point touches its face there, and the ray intersection may give such a
+  // touch a little in front of the point; one farther beside it may meet a
+  // face that lies beside the outline without covering it.)
+  const auto beside = [](const Point2& fold, const Point2& outside, double by) {
+    return Point2{fold[0] + outside[0] * by, fold[1] + outside[1] * by};
+  };
+  const auto clear_at = [&](const Segment& s, double t) {
+    Point2 fold{0.0, 0.0};
+    Point2 outside{0.0, 0.0};
+    double depth = 0.0;
+    const TopoDS_Face* on = nullptr;
+    return points.on_true_outline(s, t, fold, depth, outside, on) &&
+           space.clear_in_front(beside(fold, outside, kBesideOutline), depth, on, points.deflection());
+  };
+  // Whether nothing lies in front of a hidden segment: at its ends and middle.
+  const auto clear = [&](const Segment& s) { return clear_at(s, 0.0) && clear_at(s, 0.5) && clear_at(s, 1.0); };
+  // What a line met (the trace): the type of the face's surface, the index of
+  // its shape and of the outline face's, whether the two faces share an
+  // edge, how far the outline's point lies from that face's surface, and how
+  // far the point met lies from the outline face's surface and from the
+  // edges of its own face.
+  const auto describe = [&](const OuterSpace::Met& m, const TopoDS_Face* on, const gp_Pnt& fold3) {
+    if (m.face.IsNull() || on == nullptr) {
+      return std::string("[unknown]");
+    }
+    int type = -1;
+    bool next_to = false;
+    double fold_to = -1.0;
+    double hit_to_own = -1.0;
+    double hit_to_edge = -1.0;
+    try {
+      type = static_cast<int>(BRepAdaptor_Surface(m.face, false).GetType());
+      for (TopExp_Explorer a(m.face, TopAbs_EDGE); a.More() && !next_to; a.Next()) {
+        for (TopExp_Explorer b(*on, TopAbs_EDGE); b.More(); b.Next()) {
+          if (a.Current().IsSame(b.Current())) {
+            next_to = true;
+            break;
+          }
+        }
+      }
+      const auto to_surface = [](const gp_Pnt& p, const TopoDS_Face& f) {
+        GeomAPI_ProjectPointOnSurf onto(p, BRep_Tool::Surface(f));
+        return onto.IsDone() && onto.NbPoints() > 0 ? onto.LowerDistance() : -1.0;
+      };
+      fold_to = to_surface(fold3, m.face);
+      hit_to_own = to_surface(m.at, *on);
+      double nearest = 1e300;
+      for (TopExp_Explorer e(m.face, TopAbs_EDGE); e.More(); e.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+        if (BRep_Tool::Degenerated(edge)) {
+          continue;
+        }
+        const BRepAdaptor_Curve curve(edge);
+        const Extrema_ExtPC extrema(m.at, curve);
+        if (extrema.IsDone()) {
+          for (int i = 1; i <= extrema.NbExt(); ++i) {
+            nearest = std::min(nearest, std::sqrt(extrema.SquareDistance(i)));
+          }
+        }
+        nearest = std::min({nearest, m.at.Distance(curve.Value(curve.FirstParameter())),
+                            m.at.Distance(curve.Value(curve.LastParameter()))});
+      }
+      hit_to_edge = nearest < 1e300 ? nearest : -1.0;
+    } catch (const Standard_Failure&) {
+      // what was found so far
+    }
+    char text[160];
+    std::snprintf(text, sizeof text, "[type=%d,part=%d/%d,next=%d,fold-to=%.4f,hit-to-own=%.4f,hit-to-edge=%.4f]",
+                  type, space.part_of(m.face), space.part_of(*on), next_to ? 1 : 0, fold_to, hit_to_own,
+                  hit_to_edge);
+    return std::string(text);
+  };
+  // Why a hidden segment is not clear (the trace): at its start, middle and
+  // end, how far the true outline lies from it in the view and whether
+  // anything is in front, or that no true outline point was found.
+  const auto explain = [&](const Segment& s) {
+    std::string out;
+    for (const double t : {0.0, 0.5, 1.0}) {
+      Point2 fold{0.0, 0.0};
+      Point2 outside{0.0, 0.0};
+      double depth = 0.0;
+      const TopoDS_Face* on = nullptr;
+      if (!points.on_true_outline(s, t, fold, depth, outside, on)) {
+        out += "[none]";
+        continue;
+      }
+      const Point2 given{s[0][0] + (s[1][0] - s[0][0]) * t, s[0][1] + (s[1][1] - s[0][1]) * t};
+      // The true outline's offset from the segment, the side its face does
+      // not cover (along the segment's normal: positive to its left), and
+      // what a line just beside it meets, and one a triangulation's
+      // deviation beside it: how far in front, whether on the outline's own
+      // face, and the cosine of the angle with that face's normal there.
+      OuterSpace::Met near_met;
+      const bool open_near = space.clear_in_front(beside(fold, outside, kBesideOutline), depth, on,
+                                                  points.deflection(), &near_met);
+      OuterSpace::Met wide_met;
+      const bool open_wide = space.clear_in_front(beside(fold, outside, points.deflection()), depth, on,
+                                                  points.deflection(), &wide_met);
+      const double sx = s[1][0] - s[0][0];
+      const double sy = s[1][1] - s[0][1];
+      const double span = std::hypot(sx, sy);
+      const double left = span > 0.0 ? (outside[1] * sx - outside[0] * sy) / span : 0.0;
+      // Also whether the point met was taken as on its face's boundary, how
+      // many were passed over as beside their faces, and the largest edge
+      // tolerance of the face met (or passed over).
+      char text[320];
+      std::snprintf(text, sizeof text,
+                    "[off=%.4f,side=%.2f,clear=%d,front=%.4f,own=%d,square=%.4f,edge=%d,passed=%d,tol=%.4f,"
+                    "wide-clear=%d,wide-front=%.4f,wide-own=%d,wide-square=%.4f,wide-edge=%d,wide-passed=%d,"
+                    "wide-tol=%.4f]",
+                    std::hypot(fold[0] - given[0], fold[1] - given[1]), left, open_near ? 1 : 0, near_met.distance,
+                    near_met.own ? 1 : 0, near_met.square, near_met.on_edge ? 1 : 0, near_met.passed,
+                    near_met.tolerance, open_wide ? 1 : 0, wide_met.distance, wide_met.own ? 1 : 0,
+                    wide_met.square, wide_met.on_edge ? 1 : 0, wide_met.passed, wide_met.tolerance);
+      out += text;
+      if (!open_near) {
+        out += describe(near_met, on, space.point(fold, depth));
+      }
+    }
+    return out;
+  };
+  std::vector<std::vector<bool>> moved(all.size());
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    moved[i].assign(all[i].lines.segments.size(), false);
+  }
+  int count = 0;
+  // The piece of a hidden segment from `from` up to where something first
+  // lies in front of it drawn seen: the segment cut there, its piece before
+  // the cut added to its lines as one moved (so that the outline ends where
+  // it goes behind what is in front of it, not a chord short of it).
+  const auto see_clear_piece = [&](std::size_t h, const PointKey& from) {
+    const Segment s = segment_of(h);
+    const bool forward = key_of(s[0]) == from;
+    const auto along = [&](double u) { return forward ? u : 1.0 - u; };
+    if (!clear_at(s, along(0.0))) {
+      return;
+    }
+    int k = 1;
+    while (k <= kClearSamples && clear_at(s, along(static_cast<double>(k) / kClearSamples))) {
+      ++k;
+    }
+    if (k > kClearSamples) {
+      return; // clear at every point looked at (not where clear() failed): left hidden
+    }
+    double lo = static_cast<double>(k - 1) / kClearSamples;
+    double hi = static_cast<double>(k) / kClearSamples;
+    for (int i = 0; i < kClearHalvings; ++i) {
+      const double mid = 0.5 * (lo + hi);
+      (clear_at(s, along(mid)) ? lo : hi) = mid;
+    }
+    if (lo <= 0.0) {
+      return;
+    }
+    const double t = along(lo);
+    const Point2 cut{s[0][0] + (s[1][0] - s[0][0]) * t, s[0][1] + (s[1][1] - s[0][1]) * t};
+    const Ref ref = hidden[h];
+    CompoundLines& lines = all[ref.lines].lines;
+    const int edge = ref.index < lines.edges.size() ? lines.edges[ref.index] : -1;
+    lines.segments[ref.index] = forward ? Segment{cut, s[1]} : Segment{s[0], cut};
+    lines.segments.push_back(forward ? Segment{s[0], cut} : Segment{cut, s[1]});
+    lines.edges.resize(lines.segments.size() - 1, -1);
+    lines.edges.push_back(edge);
+    moved[ref.lines].push_back(true);
+    ++count;
+  };
+  for (const Start& start : starts) {
+    if (!in_open(start)) {
+      continue;
+    }
+    std::size_t h = start.hidden;
+    PointKey from = key_of(start.at);
+    Point2 way = start.way;
+    int walked = 0;
+    std::string stop;
+    for (;;) {
+      const Segment s = segment_of(h);
+      Point2 on{0.0, 0.0};
+      if (moved[hidden[h].lines][hidden[h].index]) {
+        stop = "met-moved";
+        break;
+      }
+      if (direction(s, from, on)) {
+        if (way[0] * on[0] + way[1] * on[1] < kOutlineGoesOn) {
+          stop = "turned";
+          break;
+        }
+        way = on;
+      }
+      if (!clear(s)) {
+        if (why != nullptr) {
+          // (Trace notes hold no ';': a CMake test splits its lines at them.)
+          stop = "not-clear(" + explain(s) + ")";
+          // At the open end itself: a face other than the outline's own lies
+          // in front of the true outline there, by the exact geometry, so the
+          // outline really goes behind something at that end (the test holds
+          // the end to it rather than to the exact path's, mitcad#5633).
+          Point2 fold{0.0, 0.0};
+          Point2 outside{0.0, 0.0};
+          double depth = 0.0;
+          const TopoDS_Face* face = nullptr;
+          OuterSpace::Met met;
+          if (walked == 0 && points.on_true_outline(s, key_of(s[0]) == from ? 0.0 : 1.0, fold, depth, outside, face) &&
+              !space.clear_in_front(beside(fold, outside, kBesideOutline), depth, face, points.deflection(), &met) &&
+              met.distance >= 0.0 && !met.own && !met.face.IsNull()) {
+            char text[64];
+            std::snprintf(text, sizeof text, "covered(front=%.4f,other-shape=%d)", met.distance,
+                          space.part_of(met.face) != space.part_of(*face) ? 1 : 0);
+            tell(start.at, text);
+          }
+        }
+        const int before = count;
+        see_clear_piece(h, from);
+        stop += count > before ? ",cut" : ",not-cut";
+        break;
+      }
+      moved[hidden[h].lines][hidden[h].index] = true;
+      ++count;
+      ++walked;
+      const PointKey next = key_of(s[0]) == from ? key_of(s[1]) : key_of(s[0]);
+      const auto refs = at.find(next);
+      if (next == from || refs == at.end() || refs->second.size() != 2) {
+        stop = "hidden-ends(" + std::to_string(refs == at.end() ? 0 : refs->second.size()) + ")";
+        break;
+      }
+      h = refs->second[0] == h ? refs->second[1] : refs->second[0];
+      from = next;
+    }
+    tell(start.at, "walked=" + std::to_string(walked) + "," + stop);
+  }
+  // The trace: each segment drawn seen, by its ends (mitcad#5771: set
+  // beside the exact algorithm's lines of the view).
+  if (why != nullptr) {
+    for (std::size_t i = 0; i < all.size(); ++i) {
+      for (std::size_t k = 0; k < moved[i].size() && k < all[i].lines.segments.size(); ++k) {
+        if (moved[i][k]) {
+          const Segment& s = all[i].lines.segments[k];
+          char text[96];
+          std::snprintf(text, sizeof text, "open-moved=%.4f,%.4f,%.4f,%.4f", s[0][0], s[0][1], s[1][0], s[1][1]);
+          why->push_back(text);
+        }
+      }
+    }
+  }
+  if (count > 0) {
+    move_to_seen(all, moved);
   }
   return count;
 }
@@ -2610,11 +3693,14 @@ void add_polygonal_lines(const CompoundLines& lines, bool visible, DrawnKind kin
 // pieces of the outer contour drawn seen (see_outer_contour, `shift` beside
 // them); the hidden sharp and outline lines are then asked for also
 // without the view's hidden edges. `curves`: the round edges' runs drawn as
-// their own curves (EdgeCurves, mitcad#4961).
+// their own curves (EdgeCurves, mitcad#4961). `points` (with `outer`): the
+// hidden pieces of outlines going on from where a seen one ends in the open
+// drawn seen as far as nothing lies in front of them (see_open_outline_ends).
 template <class Output>
 void collect(Output& out, const std::vector<TopoDS_Shape>& loaded, const std::vector<std::size_t>& sources,
              const DrawingViewSpec& spec, DrawnView& view, ViewTrace& trace, double tolerance = 0.0,
-             OuterSpace* outer = nullptr, double shift = 0.0, EdgeCurves* curves = nullptr) {
+             OuterSpace* outer = nullptr, double shift = 0.0, EdgeCurves* curves = nullptr,
+             OutlinePoints* points = nullptr) {
   struct Lines {
     TopoDS_Shape compound;
     bool visible;
@@ -2668,6 +3754,18 @@ void collect(Output& out, const std::vector<TopoDS_Shape>& loaded, const std::ve
       trace.mark("contour");
       if (trace.on()) {
         trace.note("contour-segments-seen=" + std::to_string(moved));
+      }
+      if (points != nullptr) {
+        std::vector<std::string> why;
+        const int going_on = see_open_outline_ends(all, *outer, *points, shift, trace.on() ? &why : nullptr);
+        trace.mark("open-ends");
+        if (trace.on()) {
+          trace.note("open-outline-segments-seen=" + std::to_string(going_on) +
+                     " open-ends-outlines=" + std::to_string(points->size()));
+          for (const std::string& w : why) {
+            trace.note(w);
+          }
+        }
       }
     }
     for (const PolygonalLines& l : all) {
@@ -3231,6 +4329,31 @@ bool drawn_by_outlines(const TopoDS_Edge& edge, const std::vector<TopoDS_Edge>& 
   return true;
 }
 
+// Use the same visible intervals as the exact outline extractor. A
+// contour that projects along a boundary but is hidden cannot stand in
+// for the visible boundary.
+void append_visible_parts(HLRBRep_EdgeData& data, const TopoDS_Edge& edge, std::vector<TopoDS_Edge>& parts) {
+  HLRAlgo_EdgeStatus& status = data.Status();
+  if (status.AllVisible()) {
+    parts.push_back(edge);
+    return;
+  }
+  HLRAlgo_EdgeIterator it;
+  for (it.InitVisible(status); it.MoreVisible(); it.NextVisible()) {
+    double first, last;
+    float first_tolerance, last_tolerance;
+    it.Visible(first, first_tolerance, last, last_tolerance);
+    try {
+      const TopoDS_Edge part = HLRBRep::MakeEdge3d(data.Geometry(), first, last);
+      if (!part.IsNull()) {
+        parts.push_back(part);
+      }
+    } catch (const Standard_Failure&) {
+      // No usable outline segment on this interval.
+    }
+  }
+}
+
 // The outline flag set on smooth edges that lie on their faces' outline
 // where OCCT's contour search left it off (mitcad#2539), before hiding, as
 // that search sets it on an outline along a face's boundary. The view draws
@@ -3244,7 +4367,7 @@ bool drawn_by_outlines(const TopoDS_Edge& edge, const std::vector<TopoDS_Edge>& 
 // The flag is set where the face's normal is square to the view all along
 // the edge (within kOnOutlineSlack) and no outline line the search found
 // inside the edge's faces runs along it already.
-void flag_missed_outlines(const HLRBRep_Algo& algo, const gp_Dir& toward_eye) {
+void flag_missed_outlines(const HLRBRep_Algo& algo, const gp_Dir& toward_eye, bool visible_only = false) {
   const occ::handle<HLRBRep_Data> data = algo.DataStructure();
   if (data.IsNull()) {
     return;
@@ -3270,7 +4393,13 @@ void flag_missed_outlines(const HLRBRep_Algo& algo, const gp_Dir& toward_eye) {
           continue;
         }
         if (block->Internal(k)) {
-          inside[static_cast<std::size_t>(f)].push_back(TopoDS::Edge(data->EdgeMap()(ie)));
+          const TopoDS_Edge& outline = TopoDS::Edge(data->EdgeMap()(ie));
+          auto& parts = inside[static_cast<std::size_t>(f)];
+          if (visible_only) {
+            append_visible_parts(data->EDataArray().ChangeValue(ie), outline, parts);
+          } else {
+            parts.push_back(outline);
+          }
         } else {
           faces_at[static_cast<std::size_t>(ie)].push_back(f);
         }
@@ -3294,8 +4423,8 @@ void flag_missed_outlines(const HLRBRep_Algo& algo, const gp_Dir& toward_eye) {
         if (block->OutLine(k) || block->Internal(k) || block->IsoLine(k) || ie < 1 || ie > data->NbEdges()) {
           continue;
         }
-        const HLRBRep_EdgeData& ed = data->EDataArray().Value(ie);
-        if (!ed.Rg1Line() || ed.Vertical()) {
+        HLRBRep_EdgeData& ed = data->EDataArray().ChangeValue(ie);
+        if (!ed.Rg1Line() || ed.Vertical() || (visible_only && ed.Status().AllHidden())) {
           continue;
         }
         TopoDS_Edge edge = TopoDS::Edge(data->EdgeMap()(ie));
@@ -3312,7 +4441,15 @@ void flag_missed_outlines(const HLRBRep_Algo& algo, const gp_Dir& toward_eye) {
             const std::vector<TopoDS_Edge>& found = inside[static_cast<std::size_t>(g)];
             outlines.insert(outlines.end(), found.begin(), found.end());
           }
-          if (!drawn_by_outlines(edge, outlines, eye)) {
+          std::vector<TopoDS_Edge> parts;
+          if (visible_only) {
+            append_visible_parts(ed, edge, parts);
+          } else {
+            parts.push_back(edge);
+          }
+          if (std::any_of(parts.begin(), parts.end(), [&](const TopoDS_Edge& part) {
+                return !drawn_by_outlines(part, outlines, eye);
+              })) {
             block->OutLine(k, true);
           }
         } catch (const Standard_Failure&) {
@@ -3375,6 +4512,136 @@ void keep_true_outlines(const HLRBRep_Algo& algo, const gp_Dir& toward_eye) {
   }
 }
 
+// Points along each seen piece at which hide_inside_others looks for a face
+// of another shape in front, then how many times it halves the step between
+// a point with none and one with one to find where the piece goes behind it
+// (a thousandth of the step).
+constexpr int kInsideSamples = 32;
+constexpr int kInsideHalvings = 10;
+
+// How far in front of a point a face of another shape must lie to hide it
+// there (hide_inside_others): the import's geometric tolerance (mitcad#224),
+// so that a face resting on another does not hide the other's edges.
+constexpr double kInsideTouch = 0.01;
+
+// The seen pieces of the exact algorithm's lines that run inside another,
+// overlapping shape hidden where a face of that shape lies in front of them
+// (mitcad#5771). The algorithm changes an edge's visibility only where its
+// projection crosses a line of the face hiding it, and takes each piece
+// between such crossings as seen or hidden as a whole by one point of it
+// (HLRBRep_Hider::Hide, HLRBRep_Data::Classify): it takes the shapes for
+// ones that do not overlap. Where two components overlap, an edge or an
+// outline of one that goes into the other goes behind the other's face
+// with no line crossing it in the view, and was drawn seen behind that face
+// (a caster's housing outline going into a neighbouring component's round
+// face, 5.85 and 11.97 mm on, in two isometric views). Only the shapes whose
+// boxes meet another's are looked at, and on them only the points inside
+// another's box (OuterSpace::behind_other): kInsideSamples points along each
+// seen piece, the stretch from where the first is behind to where the last
+// is, each end found by halving, hidden. Returns the stretches hidden;
+// `tested` counts the points looked at.
+int hide_inside_others(HLRBRep_Algo& algo, const std::vector<TopoDS_Shape>& loaded, const gp_Dir& toward_eye,
+                       const gp_Dir& x_axis, int& tested) {
+  tested = 0;
+  if (loaded.size() < 2) {
+    return 0;
+  }
+  const occ::handle<HLRBRep_Data> data = algo.DataStructure();
+  if (data.IsNull()) {
+    return 0;
+  }
+  OuterSpace space(loaded, toward_eye, x_axis);
+  int hidden = 0;
+  const int shapes = std::min(algo.NbShapes(), static_cast<int>(loaded.size()));
+  for (int s = 1; s <= shapes; ++s) {
+    const int own = s - 1;
+    if (!space.overlaps_other(own)) {
+      continue;
+    }
+    int v1 = 0;
+    int v2 = 0;
+    int e1 = 0;
+    int e2 = 0;
+    int f1 = 0;
+    int f2 = 0;
+    algo.ShapeBounds(s).Bounds(v1, v2, e1, e2, f1, f2);
+    for (int e = std::max(e1, 1); e <= e2 && e <= data->NbEdges(); ++e) {
+      HLRBRep_EdgeData& ed = data->EDataArray().ChangeValue(e);
+      HLRAlgo_EdgeStatus& status = ed.Status();
+      if (ed.Vertical() || status.AllHidden()) {
+        continue;
+      }
+      // The seen pieces as they are before any is hidden.
+      std::vector<std::array<double, 2>> pieces;
+      for (int k = 1; k <= status.NbVisiblePart(); ++k) {
+        double a = 0.0;
+        double b = 0.0;
+        float ta = 0.0F;
+        float tb = 0.0F;
+        status.VisiblePart(k, a, ta, b, tb);
+        if (b > a) {
+          pieces.push_back({a, b});
+        }
+      }
+      const HLRBRep_Curve& curve = ed.Geometry();
+      for (const std::array<double, 2>& piece : pieces) {
+        const double a = piece[0];
+        const double b = piece[1];
+        const auto at = [&](double t) {
+          ++tested;
+          try {
+            return space.behind_other(curve.Value3D(t), own, kInsideTouch);
+          } catch (const Standard_Failure&) {
+            return false;
+          }
+        };
+        const auto parameter = [&](int k) { return a + (b - a) * static_cast<double>(k) / kInsideSamples; };
+        std::array<bool, kInsideSamples + 1> behind{};
+        for (int k = 0; k <= kInsideSamples; ++k) {
+          behind[static_cast<std::size_t>(k)] = at(parameter(k));
+        }
+        int k = 0;
+        while (k <= kInsideSamples) {
+          if (!behind[static_cast<std::size_t>(k)]) {
+            ++k;
+            continue;
+          }
+          int last = k;
+          while (last < kInsideSamples && behind[static_cast<std::size_t>(last) + 1]) {
+            ++last;
+          }
+          double from = a;
+          double to = b;
+          if (k > 0) {
+            double clear = parameter(k - 1);
+            double covered = parameter(k);
+            for (int i = 0; i < kInsideHalvings; ++i) {
+              const double mid = 0.5 * (clear + covered);
+              (at(mid) ? covered : clear) = mid;
+            }
+            from = covered;
+          }
+          if (last < kInsideSamples) {
+            double covered = parameter(last);
+            double clear = parameter(last + 1);
+            for (int i = 0; i < kInsideHalvings; ++i) {
+              const double mid = 0.5 * (clear + covered);
+              (at(mid) ? covered : clear) = mid;
+            }
+            to = covered;
+          }
+          if (to > from) {
+            status.Hide(from, 0.0F, to, 0.0F, false, false);
+            ++hidden;
+          }
+          k = last + 1;
+        }
+      }
+    }
+  }
+  return hidden;
+}
+
 void project_exact(const std::vector<TopoDS_Shape>& parts, const std::vector<std::size_t>& sources,
                    const HLRAlgo_Projector& projector, const DrawingViewSpec& spec, DrawnView& view,
                    ViewTrace& trace) {
@@ -3395,6 +4662,13 @@ void project_exact(const std::vector<TopoDS_Shape>& parts, const std::vector<std
   flag_missed_outlines(*algo, spec.toward_eye);
   algo->Hide();
   trace.mark("hide");
+  int tested = 0;
+  const int inside = hide_inside_others(*algo, loaded, spec.toward_eye, spec.x_axis, tested);
+  trace.mark("inside");
+  if (trace.on()) {
+    trace.note("inside-others-hidden=" + std::to_string(inside) + " inside-others-tested=" + std::to_string(tested));
+  }
+  flag_missed_outlines(*algo, spec.toward_eye, true);
   keep_true_outlines(*algo, spec.toward_eye);
   if (trace_mode().edges) {
     trace_hlr_edges(*algo);
@@ -3742,10 +5016,15 @@ void project_polygonal(const std::vector<TopoDS_Shape>& parts, const std::vector
   // lines along the view kContourShift times the triangulation's deviation
   // beside them: beyond the contour, which the algorithm's lines follow
   // within that deviation.
+  // The hidden pieces of outlines going on from where a seen one ends in
+  // the open drawn seen as far as nothing lies in front of them
+  // (mitcad#5633), tested by lines along the view from the points of the
+  // true outline on their faces.
   if (detail::polygonal_true_outlines()) {
     OuterSpace outer(loaded, spec.toward_eye, spec.x_axis);
+    OutlinePoints points(*algo, loaded, spec.toward_eye, spec.x_axis, kContourShift * deflection, deflection);
     collect(out, loaded, sources, spec, view, trace, kFitted * deflection, &outer, kContourShift * deflection,
-            &curves);
+            &curves, &points);
   } else {
     collect(out, loaded, sources, spec, view, trace, kFitted * deflection, nullptr, 0.0, &curves);
   }
@@ -4332,6 +5611,11 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
         trace.mark("overlaps");
       }
       quick = exact_is_slow(counts) || overlaps.slow();
+      if (quick && mode.exact) {
+        // The trace asks for the exact algorithm's lines (mitcad#5633).
+        quick = false;
+        trace.note("quick-path-off");
+      }
     } else if (trace.on()) {
       trace.note(shape_counts(parts));
       trace.mark("count");

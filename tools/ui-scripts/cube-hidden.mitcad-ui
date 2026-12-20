@@ -73,20 +73,24 @@ expect-document-window-active first
 wait-idle
 expect-cube-shown false
 focus-widget modelView
-mark
-key 7
-expect-log '^View iso$'
-wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+# Each step turns the view away from where it is: its camera line comes
+# only when the camera changes, and the window shown again logs its camera,
+# iso since the start, before or after the mark (mitcad#5618: key 7 first
+# changed nothing). Front, iso, top, then Home from the top.
 mark
 key 1
 expect-log '^View front$'
 wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 ' 30
 mark
-key Home
-expect-log '^View home$'
-wait-log '^Camera direction ' 30
+key 7
+expect-log '^View iso$'
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
 mark
 command view.top
+wait-log '^Camera direction ' 30
+mark
+key Home
+expect-log '^View home$'
 wait-log '^Camera direction ' 30
 expect-cube-shown false
 screenshot '${MITCAD_TEST_WORK}/cube-hidden-first.png'

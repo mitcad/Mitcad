@@ -34,6 +34,7 @@
 #include <GeomAbs_Shape.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <Geom_BSplineCurve.hxx>
+#include <Geom_Curve.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
@@ -308,6 +309,112 @@ bool flagged(const BRepCheck_Analyzer& analyzer, const TopoDS_Face& face) {
   return false;
 }
 
+// Whether the sewing (its minimum tolerance `tolerance`) drops `edge` from
+// a face it sews: the edge's 3D curve, at five points, within half the
+// tolerance of its chord's middle, the sewing's own test.
+bool dropped_by_sewing(const TopoDS_Edge& edge, double tolerance) {
+  if (BRep_Tool::Degenerated(edge)) {
+    return false;
+  }
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+  if (curve.IsNull()) {
+    return false;
+  }
+  constexpr int kPoints = 5;
+  const gp_Pnt middle((curve->Value(first).XYZ() + curve->Value(last).XYZ()) * 0.5);
+  double farthest = 0.0;
+  for (int k = 0; k < kPoints; ++k) {
+    const double at = first + (last - first) * k / (kPoints - 1);
+    farthest = std::max(farthest, middle.Distance(curve->Value(at)));
+  }
+  return 2.0 * farthest <= tolerance;
+}
+
+// Where the body's own degenerated edges are (a cone's apex, a sphere's
+// pole): their vertices' points and tolerances.
+struct DegeneratedPoint {
+  gp_Pnt point;
+  double tolerance = 0.0;
+};
+
+std::vector<DegeneratedPoint> degenerated_points(const TopoDS_Shape& shape) {
+  std::vector<DegeneratedPoint> points;
+  ShapeMap edges;
+  TopExp::MapShapes(shape, TopAbs_EDGE, edges);
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges(i));
+    const TopoDS_Vertex vertex = TopExp::FirstVertex(edge);
+    if (BRep_Tool::Degenerated(edge) && !vertex.IsNull()) {
+      points.push_back({BRep_Tool::Pnt(vertex), BRep_Tool::Tolerance(vertex)});
+    }
+  }
+  return points;
+}
+
+// The sewing keeps each edge it drops as a degenerated edge of its face, an
+// edge of no length where the body had none (a band's end, a jog's edge on
+// the top, the end of another narrow strip sewn with them). Such an edge is
+// taken out of its wire, whose edges before and after it meet at the vertex
+// the sewing merged its ends into (mitcad#5169). A degenerated edge within
+// the sewing's `tolerance` of one of the body's own (`own`: a cone's apex, a
+// sphere's pole) stays. (Whether the surface is singular there is no test:
+// a strip as narrow as a jog counts as singular along its ends.) The wires
+// are the sewing's own new ones (a wire holding a new edge), none of the
+// body's.
+void drop_sewn_degenerated(const TopoDS_Shape& shell, const std::vector<DegeneratedPoint>& own, double tolerance) {
+  const auto body_had_one = [&](const TopoDS_Vertex& vertex) {
+    const gp_Pnt p = BRep_Tool::Pnt(vertex);
+    for (const DegeneratedPoint& at : own) {
+      if (p.Distance(at.point) <= tolerance + at.tolerance + BRep_Tool::Tolerance(vertex)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  BRep_Builder builder;
+  for (TopExp_Explorer f(shell, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(f.Current());
+    for (TopoDS_Iterator w(face, false, false); w.More(); w.Next()) {
+      if (w.Value().ShapeType() != TopAbs_WIRE) {
+        continue;
+      }
+      // The edges as the wire gives them (its orientation and location
+      // composed in), which is how the builder's Remove looks for them: in
+      // a wire the face holds reversed (a STEP bound whose sense is false),
+      // an edge as the wire stores it is found nowhere and stays.
+      TopoDS_Shape wire = w.Value();
+      std::vector<TopoDS_Shape> dropped;
+      int kept = 0;
+      for (TopoDS_Iterator e(wire); e.More(); e.Next()) {
+        if (e.Value().ShapeType() != TopAbs_EDGE) {
+          continue;
+        }
+        const TopoDS_Edge& edge = TopoDS::Edge(e.Value());
+        if (!BRep_Tool::Degenerated(edge)) {
+          ++kept;
+          continue;
+        }
+        const TopoDS_Vertex vertex = TopExp::FirstVertex(edge);
+        if (vertex.IsNull() || body_had_one(vertex)) {
+          ++kept;
+          continue;
+        }
+        dropped.push_back(e.Value());
+      }
+      if (dropped.empty() || kept == 0) {
+        continue;
+      }
+      wire.Free(true);
+      for (const TopoDS_Shape& edge : dropped) {
+        builder.Remove(wire, edge);
+      }
+      wire.Free(false);
+    }
+  }
+}
+
 // A shell of the body: its faces as the solid holds them, and the narrow
 // ones among them.
 struct ShellFaces {
@@ -348,8 +455,35 @@ TopoDS_Shell sewn_without(const ShellFaces& shell, double tolerance, BRepBuilder
   if (around.IsEmpty()) {
     throw std::runtime_error("the faces narrower than the tolerance have no faces around them\n" + details);
   }
+  // The sewing drops every edge no longer than the tolerance from the faces
+  // it sews. A face beyond them that shares such an edge with one of them
+  // (a short edge elsewhere on a large face around) would keep it, shared by
+  // no face any more, and the shell would stay open: that face is sewn too,
+  // and so on until no more join (mitcad#5169).
+  Ancestors edge_faces;
+  TopExp::MapShapesAndAncestors(open, TopAbs_EDGE, TopAbs_FACE, edge_faces);
+  ShapeMap seen_edges;
+  for (int i = 1; i <= around.Extent(); ++i) {
+    for (TopExp_Explorer it(around(i), TopAbs_EDGE); it.More(); it.Next()) {
+      if (seen_edges.Contains(it.Current())) {
+        continue;
+      }
+      seen_edges.Add(it.Current());
+      if (!dropped_by_sewing(TopoDS::Edge(it.Current()), tolerance)) {
+        continue;
+      }
+      const int found = edge_faces.FindIndex(it.Current());
+      if (found == 0) {
+        continue;
+      }
+      for (const TopoDS_Shape& face : edge_faces(found)) {
+        around.Add(face);
+      }
+    }
+  }
   // An edge of a face around not longer than the tolerance is taken out of
   // it: the band's end, which only the band shared.
+  const std::vector<DegeneratedPoint> own_degenerated = degenerated_points(open);
   sewing.SetMinTolerance(tolerance);
   sewing.Load(open);
   for (int i = 1; i <= around.Extent(); ++i) {
@@ -364,6 +498,7 @@ TopoDS_Shell sewn_without(const ShellFaces& shell, double tolerance, BRepBuilder
   if (shells != 1 || !BRep_Tool::IsClosed(result)) {
     throw std::runtime_error("the body does not close again without its faces narrower than the tolerance\n" + details);
   }
+  drop_sewn_degenerated(result, own_degenerated, tolerance);
   result.Closed(true);
   return result;
 }

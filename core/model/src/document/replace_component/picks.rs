@@ -135,7 +135,8 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::Cylinder(_)
         | D::Sphere(_)
         | D::Torus(_)
-        | D::Cone(_) => Links::At(Places {
+        | D::Cone(_)
+        | D::Tube(_) => Links::At(Places {
             bodies: LINKS,
             ..Places::default()
         }),

@@ -8,8 +8,10 @@
 // style is wrapped at every Icon size (since mitcad#2084, which draws the
 // pop-up lists' rows in it, tests/popup_list_rows.cpp; it also draws the
 // popups' border over the portable style, mitcad#2081,
-// tests/popup_border.cpp). The run's Icon size and the application's style
-// are put back afterwards.
+// tests/popup_border.cpp); a dialog's standard buttons and a message box's
+// get no icon from it, also over a style that would give them the GTK
+// platform theme's (mitcad#5569). The run's Icon size and the
+// application's style are put back afterwards.
 #include "UnitTests.hpp"
 #include "framework/IconSizeStyle.hpp"
 
@@ -17,9 +19,15 @@
 #include <cstdio>
 #include <memory>
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QMenu>
+#include <QMessageBox>
+#include <QProxyStyle>
+#include <QPushButton>
 #include <QStyle>
 #include <QStyleFactory>
 #include <QStringList>
@@ -173,12 +181,69 @@ void applicationTests() {
   detail::iconPercent = icon;
 }
 
+// A style that gives a dialog's standard buttons icons, as Qt's GTK
+// platform theme makes the portable style do (QCommonStyle reads the
+// theme's DialogButtonBoxButtonsHaveIcons): the offscreen platform's theme
+// does not, so the test asks for them itself.
+class ButtonIconsStyle final : public QProxyStyle {
+public:
+  explicit ButtonIconsStyle(QStyle* base) : QProxyStyle(base) {}
+  int styleHint(StyleHint hint, const QStyleOption* option = nullptr, const QWidget* widget = nullptr,
+                QStyleHintReturn* returnData = nullptr) const override {
+    if (hint == SH_DialogButtonBox_ButtonsHaveIcons) {
+      return 1;
+    }
+    return QProxyStyle::styleHint(hint, option, widget, returnData);
+  }
+};
+
+// Dialog buttons text only (mitcad#5569): over a style that would give
+// them the platform's icons, the hint is 0, and a button box's and a
+// message box's OK, Cancel, Apply and Close have no icon.
+void dialogButtonTests() {
+  const QString key = portableStyleKey();
+  const QString kept = mitcad::applicationStyleKey();
+  const QDialogButtonBox::StandardButtons standard =
+      QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::Apply | QDialogButtonBox::Close;
+  {
+    const std::unique_ptr<QStyle> icons(new ButtonIconsStyle(QStyleFactory::create(key)));
+    CHECK(icons->styleHint(QStyle::SH_DialogButtonBox_ButtonsHaveIcons) == 1);
+    const std::unique_ptr<mitcad::IconSizeStyle> wrapped(
+        new mitcad::IconSizeStyle(new ButtonIconsStyle(QStyleFactory::create(key))));
+    CHECK(wrapped->styleHint(QStyle::SH_DialogButtonBox_ButtonsHaveIcons) == 0);
+    // A box reads the hint from its own style as it makes its buttons.
+    QDialogButtonBox box;
+    box.setStyle(wrapped.get());
+    box.setStandardButtons(standard);
+    CHECK(box.buttons().size() == 4);
+    for (QAbstractButton* button : box.buttons()) {
+      CHECK(button->icon().isNull());
+    }
+  }
+  // The application's style as main.cpp wraps it: a dialog's button box and
+  // a message box made under it.
+  QApplication::setStyle(new mitcad::IconSizeStyle(new ButtonIconsStyle(QStyleFactory::create(key))));
+  {
+    QDialog dialog;
+    auto* box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    CHECK(box->button(QDialogButtonBox::Ok) != nullptr && box->button(QDialogButtonBox::Ok)->icon().isNull());
+    CHECK(box->button(QDialogButtonBox::Cancel) != nullptr &&
+          box->button(QDialogButtonBox::Cancel)->icon().isNull());
+    QMessageBox message(QMessageBox::Question, QStringLiteral("Question"), QStringLiteral("Go on?"),
+                        QMessageBox::Ok | QMessageBox::Cancel);
+    CHECK(message.button(QMessageBox::Ok) != nullptr && message.button(QMessageBox::Ok)->icon().isNull());
+    CHECK(message.button(QMessageBox::Cancel) != nullptr && message.button(QMessageBox::Cancel)->icon().isNull());
+  }
+  QApplication::setStyle(kept);
+}
+
 } // namespace
 
 int iconSizeStyleTests() {
   metricTests();
   styleTests();
   applicationTests();
+  dialogButtonTests();
   return failures;
 }
 MITCAD_UNIT_TEST(iconSizeStyleTests);

@@ -3443,6 +3443,23 @@ pub trait Kernel: Send {
             "splitting faces along curves on them",
         ))
     }
+
+    // Face sets: the edges a boundary of several faces is made of
+    // (mitcad#5629; `features/measured_parameter/boundary.rs`).
+
+    /// The faces the names find (every piece of each name), by their index
+    /// among the body's faces, each once, and every edge of the body that
+    /// lies on one of them at least ([`FaceSetEdge`]): the faces it lies
+    /// between, its end vertices, its length and whether it lies on the
+    /// outer wire of a face of the set. A name that finds no face is an
+    /// error. The body is not changed.
+    fn face_set_edges(
+        &self,
+        _shape: &Self::Shape,
+        _faces: &[FaceName],
+    ) -> Result<FaceSetEdges, KernelError> {
+        Err(KernelError::Unsupported("the boundary of a set of faces"))
+    }
 }
 
 /// What holds one end of a curve on a face (mitcad#4145,
@@ -5115,6 +5132,11 @@ pub struct FaceExtrudeSpec<'a, S> {
 /// `start(<key>)` and `end(<key>)`: with one side the face where it is and
 /// the far end, with two sides the ends of side one and of side two; a
 /// full turn has none.
+///
+/// With `target` (mitcad#5751) the face turns the positive way up to it,
+/// as [`RevolveSpec::target`] does for sketch regions: `angle1` is not
+/// used and there is no `angle2`; the far cap `end(<key>)` is where the
+/// turn meets the target.
 #[derive(Debug, Clone)]
 pub struct FaceRevolveSpec<'a, S> {
     pub feature: FeatureUid,
@@ -5126,6 +5148,8 @@ pub struct FaceRevolveSpec<'a, S> {
     pub axis: Axis,
     pub angle1: f64,
     pub angle2: Option<f64>,
+    /// Up to an object (mitcad#5751) instead of the angles.
+    pub target: Option<Target<S>>,
 }
 
 // Dogbones (mitcad#1011).
@@ -5906,4 +5930,31 @@ pub struct WrapBodySpec {
     pub away: Vec3,
     pub radius: f64,
     pub full_turn: bool,
+}
+
+// Face sets (mitcad#5629).
+/// One edge of a body as the boundary of a set of faces reads it
+/// ([`Kernel::face_set_edges`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FaceSetEdge {
+    /// The faces it lies between, by their index among the body's faces;
+    /// None where it has none (a free edge); the same face twice for a
+    /// seam.
+    pub faces: [Option<usize>; 2],
+    /// Its end vertices, by their index among the body's vertices; the
+    /// same one twice for a closed edge; None where it has none.
+    pub vertices: [Option<usize>; 2],
+    /// Its length (mm); 0 for a degenerate edge.
+    pub length: f64,
+    /// It lies on the outer wire of a face of the set (not on a hole of
+    /// that face).
+    pub outer_wire: bool,
+}
+
+/// What [`Kernel::face_set_edges`] gives: the set's faces by their index
+/// among the body's faces, each once, and the edges on them.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct FaceSetEdges {
+    pub faces: Vec<usize>,
+    pub edges: Vec<FaceSetEdge>,
 }

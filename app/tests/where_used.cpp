@@ -344,6 +344,28 @@ void dialogTests() {
   CHECK(s.queries > 0);
 }
 
+// mitcad#5683: a joint's `offset` is named Z Offset as Joint's panel names
+// it, beside X Offset and Y Offset; Joint Origin's, As-Built Joint's and
+// other features' Offset stays Offset.
+void jointOffsetTests() {
+  using mitcad::whereUsedRow;
+  const auto field = [](const char* owner, const char* type, const char* slot) {
+    return use("field", {{QStringLiteral("owner"), QLatin1String(owner)},
+                         {QStringLiteral("owner_type"), QLatin1String(type)},
+                         {QStringLiteral("field"), QString::fromLatin1(slot).replace(QLatin1Char('_'), QLatin1Char(' '))},
+                         {QStringLiteral("slot"), QLatin1String(slot)},
+                         {QStringLiteral("parameter"), QStringLiteral("d2")},
+                         {QStringLiteral("own"), true},
+                         {QStringLiteral("expression"), QStringLiteral("gap")}});
+  };
+  CHECK(whereUsedRow(field("Joint1", "joint", "offset")).use == QStringLiteral("Z Offset (d2)"));
+  CHECK(whereUsedRow(field("Joint1", "joint", "x_offset")).use == QStringLiteral("X Offset (d2)"));
+  CHECK(whereUsedRow(field("Joint1", "joint", "y_offset")).use == QStringLiteral("Y Offset (d2)"));
+  CHECK(whereUsedRow(field("JointOrigin1", "joint_origin", "offset")).use == QStringLiteral("Offset (d2)"));
+  CHECK(whereUsedRow(field("AsBuiltJoint1", "as_built_joint", "offset")).use == QStringLiteral("Offset (d2)"));
+  CHECK(whereUsedRow(field("Fillet1", "fillet", "offset")).use == QStringLiteral("Offset (d2)"));
+}
+
 int whereUsedTests() {
   rowTests();
   secondSideTests();
@@ -351,6 +373,7 @@ int whereUsedTests() {
   languageTests();
   parametersTests();
   dialogTests();
+  jointOffsetTests();
   return failures;
 }
 

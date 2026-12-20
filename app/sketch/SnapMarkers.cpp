@@ -58,6 +58,18 @@ const char* snapMarkerName(SnapMarker marker) {
     return "midpoint";
   case SnapMarker::Quadrant:
     return "quadrant";
+  case SnapMarker::Tangent:
+    return "tangent";
+  case SnapMarker::Perpendicular:
+    return "perpendicular";
+  case SnapMarker::Node:
+    return "node";
+  case SnapMarker::Insertion:
+    return "insertion";
+  case SnapMarker::Nearest:
+    return "nearest";
+  case SnapMarker::Parallel:
+    return "parallel";
   case SnapMarker::None:
     break;
   }
@@ -120,6 +132,43 @@ QPainterPath snapMarkerPath(SnapMarker marker, const QPointF& at) {
     path.closeSubpath();
     break;
   }
+  // The 2D drafting snaps' own (mitcad#4738), of the same scale.
+  case SnapMarker::Tangent:
+    // A circle under the line along its top.
+    path.addEllipse(c + QPointF(0.0, 2.0), r - 2.0, r - 2.0);
+    path.moveTo(c + QPointF(-r, -r + 2.0));
+    path.lineTo(c + QPointF(r, -r + 2.0));
+    break;
+  case SnapMarker::Perpendicular:
+    // A right angle with its corner's small square.
+    path.moveTo(c + QPointF(-r, -r));
+    path.lineTo(c + QPointF(-r, r));
+    path.lineTo(c + QPointF(r, r));
+    path.moveTo(c + QPointF(-r, 1.0));
+    path.lineTo(c + QPointF(-1.0, 1.0));
+    path.lineTo(c + QPointF(-1.0, r));
+    break;
+  case SnapMarker::Node:
+    path.addEllipse(c, r, r);
+    addCross(path, c, kSnapIntersectionHalf);
+    break;
+  case SnapMarker::Insertion:
+    addSquare(path, c + QPointF(-3.0, -3.0), r - 3.0);
+    addSquare(path, c + QPointF(3.0, 3.0), r - 3.0);
+    break;
+  case SnapMarker::Nearest: {
+    QPolygonF hourglass;
+    hourglass << c + QPointF(-r, -r) << c + QPointF(r, -r) << c + QPointF(-r, r) << c + QPointF(r, r);
+    path.addPolygon(hourglass);
+    path.closeSubpath();
+    break;
+  }
+  case SnapMarker::Parallel:
+    path.moveTo(c + QPointF(-r, r));
+    path.lineTo(c + QPointF(r - 6.0, -r));
+    path.moveTo(c + QPointF(-r + 6.0, r));
+    path.lineTo(c + QPointF(r, -r));
+    break;
   case SnapMarker::None:
     break;
   }

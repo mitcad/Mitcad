@@ -87,6 +87,9 @@ pub(crate) struct AddJoint {
     name: Option<String>,
     #[serde(default)]
     component: Option<String>,
+    /// Without a `name`: named after its kind (`Revolute1`, mitcad#5485).
+    #[serde(default)]
+    name_by_kind: bool,
 }
 
 /// The fields of `add_as_built_joint`.
@@ -201,6 +204,10 @@ pub(crate) struct AddMotionLink {
     name: Option<String>,
     #[serde(default)]
     component: Option<String>,
+    /// Without a `name`: named after its coupling (`RackPinion1`,
+    /// mitcad#5485).
+    #[serde(default)]
+    name_by_kind: bool,
 }
 
 /// The `motion_link_offset` query (mitcad#466): the offset that keeps a
@@ -424,6 +431,7 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                     start,
                     name,
                     component: c,
+                    name_by_kind,
                 } = *input;
                 let c = component(self, &c)?;
                 let def = JointDef {
@@ -444,7 +452,13 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                     position,
                     start,
                 };
-                self.add_feature_to(&FeatureDef::Joint(def), name.as_deref(), Some(c))?
+                let def = FeatureDef::Joint(def);
+                // Named after its kind when asked (mitcad#5485).
+                let name = match name {
+                    None if name_by_kind => self.kind_name(&def),
+                    name => name,
+                };
+                self.add_feature_to(&def, name.as_deref(), Some(c))?
             }
             JointCommand::AddAsBuiltJoint(input) => {
                 let AddAsBuiltJoint {
@@ -604,9 +618,15 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                     as_built,
                     name,
                     component: c,
+                    name_by_kind,
                 } = *input;
                 let c = component(self, &c)?;
                 let def = self.link_def(c, &a, &b, &mut coupling, reverse, offset)?;
+                // Named after its coupling when asked (mitcad#5485).
+                let name = match name {
+                    None if name_by_kind => self.kind_name(&FeatureDef::MotionLink(def.clone())),
+                    name => name,
+                };
                 let added = self.add_motion_link(&def, as_built, name.as_deref(), Some(c))?;
                 let mut result = json!({"uid": added.uid, "name": added.name,
                                         "parameters": added.parameters});
@@ -1480,6 +1500,7 @@ impl<K: Kernel> JointsLocal<K> for Document<K> {
                 "fixed"
             }
             GeomRef::Mount { .. } => "mount",
+            GeomRef::FeatureCurve(_) => "feature_curve",
         }
     }
 

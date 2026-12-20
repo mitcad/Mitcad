@@ -49,5 +49,9 @@ check time: 19
 # solids, not one"), its first pass took 147 s and the retry 110 s, the
 # item's time ran out and the design took 386 s against its check time of
 # 19 s, running its part out of time. The line goes when #37 builds with
-# its weight within the design's time (mitcad#5074).
-out of the test: item #37 comes in skipped after minutes of tries until mitcad#5074
+# its weight within the design's time (mitcad#5074). Since bundle-dev-1139
+# #37 builds with its weight in its first try (cli.f3d_tube_node_rounding),
+# but that try takes 39.6 s in the debug build, twice the design's check
+# time: the valleys' fills, their join and their join to the body, about
+# 13 s each.
+out of the test: item #37 builds with its weight but takes 40 s, twice the check time, until mitcad#5074

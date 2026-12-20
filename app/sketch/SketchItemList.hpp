@@ -167,7 +167,16 @@ private:
     QString kind; // the step's kind; empty for an item alone
     QString name; // what the tooltip names it
     QString icon;
+    // Its items' ids, every one the sketch has, in the step's order.
+    QStringList ids;
+    // Their rows, made with the cell for a step of at most kRowsAtOnce
+    // items; for a larger one empty, made by rowsOf when its hover list
+    // shows them (mitcad#5495: a drawing's step of 50192 items made each
+    // row's words at each entry into sketch mode).
     std::vector<ItemRow> items;
+    // Of a large step's items, those it changed that another step made
+    // (their rows say so), for rowsOf.
+    QStringList changed;
     NoticeLevel level = NoticeLevel::Hint;
     QString why;
     bool dimmed = false;
@@ -182,6 +191,12 @@ private:
   ItemRow dimensionRow(const DimensionData& dimension) const;
   // The row of an id of the sketch; false for one it lacks.
   bool itemRow(const QString& id, const QString& origin, ItemRow& row) const;
+  // Whether the sketch has `id`, and whether its row is dimmed (an
+  // inactive constraint or dimension), without the row's words
+  // (mitcad#5495).
+  bool hasItem(const QString& id, bool& dimmed) const;
+  // The cell's rows: its own, or made now from its ids for a large step.
+  std::vector<ItemRow> rowsOf(const Cell& cell) const;
   // The tool's name and icon for a step of `kind` made of `items`.
   void describeStep(const QString& kind, Cell& cell) const;
   // The level a row is marked with: an error for a conflict, a warning
@@ -216,7 +231,9 @@ private:
 
   // The hover list.
   void showHoverList(const QString& key, const QRect& cellRect);
-  void fillHoverList(const Cell& cell);
+  // Its rows (rowsOf) in the hover list; returns them, empty without the
+  // list.
+  std::vector<ItemRow> fillHoverList(const Cell& cell);
   void placeHoverList(const QRect& cellRect);
   void hideHoverList();
   void hideHoverListLater();

@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: MIT
+# The drawing panel without a sideways scroll bar (mitcad#5543) on
+# drafting-panel-5543.json: Drawing1 with 40 layers of long names (the 7th
+# frozen) and, in its model space, three lines and a circle. On its Model
+# tab, nothing selected:
+#   1. At the panel's first width, 280 px: no list shows a sideways scroll
+#      bar; the compact layer list's cells and the layer tools are there,
+#      every tool within the panel's width; Quick Select and Select
+#      Objects side by side at the left of their row, not spread across
+#      it; the current-layer choice makes a long-named layer current.
+#   2. New Entities: Color Red, Line Weight 0.35 mm and Text Height 5 set,
+#      each one undo step of drafting_set_variables (a new entity taking
+#      them is the model test's, drafting_panel_defaults_5543_tests.rs).
+#   3. The panel dragged to its least width, 230 px: still no sideways
+#      scroll bar; the eleven layer tools wrap onto a second line, each
+#      within the panel's width. Dragged to 420 px they are one line (they
+#      wrap only where they do not fit), then back to 230 px.
+#   4. Everything picked by a window (four entities, two types): the
+#      Properties header's type filter narrows it to the three lines;
+#      Quick Select and Select Objects start the command line's commands,
+#      Select picking everything again.
+# Windows' session 0 paints a widget only when it is grabbed: the drawing
+# area is painted by a screenshot (screenshot-widget) before it is
+# clicked. The Model tab shows the extents and 5 % round them: every click
+# and drag is there.
+# Run by tools/ui-windows-drafting-panel-5543-test.ps1 (Windows),
+# tools/ui-drafting-panel-5543-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-panel-5543-test.sh (macOS).
+set-setting drawings/panelWidth 280
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Drafting view origin '
+wait-log '^Drafting defaults: '
+# Windows' session 0 desktop is 768 px high: the panel's page shows 433 px
+# of its 930 and the list is below them, out of sight until revealed.
+reveal-widget draftLayerList
+wait-log '^Drawing panel draftLayerList width '
+wait-idle
+
+# 1. At 280 px: the compact list, its tools, no sideways scroll bar.
+wait-log '^Drawing panel width 280$'
+wait-log '^Drawing panel draftLayerList sideways scroll bar none$'
+wait-log '^Drawing panel draftLayerList cell Architecture-Exterior-Wall-Insulation-Layer-01/frozen at '
+wait-log '^Drawing panel draftLayerList cell 0/current at '
+reveal-widget draftQuickSelect
+wait-log '^Drawing panel draftQuickSelect at '
+# Quick Select and Select Objects packed to the left, a button's width
+# apart, not spread across the panel's 280 px.
+capture quickX '^Drawing panel draftQuickSelect at (-?[0-9]+),'
+capture selectX '^Drawing panel draftSelectObjects at (-?[0-9]+),'
+expect-less ${quickX} ${selectX}
+expect-near ${selectX} ${quickX} 0 40
+# The New Entities rows above them: the layer tools scrolled into sight.
+reveal-widget draftLayerTools
+wait-log '^Drawing panel draftLayerNew at '
+wait-log '^Drawing panel draftLayerProperties at '
+wait-log '^Drawing panel draftLayerPrevious at '
+wait-log '^Drawing panel draftLayerTools icon lines [0-9]+, all within its width$'
+look-picture panel-5543-model-280
+mark
+reveal-widget draftCurrentLayer
+qt-choice draftCurrentLayer Architecture-Exterior-Wall-Insulation-Layer-12
+wait-log '^Drawing command: (?=.*"cmd":"drafting_current_layer")(?=.*"layer":"Architecture-Exterior-Wall-Insulation-Layer-12")'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'current' '^Architecture-Exterior-Wall-Insulation-Layer-12$'
+expect-no-log '^Drawing command refused'
+expect-widget-property draftCurrentLayer currentText Architecture-Exterior-Wall-Insulation-Layer-12
+
+# 2. New Entities: each row sets the drawing's variable, one step each.
+mark
+reveal-widget draftDefaultColor
+qt-choice draftDefaultColor Red
+wait-log '^Drawing command: (?=.*"cmd":"drafting_set_variables")(?=.*"CECOLOR":"1")'
+wait-log '^Drafting defaults: (?=.*"CECOLOR":"Red")'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Set CECOLOR of Drawing1$'
+mark
+reveal-widget draftDefaultLineweight
+qt-choice draftDefaultLineweight '0.35 mm'
+wait-log '^Drawing command: (?=.*"cmd":"drafting_set_variables")(?=.*"CELWEIGHT":"0.35 mm")'
+wait-log '^Drafting defaults: (?=.*"CELWEIGHT":"0.35 mm")'
+wait-idle
+mark
+reveal-widget draftDefaultTextHeight
+qt-type-now draftDefaultTextHeight '5'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"drafting_set_variables")(?=.*"TEXTSIZE":"5")'
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'variables.TEXTSIZE' '^5([.]0+)?$'
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'variables.CECOLOR' '^Red$'
+expect-no-log '^Drawing command refused'
+look-picture panel-5543-new-entities
+
+# 3. At 230 px, the panel's least width: still no sideways scroll bar.
+mark
+drag-from '^Drawing panel edge at ' 120 0
+wait-log '^Drawing panel width 230 remembered$'
+# The page was scrolled to New Entities' rows: the list into sight.
+reveal-widget draftLayerList
+wait-log '^Drawing panel draftLayerList sideways scroll bar none$'
+wait-log '^Drawing panel draftLayerList cell Architecture-Exterior-Wall-Insulation-Layer-01/locked at '
+reveal-widget draftLayerTools
+wait-log '^Drawing panel draftLayerPrevious at '
+wait-log '^Drawing panel draftLayerTools icon lines [2-9], all within its width$'
+wait-idle
+look-picture panel-5543-model-230
+# Wide enough for all eleven: one line, not six to a row (the owner's
+# report on the drafting test build, mitcad#5543).
+mark
+drag-from '^Drawing panel edge at ' -190 0
+wait-log '^Drawing panel width 4[0-9]{2} remembered$'
+reveal-widget draftLayerTools
+wait-log '^Drawing panel draftLayerTools icon lines 1, all within its width$'
+wait-idle
+look-picture panel-5543-model-420
+mark
+drag-from '^Drawing panel edge at ' 250 0
+wait-log '^Drawing panel width 230 remembered$'
+wait-idle
+
+# 4. Everything picked by a window: the type filter narrows it to the
+#    lines; Quick Select and Select Objects.
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/panel-5543-whole.png'
+wait-idle
+mark
+drafting-drag 8 9.5 87 30.5
+wait-log '^Drafting selection: 4 selected by window'
+wait-log '^Drafting properties: (?=.*"count":4)(?=.*"name":"Line")(?=.*"name":"Circle")'
+wait-log '^Drawing panel draftPropertiesHeader at '
+wait-idle
+look-picture panel-5543-selection-header
+mark
+reveal-widget draftPropertiesType
+qt-choice draftPropertiesType 'Line (3)'
+wait-log '^Drawing command: (?=.*"cmd":"drafting_select")(?=.*"how":"filter")(?=.*"type":"LINE")'
+wait-log '^Drafting properties: (?=.*"count":3)(?=.*"type":"LINE")'
+wait-idle
+expect-model-text '{"query":"drafting_properties","drawing":"D1","selected":true}' 'count' '^3$'
+expect-no-log '^Drawing command refused'
+mark
+click-logged '^Drawing panel draftQuickSelect at '
+wait-log '^Drafting command from the toolbar: qselect$'
+wait-idle
+key Escape
+wait-idle
+mark
+reveal-widget draftPropertiesHeader
+click-logged '^Drawing panel draftSelectObjects at '
+wait-log '^Drafting command from the toolbar: select$'
+wait-idle
+type all
+key Return
+wait-idle
+key Return
+wait-idle
+expect-model-text '{"query":"drafting_properties","drawing":"D1","selected":true}' 'count' '^4$'
+expect-never '^Drawing panel [A-Za-z]+ sideways scroll bar shown'
+expect-never '^Drawing panel draftLayerTools icon lines [0-9]+, cut'
+expect-never 'TestDriver: FAIL'

@@ -63,6 +63,7 @@
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
 
+#include "mitcad/io/apex_mesh.hpp"
 #include "render/GrainProjection.hpp"
 #include "view/MeshShading.hpp"
 #include "view/ViewEdges.hpp"
@@ -271,6 +272,10 @@ private:
       const gp_Trsf& trsf = location.Transformation();
       const bool mirrored = trsf.VectorialPart().Determinant() < 0.0;
       const bool reversed = face.Orientation() == TopAbs_REVERSED;
+      // A node at an apex with the surface's normal beside it, as the
+      // bodies' presentations (io/apex_mesh.hpp, mitcad#5624); the rest as
+      // OCCT computes them.
+      io::set_apex_normals(face, mesh);
       StdPrs_ToolTriangulatedShape::ComputeNormals(face, mesh);
       const auto nodeAt = [&](int i) {
         gp_Pnt p = mesh->Node(i);

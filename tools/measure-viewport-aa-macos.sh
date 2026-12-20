@@ -70,14 +70,14 @@ for mode in msaa4 msaa2 off ray-aa; do
     ui_log_tail
     exit 1
   fi
-  if [ "$(grep -c 'TestDriver:.*view-pointer move' "$UI_LOG_FILE")" -ne 90 ]; then
+  if [ "$(grep -cE 'TestDriver: line [0-9]+: .*view-pointer move' "$UI_LOG_FILE")" -ne 90 ]; then
     echo "FAIL: $mode did not complete all 30 warmup and 60 measured moves" >&2
     exit 1
   fi
   # Keep raw ordered logs. Frame and swap durations cover different scopes;
   # no presentation-rate or genuine raster FXAA claim is inferred here.
-  awk '/TestDriver:.*set AA_PHASE measured/ { measured=1; next }
-       /TestDriver:.*set AA_PHASE finished/ { measured=0 }
+  awk '/TestDriver: line [0-9]+: .*set AA_PHASE measured/ { measured=1; next }
+       /TestDriver: line [0-9]+: .*set AA_PHASE finished/ { measured=0 }
        measured && /^Timing frame: / { print "paint", $3 }
        measured && /^Timing frame swap: / { print "swap", $4 }' \
       "$UI_LOG_FILE" > "$UI_OUT/$mode.samples"

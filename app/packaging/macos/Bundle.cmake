@@ -173,6 +173,9 @@ install(FILES "${PROJECT_SOURCE_DIR}/third_party/material-properties/NOTICE"
 # SolidCraft's format upgrade steps, adapted for the .solidcraft import (third_party/solidcraft).
 install(FILES "${PROJECT_SOURCE_DIR}/third_party/solidcraft/LICENSE-MIT"
   DESTINATION "${MITCAD_LICENSES_DIR}" RENAME SolidCraft-MIT.txt)
+# CADCraft's drafting store, adapted for the drawings' 2D drafting (third_party/cadcraft, mitcad#4734).
+install(FILES "${PROJECT_SOURCE_DIR}/third_party/cadcraft/LICENSE-MIT"
+  DESTINATION "${MITCAD_LICENSES_DIR}" RENAME CADCraft-MIT.txt)
 # QtKeychain, linked statically (cmake/Keychain.cmake).
 install(FILES "${MITCAD_QTKEYCHAIN_LICENSE}"
   DESTINATION "${MITCAD_LICENSES_DIR}" RENAME QtKeychain-BSD-3-Clause.txt)
@@ -337,6 +340,9 @@ QtKeychain ${MITCAD_QTKEYCHAIN_VERSION} (https://github.com/frankosterfeld/qtkey
 SolidCraft (https://github.com/tangency-labs/solidcraft), the design file format's upgrade
   steps adapted for the .solidcraft import: MIT or Apache-2.0, used under MIT, Copyright
   (c) 2026 SolidCraft contributors (SolidCraft-MIT.txt).
+CADCraft (https://github.com/storytold/cadcraft), its drafting store adapted for the drawings'
+  2D drafting: MIT or Apache-2.0, used under MIT, Copyright (c) 2026 ArtCraft Team and the
+  CADCraft contributors (CADCraft-MIT.txt).
 ${MITCAD_RENDER_THIRD_PARTY_NOTES}The vcpkg ports that make the libraries above (licence text per port):
 ${MITCAD_THIRD_PARTY_NOTES}
 The Rust crates in MitCad's core are under MIT, Apache-2.0 and similar licences

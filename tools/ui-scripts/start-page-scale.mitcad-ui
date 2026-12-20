@@ -33,7 +33,12 @@ mark
 window-repaint
 wait-log '^Paint check after a repaint of the whole window: ' 30
 
-# 2. open-a's card: the design and its view.
+# 2. open-a's card: the design and its view. The cards scrolled into sight
+# first: at 150 % on a 1024 x 768 screen (the Windows VM, a window of
+# 683 x 481) the page scrolls and open-a's card was below it, so the click
+# went to its place of an earlier layout (0.94.0-rc5).
+reveal-widget startPageCardsArea
+wait-idle
 sleep 300
 mark
 click-logged '^Start page card open-a\.mitcad at '
@@ -62,6 +67,13 @@ mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$' 10
 wait-log '^Start page geometry: ' 10
+# The page keeps its scroll: at 150 % on the 1024 x 768 screen the cards
+# revealed in step 2 leave the quick actions above the page's top, and an
+# action out of sight logs no place (0.94.0-rc6). New Design scrolled into
+# sight; where it is in sight already nothing moves and its place is logged
+# since the mark.
+wait-idle
+reveal-widget startPageAction_file.new_design
 wait-log '^Start page action (New Design|Neue Konstruktion) at ' 10
 wait-idle
 sleep 300
@@ -78,6 +90,9 @@ sleep 500
 mark
 window-repaint
 wait-log '^Paint check after a repaint of the whole window: ' 30
+wait-idle
+# The smaller window may scroll New Design out of sight again.
+reveal-widget startPageAction_file.new_design
 wait-idle
 sleep 300
 mark

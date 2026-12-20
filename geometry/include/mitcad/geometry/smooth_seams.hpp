@@ -86,7 +86,8 @@ bool different_analytic_surfaces(const TopoDS_Face& first, const TopoDS_Face& se
 // `named`, when given, is the Shape whose occt() `shape` is (its face
 // names); null for a shape of the view's own (a highlight's faces), which
 // is judged by its seams and surfaces only. Free edges and edges of three
-// or more faces are never in it.
+// or more faces are never in it. The edges are judged on all cores, each
+// on its own (mitcad#5649), and listed in TopExp order.
 ShapeMap smooth_seams(const TopoDS_Shape& shape, const Shape* named = nullptr);
 
 // A surface number for each face of `shape`, by face index (mitcad#2148,

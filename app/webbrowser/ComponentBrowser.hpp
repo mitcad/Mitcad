@@ -47,9 +47,17 @@ public:
   // that waits for the open command, comes in when it closes, or is
   // dropped with the design.
   Q_INVOKABLE void showHostNote(const QString& note, bool warning);
+  // For the tests (TestDriver's invoke-widget, mitcad#5745): logs what the
+  // browser's loop did since the last such line (`Component browser loop:
+  // <n> work call(s) in <ms> ms (…)`, cef::loopReport) and counts afresh.
+  Q_INVOKABLE void logLoop();
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
+  // The browser's loop reported as the window opens and closes (mitcad#5745,
+  // cef::browserShown).
+  void showEvent(QShowEvent* event) override;
+  void hideEvent(QHideEvent* event) override;
 
 private:
   // The clickLink under way asked again a moment later (mitcad#3423).

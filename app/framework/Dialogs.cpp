@@ -452,6 +452,77 @@ QString dialogSaveDxf(QWidget* parent, const QString& title, const QString& sugg
   return path;
 }
 
+namespace {
+// The DXF versions a drawing's 2D drafting is written in by choice
+// (mitcad#5131), newest first: $ACADVER, drafting_export_dxf's name, and
+// the name in a file type.
+struct DxfVersionRow {
+  const char* code;
+  const char* name;
+  const char* label;
+};
+constexpr DxfVersionRow kDxfVersions[] = {
+    {"AC1032", "r2018", "R2018"}, {"AC1027", "r2013", "R2013"}, {"AC1024", "r2010", "R2010"},
+    {"AC1021", "r2007", "R2007"}, {"AC1018", "r2004", "R2004"}, {"AC1015", "r2000", "R2000"},
+};
+// The DXF writer's version for a drawing without one (NEW_VERSION).
+constexpr char kNewDxfVersion[] = "AC1027";
+} // namespace
+
+QString dxfVersionLabel(const QString& code) {
+  for (const DxfVersionRow& row : kDxfVersions) {
+    if (code == QLatin1String(row.code)) {
+      return QLatin1String(row.label);
+    }
+  }
+  // Older versions a drawing may have been read in, written as they are.
+  if (code == QLatin1String("AC1014")) {
+    return QStringLiteral("R14");
+  }
+  if (code == QLatin1String("AC1012")) {
+    return QStringLiteral("R13");
+  }
+  if (code == QLatin1String("AC1009")) {
+    return QStringLiteral("R12");
+  }
+  return code;
+}
+
+QString dxfVersionName(const QString& code) {
+  for (const DxfVersionRow& row : kDxfVersions) {
+    if (code == QLatin1String(row.code)) {
+      return QLatin1String(row.name);
+    }
+  }
+  return {};
+}
+
+QString dialogSaveDxfVersion(QWidget* parent, const QString& title, const QString& suggested, QString& version) {
+  QStringList codes{version.isEmpty() ? QString::fromLatin1(kNewDxfVersion) : version};
+  for (const DxfVersionRow& row : kDxfVersions) {
+    const QString code = QLatin1String(row.code);
+    if (!codes.contains(code)) {
+      codes << code;
+    }
+  }
+  QStringList filters;
+  QStringList labels;
+  for (const QString& code : std::as_const(codes)) {
+    labels << dxfVersionLabel(code);
+    filters << QObject::tr("DXF %1 (*.dxf)").arg(labels.last());
+  }
+  QString chosen = filters.first();
+  const QString path = dialogSaveFileName(parent, title, suggested, filters.join(QStringLiteral(";;")), &chosen);
+  if (path.isEmpty()) {
+    return path;
+  }
+  const qsizetype at = filters.indexOf(chosen);
+  version = codes.at(at < 0 ? 0 : at);
+  qDebug().noquote() << QStringLiteral("%1 dialog: version %2 (%3)")
+                            .arg(title, dxfVersionLabel(version), labels.join(QStringLiteral(" | ")));
+  return path;
+}
+
 QString dialogChooseFile(QWidget* parent, const QString& title, const QString& directory, const QString& filter,
                          const QString& acceptLabel, const QString& rejectLabel) {
   QFileDialog dialog(parent, title, directory, filter);

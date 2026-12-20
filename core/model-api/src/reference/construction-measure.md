@@ -28,6 +28,13 @@ Each command, query and feature type of this topic has one entry here:
 {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 10}}
 ```
 
+An axis where two planes meet, here the origin planes XY and XZ (the X
+axis):
+
+```json
+{"type": "construction_axis", "definition": {"type": "two_planes", "plane1": "xy", "plane2": "xz"}}
+```
+
 Named `Plane1`, `Axis1`, `Point1`; they make no bodies. Their result is a
 datum, which follows parameter edits and is cached like a body. The
 `preview` of a construction feature adds its `datum` (the `datum` query's
@@ -58,6 +65,7 @@ pass each other) fail the feature with a message.
 | axis | `two_planes` | `plane1`, `plane2` | their intersection, along n1 × n2 |
 | axis | `two_points` | `point1`, `point2` | from the first to the second |
 | axis | `edge` | `edge` (a line) | along the edge |
+| axis | `parallel_through_point` | `line` (an origin or construction axis, a straight edge, a sketch line, a fixed axis), `point` | through the point, along the line's direction; a point on the line gives the same axis as `edge` |
 | axis | `fixed` | `origin`, `direction` | a non-parametric axis |
 | point | `point` | `point` | a vertex or another point |
 | point | `two_edges` | `line1`, `line2` | where the lines (extended) meet |
@@ -630,22 +638,31 @@ Align and exports. It is named `CoordinateSystem1`, `CoordinateSystem2`,
 
 | Field | Takes | Default |
 |---|---|---|
-| `origin` | a point ([geometric references](#construction_plane-construction_axis-construction_point)): a vertex, a construction point, the origin point, a sketch point, a circular edge (its center) or a straight one (its middle) | required |
-| `z_axis` | a direction: an edge (straight, or a circle's axis), an origin or construction axis, a sketch line, a plane's normal (an origin or construction plane, a planar face, another coordinate system: its Z), a cylinder's, cone's or torus's axis | the component's Z |
+| `origin` | a point ([geometric references](#construction_plane-construction_axis-construction_point)): a vertex, a construction point, the origin point, a sketch point, a circular edge (its center) or a straight one (its middle), a circle or an arc of a 2D or 3D sketch (its center) | required |
+| `z_axis` | a direction: an edge (straight, or a circle's axis), an origin or construction axis, a sketch line, a circle or an arc of a 2D or 3D sketch (its axis), a curve feature's straight curve (`{"feature": "F4"}`, [References to geometry](core.md#references-to-geometry)), a plane's normal (an origin or construction plane, a planar face, another coordinate system: its Z), a cylinder's, cone's or torus's axis, or a point (a vertex, a construction point, the origin point, a sketch point, a fixed point: the direction from `origin` to it) | the component's Z |
 | `x_axis` | a direction as `z_axis`, turned square to Z (projected onto the plane normal to it) | the component's X so turned (its Y when X is along Z) |
-| `flip_z`, `flip_x` | turn that axis round; Y follows (the frame stays right-handed) | false |
+| `y_axis` | a direction as `z_axis`, given instead of `z_axis` or `x_axis`: with `x_axis` and without `z_axis`, Y is turned square to X and Z follows as X × Y; with `z_axis` (or the component's Z) and without `x_axis`, Y is turned square to Z and X follows as Y × Z | none |
+| `flip_z`, `flip_x`, `flip_y` | turn that axis round and the axis that follows with it (Y with Z and X, Z with X and Y, X with Z and Y), so the frame stays right-handed | false |
 | `offset` | along Z, mm (a value or expression) | 0 |
 | `angle` | about Z (turns X and Y), after the flips | 0 |
 
+```json
+{"type": "coordinate_system", "origin": "F1", "x_axis": "F2", "y_axis": {"feature": "F5"}}
+```
+
 - **Directions.** A straight edge points away from the origin: from its
   end nearer the origin to the other one, so that edges picked at a
-  corner run into the body. Any other reference keeps its own direction
-  (a face's outward normal, an axis's direction, a circle's axis).
+  corner run into the body. A point gives the direction from the origin
+  to it. Any other reference keeps its own direction (a face's outward
+  normal, an axis's direction, a circle's axis, a curve from its start to
+  its end).
 - **Its datum** is a plane with the frame (as a joint origin's): the
   `datum` and `datums` queries give `type` `plane`, `origin`, `x_axis`,
   `y_axis` and `normal` (Z). So everything that takes a plane with its
   frame takes it: a sketch on it (`sketch.create` with `"plane": "F5"`:
-  the sketch's x and y along the frame's X and Y), a joint's or joint
+  the sketch's x and y along the frame's X and Y, also with `upright`, and
+  its YZ and XZ planes as own frames: [An upright sketch
+  frame](sketch-geometry.md#an-upright-sketch-frame)), a joint's or joint
   origin's geometry (the frame itself), Align's plane, and another
   coordinate system's `z_axis` (its Z).
 - It follows its references through the timeline (topological names as
@@ -656,12 +673,22 @@ Align and exports. It is named `CoordinateSystem1`, `CoordinateSystem2`,
   (`set_feature_visible`; View › Show's construction hides it with the
   rest), and its datum is not kept in the result store. It has no path
   limits and no `drawn` extent.
-- **Refusals**: a point, a vertex or a body for an axis (`origin is a
-  point, which gives no direction for an axis`; `… is not an axis, an
-  edge or a face with an axis`); something not a point for the origin;
-  the same reference for both axes (`… is selected twice`). Evaluation
-  fails for an X axis along Z (`the X axis is along the Z axis: pick an X
-  axis across it`) and for a face neither planar nor round about an axis.
+- **Refusals**: a body for an axis (`… is not an axis, an edge or a face
+  with an axis`); something not a point for the origin; the same
+  reference for two axes (`… is selected twice`); all three axes (`a
+  frame takes two of its Z, X and Y axes: leave one of them out`); a flip
+  of the axis that follows (`Z follows from the X and Y axes: flip X or Y
+  instead`, and the same for Y and X); a feature that makes no curve as
+  `{"feature"}`. Evaluation fails for an X axis along Z (`the X axis is
+  along the Z axis: pick an X axis across it`), a Y axis along X or Z,
+  a point at the origin as an axis (`the vertex is at the frame's origin:
+  it gives no direction, pick a point away from it`), a curve that is not
+  one straight line, and a face neither planar nor round about an axis.
+- Tests: `core/model-tests/features-construction/src/coordinate_system_tests.rs`,
+  `core/model-tests/features-curves/src/frame_picks_5478_tests.rs`
+  (curve features, points, sketch circles and the Y axis), the ctest
+  `cli.frame_picks` (the same with the geometry kernel, a circular edge's
+  frame, and the reporter's design when it is there).
 - Move/Copy takes a coordinate system whole as a frame to move from or
   to ([Coordinate System to Coordinate System; moved feature
   curves](solid-features.md#coordinate-system-to-coordinate-system)).
@@ -740,11 +767,33 @@ adds it (app/COMMANDS.md, "Make Parameter from Measure").
   round edge or face), and between `picks` and `second`: `distance`
   (across two parallel planes, planar faces or construction planes;
   between anything else the closest distance, as Measure's main
-  Distance), `minimum_distance` and `angle` (of two planes' normals, 0 to
+  Distance), `minimum_distance`, `angle` (of two planes' normals, 0 to
   π; of two lines or axes, or a line and a plane, the acute one; kept in
-  radians as every angle of the model, shown in the angle unit).
+  radians as every angle of the model, shown in the angle unit), and
+  Measure's Main Distance's other two ([Measure with
+  axes](#measure-with-axes)): `axis_distance` (an axis on one side at
+  least: a cylindrical, conical or toroidal face, a circle or an arc, a
+  construction or origin axis; its distance from the other side's axis,
+  straight edge, point or parallel plane, the `measure` query's
+  `axis_distance`) and `maximum_distance` (two cylindrical faces or
+  circular edges with parallel axes: their farthest points across the
+  axes, the query's `max_distance`, only where both points lie on the
+  picks). Of one face or several (Measure's rows of Selection 1's
+  faces): `boundary_length` (their boundary: the edges that
+  bound one face of the picks alone, an edge two picked faces share, a
+  bend's tangent line between them and a seam left out), `outer_boundary`
+  (its outer loop: the longest of the loops on the faces' outer wires)
+  and `inner_boundary` (the other loops, the holes', added); faces of
+  several bodies or placements each body placement's boundary, added. Of
+  one sheet-metal body ([A sheet body's Flat Pattern
+  boundary](#a-sheet-bodys-flat-pattern-boundary)): `flat_total`,
+  `flat_outer` and `flat_inner`, its Flat Pattern's boundary length, outer
+  and inner, the `measure` query's `boundary_length`,
+  `outer_boundary_length` and `inner_boundary_length`. Every one of these
+  is a length.
 - **`picks`** (Measure's Selection 1) and **`second`** (Selection 2, only
-  for `distance`, `minimum_distance` and `angle`): each `{"geometry",
+  for `distance`, `minimum_distance`, `angle`, `axis_distance` and
+  `maximum_distance`): each `{"geometry",
   "occurrence"}`, the geometry a face, an edge, a vertex, a body, a
   construction plane, axis or point or an origin datum ([References to
   geometry](core.md#references-to-geometry)), the occurrence path from the
@@ -753,14 +802,33 @@ adds it (app/COMMANDS.md, "Make Parameter from Measure").
   sketch curve or point, a fixed plane or a mount frame is refused, so is
   a pick twice, a second pick where the value takes none, and several
   picks for a value of one pick (`length`, `area`, `volume`, `diameter`,
-  `radius`).
+  `radius`, the `flat_` ones); a pick other than a face for a boundary of
+  faces (`the body has no boundary length: pick faces`), and other than a
+  body for a Flat Pattern's (`the face has no Flat Pattern outer boundary
+  length: pick a sheet-metal body`).
 - **Measuring.** As the `measure` query measures (the kernel's `measure`
   and `measure_between`): a pick's sizes on its body's own shape when a
   rigid motion places it, two picks in one frame. A face or edge a sketch
-  change renamed is found as other features find theirs. A pick whose
+  change renamed is found as other features find theirs. The axis
+  distance and the maximum distance are worked out as the `measure` query
+  works them out (`mitcad_model::measure_axes`: the same axes, points and
+  checks), each pick placed in the feature's coordinates. A pick whose
   body is gone, or that does not give the value (`the face has no
-  length`), fails the feature; the parameter keeps its last value and the
-  features that use it keep using that value, as a bound length's.
+  length`; `the picks have no axis distance: …`, `the picks have no
+  maximum distance: …`), fails the feature; the parameter keeps its last
+  value and the features that use it keep using that value, as a bound
+  length's. A boundary of faces is worked out from the kernel's
+  `face_set_edges` (the faces' edges, the faces each lies between, its
+  vertices, its length and whether it lies on a face's outer wire), the
+  edges joined into loops where they share a vertex, as Measure's rows
+  work it out. A Flat Pattern's boundary is the body's sheet at this point
+  of the timeline developed with the settings a new Flat Pattern item
+  gets (the blank's sizes are the same with any fixed panel, x axis or
+  side), its loops measured as the Flat Pattern DXF cuts them; a body that
+  is no sheet there (`the body is not a sheet-metal body at this point of
+  the timeline: …`) or whose Flat Pattern cannot be developed (`the Flat
+  Pattern of the body cannot be developed: <the Flat Pattern's reason>`)
+  fails the feature and the parameter keeps its last value.
 - **Order.** The value is known only after the feature: a feature before
   it that uses the name, directly or through other parameters'
   expressions, is refused with the parameter, the feature and the user
@@ -787,11 +855,28 @@ length driving a later Extrude and following the box, a gone pick, Undo,
 the order refusal, the distance across parallel faces, the refusals;
 `measured_parameter_4787_tests.rs`: with a sub-component active, its own
 box's total length and a held component's edge through that occurrence,
-holding and following their boxes, and paths from the root failing),
+holding and following their boxes, and paths from the root failing;
+`measured_parameter_5597_tests.rs`: two holes' walls, their axis and
+maximum distances as the `measure` query gives them, following the second
+hole moved, a half wall and planes without them;
+`measured_parameter_5629_tests.rs`: two faces of a box, their boundary,
+outer and inner following the box, the faces gone, a sheet plate's Flat
+Pattern boundary following its width, a body that is no sheet, the
+refusals; the boundary's rules in
+`core/model/src/features/measured_parameter/boundary_tests.rs`),
 `cli.measured_parameter` (`tools/cli/tests/measured_parameter.json`, real
 kernel: a block's 8 edges, the Extrude following its sketch, an area, a
-volume, an angle, a distance, the suppressed block) and the UI test
-`ui-measured-parameter` (Make Parameter… in Measure's panel).
+volume, an angle, a distance, the suppressed block; a plate's two holes'
+axis, maximum and minimum distances following the second hole moved),
+`cli.measured_parameter_boundary`
+(`tools/cli/tests/measured_parameter_boundary.json`, real kernel: a
+bracket's Flat Pattern outer, inner and total following the plate's
+width; a box's top and side with a hole, their boundary, outer and inner
+following the box, the box suppressed; a body that is no sheet) and the
+UI tests `ui-measured-parameter` (Make Parameter… in Measure's panel),
+`ui-measure-main-distance` (the Axis and Maximum distance rows) and
+`ui-measure-face-set-parameter` (the Flat Pattern's Outer and five
+tangent faces' Boundary length, Total area and Inner).
 
 ## Construction sets
 
@@ -1012,7 +1097,7 @@ gives a datum's shape for display: a square face, an edge or a vertex
 
 | Query | Fields | Result |
 |---|---|---|
-| `measure` | `a`, `b` (optional) selections ([Selections by names and as entities](#selections-by-names-and-as-entities)); `a_at`, `b_at` (optional, where a click hit each pick, [Where a pick was clicked](#where-a-pick-was-clicked)); `face_range` (optional, two faces, [Bounded face separation](#bounded-face-separation)); `explode` (optional, [Measure in an exploded view](#measure-in-an-exploded-view)) | `a`, `b`: `kind` and `volume`, `area`, `length`, `point`, `circle` {`center`, `axis`, `radius`, `sweep`}, `axis` {`origin`, `direction`} ([Measure with axes](#measure-with-axes)), `plane` {`origin`, `normal`} of a planar face or a datum plane (the middle of the face on its plane, the normal out of the material), a face's `boundary_length`, `outer_boundary_length`, `inner_boundary_length` ([Boundary lengths of a face](#boundary-lengths-of-a-face)), a sheet body's `flat_pattern` ([A sheet body's Flat Pattern boundary](#a-sheet-bodys-flat-pattern-boundary)), a toroidal face's `torus` ([A toroidal face's ring](#a-toroidal-faces-ring)), `occurrence` (the path resolved, by ids, for a selection that gave one), `at` (for a pick with a click) as they apply; with `b` also `between`: `main` (`"offset"` or `"distance"`), `main_points` (the main dimension's two endpoints), `distance` (the finite shapes' minimum), `on_a`, `on_b`, `inside`, `angle` (null unless both have a normal, a direction or an axis), `offset` (only for two parallel planes, [Measure in the design](#measure-in-the-design)), `axis_distance`, `axis_points`, `center_distance` ([Measure with axes](#measure-with-axes)), `maximum_distance` (with `face_range`) |
+| `measure` | `a`, `b` (optional) selections ([Selections by names and as entities](#selections-by-names-and-as-entities)); `a_at`, `b_at` (optional, where a click hit each pick, [Where a pick was clicked](#where-a-pick-was-clicked)); `face_range` (optional, two faces, [Bounded face separation](#bounded-face-separation)); `explode` (optional, [Measure in an exploded view](#measure-in-an-exploded-view)) | `a`, `b`: `kind` and `volume`, `area`, `length`, `point`, `circle` {`center`, `axis`, `radius`, `sweep`}, `axis` {`origin`, `direction`} ([Measure with axes](#measure-with-axes)), `plane` {`origin`, `normal`} of a planar face or a datum plane (the middle of the face on its plane, the normal out of the material), a face's `boundary_length`, `outer_boundary_length`, `inner_boundary_length` ([Boundary lengths of a face](#boundary-lengths-of-a-face)), a sheet body's `flat_pattern` ([A sheet body's Flat Pattern boundary](#a-sheet-bodys-flat-pattern-boundary)), a toroidal face's `torus` ([A toroidal face's ring](#a-toroidal-faces-ring)), `occurrence` (the path resolved, by ids, for a selection that gave one), `at` (for a pick with a click) as they apply; with `b` also `between`: `main` (`"offset"` or `"distance"`), `main_points` (the main dimension's two endpoints), `distance` (the finite shapes' minimum), `on_a`, `on_b`, `inside`, `angle` (null unless both have a normal, a direction or an axis), `offset` (only for two parallel planes, [Measure in the design](#measure-in-the-design)), `axis_distance`, `axis_points`, `center_distance`, `max_distance`, `max_points` (two round picks with parallel axes, their farthest points across the axes) ([Measure with axes](#measure-with-axes)), `maximum_distance` (with `face_range`) |
 
 The distance between an extrusion's end face and a datum plane, and the
 area of the end face:
@@ -1199,7 +1284,7 @@ The model takes each pick's geometry from the kernel's descriptions
 (`Kernel::face_geometry`, `Kernel::edge_geometry`, `Kernel::vertex_point`,
 `Kernel::face_plane`), places it by its occurrence ([Measure in the
 design](#measure-in-the-design)) and works out the rest itself
-(`api::measure_axes`):
+(`mitcad_model::measure_axes`, which the measured parameter shares):
 
 - **Axis.** A selection with an axis gets `axis`: `{"origin": [x, y, z],
   "direction": [dx, dy, dz]}` in the design's coordinates, the direction
@@ -1228,15 +1313,34 @@ design](#measure-in-the-design)) and works out the rest itself
   (between the surfaces of two cylinders, not their axes).
 - **Centre distance.** Two circles or arcs: `center_distance`, the
   distance of their centres.
+- **Maximum distance.** Two
+  round picks (each a cylindrical face, or a circle or an arc) whose axes
+  are parallel within 1e-6 rad: `max_distance` (mm) and `max_points`
+  (`[on a, on b]`), their farthest points across the axes: in a
+  cross-section square to the axes, each point beyond its own axis away
+  from the other on the line through both axes, so that `max_distance`
+  is the axis distance and both radii. The cross-section is a circle's
+  plane (two circles must lie in one plane within 1e-5 mm), else the one
+  through `a`'s axis point, where `axis_points` measures; coaxial picks
+  are measured along a fixed direction square to the axis. Given only
+  where both points lie on the picks (within 1e-5 mm of the face, the
+  kernel's nearest point of every piece of its name; within an arc's
+  sweep): a partial face or an arc that does not reach there, a cone, a
+  torus, an axis, skew axes or circles in different planes get none,
+  nothing approximated. Not the face range's `maximum_distance` (the
+  largest gap of two planar faces, [Bounded face
+  separation](#bounded-face-separation)). The main distance stays
+  `main`'s; the application's Measure can show this one or the axis
+  distance as its main row (`app/COMMANDS.md`, *Measure: Main Distance*).
 - **Text.** The text form (`mitcad-cli analysis`, `mitcad-cli measure`)
   adds `axis through [..] along [..]` to a selection's line and
-  `Axis distance: <d> mm, from [..] to [..]` and `Centre distance: <d>
-  mm`.
+  `Axis distance: <d> mm, from [..] to [..]`, `Centre distance: <d>
+  mm` and `Maximum distance: <d> mm, from [..] to [..]`.
 
 The app shows the axes and draws them (`app/COMMANDS.md`, *Actions and
 tools*).
 
-Tests: `api::measure_axes::tests` (the geometry: parallel, skew and
+Tests: `mitcad_model::measure_axes::tests` (the geometry: parallel, skew and
 meeting axes, axes against edges, points and planes, circles' centres),
 `api::measure_tests` (cylinders' axes in the design, turned by an
 occurrence and repeated, against a plane, a cone's axis against a
@@ -1245,7 +1349,16 @@ straight edge, circles against origin axes, on the mock kernel's
 (`cli.measure_axes`, on the OCCT kernel: parallel and skew cylinders, a
 cylinder against its top, a chamfer's cone against an upright edge, a
 circle against a construction axis, a Pin placed turned as an
-occurrence); `tools/ui-measure-test.sh` and
+occurrence); the Maximum distance:
+`mitcad_model::measure_axes::tests` (parallel cylinders, coplanar circles, a
+cylinder and a circle, coaxial picks, points on an arc),
+`api::measure_tests` (parallel cylinders placed by occurrences, coplanar
+circles, and none for a half face or an arc that the farthest point
+misses, skew axes, circles in two planes, a cone, a plane or an axis; the
+mock's `cylinder_points` and `half_cylinders`),
+`tools/cli/tests/measure_maximum.json` (`cli.measure_maximum`, on the
+OCCT kernel: two parallel holes' walls, their rims, a wall and a rim);
+`tools/ui-measure-test.sh` and
 `tools/ui-windows-measure-test.ps1` (`app.ui-windows-measure`; the
 panel's axis lines, the axis and centre distances, the axes drawn).
 
@@ -3272,15 +3385,39 @@ deviation:` only when every face of both bodies had a point measured.
 `Document::analysis` answers `compare_step` as text (`mitcad-cli`) or
 pretty JSON.
 
+Each side also reports where its time went. The import's report gives
+each compared body a `deviation_sides` list (the replay's side, then the
+file's: `max`, `measured`, `points`, `every_face`, `seconds`, `searched`,
+`searched_seconds`, `free_form_seconds`, `classified_seconds`): the points
+not found within the resolution at a vertex or by the quick search,
+which went through every face and edge near them, the seconds of those
+full searches and of the free-form faces' among them, and the seconds of
+the questions whether a point lies in a face. Those questions go to each
+face's polygon classifier, built once at its first question, which asks
+the exact classifier only of points near the face's boundary; the exact
+classifier for every question intersected a line through the point with
+every edge's parameter curve, and took most of a body's comparison time.
+The import's trace line of each body's deviation names the same figures.
+
+A design row's `surface deviation at least: <mm>` (with a `surface
+deviation:` it does not exceed) asks for the comparison's reading itself:
+every stored body measured completely and the largest distance at least
+this. The designs test's output notes each body's reading and each side's
+points and time.
+
 Code: `sample`, `face_grid`, `Direction`, `measure`, `SurfaceDistance`,
 `FaceProjection::nearer` in `geometry/analysis/src/compare.cpp`
 (`CompareOptions::most_points`, `resolution`); `deviation_in_part` and
 `compare_body` in `core/import-replay/src/refs.rs`; `DeviationPart` in
-`core/import-replay/src/report.rs`. Tests: `geometry.analysis`
-(`test_compare_cut_short`: a 1 mm2 boss top 0.05 mm off on an otherwise
-equal block, found both ways with 60 of some 4000 points and with a two
-second limit on 600000), `deviation_part_tests` in the import-replay
-crate, `tools/cli/f3d-design-rows-test.cmake`.
+`core/import-replay/src/report.rs`; `Deviation::searched`,
+`searched_seconds`, `free_form_seconds`, `classified_seconds` and
+`FaceProjection::inside`, `deviation_sides` and `DeviationSide`,
+`f3d_design_body_checks` in `tools/cli/f3d-design-rows.cmake`. Tests:
+`geometry.analysis` (`test_compare_cut_short`: a 1 mm2 boss top 0.05 mm
+off on an otherwise equal block, found both ways with 60 of some 4000
+points and with a two second limit on 600000;
+`test_compare_where_the_time_goes`), `deviation_part_tests` in the
+import-replay crate, `tools/cli/f3d-design-rows-test.cmake`.
 
 ## Cancelling long analyses
 
@@ -3309,3 +3446,43 @@ probe, `max_probes`, `time_limit`, `stopped`). Tests: `core.model`
 (`assembly_path_tests.rs`), `cli.assembly_path` (the flush bracket, the
 probe limit), and the UI test `tools/ui-mcp-long-query-test.sh` (part 2:
 the probe ends less than a second after the cancel).
+
+## Another component's origin planes and axes in a construction plane
+
+A construction plane's definition names origin datums (`"xy"`, `"y"`) of
+its own component. `"origin_links"` names those of another component
+instead: an `OccurrenceLink` per origin datum, keyed by its id, as
+`datum_links` is keyed by a datum feature
+([Geometry of other components](#geometry-of-other-components)). An origin
+datum listed there is the linked component's (the root's, with no
+`source`), moved into the plane's coordinates by the placements at the
+plane's point of the timeline; one not listed stays the plane's own
+component's. A plane at an angle about the root's Y axis from the root's
+XY plane, made in a component placed through occurrence O1:
+
+```json
+{"cmd": "add_feature", "def": {"type": "construction_plane",
+ "definition": {"type": "angle", "line": "y", "angle": "45 deg", "plane": "xy"},
+ "origin_links": {"xy": {"target": "O1"}, "y": {"target": "O1"}}}}
+```
+
+A link of an origin datum the definition does not use is refused ("the
+link of the origin XZ names nothing the plane uses"), and so is an id
+that is no origin datum. The links follow reparenting and copies as
+`datum_links` do, count as references for the design policy, and make
+the plane `fixed` where it is when its component is saved on its own
+with the linked component outside. The `.f3d` import writes them for a
+plane at an angle picked in the assembly about another component's
+origin axis (the decoder's `_f3d_origin_component` of the axis, the
+component whose origin it is), where the plane's own origin planes do
+not give the file's stored plane: the first reading in the stored
+plane's place is kept, the own origin planes before that component's,
+so a plane that lies there without links takes none.
+
+Code: `origin_links` of `ConstructionPlaneDef`
+(`core/model/src/features/construction/plane.rs`), `Resolver::origin`
+(`core/model/src/features/geom_ref.rs`), `origin_component`
+(`core/f3d-design/src/build.rs`) and `foreign_origin`
+(`core/import-replay/src/features.rs`). Tests:
+`plane_origin_links_tests` (`core/model`) and
+`foreign_origin_plane_5112_tests` (`core/import`).

@@ -170,6 +170,25 @@ of 1590's case the two rules agree (the bore acute, e0 . n = -0.61; the
 outside obtuse, +0.63); planar walls (0970) are not changed, e0 being
 Wo's normal there.
 
+## 4997: the other wall a cylinder along the corner
+
+Port patch 4997 (mitcad#4997) sends one more corner to
+`PerformTightObtuseCorner`: K a cylinder square to U between a plane Wp
+and a cylinder Wo along K (a tab's top arcs running on into a groove),
+the chain's edge on Wo an arc of U. Both blends reach K's edges at its
+section R inside U, so only the triangle is built, from that section
+down to where the blends' contacts on U meet; the ends are not walked
+on past the corner, nor cut by K first (`ChFi3d_KPartCutToEnd` passes
+over the ends `SplitAtTightCorners` made at such an arc, kept with port
+patch 4991's in `myTightCurvedEnds`). Where Wo is convex, port patch 4991
+(before 4997 in the chain) takes the corner first
+(`ChFi3d_TightArcCurved`); 4997 takes it where 4991 does not. Its corner is
+built Exact: the triangle fitted to a tenth of the approximation
+tolerance and its points given their real gaps (at least that
+tolerance) instead of ten times it; the other corners of
+`PerformTightObtuseCorner` are built as before. See
+[opencascade-patch-tests.md](opencascade-patch-tests.md#4997).
+
 ## Reports and tests
 
 - `geometry.fillet_tight_rim_corner`

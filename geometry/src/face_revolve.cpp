@@ -43,6 +43,10 @@ namespace mitcad::geometry {
 namespace {
 
 constexpr double kTwoPi = 6.28318530717958647692;
+// A turn up to an object (mitcad#5751) turns this much short of a full turn,
+// as a revolution of sketch profiles does (revolve.cpp), so that it still
+// has a far cap to check the target against.
+constexpr double kAlmostFull = kTwoPi - 1.0e-3;
 
 // Throws when the face crosses the axis (points on both sides of it in the
 // face's plane), lies on it, or the axis passes through the face.
@@ -117,14 +121,22 @@ double signed_volume(const TopoDS_Shape& shape) {
 } // namespace
 
 ShapePtr revolve_face(const Shape& body, const FaceRevolveSpec& spec) {
-  detail::require_positive("revolve angle", spec.angle1);
+  // Up to an object (mitcad#5751): one side, no offset, as a revolution of
+  // sketch profiles.
+  if (spec.target) {
+    if (spec.angle2 || spec.target->offset != 0.0) {
+      throw std::invalid_argument("a revolution up to an object has one side and no offset");
+    }
+  } else {
+    detail::require_positive("revolve angle", spec.angle1);
+  }
   if (spec.angle2) {
     detail::require_finite("second revolve angle", *spec.angle2);
     if (*spec.angle2 < 0.0) {
       throw std::invalid_argument("the second revolve angle must not be negative");
     }
   }
-  const double total = spec.angle1 + spec.angle2.value_or(0.0);
+  const double total = spec.target ? kAlmostFull : spec.angle1 + spec.angle2.value_or(0.0);
   if (total > kTwoPi + 1.0e-9) {
     throw std::invalid_argument("the revolve angles add up to more than a full turn");
   }
@@ -164,12 +176,32 @@ ShapePtr revolve_face(const Shape& body, const FaceRevolveSpec& spec) {
       sweep.edges.emplace_back(TopoDS::Edge(copy.of(edge)), face_name(spec.feature, "side", key));
     }
 
+    const NameList start{face_name(spec.feature, "start", spec.key)};
+    const NameList end{face_name(spec.feature, "end", spec.key)};
+    if (spec.target) {
+      // Up to an object (mitcad#5751), as a revolution of sketch profiles
+      // (revolve.cpp): almost a full turn, its far cap `unreached`, split
+      // with the target's tool and kept up to the target (a body run
+      // through: its last face), in the order of the turn's angles.
+      const std::string unreached = face_name(spec.feature, "unreached", spec.key);
+      ShapePtr sweep_solid = named_revolution(sweep, spec.axis, kAlmostFull, start, {unreached});
+      // A face looking against the turn sweeps an inside-out solid: the
+      // other side of the face then.
+      if (signed_volume(sweep_solid->occt()) < 0.0) {
+        sweep.face = TopoDS::Face(sweep.face.Reversed());
+        sweep_solid = named_revolution(sweep, spec.axis, kAlmostFull, start, {unreached});
+      }
+      const TopoDS_Shape tool =
+          detail::target_tool(*spec.target, spec.axis.Direction(), detail::bounds_of(sweep_solid->occt()));
+      const ShapePtr kept = detail::trimmed(*sweep_solid, *spec.target, tool, spec.axis.Direction(), start.front(),
+                                            end, unreached, false, &spec.axis);
+      return detail::finished(*kept, "the revolution of the face");
+    }
+
     // From the end of side two round to the end of side one, as a
     // revolution of sketch profiles turns.
     const bool two = spec.angle2.has_value();
     const bool full = total >= kTwoPi - 1.0e-9;
-    const NameList start{face_name(spec.feature, "start", spec.key)};
-    const NameList end{face_name(spec.feature, "end", spec.key)};
     const auto turned = [&](const detail::SweepFace& profile) {
       if (full) {
         return named_revolution(profile, spec.axis, kTwoPi, start, end);

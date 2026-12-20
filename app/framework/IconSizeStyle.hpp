@@ -76,12 +76,47 @@
 // no Alt shortcuts, SH_UnderlineShortcut is 0, so that no label or button
 // shows an underlined letter; elsewhere it is the base style's.
 //
+// Menus (mitcad#5565): a menu's highlighted row (a menu bar's menu, a
+// context menu, a submenu) is the same band of the accent as a pop-up
+// list's, with the row's text in its usual colour, on every style and in
+// both themes and layouts, never the style's square band. And the accent
+// itself: the palette Qt takes from the platform, and the platform's
+// palettes of widget classes (Qt's GTK theme gives menus, text fields and
+// item views palettes of their own), get MitCad's accent as their
+// Highlight, HighlightedText and Accent (polish(QPalette&),
+// setAccentHighlight), so that a selection, selected text, a focus ring and
+// a slider's filled part are never the system's highlight colour (the GTK
+// theme's orange in its light scheme). Not on macOS, whose chrome follows
+// the system's accent (docs/ui-conventions.md, Colors rule 10). A palette
+// set explicitly (MitCad's own, themePalette) has the accent already.
+//
 // Submenus (mitcad#2998, GitHub #997): SH_Menu_SubMenuDontStartSloppyOnLeave
 // is 1 on every platform, so that an open submenu stays open while the
 // pointer is off every menu and back (the ☰ menu's File while the pointer
 // strays); another entry of its menu, a command, a key or a click outside
 // closes it as before. A menu reads the hint as it is made, from the
 // application's style then (tests/submenu_stray_pointer.cpp).
+//
+// Scroll bars on a card (mitcad#5571, docs/ui-conventions.md "Corners"): a
+// scroll bar inside a Floating card (an ancestor up to its window marked
+// with kCardMaterialProperty, which GlassCard sets) paints no track of its
+// own: the card's material shows through it, and the scroll area's corner
+// between two bars is not filled either. Over Qt's portable style the bar
+// is drawn whole here: the handle a rounded bar of the text color (about
+// a third opaque, more under the pointer and pressed), the arrows a small
+// triangle on no fill (a light tint of the control radius under the
+// pointer); its parts stay where the style puts them, so that a click
+// does what it did. Over another style the style's own arrows and handle,
+// without the track. A style whose bars are transient (macOS) draws its
+// own. On a bare card (the Browser's Rows background, mitcad#419), where
+// no material is behind the content, the bar gets a box of the card's
+// material of its own, with the control radius, as each row does.
+//
+// Dialog buttons (mitcad#5569): SH_DialogButtonBox_ButtonsHaveIcons is 0 on
+// every platform, so that a button box's or a message box's standard
+// buttons (OK, Cancel, Apply, Close, …) are text only, as
+// docs/ui-conventions.md's Buttons say; Qt's GTK platform theme gave them
+// its red cross and green check (tests/icon_size_style.cpp).
 
 #include <QProxyStyle>
 #include <QPushButton>
@@ -108,21 +143,36 @@ public:
 
   // The base style's primitive (a pop-up list's selected row background
   // without its highlight), then the popups' border over a popup's frame
-  // when the base style is Qt's portable style (popupBorderStyle).
+  // when the base style is Qt's portable style (popupBorderStyle); no fill
+  // in a scroll area's corner on a card (mitcad#5571).
   void drawPrimitive(PrimitiveElement element, const QStyleOption* option, QPainter* painter,
                      const QWidget* widget = nullptr) const override;
 
-  // The base style's spin box, then its frame in FieldBorder (mitcad#2727).
+  // The base style's spin box, then its frame in FieldBorder (mitcad#2727);
+  // a scroll bar on a card without its track (mitcad#5571).
   void drawComplexControl(ComplexControl control, const QStyleOptionComplex* option, QPainter* painter,
                           const QWidget* widget = nullptr) const override;
 
   // No underlined letters on macOS (SH_UnderlineShortcut 0); a submenu
   // kept open while the pointer is off the menus
-  // (SH_Menu_SubMenuDontStartSloppyOnLeave 1); the rest the base style's.
+  // (SH_Menu_SubMenuDontStartSloppyOnLeave 1); a dialog's standard buttons
+  // without the platform's icons (SH_DialogButtonBox_ButtonsHaveIcons 0,
+  // mitcad#5569); the rest the base style's.
   int styleHint(StyleHint hint, const QStyleOption* option = nullptr, const QWidget* widget = nullptr,
                 QStyleHintReturn* returnData = nullptr) const override;
 
+  // The base style's, then the accent in the palette (setAccentHighlight,
+  // mitcad#5565) but on macOS. Qt polishes with the application's style the
+  // palette it takes from the platform and the platform's palettes of
+  // widget classes (the GTK theme's menus, fields and lists).
+  using QProxyStyle::polish;
+  void polish(QPalette& palette) override;
+
 private:
+  // A scroll bar on a card (cardScrollBarBack not None), see above.
+  void drawCardScrollBar(const QStyleOptionComplex* option, QPainter* painter, const QWidget* widget,
+                         bool box) const;
+
   // The base style computes some icon metrics from others through its
   // proxy (a tab bar's or a list view's from the small icon size): those
   // nested queries are answered unscaled, so that the size is multiplied
@@ -203,5 +253,21 @@ bool fieldFrameElement(QStyle::PrimitiveElement element, const QWidget* widget);
 // A field's 1 px frame inside `rect` in FieldBorder (light or dark by
 // `palette`), with the corners of the portable style's fields.
 void drawFieldFrame(QPainter* painter, const QRect& rect, const QPalette& palette);
+
+// Scroll bars on a card (mitcad#5571), see above.
+//
+// The property of a widget whose content sits on a card: true while the
+// card's material is behind its content (GlassCard), false while it is
+// bare (GlassCard::setBare: no material behind the content).
+inline constexpr char kCardMaterialProperty[] = "mitcadCardMaterial";
+// What is behind a scroll bar (or a scroll area's corner) drawn for
+// `widget`: by the first ancestor up to its window, the widget itself
+// included, that has kCardMaterialProperty.
+enum class CardScrollBarBack {
+  None,     // not on a card: the style's own bar
+  Material, // the card's material: no track
+  Box,      // a bare card: no track, a box of the material of its own
+};
+CardScrollBarBack cardScrollBarBack(const QWidget* widget);
 
 } // namespace mitcad

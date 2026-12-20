@@ -112,6 +112,10 @@ public:
     finish();
   }
 
+  // The live rendered view, which rests while the frames are rendered
+  // (mitcad#5741); null when there is none.
+  void setLiveView(RenderMode* live) { m_liveView = live; }
+
   void run() {
     if (m_preview) {
       runPreview();
@@ -180,6 +184,11 @@ public:
     }
     if (m_choice.rendered && !prepareRender()) {
       return;
+    }
+    // The rendered frames have the render device to themselves: the live
+    // rendered view rests until the export ends (mitcad#5741).
+    if (m_choice.rendered && m_liveView) {
+      m_liveView->rest(this, true);
     }
     next();
   }
@@ -788,6 +797,9 @@ private:
 
   void finish() {
     m_done = true;
+    if (m_liveView) {
+      m_liveView->rest(this, false);
+    }
     if (m_played && m_posed) {
       // The design as it was: its own placements, the exploded view shown
       // as before; once the model is idle (a render's end may come at any
@@ -886,6 +898,7 @@ private:
   QString m_stopped;
   QString m_problem;
   bool m_keepCamera = false;
+  QPointer<RenderMode> m_liveView; // rests while the frames render (mitcad#5741)
 };
 
 // The selection's first item that can have an axis: a round face, a
@@ -1037,6 +1050,7 @@ void ViewController::exportTurntable() {
       return;
     }
     auto* job = new TurntableJob(m_viewer, m_host, m_window, chosen, *axis, start, turntableContent);
+    job->setLiveView(m_render);
     job->run();
   });
 }

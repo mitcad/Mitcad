@@ -642,6 +642,47 @@ mod tests {
         }
     }
 
+    /// A boundary whose islands overlap, a cross given as its two bars
+    /// (mitcad#5747): at every level the tool's center keeps off both bars,
+    /// with the loops of non-adaptive roughing, and the stock round the
+    /// cross is cleared.
+    #[test]
+    fn roughing_keeps_the_center_off_islands_that_overlap() {
+        let mut mesh = TriMesh::default();
+        cuboid(&mut mesh, [0.0, 0.0, -20.0], [8.0, 8.0, -10.0]);
+        let surface = Surface::new(&mesh).unwrap();
+        let tool = Tool::flat_end_mill(1, 4.0);
+        let bars = [([12.0, 10.0], [32.0, 14.0]), ([20.0, 2.0], [24.0, 22.0])];
+        let boundary = Region::new(
+            Contour::rectangle([-5.0, -5.0], [40.0, 30.0]),
+            bars.iter()
+                .map(|(lo, hi)| Contour::rectangle(*lo, *hi))
+                .collect(),
+        );
+        let path = roughing(&rough_in(boundary, -6.0), &surface, &tool).unwrap();
+        let points = cut_points(&path);
+        assert!(points.len() > 100);
+        for p in &points {
+            for (lo, hi) in &bars {
+                assert!(
+                    !(p[0] > lo[0] + 1e-6
+                        && p[0] < hi[0] - 1e-6
+                        && p[1] > lo[1] + 1e-6
+                        && p[1] < hi[1] - 1e-6),
+                    "the center on the cross at {p:?}"
+                );
+            }
+        }
+        let floor = -6.0;
+        let near = |x: f64, y: f64| {
+            points
+                .iter()
+                .any(|p| (p[2] - floor).abs() < 1e-9 && (p[0] - x).hypot(p[1] - y) < 3.0)
+        };
+        // Round the cross: left, right, below and above it.
+        assert!(near(5.0, 12.0) && near(36.0, 12.0) && near(22.0, -1.0) && near(22.0, 26.0));
+    }
+
     /// An L-shaped boundary round a block (mitcad#1829): the tool's center
     /// never leaves the boundary, not at its inward corner either, and keeps
     /// off the block.

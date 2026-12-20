@@ -165,7 +165,7 @@ command file.close
 wait-log '^Last design closed: Start page$' 30
 mark
 open-file '${MITCAD_TEST_WORK}/vertex-chamfer-panel.mitcad'
-wait-log '^Design shown again after the last design closed$' 30
+wait-log '^Design shown from the Start page$' 30
 wait-idle 60
 expect-model-text '{"query":"feature","uid":"F2"}' 'status' '^ok$'
 expect-model-text '{"query":"feature","uid":"F3"}' 'status' '^ok$'

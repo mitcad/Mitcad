@@ -7,6 +7,7 @@
 #include <utility>
 
 #include <QCoreApplication>
+#include <QSettings>
 
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -541,6 +542,19 @@ bool builtAsks(const QVector<InputDef>& inputs, const CommandState& state, const
     }
   }
   return false;
+}
+
+bool choiceDropDownsPreferred() {
+  return QSettings().value(QLatin1String(kChoiceDropDownsSetting), false).toBool();
+}
+
+bool saveChoiceDropDownsPreferred(bool on) {
+  QSettings settings;
+  if (settings.value(QLatin1String(kChoiceDropDownsSetting), false).toBool() == on) {
+    return false;
+  }
+  settings.setValue(QLatin1String(kChoiceDropDownsSetting), on);
+  return true;
 }
 
 } // namespace mitcad

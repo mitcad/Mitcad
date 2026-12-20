@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-selection-rows.mitcad-ui (mitcad#5471): a 40 x 30 x 20 block; Drawing1 (D1, A3) with two base views at 1:1, the front (view 1, its box from x 80 to 120 and y 140 to 160, Hidden Edges on) and the top (view 2, its middle at 250,150, Hidden Edges off); three linear dimensions between the front's sides (annotations 1, 2 and 3, their lines at y 130, 120 and 110; the second with the prefix Ø) and the text ALPHA on the sheet at 60,60 (annotation 4)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 0, "type": "base", "direction": "front", "at": [100, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 0, "type": "base", "direction": "top", "at": [250, 150], "scale": "1:1"},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "style": {"hidden_lines": true}},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "picks": [[80, 150], [120, 151]], "at": [100, 130]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "picks": [[80, 150], [120, 151]], "at": [100, 120]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "picks": [[80, 150], [120, 151]], "at": [100, 110]},
+  {"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 2, "format": {"prefix": "Ø"}},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0, "type": "text", "at": [60, 60], "text": "ALPHA"}
+]

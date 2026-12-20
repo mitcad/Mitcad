@@ -186,3 +186,9 @@ mod centerline_edge_on_5416_tests;
 // A linear dimension parallel or perpendicular to a reference edge
 // (mitcad#5429).
 mod edge_direction_5429_tests;
+// The line across a thread's end as a dimension's pick: a linear
+// dimension of the thread's length (mitcad#5472).
+mod thread_end_5472_tests;
+// A partial cosmetic taper pipe thread's lines and dimension from where
+// it starts, over its cone (mitcad#5546).
+mod taper_thread_span_5546_tests;

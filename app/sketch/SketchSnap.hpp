@@ -92,12 +92,18 @@ struct Snap {
   // vertical guide); both where one's guide crosses the other's. Kind
   // Aligned when that is all; OnCurve where a guide crosses a curve near
   // the cursor (`curve`). originPick() for an acquired origin the sketch
-  // has no point for.
+  // has no point for; the midpoint id (SketchModel::midpointId, `c4:mid`)
+  // for an acquired midpoint of a line or an arc (mitcad#5755), which the
+  // Horizontal and Vertical of two points take as their point.
   QString level;
   QString plumb;
   // The keys held at a press a tool gets (mitcad#2090: Shift at the click
   // that adds a constraint replaces what blocks it); none otherwise.
   Qt::KeyboardModifiers modifiers = Qt::NoModifier;
+  // Grid: the pointer's own place in the sketch before it was rounded to
+  // the grid (mitcad#5638), where the drawing tools test the directions
+  // they infer.
+  V2 unrounded;
 
   // On existing geometry (a new point there gets a constraint).
   bool onGeometry() const { return kind != Kind::None && kind != Kind::Grid; }
@@ -125,6 +131,9 @@ struct Snap {
   bool onExtension() const { return extended || extended2; }
   // On an acquired point's horizontal or vertical guide (mitcad#4282).
   bool aligned() const { return !level.isEmpty() || !plumb.isEmpty(); }
+  // The pointer's own place in the sketch (mitcad#5638): before the grid's
+  // rounding, the snapped place otherwise.
+  V2 pointerAt() const { return kind == Kind::Grid ? unrounded : at; }
   QString describe() const;
 };
 
@@ -161,8 +170,11 @@ struct SnapSettings {
   QStringList acquired;
   bool extensions = false;
   // The points acquired by resting the pointer on them (mitcad#4282), at
-  // most two (the first two that are points of the model, or originPick()
-  // for the origin): each one's horizontal and vertical line through it as
+  // most two (the first two that are points of the model, originPick()
+  // for the origin, or the midpoint ids of lines and arcs of the model,
+  // mitcad#5755, at the curve's middle as it is now; a midpoint of a curve
+  // in `skipCurves` is left out, as a point in `skipPoints`): each one's
+  // horizontal and vertical line through it as
   // guides to snap onto, with the curves' tolerance; where one's
   // horizontal guide crosses the other's vertical one, and where a guide
   // crosses a curve near the cursor, with the special points' tolerance.

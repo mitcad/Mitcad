@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-sheet-upgrade.mitcad-ui (mitcad#4734): Drawing1 (D1) with two blank A3 sheets. Sheet2 has a thick line and a dashed arc drawn now; the test writes the same into Sheet1 as a design of before kept them (the sheet's sketch), so that Sheet1 is upgraded when the design opens."},
+  {"cmd": "add_drawing", "size": "A3", "template": "blank"},
+  {"cmd": "add_drawing_sheet", "drawing": "D1", "size": "A3", "template": "blank"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "type": "line", "sheet": 1, "points": [[20, 20], [60, 20]], "pen": "thick"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "type": "arc", "sheet": 1, "points": [[65, 110], [75, 110], [65, 120]], "pattern": "dashed"}
+]

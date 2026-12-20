@@ -11,7 +11,9 @@
 #   4. Hole_D's reset button puts its formula back: no reset button.
 #   5. Finish: Down chooses Gloss finish.
 #   6. Form Properties… of Hole_D (its row's context menu in the Parameters
-#      tab) gives it a label.
+#      tab) gives it a label; its OK and Cancel are text only, no style
+#      icons (mitcad#5569; the Linux test runs on Qt's GTK platform theme,
+#      which gave them a red cross and a green check).
 # Run by tools/ui-parameter-form-test.sh (Linux),
 # tools/ui-windows-parameter-form-test.ps1 (Windows) and
 # tools/ui-macos-parameter-form-test.sh (macOS).
@@ -84,6 +86,8 @@ key shift+F10
 popup 'Form Properties…'
 focus-dialog '^Form Properties of Hole_D$'
 wait-log '^Form properties of Hole_D opened$'
+expect-widget-property formPropertiesOk icon none
+expect-widget-property formPropertiesCancel icon none
 focus-widget formPropertiesLabel
 type 'Hole diameter'
 button '^OK$'

@@ -6,7 +6,8 @@
 // heads them) and More… (the Appearance tool), for the view's menu of
 // bodies and faces and the Browser's menu of body rows. A pick assigns at
 // once, without the tool's panel, in one undo step: a body's appearance, or
-// a face's own.
+// a face's own. Clear Face Appearances (mitcad#5475) takes the faces' own
+// away, so that they show the body's again.
 #include <exception>
 #include <functional>
 #include <utility>
@@ -232,6 +233,20 @@ void BrowserController::fillAppearanceMenu(QMenu* submenu, QAction* more, const 
   if (!entries.isEmpty()) {
     submenu->insertSeparator(more);
   }
+  // Clear Face Appearances (mitcad#5475): above More…, while a target has
+  // faces with appearances of their own, which show over the body's.
+  QVector<AppearanceTarget> clearTargets;
+  for (const SelectionItem& target : targets) {
+    clearTargets.append(
+        AppearanceTarget{target.owner, target.kind == SelectKind::Face ? target.name : QString()});
+  }
+  const FaceAppearanceClearing clearing = faceAppearanceClearing(bodyRows, clearTargets);
+  if (!clearing.isEmpty()) {
+    auto* clear = new QAction(tr("Clear Face Appearances"), submenu);
+    connect(clear, &QAction::triggered, submenu, [this, clearing] { clearFaceAppearancesFromMenu(clearing); });
+    submenu->insertAction(more, clear);
+    entries << clear->text();
+  }
   entries << more->text();
   qDebug().noquote() << QStringLiteral("Context menu Appearance: %1").arg(entries.join(QStringLiteral(" | ")));
   qDebug().noquote() << QStringLiteral("Context menu Appearance checked: %1")
@@ -309,6 +324,46 @@ void BrowserController::assignAppearanceFromMenu(const Selection& targets, const
   QString line = QStringLiteral("Appearance assigned from menu: %1 to %2 bodies").arg(name).arg(bodies.size());
   if (faces > 0) {
     line += QStringLiteral(", %1 faces").arg(faces);
+  }
+  qDebug().noquote() << line;
+}
+
+void BrowserController::clearFaceAppearancesFromMenu(const FaceAppearanceClearing& clearing) {
+  if (clearing.isEmpty()) {
+    return;
+  }
+  // Refused as a pick is while the model cannot change: the status bar
+  // says why.
+  if (!canChange()) {
+    qDebug().noquote() << QStringLiteral("Clear face appearances from menu refused: %1").arg(changeRefusal());
+    return;
+  }
+  // A body target's faces all at once, a face target's own by the names
+  // they were given as.
+  QJsonArray commands;
+  for (const QString& uid : clearing.bodies) {
+    commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("clear_face_appearances")},
+                                {QStringLiteral("uid"), uid}});
+  }
+  for (const FaceAppearanceNames& faces : clearing.faces) {
+    commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("set_face_appearance")},
+                                {QStringLiteral("uid"), faces.body},
+                                {QStringLiteral("faces"), QJsonArray::fromStringList(faces.faces)},
+                                {QStringLiteral("appearance"), QJsonValue()}});
+  }
+  // One undo step: the model's own name for one (Clear Face Appearances of
+  // Body1, Clear Appearance of Face of Body1), Clear Face Appearances for
+  // several.
+  const bool done = commands.size() == 1 ? m_host.runModelCommand(commands.first().toObject())
+                                         : m_host.runModelCommands(commands, tr("Clear Face Appearances"));
+  if (!done) {
+    qDebug().noquote() << QStringLiteral("Clear face appearances from menu refused: %1").arg(m_host.lastError());
+    return;
+  }
+  m_host.commandInputsChanged();
+  QString line = QStringLiteral("Clear face appearances from menu: %1 bodies").arg(clearing.bodies.size());
+  if (clearing.pickedFaces > 0) {
+    line += QStringLiteral(", %1 faces").arg(clearing.pickedFaces);
   }
   qDebug().noquote() << line;
 }

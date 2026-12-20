@@ -85,6 +85,13 @@ pub struct LibraryRef {
     /// made of the whole design.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<PartRef>,
+    /// The part is linked as its bodies in its row and its design has
+    /// options (mitcad#5555: a configuration option or a published
+    /// parameter): it has options to change all the same, and a change
+    /// makes it a component with options of the library design
+    /// (`set_component_parameters`). Set when it is linked or updated.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub options: bool,
 }
 
 /// A part of a library design of several parts (mitcad#2909, a

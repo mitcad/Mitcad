@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: MIT
+# 2D drafting blocks in a drawing's model space (mitcad#4747) on
+# drafting-blocks.json: Drawing1 whose model space has a line from 20,20
+# to 60,20. Everything is typed at the command line on the Model tab.
+#   1. Attribute Definition (ATT): the tag NUMBER, its prompt and default,
+#      at 22,24.
+#   2. Block (B): Door of the line and the attribute, base 20,20, picked by
+#      a window, converted into a reference where they were.
+#   3. Insert (I): Door at 100,100 with the value D7; the view zoomed onto
+#      it draws the block's line through the reference.
+#   4. Edit Attributes (ATE): the value set to D8.
+#   5. Edit Block (BE) through the reference, a line drawn in it, Close
+#      Block (BC) saved: the block has three entities and the reference
+#      draws the new line.
+# Windows' session 0 paints a widget only when it is grabbed: each frame
+# is painted by a screenshot of the drawing area (screenshot-widget).
+# Run by tools/ui-windows-drafting-blocks-test.ps1 (Windows),
+# tools/ui-drafting-blocks-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-blocks-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+wait-idle
+
+# 1. An attribute definition.
+mark
+type att
+key Return
+wait-log '^Drafting command line: (?=.*"command":"attdef")(?=.*"prompt":"Attribute tag")'
+type NUMBER
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Prompt")'
+type Number
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Default value")'
+type D1
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Start point")'
+type 22,24
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Height")'
+type 3
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Attribute Definition in the model space of Drawing1")'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. The block Door, its entities picked by a window and converted.
+mark
+type b
+key Return
+wait-log '^Drafting command line: (?=.*"command":"block")(?=.*"prompt":"Block name")'
+type Door
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Base point")'
+type 20,20
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")'
+type window
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"First corner of the window")'
+type 10,10
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Opposite corner")'
+mark
+type 80,40
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"The selected entities")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Block in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=Door.entities' '^2$'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=Door.attributes.0.tag' '^NUMBER$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[40,20],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. A reference of Door with its value, drawn through the view's tiles.
+mark
+type i
+key Return
+wait-log '^Drafting command line: (?=.*"command":"insert")(?=.*"prompt":"Block name")'
+type Door
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Insertion point")'
+type 100,100
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Scale")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Number")'
+type D7
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Insert in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[120,101],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[120,101],"tolerance":0.2}' 'entity.attributes.0.text' '^D7$'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=Door.entities' '^2$'
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")'
+type 90,90
+key Return
+type 150,130
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"view":\{"change":"window")'
+wait-log '^Drafting view change: window on the model space'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/blocks-insert.png'
+wait-log '^Drafting frame: '
+wait-log '^Drafting view origin '
+# Along the reference's line, and below it where nothing is.
+expect-drafting-ink '${MITCAD_TEST_WORK}/blocks-insert.png' 85 100 105,100 135,100
+expect-drafting-ink '${MITCAD_TEST_WORK}/blocks-insert.png' 0 10 105,95 135,95
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. The reference's value edited.
+mark
+type ate
+key Return
+wait-log '^Drafting command line: (?=.*"command":"attribute_edit")(?=.*"prompt":"Select a block reference")'
+type 120,101
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Number")'
+type D8
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Attributes in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[120,101],"tolerance":0.2}' 'entity.attributes.0.text' '^D8$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 5. The block edited in place through the reference: a line drawn in it,
+#    saved; every reference follows.
+mark
+type be
+key Return
+wait-log '^Drafting command line: (?=.*"command":"block_edit")(?=.*"prompt":"Select a block reference")'
+type 120,101
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Block in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'editing.name' '^Door$'
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 100,100
+key Return
+type 100,120
+key Return
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of Drawing1")'
+type bc
+key Return
+wait-log '^Drafting command line: (?=.*"command":"block_close")(?=.*"prompt":"The block.s changes")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Close Block in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=Door.entities' '^3$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[100,110],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,30],"tolerance":0.2}' 'entity.type' '^INSERT$'
+wait-idle
+# No mark here: where the window is shown the canvas painted its frame
+# when Close Block changed it, before the grab, and a grab of an unchanged
+# canvas paints none; so its frame is looked for since the section's mark.
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/blocks-edited.png'
+wait-log '^Drafting frame: '
+expect-drafting-ink '${MITCAD_TEST_WORK}/blocks-edited.png' 85 100 100,103 100,117
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

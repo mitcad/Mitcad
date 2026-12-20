@@ -6,9 +6,11 @@
 # check-all sources: app/framework/CommandSession.cpp app/files/LibraryDialogs.cpp app/files/MainWindowLibraries.cpp
 # check-all sources: app/forms/ParameterForm.cpp app/framework/TestDriver.cpp core/vcs/src/library tools/cli
 # check-all sources: core/model/src/document/mounts.rs core/model-api/src/mounts.rs
+# check-all sources: core/model/src/document/library_parts.rs
 # check-all sources: tools/ui-scripts/component-options-card.mitcad-ui tools/ui-scripts/component-options-card.json
 # check-all sources: tools/ui-scripts/component-options-card-bin.json tools/ui-scripts/component-options-card-plate.json
 # check-all sources: app/browser/DocumentSnapshot.cpp core/model/src/document/component_options.rs core/model-api/src/components.rs
+# check-all sources: app/framework/CommandPanelHeader.cpp app/framework/TestDriverWidgets.cpp
 # Options on tool cards (mitcad#2778) through the real UI, the input
 # script tools/ui-scripts/component-options-card.mitcad-ui, with a library
 # of one synthetic configurable bin made here (mitcad-cli) and fetched from
@@ -17,7 +19,9 @@
 # options, Place places it with them; the Browser's gear on the bin's row
 # opens Edit Options as a tool card whose change shows at once, Cancel puts
 # the bin back and OK keeps it in one undo step. A linked design without
-# options (mitcad#2865) has no gear on its row.
+# options (mitcad#2865) has no gear on its row. The bin placed with the
+# card as it opened (no value changed) has the gear and Edit Options too
+# (mitcad#5555).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-component-options-card-test.sh
@@ -62,11 +66,14 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the options card driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail 'the options card driver failed'; exit 1; }
 ui_expect_log 'Placing options form of test-cards/bin' "Place Component's card shows the bin's form"
+ui_expect_log 'Panel Place Component input columns from ' "Place Component's own inputs line up with its options form"
 ui_expect_log 'on Baseplate:1, cells 1–2 of row 1; grid zones 2 x 1 cells' 'the pick stays and the preview covers the new cells'
 ui_expect_log "with options Size = 'double' (row Double)" "placed with the card's options"
 ui_expect_log 'Browser gear click Root/' "the Browser's gear opens the options' card"
 ui_expect_log 'Browser Root/plate:1 at ' "the linked design without options has a row (and no gear, checked in the script)"
 ui_expect_log 'Edit Options closed without a change' 'Cancel puts the component back'
 ui_expect_log "Edit Options of " 'OK keeps the options'
+ui_expect_log 'Browser gear click Root/' 'the bin placed unchanged has the gear too (checked in the script)'
+ui_expect_log "Edit Options accepted: Size = 'double'" 'Edit Options works on the bin placed unchanged'
 ui_expect_log 'TestDriver: done' 'the placing card and the gear card previewed, kept and took back as expected'
 ui_finish 'UI component options on tool cards'

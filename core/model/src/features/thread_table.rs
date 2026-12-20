@@ -1099,6 +1099,79 @@ pub fn classes(standard: ThreadStandard) -> (&'static [String], &'static [String
     }
 }
 
+/// The size a smaller or larger copy of a thread takes (a Size per Step's
+/// copy of a tapped hole, mitcad#5645): of `data`'s standard, the largest
+/// size whose major diameter is at most `major` (the copy's, the thread's
+/// times the copy's factor), in the same series: UNC stays UNC, BSW BSW,
+/// a pipe thread a pipe thread, `Rc` `Rc`; a metric, trapezoidal or
+/// forming screw thread at its size's first (coarse) pitch takes the new
+/// size's first pitch, one at a fine pitch the new size's fine pitch
+/// nearest its own. None when no size of the series is that small (and
+/// for a custom thread, which is not in the table).
+pub fn size_at_most(data: &ThreadData, major: f64) -> Option<ThreadData> {
+    let standard = data.standard;
+    let key = series(&data.designation);
+    let entries = sizes(standard);
+    let pitched = matches!(
+        standard,
+        ThreadStandard::IsoMetric | ThreadStandard::Trapezoidal | ThreadStandard::FormingScrew
+    );
+    // Whether the thread is its size's first designation (the coarse pitch).
+    let first = entries.iter().any(|entry| {
+        entry.designations.first().is_some_and(|d| {
+            lookup(standard, d).is_ok_and(|own| own.designation == data.designation)
+        })
+    });
+    let mut best: Option<ThreadData> = None;
+    // (A factor's rounding does not drop a size the copy is exactly.)
+    let at_most = major + 1e-9 * major.abs().max(1.0);
+    for entry in entries.iter().filter(|e| e.major <= at_most) {
+        let candidates: Vec<ThreadData> = entry
+            .designations
+            .iter()
+            .filter(|d| series(d) == key)
+            .filter_map(|d| lookup(standard, d).ok())
+            .collect();
+        let pick = if pitched && !first {
+            let fine = if candidates.len() > 1 {
+                &candidates[1..]
+            } else {
+                &candidates[..]
+            };
+            fine.iter().min_by(|a, b| {
+                (a.pitch - data.pitch)
+                    .abs()
+                    .total_cmp(&(b.pitch - data.pitch).abs())
+            })
+        } else {
+            candidates.first()
+        };
+        if let Some(pick) = pick
+            && best.as_ref().is_none_or(|b| pick.major > b.major)
+        {
+            best = Some(pick.clone());
+        }
+    }
+    best
+}
+
+/// A designation's series (for [`size_at_most`]): its last word where that
+/// is letters (`UNC`, `BSW`, `NPT`), else its first where it has more than
+/// one (`G`, `R`, `Rc`), else none (`M10x1.5`, `8V1`).
+fn series(designation: &str) -> &str {
+    let words: Vec<&str> = designation.split_whitespace().collect();
+    match words.as_slice() {
+        [] | [_] => "",
+        [first, .., last] => {
+            if last.chars().all(|c| c.is_ascii_alphabetic()) {
+                last
+            } else {
+                first
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

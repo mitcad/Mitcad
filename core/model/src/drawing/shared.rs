@@ -146,9 +146,24 @@ impl<T: Serialize> Serialize for Shared<T> {
     }
 }
 
-impl<'de, T: Deserialize<'de>> Deserialize<'de> for Shared<T> {
+impl<'de> Deserialize<'de> for SharedDrawing {
+    /// A drawing as read; one written before mitcad#4734 brought up to
+    /// date ([`Drawing::upgrade_drafting`]: its sheets' items into their
+    /// paper spaces). That cannot fail but for a drafting whose chunk files
+    /// are not read yet, which a file of the older form does not have; the
+    /// items then stay as they were read, written back the same way.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        T::deserialize(deserializer).map(Self::new)
+        let mut drawing = Drawing::deserialize(deserializer)?;
+        let _ = drawing.upgrade_drafting();
+        Ok(Self::new(drawing))
+    }
+}
+
+impl<'de> Deserialize<'de> for SharedSheet {
+    /// A sheet as read (mitcad#4828); its items of before go into its
+    /// paper space with its drawing's upgrade above.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        DrawingSheet::deserialize(deserializer).map(Self::new)
     }
 }
 

@@ -40,7 +40,10 @@
 # recovery cannot end the rounding at the chain's ends. The file's state
 # after it also differs beyond its edges, by Fillet34's cylinders run on
 # 0.134 mm into the start wall: the same merged fill
-# (core/import/docs/f3d-history.md).
+# (core/import/docs/f3d-history.md). Its definitions stop at the item's
+# deadline; the retry on the file's state before it exactly, which kept the
+# rounded body and so repeated them for another half of the item's time, is
+# not made (mitcad#5498).
 #
 # Extrude16 (item 79) is asked for with its profile as decoded and
 # verified (mitcad#4920). The import's report is kept beside the test as
@@ -204,6 +207,36 @@ foreach(row_item "137:Fillet34" "191:Fillet44")
     string(APPEND failed "\n  ${feature}: ${row}")
   endif()
 endforeach()
+# Fillet44 ends at the end of its item's time (mitcad#5498). Its two
+# definitions fail or are cut short at the item's deadline (60 s) without
+# building a result, on the body as the file's state before it has it. The
+# retry on that state exactly kept that body and brought in only bodies the
+# rounding does not touch: the same definitions on the same body, in half
+# the time again (the item took 91.6 s in bundle-dev-1059). That retry is no
+# longer made, so the report has no exact retry for the item, and its
+# seconds stay within the item's time and a margin for its checks (75 s;
+# not checked where MITCAD_TEST_TIME_SCALE lengthens the times).
+set(fillet44_time "no report")
+if(EXISTS "${kept}.json")
+  string(JSON fillet44_name ERROR_VARIABLE e1 GET "${report}" designs 0 items 191 name)
+  string(JSON fillet44_retry ERROR_VARIABLE no_retry GET "${report}" designs 0 items 191 exact_retry)
+  string(JSON fillet44_seconds ERROR_VARIABLE e2 GET "${report}" designs 0 items 191 seconds)
+  set(fillet44_time "")
+  set(scale "$ENV{MITCAD_TEST_TIME_SCALE}")
+  if(e1 OR NOT fillet44_name STREQUAL "Fillet44")
+    set(fillet44_time "item 191 is ${fillet44_name}")
+  elseif(NOT no_retry AND NOT fillet44_retry STREQUAL "null")
+    set(fillet44_time "tried again on the state exactly: ${fillet44_retry}")
+  elseif(e2)
+    set(fillet44_time "no seconds")
+  elseif((scale STREQUAL "" OR scale EQUAL 1) AND fillet44_seconds GREATER 75)
+    set(fillet44_time "${fillet44_seconds} s")
+  endif()
+endif()
+if(NOT fillet44_time STREQUAL "")
+  string(SUBSTRING "${fillet44_time}" 0 400 fillet44_time)
+  string(APPEND failed "\n  Fillet44 within its item's time (no exact retry, at most 75 s): ${fillet44_time}")
+endif()
 # Fillet34's own result (not kept, the turned ends waiting): the
 # roundings ended against the end wall change the body by 4797.33 mm3,
 # 117.45 short of the file's 4914.79. The straight ends run on

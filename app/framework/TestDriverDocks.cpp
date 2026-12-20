@@ -8,11 +8,13 @@
 // expect-dock-float, dock-area, expect-dock-area; mitcad#2070); a dock
 // floated with its Float button and its native window owned by the main
 // window's as the window system holds it (dock-float-button,
-// expect-dock-owned; mitcad#4368); see TestDriver.hpp.
+// expect-dock-owned; mitcad#4368); the open popup menu in one column inside
+// its screen (expect-popup-fits, mitcad#5601); see TestDriver.hpp.
 #include "TestDriver.hpp"
 
 #include <cstdlib>
 #include <memory>
+#include <set>
 
 #include <QAbstractButton>
 #include <QAction>
@@ -118,9 +120,51 @@ bool TestDriver::runDockStep(const QString& name, const QStringList& a, int line
                        name == QLatin1String("dock-float") || name == QLatin1String("expect-dock-float") ||
                        name == QLatin1String("dock-area") || name == QLatin1String("expect-dock-area") ||
                        name == QLatin1String("expect-floating-docks") ||
-                       name == QLatin1String("dock-float-button") || name == QLatin1String("expect-dock-owned");
+                       name == QLatin1String("dock-float-button") || name == QLatin1String("expect-dock-owned") ||
+                       name == QLatin1String("expect-popup-fits");
   if (!matches) {
     return false;
+  }
+
+  if (name == QLatin1String("expect-popup-fits")) {
+    // The open popup menu in one column inside its screen's available area
+    // (mitcad#5601): every shown entry at one left edge (a menu taller than
+    // its screen is wrapped by Qt into further columns) and the menu's
+    // frame inside the area. Logged "TestDriver: popup fits: 34 rows in 1
+    // column(s), 260 x 900 at 300,90, screen area 1600 x 1080 at 0,0".
+    const auto detail = std::make_shared<QString>();
+    whenReady(
+        [this, detail] {
+          auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+          if (menu == nullptr || !menu->isVisible()) {
+            m_waitDetail = QStringLiteral("no open popup menu");
+            return false;
+          }
+          const auto place = [](const QRect& rect) {
+            return QStringLiteral("%1 x %2 at %3,%4").arg(rect.width()).arg(rect.height()).arg(rect.x()).arg(rect.y());
+          };
+          std::set<int> lefts;
+          int rows = 0;
+          for (QAction* action : menu->actions()) {
+            if (action->isSeparator() || !action->isVisible()) {
+              continue;
+            }
+            ++rows;
+            lefts.insert(menu->actionGeometry(action).left());
+          }
+          const QScreen* screen = menu->screen();
+          const QRect area = screen != nullptr ? screen->availableGeometry() : QRect();
+          const QRect frame = menu->frameGeometry();
+          *detail = QStringLiteral("%1 rows in %2 column(s), %3, screen area %4")
+                        .arg(rows)
+                        .arg(static_cast<int>(lefts.size()))
+                        .arg(place(frame), place(area));
+          m_waitDetail = *detail;
+          return rows > 0 && lefts.size() == 1 && area.contains(frame);
+        },
+        6, QStringLiteral("the open popup menu is not one column inside its screen"),
+        [detail] { qDebug().noquote() << QStringLiteral("TestDriver: popup fits: %1").arg(*detail); });
+    return true;
   }
 
   if (name == QLatin1String("expect-floating-docks")) {
@@ -478,6 +522,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // system holds it (mitcad#4368).
     {"dock-float-button", 1, 1, TestDriver::kInputOfMain},
     {"expect-dock-owned", 1, 1, TestDriver::kIdle},
+    // The open popup menu in one column inside its screen (mitcad#5601).
+    {"expect-popup-fits", 0, 0, TestDriver::kPlain},
 };
 
 } // namespace

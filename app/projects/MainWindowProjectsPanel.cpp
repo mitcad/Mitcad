@@ -849,7 +849,8 @@ void MainWindow::offerNewFolder(ProjectPickerOptions& options) {
   };
 }
 
-void MainWindow::moveInProject(const QString& root, const QString& from, const QString& to, bool folder) {
+bool MainWindow::moveInProject(const QString& root, const QString& from, const QString& to, bool folder,
+                               QString* nameRefused) {
   const bool rename = from.section(QLatin1Char('/'), 0, -2) == to.section(QLatin1Char('/'), 0, -2);
   QJsonArray openDesigns;
   QJsonArray modifiedDesigns;
@@ -886,9 +887,14 @@ void MainWindow::moveInProject(const QString& root, const QString& from, const Q
        {QStringLiteral("open_designs"), openDesigns}, {QStringLiteral("modified_designs"), modifiedDesigns}},
       rename ? tr("Rename") : tr("Move"), &refused);
   if (!answer) {
-    // A rename's name typed again in the panel (mitcad#1268); a drag's
+    // A rename's name typed again in the panel (mitcad#1268), or where the
+    // caller asks it (the Start page's Rename…, mitcad#5673); a drag's
     // refusal is told.
-    if (rename) {
+    const QString cls = errorClassOf(refused);
+    if (rename && nameRefused != nullptr &&
+        (cls == QLatin1String("exists") || cls == QLatin1String("invalid_path"))) {
+      *nameRefused = errorMessageOf(refused);
+    } else if (rename) {
       projectNameRefused(root, to, from, tr("Rename"), refused);
     } else if (!errorClassOf(refused).isEmpty()) {
       sheetWarning(this, tr("Move"), errorMessageOf(refused));
@@ -914,6 +920,7 @@ void MainWindow::moveInProject(const QString& root, const QString& from, const Q
   }
   Q_UNUSED(folder);
   refreshProjectsPanel();
+  return answer.has_value();
 }
 
 void MainWindow::showProjectsForNaming(bool on) {
@@ -989,7 +996,7 @@ void MainWindow::openDesignMoved(const QString& path) {
   updateVersionStatus();
 }
 
-void MainWindow::deleteInProject(const QString& root, const QString& path, bool folder) {
+bool MainWindow::deleteInProject(const QString& root, const QString& path, bool folder) {
   const QString absolute = QDir::cleanPath(QDir(root).filePath(path));
   const bool open = !m_filePath.isEmpty() && (folder ? atOrInside(m_filePath, absolute) : sameFolderPath(m_filePath, absolute));
   // What the panel knows of the designs that go.
@@ -1039,7 +1046,7 @@ void MainWindow::deleteInProject(const QString& root, const QString& path, bool 
   execDialog(&box);
   if (box.clickedButton() != remove) {
     qInfo().noquote() << QStringLiteral("Delete cancelled");
-    return;
+    return false;
   }
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("delete")}, {QStringLiteral("path"), path}};
   QJsonObject refused;
@@ -1070,6 +1077,7 @@ void MainWindow::deleteInProject(const QString& root, const QString& path, bool 
     showHint(tr("Deleted %1: the project's history keeps it.").arg(name));
   }
   refreshProjectsPanel();
+  return answer.has_value();
 }
 
 // ---------------------------------------------------------------------------

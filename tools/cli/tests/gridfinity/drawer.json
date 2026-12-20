@@ -1,6 +1,12 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
   {"comment": "The library's Gridfinity Drawer Baseplate (mitcad#2691), opened as tools/libraries/script_designs.py built it (gridfinity-library-test.cmake): the cells a drawer takes, the leftover as padding."},
+  {"comment": "Opened, it shows its bodies alone (mitcad#5614): its five socket planes hidden, no construction plane, axis or point and no sketch shown."},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "some": {"type": "construction_plane", "visible": false}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_plane", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_axis", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "construction_point", "visible": true}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "sketch", "visible": true}}},
   {"comment": "300 x 200 x 60, the default row: 7 x 4 cells, 6 and 32 mm left, half of it on each side; the highest bin floor((60 - 5 + 4.65 - 4.4) / 7) = 7 units."},
   {"expect": {"parameter": "Width", "value": 7}},
   {"expect": {"parameter": "Depth", "value": 4}},

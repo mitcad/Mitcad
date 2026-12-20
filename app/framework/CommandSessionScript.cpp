@@ -354,6 +354,17 @@ bool CommandSession::restoreInputs(const QHash<QString, QString>& choices,
     m_state.setItems(slot.key, items);
     selectionChanged(slot.key);
   }
+  // A pick's reaction may have set a choice back while only some of the
+  // row's picks were in (Measure's Main Distance, mitcad#5597: Selection 1
+  // restored beside the old Selection 2 may offer no Maximum): the row's
+  // choices again, now that all its picks are in.
+  for (auto it = choices.constBegin(); it != choices.constEnd(); ++it) {
+    const auto slot = slotOf(it.key());
+    if (slot && slot->def->type == InputDef::Type::Choice && m_state.choice(it.key()) != it.value() &&
+        actions.choiceChanged) {
+      actions.choiceChanged(it.key(), it.value());
+    }
+  }
   if (!last.isEmpty()) {
     activate(last);
   }

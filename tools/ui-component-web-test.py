@@ -22,6 +22,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -39,6 +40,31 @@ STEP = "6494K13_NO THREADS_Bearing.step"
 PINS = ("PA100_pin.step", "PB200_pin.step")
 # A download the test's server breaks off (mitcad#1716): no file in the site.
 BROKEN = "broken.step"
+# CEF's loop at rest (mitcad#5745): over this time, a loop called every
+# 30 ms makes 100 regular calls by itself. At rest CEF still asks for work
+# now and then (the first bundle check saw 42 requests in 3 s on the start
+# page, each run at once and a regular call or two after it), so all calls
+# together stay under the old loop's regular ones alone, and the regular
+# calls MitCad adds under half of them. The calls CEF asks for are the
+# engine's work and are not limited (check_loop_at_rest): about 30 s after
+# it starts, the engine does deferred work of its own (0.94.0-rc7's release
+# check: 337 requests in a closed window's 3.4 s, its profile's databases
+# written meanwhile, with its background networking off), which MitCad
+# runs as asked.
+LOOP_REST_MS = 3000
+LOOP_CALLS_LIMIT = 100
+LOOP_REGULAR_LIMIT = 50
+LOOP_REGULAR = "[0-9]+ work call\\(s\\) in [0-9]+ ms \\([0-9]+ asked for, ([0-9]+) regular"
+# A new untitled design in a window of its own (the open one is modified):
+# New Design asks for the preset every time in the test's fresh profile.
+NEW_DESIGN = [
+    "command file.new_design",
+    "focus-dialog '^New Design$'",
+    "button '^Hybrid$' newDesignPresetHybrid",
+    "focus-main",
+    "wait-log '^New Design preset: hybrid \\(asked\\)$' 10",
+    "wait-log '^Document window created: ' 30",
+]
 
 
 def prepare(cli, directory, environment=None):
@@ -150,9 +176,26 @@ def workflow(port):
         "command insert.component_web",
         "focus-dialog '^Component from Web$'",
         "expect-log '^Component browser opened: 0 site\\(s\\)$' 20",
+        # The engine's own background requests to the internet off
+        # (CefEngine.cpp): the loop's calls at rest below are MitCad's, not
+        # replies to them, also where the test host reaches the internet.
+        "expect-log '^Component browser: no background networking \\(engine "
+        "updates and services off\\)$' 1",
         # The start page loaded first, so that nothing of it can come after the
         # address typed below.
         "expect-log '^Component browser load end data:' 60",
+        # The start page at rest (mitcad#5745): CEF's loop goes quiet, and
+        # over 3 s it is called a few times, not every 30 ms.
+        "mark",
+        "wait-log '^Component browser loop: quiet, ' 30",
+        "invoke-widget componentBrowser logLoop",
+        "sleep %d" % LOOP_REST_MS,
+        "mark",
+        "invoke-widget componentBrowser logLoop",
+        # All calls against CEF's requests: check_loop_at_rest.
+        "capture restcalls '^Component browser loop \\(asked\\): ([0-9]+) work call' 10",
+        "capture restregular '^Component browser loop \\(asked\\): %s' 10" % LOOP_REGULAR,
+        "expect-less ${restregular} %d" % LOOP_REGULAR_LIMIT,
         # The page of the test's server.
         "mark",
         "focus-widget componentBrowserAddress",
@@ -299,9 +342,145 @@ def workflow(port):
         "focus-main",
         "key Escape",
         "expect-log '^Command Move/Copy cancelled$' 20",
-        "quit",
     ]
+    lines += rest_and_reopen(port)
+    lines += ["quit"]
     return "\n".join(lines) + "\n"
+
+
+def rest_and_reopen(port):
+    """CEF's loop at rest (mitcad#5745): the window closed with its close
+    button and opened again, three times, its hidden browser calling the
+    loop a few times over 3 s, not every 30 ms, and the page as it was
+    (no load, its address); a second design's browser closed with its design
+    while the first's is open, then a page loaded and a download that comes
+    in once; a third design's browser still being made as MitCad quits (the
+    clean end: run checks the log)."""
+    host = "http://127\\.0\\.0\\.1:%d" % port
+    address = "http://127.0.0.1:%d/index.html" % port
+    step = STEP.replace(".", "\\.")
+    lines = []
+    for _ in range(3):
+        lines += [
+            "focus-dialog '^Component from Web$'",
+            "mark",
+            "invoke-widget componentBrowser close",
+            "expect-log '^Component browser loop \\(window open\\): ' 10",
+            "focus-main",
+            "sleep %d" % LOOP_REST_MS,
+            "mark",
+            "command insert.component_web",
+            "focus-dialog '^Component from Web$' 20",
+            # All calls against CEF's requests: check_loop_at_rest.
+            "capture closedcalls '^Component browser loop \\(window closed\\): ([0-9]+) work call' 10",
+            "capture closedregular '^Component browser loop \\(window closed\\): %s' 10" % LOOP_REGULAR,
+            "expect-less ${closedregular} %d" % LOOP_REGULAR_LIMIT,
+            "expect-widget-property componentBrowserAddress text '%s'" % address,
+            "sleep 500",
+            "expect-no-log '^Component browser (load end|navigates to|open: )'",
+        ]
+    lines += [
+        # A second design and its own browser, the first's closed meanwhile.
+        "mark",
+        "invoke-widget componentBrowser close",
+        "expect-log '^Component browser loop \\(window open\\): ' 10",
+        "focus-main",
+        "capture-document-window first",
+        *NEW_DESIGN,
+        "wait-idle",
+        "capture-document-window second",
+        "mark",
+        "command insert.component_web",
+        "focus-dialog '^Component from Web$' 20",
+        "expect-log '^Component browser opened: 0 site\\(s\\)$' 20",
+        "expect-log '^Component browser load end data:' 60",
+        # The first design's browser open again, and the second design closed
+        # with its browser meanwhile: CEF closes that browser and goes on
+        # with the first's.
+        "focus-document-window first",
+        "command insert.component_web",
+        "mark",
+        "close-document second",
+        "expect-document-window-gone second",
+        "expect-document-windows 1",
+        "expect-log '^Component browser: a browser closed, 1 left open$' 30",
+        "focus-document-window first",
+        "focus-dialog '^Component from Web$' 20",
+        "expect-widget-property componentBrowserAddress text '%s'" % address,
+        # A page loaded there, and a download that comes in once.
+        "mark",
+        "invoke-widget componentBrowserAddress clear",
+        "focus-widget componentBrowserAddress",
+        "type %s" % address,
+        "key Return",
+        "expect-log '^Component browser page: %s/index\\.html \\(4 links\\)$' 60" % host,
+        "mark",
+        "invoke-widget componentBrowser clickLink 'Bearing 6494K13'",
+        "expect-log '^Component from Web: inserted %s as component .* \\(C[0-9]+, occurrence O[0-9]+, "
+        "1 body\\(ies\\)\\), part number 6494K13$' 60" % step,
+        "expect-log '^Command Move/Copy started$' 20",
+        "expect-log '^Component browser removed the temporary files of %s$' 20" % step,
+        "wait-idle",
+        "sleep 1000",
+        "expect-no-log '^Component browser (could not import|could not read|refused)'",
+        "expect-model-bodies 7 18000",
+        "expect-undo-depth ${before} 7",
+        "focus-main",
+        "key Escape",
+        "expect-log '^Command Move/Copy cancelled$' 20",
+        # A third design whose browser is asked for just before the quit:
+        # CEF ends after it has been made and closed.
+        "mark",
+        *NEW_DESIGN,
+        "wait-idle",
+        "command insert.component_web",
+    ]
+    return lines
+
+
+def check_clean_end(text):
+    """CEF ended at the quit with every browser closed, those still being
+    made too (mitcad#5139, mitcad#5745), and the loop's reports there."""
+    for needed in ("Component browser: CEF shuts down with ", "Component browser loop (at the shutdown): ",
+                   "Component browser: CEF ended"):
+        if needed not in text:
+            raise RuntimeError("the log has no line '" + needed + "...': CEF did not end cleanly")
+    for refused in ("did not close before CEF ended", "were still being made when CEF ended",
+                    "did not finish closing"):
+        if refused in text:
+            raise RuntimeError("CEF did not end cleanly: " + refused)
+
+
+LOOP_AT_REST = re.compile(r"^Component browser loop \((asked|window closed)\): ([0-9]+) work call\(s\) in "
+                          r"[0-9]+ ms .*?, ([0-9]+) request\(s\) of CEF ")
+
+
+def check_loop_at_rest(text):
+    """CEF's loop at rest (mitcad#5745), on the start page and in each closed
+    window: the calls MitCad makes besides the ones CEF asks for stay under
+    LOOP_CALLS_LIMIT (the driver checks the regular ones against
+    LOOP_REGULAR_LIMIT). CEF's own requests are the engine's work, not
+    limited: MitCad runs them as asked (LOOP_REST_MS's note). The first
+    report asked for ends the start page's load, not a rest."""
+    found = 0
+    asked = 0
+    for line in text.splitlines():
+        match = LOOP_AT_REST.match(line)
+        if not match:
+            continue
+        if match.group(1) == "asked":
+            asked += 1
+            if asked == 1:
+                continue
+        found += 1
+        calls, requests = int(match.group(2)), int(match.group(3))
+        if calls - requests >= LOOP_CALLS_LIMIT:
+            raise RuntimeError("CEF's loop at rest (%s): %d work calls for %d requests of CEF, %d of MitCad's own, "
+                               "not less than %d" % (match.group(1), calls, requests, calls - requests,
+                                                     LOOP_CALLS_LIMIT))
+    # The start page once, a closed window three times (rest_and_reopen).
+    if found < 4:
+        raise RuntimeError("the log has %d reports of CEF's loop at rest, not 4" % found)
 
 
 def serve(directory):
@@ -339,6 +518,9 @@ def environment_for(directory, temporary, qt_bin=None, component=None):
         environment["MITCAD_" + variable + "_DIR"] = str(Path(temporary) / variable.lower())
     environment.update(MITCAD_RESULT_STORE="off", MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0", MITCAD_LANGUAGE="en",
                        MITCAD_NO_UPDATE_CHECK="1", QT_FORCE_STDERR_LOGGING="1",
+                       # The browser loop's reports name the main thread's
+                       # events and timers (mitcad#5745).
+                       MITCAD_TEST_LOOP_EVENTS="1",
                        MITCAD_WEB_DOWNLOADS_DIR=str(directory / "downloads"),
                        MITCAD_WEB_PROFILE_DIR=str(directory / "profile"),
                        # Never the user's installed components.
@@ -367,17 +549,21 @@ def run(app, cli, directory, qt_bin=None, component=None):
             log_path = directory / "web.log"
             with log_path.open("wb") as log:
                 result = subprocess.run([app, "--ui=qt", "--no-native-dialogs", "--no-recovery", "--no-mcp"],
-                                        env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=300)
+                                        env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=360)
             text = log_path.read_text(encoding="utf-8", errors="replace")
             if (result.returncode or any(line.startswith("TestDriver: FAIL") for line in text.splitlines())
                     or "TestDriver: quit" not in text):
                 raise RuntimeError("Component from Web UI workflow failed: " + str(log_path))
+            check_clean_end(text)
+            check_loop_at_rest(text)
     finally:
         server.shutdown()
     verify(directory)
     print("PASS: Component from Web: a STEP as a numbered component in Move, a zip's two checked files with one Move, "
           "a PDF refused, a broken-off download failed with its reason in words, in at once beside Measure, "
-          "waiting while Extrude is open, temporary files removed")
+          "waiting while Extrude is open, temporary files removed; CEF's loop quiet on the start page and while "
+          "the window is closed, the page kept on reopening, a second design's browser closed while the first's "
+          "works, a download in once after it, and a clean end with a browser being made")
 
 
 if __name__ == "__main__":

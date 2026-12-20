@@ -184,6 +184,36 @@ pub struct LinkedReference {
     /// until they are given other geometry or the design has it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub gone: bool,
+    /// The driving dimensions of the design's sketch that measure one of
+    /// its circles or arcs, with their parameters' names (mitcad#5756):
+    /// what Edit Parameters names beside a driven dimension of a linked
+    /// projection of that curve. Read with the design (inserting it, Update
+    /// Link, Update All Links, opening this design), never saved; empty for
+    /// anything but a sketch.
+    #[serde(skip)]
+    pub dimensions: Vec<SourceDimension>,
+}
+
+/// What a driving dimension of a linked design's sketch measures, on which
+/// of its curves, and the name of the parameter that drives it
+/// (mitcad#5756, `document/link_parameter_names.rs`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceDimension {
+    pub measure: SourceMeasure,
+    pub curve: crate::ids::EntityUid,
+    pub parameter: String,
+}
+
+/// The measures of one circle or arc that a linked projection keeps
+/// (mitcad#5756): a projection of a curve that comes out as a circle or an
+/// arc lies in a plane parallel to the source's, so these are the same on
+/// both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceMeasure {
+    Radius,
+    Diameter,
+    ArcLength,
+    ArcAngle,
 }
 
 /// How a linked printed circuit board is read (mitcad#2648): which holes

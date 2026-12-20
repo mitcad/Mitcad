@@ -128,6 +128,9 @@ impl<K: Kernel> Document<K> {
                 "an SVG is drawn with an orthographic projection: leave projection out or give orthographic",
             ));
         }
+        // In a model job (mitcad#5519) a cancel stops the drawing before
+        // each body and the projection of the edges.
+        self.picture_begins()?;
         let mut args = args.clone();
         args.projection = Some(Projection::Orthographic);
         let plan = self.preview_camera(&args)?;
@@ -168,6 +171,7 @@ impl<K: Kernel> Document<K> {
         let mut owner: Vec<usize> = Vec::new();
         let mut bodies: Vec<BodyUid> = Vec::new();
         for (index, instance) in plan.instances.iter().enumerate() {
+            self.picture_step(index, plan.instances.len(), instance.body)?;
             let Some(shape) = self.body_shape(instance.body) else {
                 continue;
             };
@@ -204,8 +208,16 @@ impl<K: Kernel> Document<K> {
             ViewProjection::default()
         } else {
             let refs: Vec<&K::Shape> = shapes.iter().collect();
-            self.kernel()
-                .project_view(&refs, &spec)
+            // The job's Cancel stops the projection's long operations
+            // (Kernel::interruptible), and the drawing then stops.
+            let projected = match self.monitor() {
+                Some(monitor) => self
+                    .kernel()
+                    .interruptible(monitor, || self.kernel().project_view(&refs, &spec)),
+                None => self.kernel().project_view(&refs, &spec),
+            };
+            self.export_stopped()?;
+            projected
                 .map_err(|e| invalid(format!("the bodies' edges could not be projected: {e}")))?
         };
         // Highlighted faces' boundaries and edges, in the design's

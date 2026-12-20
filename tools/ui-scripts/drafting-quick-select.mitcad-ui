@@ -1,0 +1,172 @@
+# SPDX-License-Identifier: MIT
+# 2D drafting Quick Select and Select Similar (mitcad#5216) on
+# drafting-quick-select.json: Drawing1 whose model space has circles of
+# radius 3 on the layer Holes at 10,10 and 30,10 and on layer 0 at 50,10,
+# and two lines, 10,50 to 18,50 and 30,50 to 36,50. Everything is typed at
+# the command line on the Model tab.
+#   0. The lines made the blocks Bolt (base 10,50) and Nut (base 30,50) by
+#      Block, its entities by a typed window (W); two references of Bolt
+#      (10,30 and 30,30) and one of Nut (50,30) inserted.
+#   1. Quick Select: the circles on Holes (Entire Drawing, Circle, Layer,
+#      =, Holes, Include): two selected; Erase takes them at once
+#      (noun-verb), the circle on layer 0 stays.
+#   2. Select Similar: one Bolt reference clicked, Select Similar selects
+#      both Bolt references (the same type, layer and block), not the Nut;
+#      Erase takes them, the Nut stays.
+# The Model tab shows the extents and 5 % round them (4.7 to 55.3 across,
+# 4.85 to 52.15 up): the click is there.
+# Run by tools/ui-windows-drafting-quick-select-test.ps1 (Windows),
+# tools/ui-drafting-quick-select-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-quick-select-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/quick-select-whole.png'
+wait-log '^Drafting view origin '
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+look-picture quick-select-qselect-start
+wait-idle
+
+# 0. The blocks Bolt and Nut, their lines taken away; three references.
+mark
+type block
+key Return
+wait-log '^Drafting command line: (?=.*"command":"block")(?=.*"prompt":"Block name")'
+type Bolt
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Base point")'
+type 10,50
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")'
+type w
+key Return
+type 9,49
+key Return
+type 19,51
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")(?=.*"selected":1)'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"The selected entities")'
+type delete
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+type block
+key Return
+wait-log '^Drafting command line: (?=.*"command":"block")(?=.*"prompt":"Block name")'
+type Nut
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Base point")'
+type 30,50
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")'
+type w
+key Return
+type 29,49
+key Return
+type 37,51
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")(?=.*"selected":1)'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"The selected entities")'
+type delete
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+model-command '{"cmd":"drafting_insert_block","drawing":"D1","block":"Bolt","at":[10,30]}'
+wait-log '^TestDriver model command: drafting_insert_block'
+wait-idle
+mark
+model-command '{"cmd":"drafting_insert_block","drawing":"D1","block":"Bolt","at":[30,30]}'
+wait-log '^TestDriver model command: drafting_insert_block'
+wait-idle
+mark
+model-command '{"cmd":"drafting_insert_block","drawing":"D1","block":"Nut","at":[50,30]}'
+wait-log '^TestDriver model command: drafting_insert_block'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[14,30],"tolerance":0.5}' 'entity.type' '^INSERT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[14,50],"tolerance":0.5}' 'entity' '^null$'
+
+# 1. Quick Select: the circles on Holes; Erase takes them.
+mark
+type qselect
+key Return
+wait-log '^Drafting command line: (?=.*"command":"qselect")(?=.*"prompt":"Apply to")'
+type drawing
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Object type")(?=.*"name":"Circle")(?=.*"name":"Block Reference")'
+look-picture quick-select-qselect-object-type
+type circle
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Property")(?=.*"name":"Radius")'
+look-picture quick-select-qselect-property
+type layer
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Operator")'
+type =
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Value")'
+type Holes
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"How to apply")'
+look-picture quick-select-qselect-how-to-apply
+type include
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*Quick Select found 2 entities)'
+look-picture quick-select-qselect-found
+expect-model-text '{"query":"drafting_selection","drawing":"D1"}' 'count' '^2$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+type erase
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Erase in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[13,10],"tolerance":0.5}' 'entity' '^null$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[33,10],"tolerance":0.5}' 'entity' '^null$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[53,10],"tolerance":0.5}' 'entity.type' '^CIRCLE$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. Select Similar from one Bolt reference; Erase takes both.
+mark
+drafting-click 14 30
+wait-log '^Drafting selection: 1 selected by click, picked '
+wait-idle
+mark
+type selectsimilar
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*Select Similar found 2 entities)'
+look-picture quick-select-selectsimilar-found
+expect-model-text '{"query":"drafting_selection","drawing":"D1"}' 'count' '^2$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+type erase
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Erase in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[14,30],"tolerance":0.5}' 'entity' '^null$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[34,30],"tolerance":0.5}' 'entity' '^null$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[53,30],"tolerance":0.5}' 'entity.type' '^INSERT$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-never 'TestDriver: FAIL'

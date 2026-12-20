@@ -67,7 +67,7 @@ int drawingToolsTests() {
                               QStringLiteral("Datum Label"), QStringLiteral("Feature Control Frame"),
                               QStringLiteral("Surface Finish"), QStringLiteral("Hole Table"),
                               QStringLiteral("Bill of Materials"), QStringLiteral("Bend Table"),
-                              QStringLiteral("Balloon"),
+                              QStringLiteral("Balloon"), QStringLiteral("Custom Table"),
                               QStringLiteral("Weld Symbol"), QStringLiteral("Propose Welds"),
                               QStringLiteral("Edge Break Symbol")}));
   // The annotations' and the tables' tools pick on views (the model says
@@ -78,9 +78,12 @@ int drawingToolsTests() {
     const bool picking = tool.pick == SheetPick::Picks;
     CHECK(picking == (tool.pickCount != nullptr));
     CHECK(picking == (tool.annotationType != nullptr));
-    // Hatch (mitcad#3323) is drawn by a click as Text is.
+    // Hatch (mitcad#3323) and Custom Table (mitcad#5430) are placed by a
+    // click as Text is.
     CHECK(tool.iconOnly == (picking || tool.id == QStringLiteral("drawing.text") ||
-                            tool.id == QStringLiteral("drawing.hatch") || tool.pick == SheetPick::ViewThenPlace ||
+                            tool.id == QStringLiteral("drawing.hatch") ||
+                            tool.id == QStringLiteral("drawing.custom_table") ||
+                            tool.pick == SheetPick::ViewThenPlace ||
                             drawsOutside(tool.pick)));
     groups << toolGroup(tool);
   }
@@ -93,7 +96,7 @@ int drawingToolsTests() {
   // Hatch (mitcad#3323), Circle and Rectangle (mitcad#4685); Create with
   // Auxiliary View (mitcad#5184).
   CHECK(groups.count(0) == 7 && groups.count(1) == 9 && groups.count(2) == 4 && groups.count(3) == 3 &&
-        groups.count(4) == 6 && groups.count(5) == 4);
+        groups.count(4) == 6 && groups.count(5) == 5);
   CHECK(toolGroupName(0) == QStringLiteral("Create") && toolGroupName(1) == QStringLiteral("Geometry") &&
         toolGroupName(2) == QStringLiteral("Dimensions") && toolGroupName(3) == QStringLiteral("Text") &&
         toolGroupName(4) == QStringLiteral("Symbols") && toolGroupName(5) == QStringLiteral("Tables"));
@@ -921,15 +924,24 @@ int drawingToolsTests() {
   CHECK(command.value(QStringLiteral("type")).toString() == QStringLiteral("hole_table"));
   CHECK(command.value(QStringLiteral("view")).toInt() == 2);
   CHECK(command.value(QStringLiteral("at")).toArray() == QJsonArray({250.0, 270.0}));
+  // The options at their defaults are left out (mitcad#5676): the sheet
+  // template's table format, else the model's defaults (the same), give
+  // them.
   const QJsonObject holeSettings = command.value(QStringLiteral("table")).toObject();
-  CHECK(holeSettings.value(QStringLiteral("origin")).toString() == QStringLiteral("corner"));
-  CHECK(holeSettings.value(QStringLiteral("tags")).toString() == QStringLiteral("by_size"));
+  CHECK(holeSettings.isEmpty());
+  const QJsonObject numbered = holes->command(QStringLiteral("D1"), 0, picks(2, {QPointF(80, 160), QPointF(250, 270)}),
+                                              {{QStringLiteral("origin"), QStringLiteral("model")},
+                                               {QStringLiteral("tags"), QStringLiteral("numbers")}})
+                                   .value(QStringLiteral("table"))
+                                   .toObject();
+  CHECK(numbered.value(QStringLiteral("origin")).toString() == QStringLiteral("model"));
+  CHECK(numbered.value(QStringLiteral("tags")).toString() == QStringLiteral("numbers"));
   command = parts->command(QStringLiteral("D1"), 0, picks(1, {QPointF(80, 160), QPointF(300, 280)}),
                            {{QStringLiteral("levels"), QStringLiteral("parts")}});
   CHECK(command.value(QStringLiteral("type")).toString() == QStringLiteral("parts_list"));
   CHECK(command.value(QStringLiteral("table")).toObject().value(QStringLiteral("levels")).toString() ==
         QStringLiteral("parts"));
-  CHECK(command.value(QStringLiteral("table")).toObject().value(QStringLiteral("group_identical")) == QJsonValue(false));
+  CHECK(!command.value(QStringLiteral("table")).toObject().contains(QStringLiteral("group_identical")));
   const QJsonObject groupedParts = parts->command(QStringLiteral("D1"), 0,
       picks(1, {QPointF(80, 160), QPointF(300, 280)}),
       {{QStringLiteral("group_identical"), QStringLiteral("true")}});
@@ -1379,7 +1391,7 @@ int drawingToolsTests() {
   // the deepest, else the view's switches), the command a click or Use
   // View Style sends, and when Use View Style has something to clear.
   {
-    const QJsonArray choices{
+    const QJsonArray edgeChoices{
         QJsonObject{{QStringLiteral("body"), QStringLiteral("F2.b0")},
                     {QStringLiteral("occurrence"), QStringLiteral("O1/O4")},
                     {QStringLiteral("hidden"), true}},
@@ -1388,16 +1400,16 @@ int drawingToolsTests() {
                     {QStringLiteral("tangent"), true}},
         QJsonObject{{QStringLiteral("occurrence"), QStringLiteral("O1/O4")}, {QStringLiteral("tangent"), false}}};
     // The body's own Hidden, the deeper occurrence's Tangent.
-    BodyEdgesShown shown = bodyEdgesOf(choices, false, false, QStringLiteral("F2.b0"), QStringLiteral("O1/O4"));
+    BodyEdgesShown shown = bodyEdgesOf(edgeChoices, false, false, QStringLiteral("F2.b0"), QStringLiteral("O1/O4"));
     CHECK(shown.hidden && shown.ownHidden && !shown.tangent && shown.ownTangent);
     // Another body in O1/O4: O1's Hidden, O1/O4's Tangent.
-    shown = bodyEdgesOf(choices, true, true, QStringLiteral("F3.b0"), QStringLiteral("O1/O4"));
+    shown = bodyEdgesOf(edgeChoices, true, true, QStringLiteral("F3.b0"), QStringLiteral("O1/O4"));
     CHECK(!shown.hidden && shown.ownHidden && !shown.tangent && shown.ownTangent);
     // A body of O1 itself: O1's both.
-    shown = bodyEdgesOf(choices, true, false, QStringLiteral("F3.b0"), QStringLiteral("O1"));
+    shown = bodyEdgesOf(edgeChoices, true, false, QStringLiteral("F3.b0"), QStringLiteral("O1"));
     CHECK(!shown.hidden && shown.tangent && shown.ownHidden && shown.ownTangent);
     // Elsewhere (O10 is not within O1): the view's.
-    shown = bodyEdgesOf(choices, true, false, QStringLiteral("F2.b0"), QStringLiteral("O10"));
+    shown = bodyEdgesOf(edgeChoices, true, false, QStringLiteral("F2.b0"), QStringLiteral("O10"));
     CHECK(shown.hidden && !shown.tangent && !shown.ownHidden && !shown.ownTangent);
     shown = bodyEdgesOf(QJsonArray(), false, true, QStringLiteral("F2.b0"), QString());
     CHECK(!shown.hidden && shown.tangent && !shown.ownHidden && !shown.ownTangent);
@@ -1419,11 +1431,11 @@ int drawingToolsTests() {
     CHECK(bodyEdgesEdit(QStringLiteral("D1"), 1, QStringLiteral("F2.b0"), QString(), QStringLiteral("x"), true)
               .isEmpty());
 
-    CHECK(bodyEdgesChosen(choices, QStringLiteral("F2.b0"), QStringLiteral("O1/O4")));
-    CHECK(!bodyEdgesChosen(choices, QStringLiteral("F3.b0"), QStringLiteral("O1/O4")));
-    CHECK(bodyEdgesChosen(choices, QString(), QStringLiteral("O1")));
-    CHECK(bodyEdgesChosen(choices, QString(), QStringLiteral("O1/O4")));
-    CHECK(!bodyEdgesChosen(choices, QString(), QStringLiteral("O2")));
+    CHECK(bodyEdgesChosen(edgeChoices, QStringLiteral("F2.b0"), QStringLiteral("O1/O4")));
+    CHECK(!bodyEdgesChosen(edgeChoices, QStringLiteral("F3.b0"), QStringLiteral("O1/O4")));
+    CHECK(bodyEdgesChosen(edgeChoices, QString(), QStringLiteral("O1")));
+    CHECK(bodyEdgesChosen(edgeChoices, QString(), QStringLiteral("O1/O4")));
+    CHECK(!bodyEdgesChosen(edgeChoices, QString(), QStringLiteral("O2")));
   }
   return failures;
 }

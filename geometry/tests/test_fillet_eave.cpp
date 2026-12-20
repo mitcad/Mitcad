@@ -10,6 +10,14 @@
 //
 // - The eave's two long edges: the obtuse edge's rounding, riding on the
 //   tip's contact line, which is its own edge, takes nothing away (1650).
+//   The obtuse edge stays where it was, a crease between the tip's blend
+//   and the underside: MitCad's fillet refuses that result, the narrow
+//   face's words and the edge left sharp (mitcad#5310,
+//   geometry.fillet_roof_slab). The two roundings cannot meet on the
+//   eave's middle line instead: the obtuse edge's ball touches the eave
+//   0.577 r from its edge, nearer than the middle line (0.753) below
+//   r = 1.30, so a ball touching the underside and passing through that
+//   line would bulge out through the eave. The same with the end edges.
 // - With the eave's end edges (90 degrees, between the eave and the end
 //   faces): each meets the tip's blend first where its contact on the eave
 //   reaches the obtuse edge (1651).
@@ -30,7 +38,9 @@
 
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
@@ -45,6 +55,7 @@
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
@@ -249,8 +260,21 @@ double end_rounding_outside_tip(double r, const TipRounding& t) {
   return sum * step / 3.0;
 }
 
+// Whether an edge of the shape passes through p (within 1e-6).
+bool edge_through(const TopoDS_Shape& shape, const gp_Pnt& p) {
+  const TopoDS_Vertex at = BRepBuilderAPI_MakeVertex(p).Vertex();
+  for (TopExp_Explorer edge(shape, TopAbs_EDGE); edge.More(); edge.Next()) {
+    BRepExtrema_DistShapeShape distance(at, edge.Current());
+    if (distance.IsDone() && distance.NbSolution() > 0 && distance.Value() < 1e-6) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The eave's two long edges: the tip's rounding alone takes material, along
-// the whole length; the eave goes.
+// the whole length; the eave goes, the obtuse edge stays an edge (the
+// crease MitCad's fillet refuses, mitcad#5310).
 void test_eave_long_edges() {
   const TopoDS_Shape body = slab();
   const double v = volume_of(body);
@@ -262,6 +286,7 @@ void test_eave_long_edges() {
     }
     check_closed_solid(result);
     CHECK(!has_left_eave_face(result));
+    CHECK(edge_through(result, gp_Pnt(0.5 * kLength, kInner, kEave)));
     check_within(v - volume_of(result), tip_rounding(r).area * kLength, 1e-5, "eave's long edges: removed");
   }
 }

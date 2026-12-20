@@ -64,3 +64,9 @@ mod sketch_convert_curve_4133_tests;
 mod sketch_kernel_splines_4817_tests;
 // Linked Convert to Curve and Edit Convert to Curve (mitcad#4153).
 mod sketch_convert_curve_4153_tests;
+// Simplify Spline: a spline's points its shape does not need removed
+// within a tolerance (mitcad#5550).
+mod sketch_simplify_spline_5550_tests;
+// Sketch Fillet on a profile with a mirrored arc: the copy stays joined
+// and all four corners round, in any order or at once (mitcad#5730).
+mod sketch_fillet_mirror_5730_tests;

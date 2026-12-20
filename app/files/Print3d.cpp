@@ -754,6 +754,14 @@ QString safeFileName(const QString& name) {
   return safe;
 }
 
+QString designItemFileBase(const QString& designFile, const QString& item, int itemsOfKind) {
+  if (designFile.isEmpty()) {
+    return item;
+  }
+  const QString design = QFileInfo(designFile).completeBaseName();
+  return safeFileName(itemsOfKind > 1 ? QStringLiteral("%1 - %2").arg(design, item) : design);
+}
+
 QStringList printFileNames(const QStringList& bodies, const QString& extension) {
   QStringList names;
   QSet<QString> taken;

@@ -70,6 +70,8 @@ mod design_policy_4973;
 // A part cut to length whose design has no length option offers its
 // length all the same (mitcad#4462).
 mod cut_length_4462;
+// A drawing's 2D drafting chunk files under version control (mitcad#4734).
+mod drafting_4734;
 
 /// A fresh folder in the temporary directory, removed afterwards.
 struct Scratch(PathBuf);

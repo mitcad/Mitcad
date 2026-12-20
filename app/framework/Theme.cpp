@@ -9,11 +9,14 @@
 
 #include <QAbstractScrollArea>
 #include <QEvent>
+#include <QFont>
 #include <QObject>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QSize>
 #include <QStyleHints>
 #include <QTimer>
+#include <QToolButton>
 #include <QVariant>
 #include <QWidget>
 
@@ -543,6 +546,11 @@ const std::vector<RoleEntry>& roleTable() {
       // hovered face's tint in the default Hover color (HiddenEdgeSolid read
       // 2.7:1 there); about 6.9:1 on the body's faces.
       MITCAD_SAME(HoverHiddenEdge, hex(0x4436a0), View),
+      // Further command inputs (mitcad#5679): teal, brown, rose and navy.
+      MITCAD_ROLE(Input5, hex(0x007c83), hex(0x3eb9bf), View, Input5),
+      MITCAD_ROLE(Input6, hex(0x886345), hex(0xc7996e), View, Input6),
+      MITCAD_ROLE(Input7, hex(0xae3a77), hex(0xea86ac), View, Input7),
+      MITCAD_ROLE(Input8, hex(0x443c94), hex(0x9b95e7), View, Input8),
   };
   return table;
 }
@@ -727,9 +735,12 @@ std::vector<QColor> customComponentColors() {
   return colors;
 }
 
-QColor commandInputColor(int index) {
-  static const ColorRole inputs[] = {ColorRole::Input1, ColorRole::Input2, ColorRole::Input3, ColorRole::Input4};
-  return themeColor(inputs[((index % 4) + 4) % 4], false);
+QColor commandInputColor(int index, bool darkBackground) {
+  static constexpr ColorRole inputs[] = {ColorRole::Input1, ColorRole::Input2, ColorRole::Input3, ColorRole::Input4,
+                                        ColorRole::Input5, ColorRole::Input6, ColorRole::Input7, ColorRole::Input8};
+  static_assert(sizeof(inputs) / sizeof(inputs[0]) == kCommandInputPaletteSize);
+  const int count = kCommandInputPaletteSize;
+  return viewColor(inputs[(index % count + count) % count], darkBackground);
 }
 
 double contrastRatio(const QColor& a, const QColor& b) {
@@ -865,6 +876,72 @@ void setRoleStyleSheet(QWidget* widget, ColorRole role, const QString& format) {
 
 void setRoleStyleSheet(QWidget* widget, ColorRole role, const QString& format, ColorRole second) {
   setThemedStyleSheet(widget, format, role, second);
+}
+
+namespace {
+
+// The roles that carry the accent (mitcad#5565).
+constexpr QPalette::ColorRole kAccentRoles[] = {QPalette::Highlight, QPalette::HighlightedText, QPalette::Accent};
+
+QString accentRoleName(QPalette::ColorRole role) {
+  switch (role) {
+  case QPalette::Highlight:
+    return QStringLiteral("Highlight");
+  case QPalette::HighlightedText:
+    return QStringLiteral("HighlightedText");
+  default:
+    return QStringLiteral("Accent");
+  }
+}
+
+} // namespace
+
+void setAccentHighlight(QPalette& palette) {
+  const QPalette own = themePalette(isDarkPalette(palette));
+  for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+    for (const QPalette::ColorRole role : kAccentRoles) {
+      palette.setColor(group, role, own.color(group, role));
+    }
+  }
+}
+
+QString accentHighlightProblem(const QPalette& palette) {
+  const QPalette own = themePalette(isDarkPalette(palette));
+  for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive}) {
+    for (const QPalette::ColorRole role : kAccentRoles) {
+      const QColor seen = palette.color(group, role);
+      const QColor wanted = own.color(group, role);
+      if (seen.rgba() != wanted.rgba()) {
+        return QStringLiteral("%1 (%2) %3, not %4")
+            .arg(accentRoleName(role),
+                 group == QPalette::Active ? QStringLiteral("active") : QStringLiteral("inactive"),
+                 seen.name(QColor::HexArgb), wanted.name(QColor::HexArgb));
+      }
+    }
+  }
+  return QString();
+}
+
+void setSectionHeadingStyle(QToolButton* button) {
+  if (button == nullptr) {
+    return;
+  }
+  button->setAutoRaise(true);
+  button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  button->setIconSize(QSize(9, 9));
+  QFont font = button->font();
+  if (font.pointSizeF() > 0) {
+    font.setPointSizeF(font.pointSizeF() * 0.85);
+  } else if (font.pixelSize() > 0) {
+    font.setPixelSize(std::max(1, static_cast<int>(std::lround(font.pixelSize() * 0.85))));
+  }
+  font.setWeight(QFont::DemiBold);
+  button->setFont(font);
+  // The style draws a checked or hovered auto-raise tool button as a box:
+  // none here, in any state.
+  setRoleStyleSheet(button, ColorRole::TextSecondary,
+                    QStringLiteral("QToolButton { color: %1; border: none; background: transparent; "
+                                   "padding: 2px 0px; }"));
 }
 
 } // namespace mitcad

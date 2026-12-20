@@ -741,6 +741,7 @@ fn fastener_part(hardware: &HardwareInput, component: &str, config: &str) -> Par
         config: Some(config.to_owned()),
         source: None,
         parameters: BTreeMap::new(),
+        section: None,
     }
 }
 
@@ -805,6 +806,7 @@ fn slot_nut_for<K: Kernel>(
         config: row,
         source: None,
         parameters: BTreeMap::new(),
+        section: None,
     })
 }
 

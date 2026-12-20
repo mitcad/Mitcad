@@ -1704,6 +1704,32 @@ double undercut_groove_end(const Thread& t, const UndercutSpan& span, double mat
   return end;
 }
 
+// Where what lies beyond a modelled straight thread's crest is cut away to
+// at an undercut of its face (mitcad#5586), along the thread's axis:
+// kUndercutRunIn pitches past where the undercut's transition, from
+// `material` at its near end at the angle whose tangent is
+// `transition_tan`, reaches the crest, so that the end of that cut lies
+// wholly in what the undercut takes away. Up to there the transition lies
+// beyond the crest: a cut that stopped at the near end (the end of the
+// part inside the face) left the material between the crest and the
+// transition, a ring that the grooves cut into a thin helical fin standing
+// above the first turn's crest. Never past where the grooves end
+// (`groove_end`, undercut_groove_end), and there where the bottom
+// (`groove`) does not lie beyond the crest. Never short of the near end.
+double undercut_crest_end(const Thread& t, const UndercutSpan& span, double material, double groove,
+                          double transition_tan, double groove_end) {
+  const double along = span.far_end > span.near_end ? 1.0 : -1.0;
+  const double crest = t.crest();
+  const bool beyond_crest = t.internal ? groove > crest + kSame : groove < crest - kSame;
+  double end = groove_end;
+  if (beyond_crest) {
+    const double to_crest = std::max(0.0, t.internal ? crest - material : material - crest);
+    const double reached = span.near_end + along * (to_crest / transition_tan + kUndercutRunIn * t.pitch);
+    end = along > 0.0 ? std::min(reached, groove_end) : std::max(reached, groove_end);
+  }
+  return along > 0.0 ? std::max(end, span.near_end) : std::min(end, span.near_end);
+}
+
 // The first step of a face's modelled straight thread where the face lies
 // inside the crest: the band between them, filled over the face itself
 // (its pieces, read from `body`, moved out to the crest along the radii).
@@ -1820,14 +1846,19 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
     // face's end nor along a cone there.
     std::optional<double> undercut_low;
     std::optional<double> undercut_high;
+    // (Their spans, for where what lies beyond the crest is cut to,
+    // mitcad#5586.)
+    UndercutSpan undercut_span_low;
+    UndercutSpan undercut_span_high;
+    const double transition_tan = std::tan(spec.undercut_angle);
     if (!spec.undercut_flat_ends) {
-      const double transition_tan = std::tan(spec.undercut_angle);
       for (const UndercutSpan& span : p.undercuts) {
         const bool high = span.far_end > span.near_end;
         const bool part_end = high ? p.to < t.length - kSame : p.from > kSame;
         (high ? undercut_high : undercut_low) =
             undercut_groove_end(t, span, p.undercut_material, p.undercut_groove, spec.undercut_radius,
                                 transition_tan, part_end);
+        (high ? undercut_span_high : undercut_span_low) = span;
       }
     }
     if (undercut_low) {
@@ -1886,16 +1917,22 @@ std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const Thre
     // the grooves end at an undercut where undercut_groove_end tells
     // (mitcad#5242): past an end of the part inside the face into the
     // transition, which starts at the material there, short of the
-    // corner where the part reaches the face's end.
+    // corner where the part reaches the face's end. What lies beyond the
+    // crest goes there into the transition to where it lies inside the
+    // crest (undercut_crest_end, mitcad#5586): stopped at the end of the
+    // part, it left a fin of the face between the crest and the
+    // transition.
     double crest_from = from;
     double crest_to = to;
     if (undercut_low) {
       from = p.from > kSame ? *undercut_low : std::max(from, *undercut_low);
-      crest_from = std::max(crest_from, from);
+      crest_from = undercut_crest_end(t, undercut_span_low, p.undercut_material, p.undercut_groove, transition_tan,
+                                      from);
     }
     if (undercut_high) {
       to = p.to < t.length - kSame ? *undercut_high : std::min(to, *undercut_high);
-      crest_to = std::min(crest_to, to);
+      crest_to = undercut_crest_end(t, undercut_span_high, p.undercut_material, p.undercut_groove, transition_tan,
+                                    to);
     }
     // What lies beyond the crest goes first, then the grooves. (A rounded
     // profile's grooves take it with them, mitcad#4160: its crests' tops
@@ -3396,8 +3433,7 @@ ThreadOptions thread_options() {
   options.merged = environment("MITCAD_THREAD_MERGE").value_or("1") != "0";
   options.shared = environment("MITCAD_THREAD_SHARE").value_or("1") != "0";
   options.whole = environment("MITCAD_THREAD_WHOLE").value_or("1") != "0";
-  const std::optional<std::string> arcs = environment("MITCAD_THREAD_JOIN_ARCS");
-  options.join_arcs = arcs && !arcs->empty() && *arcs != "0";
+  options.join_arcs = environment("MITCAD_THREAD_JOIN_ARCS").value_or("1") != "0";
   return options;
 }
 

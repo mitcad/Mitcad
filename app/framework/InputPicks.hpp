@@ -20,9 +20,12 @@
 
 #include <functional>
 
+#include <QColor>
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 
 #include "Selection.hpp"
 
@@ -31,6 +34,13 @@ class QListWidget;
 class QWidget;
 
 namespace mitcad {
+
+class CommandState;
+struct InputDef;
+
+// The selection swatches by input key, shared by the Qt and AppKit panels.
+QHash<QString, QColor> commandInputColors(const QVector<InputDef>& inputs, const CommandState& state,
+                                          bool darkBackground);
 
 // Whether one panel's lists of picks are open (mitcad#4783): each panel
 // (and each native form) has one of its own, closed when the panel is

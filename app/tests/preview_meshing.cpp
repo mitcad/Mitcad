@@ -551,6 +551,32 @@ void testInteractiveTier() {
   CHECK(mitcad::io::mesh_stats(body->occt()).triangles == mitcad::io::mesh_stats(standIn->occt()).triangles);
 }
 
+// An edit's first preview in the final tier (mitcad#5492,
+// DocumentSession::preview with DisplayTier::Final): the body and the tool
+// are meshed themselves, no stand-in is made, and nothing is left for a
+// refinement, so the view draws them once.
+void testFinalTierPreview() {
+  rust::Box<Document> document = mitcad::new_document();
+  const QString sketch = makeFixture(*document, true);
+  meshShown(*document);
+  const Preview p = preview(*document, extrudeRequest(sketch, 5.0), mitcad::DisplayTier::Final);
+  const ShapePtr body = changedBody(*document, p.report);
+  const ShapePtr tool = document->preview_tool_shape();
+  CHECK(body && tool);
+  if (!body || !tool) {
+    return;
+  }
+  std::printf("Final preview: %zu faces reused, %zu meshed, %zu stand-ins\n", p.meshing.reused,
+              p.meshing.report.meshed, p.meshing.standIns.size());
+  CHECK(p.meshing.tier == mitcad::DisplayTier::Final);
+  CHECK(p.meshing.bodies == 2);
+  CHECK(p.meshing.standIns.empty());
+  CHECK(finalTier(body));
+  CHECK(finalTier(tool));
+  CHECK(mitcad::viewMeshes(*body));
+  CHECK(mitcad::refinableShapes({body, tool}).empty());
+}
+
 // Committing a preview shown in the interactive tier (the command's job):
 // the body the document keeps is meshed in the final tier, from the shown
 // body's untouched faces and its own, never the stand-in's; undo and redo
@@ -1584,6 +1610,7 @@ MITCAD_BUNDLED_TEST_ARGS(preview_meshing) {
   }
   testFixture();
   testInteractiveTier();
+  testFinalTierPreview();
   testCommitUndoEdit();
   testCancelFailureDestruction();
   testCancelEndlessFace();

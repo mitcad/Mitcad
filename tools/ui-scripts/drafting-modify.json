@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-modify.mitcad-ui (mitcad#4741): Drawing1 (D1) with one A3 sheet; in its paper space a line from 40,40 to 80,40 and a circle about 150,150 of radius 10."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0,
+   "entities": [{"type": "LINE", "start": [40, 40], "end": [80, 40]},
+                {"type": "CIRCLE", "center": [150, 150], "radius": 10}]}
+]

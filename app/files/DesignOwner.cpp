@@ -18,8 +18,8 @@
 #include <QThread>
 #include <QtLogging>
 
-#include "DiskChange.hpp"
-#include "SlicerProcesses.hpp"
+#include "OpenToRead.hpp"
+#include "ProcessStart.hpp"
 
 #ifdef Q_OS_WIN
 #include <windows.h>

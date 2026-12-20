@@ -62,6 +62,17 @@ drawing-sheet-click ${H1_X} ${H1_Y}
 wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"add_local_section":)(?=.*"depth_from":\{"at":\[[^\]]*\],"view":2\})(?=.*"view":1)'
 wait-log '^Drawing sheet drawn: '
 expect-no-log '^Drawing command refused'
+# The view's panel is taller than its room at the default width (its
+# drop-downs and labels whole, mitcad#5501): its page scrolled to its end
+# by the wheel over its scroll bar, where the local section's buttons are.
+wait-log '^Drawing panel drawingViewLocalSectionDepth (at |out of sight$)'
+wait-idle
+wheel-logged '^Drawing panel page bar at ' -20
+# The view's panel is higher than its page above the 2D drafting's command
+# line (mitcad#5618): its local section's buttons are scrolled into sight.
+wait-log '^Drawing panel drawingViewLocalSectionPickDepth (at|out of sight)'
+reveal-widget drawingViewLocalSectionPickDepth
+wait-idle
 wait-log '^Drawing panel drawingViewLocalSectionPickDepth at '
 wait-log '^Drawing panel drawingViewLocalSectionRedraw at '
 wait-idle
@@ -80,6 +91,14 @@ drawing-sheet-click ${RISER_X} ${RISER_Y}
 wait-log '^Drawing command: (?=.*"edit_local_section":\{"depth_from":\{"at":\[[^\]]*\],"view":2\},"index":0\})(?=.*"view":1)'
 wait-log '^Drawing sheet drawn: '
 expect-no-log '^Drawing command refused'
+# The pick was Section View's (its own panel): the view's panel back at its
+# top, scrolled to its end again.
+wait-log '^Active tool: selection, after drawing.section_view \(ended\)$'
+wait-idle
+wheel-logged '^Drawing panel page bar at ' -20
+wait-log '^Drawing panel drawingViewLocalSectionPickDepth (at|out of sight)'
+reveal-widget drawingViewLocalSectionPickDepth
+wait-idle
 wait-log '^Drawing panel drawingViewLocalSectionPickDepth at '
 wait-idle
 expect-model-text ${Q} ${L}.depth_from.view '^2$'
@@ -98,6 +117,10 @@ expect-model-text ${Q} ${L}.depth_from.pick.edge '^(?!${riser:re}$)'
 #    selection; a click on it again changes nothing then).
 mark
 click-logged '^Drawing view 1 at '
+wait-idle
+# Its panel at its end, where Draw Boundary Again is.
+wheel-logged '^Drawing panel page bar at ' -20
+reveal-widget drawingViewLocalSectionRedraw
 wait-idle
 click-logged '^Drawing panel drawingViewLocalSectionRedraw at '
 wait-log '^Drawing local section 1 of view 1: boundary drawn again$'

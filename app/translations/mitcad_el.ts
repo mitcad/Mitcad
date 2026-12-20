@@ -1067,6 +1067,14 @@ m/min</translation>
         <translation>Βαθιά διάτρηση τρυπών με την πλήρη απόσυρση εργαλείων</translation>
     </message>
     <message>
+        <source>By Count</source>
+        <translation>Κατά πλήθος</translation>
+    </message>
+    <message>
+        <source>By Spacing</source>
+        <translation>Κατά απόσταση</translation>
+    </message>
+    <message>
         <source>From Tool Library…</source>
         <translation>Από τη βιβλιοθήκη εργαλείων…</translation>
     </message>
@@ -1549,6 +1557,14 @@ m/min</translation>
     <message>
         <source>Points on Faces</source>
         <translation>Σημεία σε έδρες</translation>
+    </message>
+    <message>
+        <source>Minimum</source>
+        <translation>Ελάχιστο</translation>
+    </message>
+    <message>
+        <source>Maximum</source>
+        <translation>Μέγιστο</translation>
     </message>
     <message>
         <source>Fixed</source>
@@ -2197,6 +2213,38 @@ m/min</translation>
     <message>
         <source>Minimum distance</source>
         <translation>Ελάχιστη απόσταση</translation>
+    </message>
+    <message>
+        <source>Axis distance</source>
+        <translation>Απόσταση άξονα</translation>
+    </message>
+    <message>
+        <source>Maximum distance</source>
+        <translation>Μέγιστη απόσταση</translation>
+    </message>
+    <message>
+        <source>Boundary length</source>
+        <translation>Μήκος ορίου</translation>
+    </message>
+    <message>
+        <source>Outer boundary</source>
+        <translation>Εξωτερικό όριο</translation>
+    </message>
+    <message>
+        <source>Inner boundary</source>
+        <translation>Εσωτερικό όριο</translation>
+    </message>
+    <message>
+        <source>Flat Pattern boundary</source>
+        <translation>Όριο αναπτύγματος</translation>
+    </message>
+    <message>
+        <source>Flat Pattern outer</source>
+        <translation>Ανάπτυγμα, εξωτερικό</translation>
+    </message>
+    <message>
+        <source>Flat Pattern inner</source>
+        <translation>Ανάπτυγμα, εσωτερικό</translation>
     </message>
     <message>
         <source>Center</source>
@@ -3731,6 +3779,10 @@ m/min</translation>
         <translation>Σταυρωτή, βυθισμένα σημεία (RGV)</translation>
     </message>
     <message>
+        <source>Transform</source>
+        <translation>Μετασχηματισμός</translation>
+    </message>
+    <message>
         <source>Vertices</source>
         <translation>Κορυφές</translation>
     </message>
@@ -4477,6 +4529,30 @@ m/min</translation>
     <message>
         <source>Axis Distance</source>
         <translation>Απόσταση άξονα</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Ναι</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Όχι</translation>
+    </message>
+    <message>
+        <source>Selected plane</source>
+        <translation>Επιλεγμένο επίπεδο</translation>
+    </message>
+    <message>
+        <source>XY plane</source>
+        <translation>Επίπεδο XY</translation>
+    </message>
+    <message>
+        <source>XZ plane</source>
+        <translation>Επίπεδο XZ</translation>
+    </message>
+    <message>
+        <source>YZ plane</source>
+        <translation>Επίπεδο YZ</translation>
     </message>
 </context>
 <context>
@@ -5380,6 +5456,327 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>DraftFonts</name>
+    <message>
+        <source>%1 (shapes of line types)</source>
+        <translation>%1 (σχήματα τύπων γραμμής)</translation>
+    </message>
+    <message>
+        <source>%1 (text style %2)</source>
+        <translation>%1 (στυλ κειμένου %2)</translation>
+    </message>
+    <message>
+        <source>%1 (text styles %2)</source>
+        <translation>%1 (στυλ κειμένου %2)</translation>
+    </message>
+    <message>
+        <source>%1: drawn with %2, as the font map says.</source>
+        <translation>%1: σχεδιάζεται με %2, όπως ορίζει ο χάρτης γραμματοσειρών.</translation>
+    </message>
+    <message>
+        <source>%1: drawn with %2, a font of its family.</source>
+        <translation>%1: σχεδιάζεται με %2, γραμματοσειρά της ίδιας οικογένειας.</translation>
+    </message>
+    <message>
+        <source>%1: drawn with %2, the default font.</source>
+        <translation>%1: σχεδιάζεται με %2, την προεπιλεγμένη γραμματοσειρά.</translation>
+    </message>
+    <message>
+        <source>%1: not found; its Asian characters are not drawn.</source>
+        <translation>%1: δεν βρέθηκε· οι ασιατικοί χαρακτήρες της δεν σχεδιάζονται.</translation>
+    </message>
+    <message>
+        <source>%1: not found; the shapes of its line types are not drawn.</source>
+        <translation>%1: δεν βρέθηκε· τα σχήματα των τύπων γραμμής της δεν σχεδιάζονται.</translation>
+    </message>
+    <message>
+        <source>Its file could not be read: %1.</source>
+        <translation>Το αρχείο της δεν μπόρεσε να διαβαστεί: %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n font(s) of the drawing substituted.</source>
+        <translation>
+            <numerusform>%n γραμματοσειρά του σχεδίου αντικαταστάθηκε.</numerusform>
+            <numerusform>%n γραμματοσειρές του σχεδίου αντικαταστάθηκαν.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n font(s) of the drawing substituted or not found.</source>
+        <translation>
+            <numerusform>%n γραμματοσειρά του σχεδίου αντικαταστάθηκε ή δεν βρέθηκε.</numerusform>
+            <numerusform>%n γραμματοσειρές του σχεδίου αντικαταστάθηκαν ή δεν βρέθηκαν.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Καμία</translation>
+    </message>
+    <message>
+        <source>Font Substitutions</source>
+        <translation>Αντικαταστάσεις γραμματοσειρών</translation>
+    </message>
+    <message>
+        <source>Drawn with other fonts</source>
+        <translation>Σχεδιάζονται με άλλες γραμματοσειρές</translation>
+    </message>
+    <message>
+        <source>Not drawn</source>
+        <translation>Δεν σχεδιάζονται</translation>
+    </message>
+    <message>
+        <source>Font folders</source>
+        <translation>Φάκελοι γραμματοσειρών</translation>
+    </message>
+</context>
+<context>
+    <name>DraftRecover</name>
+    <message numerus="yes">
+        <source>%n unreadable line(s) skipped</source>
+        <translation>
+            <numerusform>%n μη αναγνώσιμη γραμμή παραλείφθηκε</numerusform>
+            <numerusform>%n μη αναγνώσιμες γραμμές παραλείφθηκαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) closed where they broke off</source>
+        <translation>
+            <numerusform>%n ενότητα έκλεισε εκεί που διακόπηκε</numerusform>
+            <numerusform>%n ενότητες έκλεισαν εκεί που διακόπηκαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n table(s) closed where they broke off</source>
+        <translation>
+            <numerusform>%n πίνακας έκλεισε εκεί που διακόπηκε</numerusform>
+            <numerusform>%n πίνακες έκλεισαν εκεί που διακόπηκαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n block definition(s) closed where they broke off</source>
+        <translation>
+            <numerusform>%n ορισμός μπλοκ έκλεισε εκεί που διακόπηκε</numerusform>
+            <numerusform>%n ορισμοί μπλοκ έκλεισαν εκεί που διακόπηκαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n entry(s) cut short by the end of the file left out</source>
+        <translation>
+            <numerusform>%n εγγραφή που κόπηκε από το τέλος του αρχείου παραλείφθηκε</numerusform>
+            <numerusform>%n εγγραφές που κόπηκαν από το τέλος του αρχείου παραλείφθηκαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n group(s) outside any section left out</source>
+        <translation>
+            <numerusform>%n ομάδα εκτός κάθε ενότητας παραλείφθηκε</numerusform>
+            <numerusform>%n ομάδες εκτός κάθε ενότητας παραλείφθηκαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n missing section(s) made</source>
+        <translation>
+            <numerusform>%n ενότητα που έλειπε δημιουργήθηκε</numerusform>
+            <numerusform>%n ενότητες που έλειπαν δημιουργήθηκαν</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>the missing end of the file made</source>
+        <translation>δημιουργήθηκε το τέλος του αρχείου που έλειπε</translation>
+    </message>
+    <message>
+        <source>the file is cut short: read up to its end</source>
+        <translation>το αρχείο είναι κομμένο: διαβάστηκε μέχρι το τέλος του</translation>
+    </message>
+    <message>
+        <source>the file&apos;s page maps were lost: its pages were found by a search</source>
+        <translation>χάθηκαν οι χάρτες σελίδων του αρχείου: οι σελίδες του βρέθηκαν με αναζήτηση</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged page(s) skipped</source>
+        <translation>
+            <numerusform>%n κατεστραμμένη σελίδα παραλείφθηκε</numerusform>
+            <numerusform>%n κατεστραμμένες σελίδες παραλείφθηκαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) read only in part</source>
+        <translation>
+            <numerusform>%n σελίδα διαβάστηκε μόνο εν μέρει</numerusform>
+            <numerusform>%n σελίδες διαβάστηκαν μόνο εν μέρει</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) whose checksum fails read as far as they decode</source>
+        <translation>
+            <numerusform>%n σελίδα με αποτυχημένο άθροισμα ελέγχου διαβάστηκε όσο αποκωδικοποιείται</numerusform>
+            <numerusform>%n σελίδες με αποτυχημένο άθροισμα ελέγχου διαβάστηκαν όσο αποκωδικοποιούνται</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) cut short read up to the end of the file</source>
+        <translation>
+            <numerusform>%n κομμένη ενότητα διαβάστηκε μέχρι το τέλος του αρχείου</numerusform>
+            <numerusform>%n κομμένες ενότητες διαβάστηκαν μέχρι το τέλος του αρχείου</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n section(s) not found</source>
+        <translation>
+            <numerusform>%n ενότητα δεν βρέθηκε</numerusform>
+            <numerusform>%n ενότητες δεν βρέθηκαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged part(s) of the object map read up to the damage</source>
+        <translation>
+            <numerusform>%n κατεστραμμένο τμήμα του χάρτη αντικειμένων διαβάστηκε μέχρι τη ζημιά</numerusform>
+            <numerusform>%n κατεστραμμένα τμήματα του χάρτη αντικειμένων διαβάστηκαν μέχρι τη ζημιά</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n entry(s) of the object map skipped</source>
+        <translation>
+            <numerusform>%n εγγραφή του χάρτη αντικειμένων παραλείφθηκε</numerusform>
+            <numerusform>%n εγγραφές του χάρτη αντικειμένων παραλείφθηκαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n damaged object(s) left out</source>
+        <translation>
+            <numerusform>%n κατεστραμμένο αντικείμενο παραλείφθηκε</numerusform>
+            <numerusform>%n κατεστραμμένα αντικείμενα παραλείφθηκαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) the object map lost found again</source>
+        <translation>
+            <numerusform>%n αντικείμενο που είχε χάσει ο χάρτης αντικειμένων βρέθηκε ξανά</numerusform>
+            <numerusform>%n αντικείμενα που είχε χάσει ο χάρτης αντικειμένων βρέθηκαν ξανά</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) that could not be read left out</source>
+        <translation>
+            <numerusform>%n αντικείμενο που δεν μπόρεσε να διαβαστεί παραλείφθηκε</numerusform>
+            <numerusform>%n αντικείμενα που δεν μπόρεσαν να διαβαστούν παραλείφθηκαν</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Recovered %n entity(s) of %1</source>
+        <translation>
+            <numerusform>Ανακτήθηκε %n οντότητα από το %1</numerusform>
+            <numerusform>Ανακτήθηκαν %n οντότητες από το %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>nothing was found damaged</source>
+        <translation>δεν βρέθηκε τίποτα κατεστραμμένο</translation>
+    </message>
+    <message>
+        <source>Audit found no defects.</source>
+        <translation>Ο έλεγχος δεν βρήκε σφάλματα.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Audit found and fixed %n defect(s).</source>
+        <translation>
+            <numerusform>Ο έλεγχος βρήκε και διόρθωσε %n σφάλμα.</numerusform>
+            <numerusform>Ο έλεγχος βρήκε και διόρθωσε %n σφάλματα.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>DraftSnap</name>
+    <message>
+        <source>Endpoint</source>
+        <translation>Ακραίο σημείο</translation>
+    </message>
+    <message>
+        <source>Midpoint</source>
+        <translation>Μέσο σημείο</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Κέντρο</translation>
+    </message>
+    <message>
+        <source>Node</source>
+        <translation>Κόμβος</translation>
+    </message>
+    <message>
+        <source>Quadrant</source>
+        <translation>Τεταρτημόριο</translation>
+    </message>
+    <message>
+        <source>Intersection</source>
+        <translation>Τομή</translation>
+    </message>
+    <message>
+        <source>Apparent intersection</source>
+        <translation>Φαινομενική τομή</translation>
+    </message>
+    <message>
+        <source>Extension</source>
+        <translation>Προέκταση</translation>
+    </message>
+    <message>
+        <source>Insertion</source>
+        <translation>Εισαγωγή</translation>
+    </message>
+    <message>
+        <source>Perpendicular</source>
+        <translation>Κάθετα</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>Εφαπτομενικά</translation>
+    </message>
+    <message>
+        <source>Nearest</source>
+        <translation>Πλησιέστερο</translation>
+    </message>
+    <message>
+        <source>Parallel</source>
+        <translation>Παράλληλα</translation>
+    </message>
+    <message>
+        <source>Polar</source>
+        <translation>Πολικό</translation>
+    </message>
+    <message>
+        <source>Ortho</source>
+        <translation>Ορθο</translation>
+    </message>
+    <message>
+        <source>Tracking</source>
+        <translation>Ιχνηλάτηση</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Κάνναβος</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+</context>
+<context>
+    <name>DraftXrefs</name>
+    <message numerus="yes">
+        <source>%n external reference(s) of the drawing not found.</source>
+        <translation>
+            <numerusform>%n εξωτερική αναφορά του σχεδίου δεν βρέθηκε.</numerusform>
+            <numerusform>%n εξωτερικές αναφορές του σχεδίου δεν βρέθηκαν.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n external reference(s) of the drawing not loaded: each refers back to a drawing that holds it.</source>
+        <translation>
+            <numerusform>%n εξωτερική αναφορά του σχεδίου δεν φορτώθηκε: παραπέμπει πίσω σε σχέδιο που την περιέχει.</numerusform>
+            <numerusform>%n εξωτερικές αναφορές του σχεδίου δεν φορτώθηκαν: καθεμία παραπέμπει πίσω σε σχέδιο που την περιέχει.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Drawing</name>
     <message>
         <source>PDF (*.pdf)</source>
@@ -5716,6 +6113,18 @@ m/min</translation>
         <translation>Κάντε κλικ στο σημείο όπου θα τοποθετηθεί ο αριθμημένος δείκτης</translation>
     </message>
     <message>
+        <source>Custom Table</source>
+        <translation>Προσ. πίνακας</translation>
+    </message>
+    <message>
+        <source>Places a table whose cells you fill in</source>
+        <translation>Τοποθετεί έναν πίνακα, του οποίου τα κελιά συμπληρώνετε</translation>
+    </message>
+    <message>
+        <source>Click where the table&apos;s upper left corner goes</source>
+        <translation>Κάντε κλικ εκεί που μπαίνει η πάνω αριστερή γωνία του πίνακα</translation>
+    </message>
+    <message>
         <source>Horizontal</source>
         <translation>Οριζόντια</translation>
     </message>
@@ -5766,6 +6175,14 @@ m/min</translation>
     <message>
         <source>Perpendicular to Edge</source>
         <translation>Κάθετα προς ακμή</translation>
+    </message>
+    <message>
+        <source>Tangent Near</source>
+        <translation>Εφαπτομένη, κοντά</translation>
+    </message>
+    <message>
+        <source>Tangent Far</source>
+        <translation>Εφαπτομένη, μακριά</translation>
     </message>
     <message>
         <source>Diameter</source>
@@ -5982,6 +6399,18 @@ m/min</translation>
     <message>
         <source>Click where the text goes</source>
         <translation>Κάντε κλικ στο σημείο όπου θα τοποθετηθεί το κείμενο</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Έντονα</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Πλάγια</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Υπογράμμιση</translation>
     </message>
     <message>
         <source>Note</source>
@@ -6633,6 +7062,10 @@ m/min</translation>
         <translation>Γκρι</translation>
     </message>
     <message>
+        <source>Same as Color</source>
+        <translation>Ίδιο με το χρώμα</translation>
+    </message>
+    <message>
         <source>Auto</source>
         <translation>Αυτόματα</translation>
     </message>
@@ -6647,6 +7080,442 @@ m/min</translation>
     <message>
         <source>Only a shaded view can leave out its edges</source>
         <translation>Μόνο μια σκιασμένη όψη μπορεί να παραλείψει τις ακμές της</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Αρχή</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Τέλος</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Μήκος</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Γωνία</translation>
+    </message>
+    <message>
+        <source>Delta X</source>
+        <translation>Δέλτα X</translation>
+    </message>
+    <message>
+        <source>Delta Y</source>
+        <translation>Δέλτα Y</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Κέντρο</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>Ακτίνα</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Διάμετρος</translation>
+    </message>
+    <message>
+        <source>Circumference</source>
+        <translation>Περιφέρεια</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Εμβαδόν</translation>
+    </message>
+    <message>
+        <source>Start Angle</source>
+        <translation>Αρχική γωνία</translation>
+    </message>
+    <message>
+        <source>End Angle</source>
+        <translation>Τελική γωνία</translation>
+    </message>
+    <message>
+        <source>Total Angle</source>
+        <translation>Συνολική γωνία</translation>
+    </message>
+    <message>
+        <source>Arc Length</source>
+        <translation>Μήκος τόξου</translation>
+    </message>
+    <message>
+        <source>Major Radius</source>
+        <translation>Μεγάλη ακτίνα</translation>
+    </message>
+    <message>
+        <source>Minor Radius</source>
+        <translation>Μικρή ακτίνα</translation>
+    </message>
+    <message>
+        <source>Radius Ratio</source>
+        <translation>Λόγος ακτίνων</translation>
+    </message>
+    <message>
+        <source>Position</source>
+        <translation>Θέση</translation>
+    </message>
+    <message>
+        <source>Vertices</source>
+        <translation>Κορυφές</translation>
+    </message>
+    <message>
+        <source>Global Width</source>
+        <translation>Καθολικό πλάτος</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Πλάτος</translation>
+    </message>
+    <message>
+        <source>Base Point</source>
+        <translation>Σημείο βάσης</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Περιεχόμενο</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Ύψος</translation>
+    </message>
+    <message>
+        <source>Rotation</source>
+        <translation>Περιστροφή</translation>
+    </message>
+    <message>
+        <source>Scale X</source>
+        <translation>Κλίμακα X</translation>
+    </message>
+    <message>
+        <source>Scale Y</source>
+        <translation>Κλίμακα Y</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Όνομα</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Στυλ</translation>
+    </message>
+    <message>
+        <source>Justify</source>
+        <translation>Στοίχιση</translation>
+    </message>
+    <message>
+        <source>Width Factor</source>
+        <translation>Συντελεστής πλάτους</translation>
+    </message>
+    <message>
+        <source>Obliquing</source>
+        <translation>Κλίση</translation>
+    </message>
+    <message>
+        <source>Annotative</source>
+        <translation>Επεξηγηματικό</translation>
+    </message>
+    <message>
+        <source>Line Spacing Factor</source>
+        <translation>Συντελεστής διάστιχου</translation>
+    </message>
+    <message>
+        <source>Line Spacing Style</source>
+        <translation>Στυλ διάστιχου</translation>
+    </message>
+    <message>
+        <source>Background Mask</source>
+        <translation>Μάσκα φόντου</translation>
+    </message>
+    <message>
+        <source>Mask Offset</source>
+        <translation>Μετατόπιση μάσκας</translation>
+    </message>
+    <message>
+        <source>Column Count</source>
+        <translation>Αριθμός στηλών</translation>
+    </message>
+    <message>
+        <source>Column Width</source>
+        <translation>Πλάτος στήλης</translation>
+    </message>
+    <message>
+        <source>Gutter Width</source>
+        <translation>Πλάτος διακένου</translation>
+    </message>
+    <message>
+        <source>Column Height</source>
+        <translation>Ύψος στήλης</translation>
+    </message>
+    <message>
+        <source>Tag</source>
+        <translation>Ετικέτα</translation>
+    </message>
+    <message>
+        <source>Prompt</source>
+        <translation>Προτροπή</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Προεπιλογή</translation>
+    </message>
+    <message>
+        <source>Invisible</source>
+        <translation>Αόρατο</translation>
+    </message>
+    <message>
+        <source>Constant</source>
+        <translation>Σταθερό</translation>
+    </message>
+    <message>
+        <source>Verify</source>
+        <translation>Επαλήθευση</translation>
+    </message>
+    <message>
+        <source>Preset</source>
+        <translation>Προκαθορισμένο</translation>
+    </message>
+    <message>
+        <source>Degree</source>
+        <translation>Βαθμός</translation>
+    </message>
+    <message>
+        <source>Control Points</source>
+        <translation>Σημεία ελέγχου</translation>
+    </message>
+    <message>
+        <source>Fit Points</source>
+        <translation>Σημεία προσαρμογής</translation>
+    </message>
+    <message>
+        <source>Fit Tolerance</source>
+        <translation>Ανοχή προσαρμογής</translation>
+    </message>
+    <message>
+        <source>Closed</source>
+        <translation>Κλειστή</translation>
+    </message>
+    <message>
+        <source>Pattern Name</source>
+        <translation>Όνομα μοτίβου</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>Κλίμακα</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Απόσταση</translation>
+    </message>
+    <message>
+        <source>Double</source>
+        <translation>Διπλό</translation>
+    </message>
+    <message>
+        <source>Island Detection</source>
+        <translation>Ανίχνευση νησίδων</translation>
+    </message>
+    <message>
+        <source>Associative</source>
+        <translation>Συσχετιστικό</translation>
+    </message>
+    <message>
+        <source>Gradient</source>
+        <translation>Διαβάθμιση</translation>
+    </message>
+    <message>
+        <source>Gradient Angle</source>
+        <translation>Γωνία διαβάθμισης</translation>
+    </message>
+    <message>
+        <source>Color 1</source>
+        <translation>Χρώμα 1</translation>
+    </message>
+    <message>
+        <source>Color 2</source>
+        <translation>Χρώμα 2</translation>
+    </message>
+    <message>
+        <source>Dim Style</source>
+        <translation>Στυλ διάστασης</translation>
+    </message>
+    <message>
+        <source>Text Override</source>
+        <translation>Παράκαμψη κειμένου</translation>
+    </message>
+    <message>
+        <source>Measurement</source>
+        <translation>Μέτρηση</translation>
+    </message>
+    <message>
+        <source>Text Height</source>
+        <translation>Ύψος κειμένου</translation>
+    </message>
+    <message>
+        <source>Arrow Size</source>
+        <translation>Μέγεθος βέλους</translation>
+    </message>
+    <message>
+        <source>Ext Line Ext</source>
+        <translation>Προέκταση βοηθητικής γραμμής</translation>
+    </message>
+    <message>
+        <source>Ext Line Offset</source>
+        <translation>Μετατόπιση βοηθητικής γραμμής</translation>
+    </message>
+    <message>
+        <source>Precision</source>
+        <translation>Ακρίβεια</translation>
+    </message>
+    <message>
+        <source>Arrowhead</source>
+        <translation>Αιχμή βέλους</translation>
+    </message>
+    <message>
+        <source>Leader Type</source>
+        <translation>Τύπος οδηγού</translation>
+    </message>
+    <message>
+        <source>Landing</source>
+        <translation>Οριζόντιο τμήμα</translation>
+    </message>
+    <message>
+        <source>Multileader Style</source>
+        <translation>Στυλ πολλαπλού οδηγού</translation>
+    </message>
+    <message>
+        <source>Arrowhead Size</source>
+        <translation>Μέγεθος αιχμής βέλους</translation>
+    </message>
+    <message>
+        <source>Dogleg</source>
+        <translation>Τεθλασμένο τμήμα</translation>
+    </message>
+    <message>
+        <source>Landing Gap</source>
+        <translation>Διάκενο οριζόντιου τμήματος</translation>
+    </message>
+    <message>
+        <source>Overall Scale</source>
+        <translation>Συνολική κλίμακα</translation>
+    </message>
+    <message>
+        <source>Table Style</source>
+        <translation>Στυλ πίνακα</translation>
+    </message>
+    <message>
+        <source>Rows</source>
+        <translation>Σειρές</translation>
+    </message>
+    <message>
+        <source>Columns</source>
+        <translation>Στήλες</translation>
+    </message>
+    <message>
+        <source>Fade</source>
+        <translation>Εξασθένιση</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Φωτεινότητα</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Αντίθεση</translation>
+    </message>
+    <message>
+        <source>Show Clipped</source>
+        <translation>Εμφάνιση αποκοπής</translation>
+    </message>
+    <message>
+        <source>Custom Scale</source>
+        <translation>Προσαρμοσμένη κλίμακα</translation>
+    </message>
+    <message>
+        <source>Display Locked</source>
+        <translation>Κλείδωμα απεικόνισης</translation>
+    </message>
+    <message>
+        <source>Frozen Layers</source>
+        <translation>Παγωμένες στρώσεις</translation>
+    </message>
+    <message>
+        <source>Justification</source>
+        <translation>Στοίχιση</translation>
+    </message>
+    <message>
+        <source>Vertex 1</source>
+        <translation>Κορυφή 1</translation>
+    </message>
+    <message>
+        <source>Vertex 2</source>
+        <translation>Κορυφή 2</translation>
+    </message>
+    <message>
+        <source>Vertex 3</source>
+        <translation>Κορυφή 3</translation>
+    </message>
+    <message>
+        <source>Vertex 4</source>
+        <translation>Κορυφή 4</translation>
+    </message>
+    <message>
+        <source>Intersection on Sheet</source>
+        <translation>Τομή στο φύλλο</translation>
+    </message>
+    <message>
+        <source>End of Arc on Sheet</source>
+        <translation>Άκρο τόξου στο φύλλο</translation>
+    </message>
+    <message>
+        <source>End of Line on Sheet</source>
+        <translation>Άκρο γραμμής στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Midpoint of Line on Sheet</source>
+        <translation>Μέσο γραμμής στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Center of Arc on Sheet</source>
+        <translation>Κέντρο τόξου στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Center of Circle on Sheet</source>
+        <translation>Κέντρο κύκλου στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Quadrant of Arc on Sheet</source>
+        <translation>Τεταρτημόριο τόξου στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Quadrant of Circle on Sheet</source>
+        <translation>Τεταρτημόριο κύκλου στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Point on Arc on Sheet</source>
+        <translation>Σημείο σε τόξο στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Point on Circle on Sheet</source>
+        <translation>Σημείο σε κύκλο στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Point on Line on Sheet</source>
+        <translation>Σημείο σε γραμμή στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Arc on Sheet</source>
+        <translation>Τόξο στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Circle on Sheet</source>
+        <translation>Κύκλος στο φύλλο</translation>
+    </message>
+    <message>
+        <source>Line on Sheet</source>
+        <translation>Γραμμή στο φύλλο</translation>
     </message>
 </context>
 <context>
@@ -7020,6 +7889,41 @@ m/min</translation>
     <message>
         <source>The Assembly page of Tools › Preferences asks again</source>
         <translation>Ενεργοποιήστε ξανά την ερώτηση στο «Εργαλεία › Ρυθμίσεις › Συναρμολόγηση»</translation>
+    </message>
+</context>
+<context>
+    <name>JointNaming</name>
+    <message>
+        <source>Name new &amp;joints after their type</source>
+        <translation>Ονομασία νέων &amp;συνδέσμων με βάση τον τύπο τους</translation>
+    </message>
+    <message>
+        <source>A new joint is named after its type, such as Revolute1</source>
+        <translation>Ένας νέος σύνδεσμος ονομάζεται με βάση τον τύπο του, όπως Revolute1</translation>
+    </message>
+    <message>
+        <source>Rename a joint when its t&amp;ype changes</source>
+        <translation>Μετονομασία συνδέσμου όταν αλλάζει ο &amp;τύπος του</translation>
+    </message>
+    <message>
+        <source>Revolute1 made rigid becomes Rigid1; a name you gave stays</source>
+        <translation>Ένας Revolute1 που έγινε άκαμπτος γίνεται Rigid1· ένα όνομα που δώσατε παραμένει</translation>
+    </message>
+    <message>
+        <source>Name new &amp;motion links after their type</source>
+        <translation>Ονομασία νέων σ&amp;υνδέσεων κινήσεων με βάση τον τύπο τους</translation>
+    </message>
+    <message>
+        <source>A new motion link is named after its type, such as Gears1</source>
+        <translation>Μια νέα σύνδεση κινήσεων ονομάζεται με βάση τον τύπο της, όπως Gears1</translation>
+    </message>
+    <message>
+        <source>Rename a motion lin&amp;k when its type changes</source>
+        <translation>Μετονομασία σύνδεσης κ&amp;ινήσεων όταν αλλάζει ο τύπος της</translation>
+    </message>
+    <message>
+        <source>Gears1 made a rack and pinion becomes RackPinion1; a name you gave stays</source>
+        <translation>Μια Gears1 που έγινε κρεμαγιέρα και πινιόν γίνεται RackPinion1· ένα όνομα που δώσατε παραμένει</translation>
     </message>
 </context>
 <context>
@@ -10570,6 +11474,14 @@ m/min</translation>
         <translation>Στην προβολή, επιλέξτε τα σημεία των κλειστών περιοχών που θέλετε να γεμίσετε.</translation>
     </message>
     <message>
+        <source>Click a closed sketch region: the profile&apos;s section.</source>
+        <translation>Κάντε κλικ σε μια κλειστή περιοχή σκίτσου: τη διατομή του προφίλ.</translation>
+    </message>
+    <message>
+        <source>Custom sketch profile</source>
+        <translation>Προσαρμοσμένο προφίλ από σκίτσο</translation>
+    </message>
+    <message>
         <source>Flush with end B</source>
         <translation>Ευθυγραμμισμένο με το άκρο B</translation>
     </message>
@@ -10776,6 +11688,10 @@ m/min</translation>
     <message>
         <source>&gt; straight</source>
         <translation>&gt; ευθύγραμμο</translation>
+    </message>
+    <message>
+        <source>Click a closed sketch region</source>
+        <translation>Κάντε κλικ σε μια κλειστή περιοχή σκίτσου</translation>
     </message>
     <message>
         <source>Adds to: %1</source>
@@ -11072,6 +11988,18 @@ m/min</translation>
     <message>
         <source>Place</source>
         <translation>Τοποθέτηση</translation>
+    </message>
+    <message>
+        <source>Custom Sketch Profile</source>
+        <translation>Προσαρμοσμένο προφίλ από σκίτσο</translation>
+    </message>
+    <message>
+        <source>Uses a closed region of a sketch in this design as the section, instead of a library component</source>
+        <translation>Χρησιμοποιεί ως διατομή μια κλειστή περιοχή ενός σκίτσου αυτού του μοντέλου, αντί για εξάρτημα βιβλιοθήκης</translation>
+    </message>
+    <message>
+        <source>The closed sketch region, with its holes, that is the profile&apos;s section</source>
+        <translation>Η κλειστή περιοχή σκίτσου, μαζί με τις οπές της, που αποτελεί τη διατομή του προφίλ</translation>
     </message>
     <message>
         <source>Method</source>
@@ -11677,6 +12605,38 @@ m/min</translation>
     <message>
         <source>Places a timber floor or ceiling frame, or a roof on two wall frames</source>
         <translation>Τοποθετεί ξύλινο σκελετό δαπέδου ή οροφής, ή στέγη σε δύο σκελετούς τοίχων</translation>
+    </message>
+    <message>
+        <source>Profile Frame</source>
+        <translation>Σκελετός από προφίλ</translation>
+    </message>
+    <message>
+        <source>Changes the component and size of every profile of a frame along sketch lines</source>
+        <translation>Αλλάζει το εξάρτημα και το μέγεθος κάθε προφίλ ενός σκελετού κατά μήκος γραμμών σκίτσου</translation>
+    </message>
+    <message>
+        <source>The component every profile of the frame is made of; a click (or Enter) opens the component picker</source>
+        <translation>Το εξάρτημα από το οποίο είναι κατασκευασμένο κάθε προφίλ του σκελετού· ένα κλικ (ή Enter) ανοίγει την επιλογή εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>A profile of the frame along sketch lines</source>
+        <translation>Ένα προφίλ του σκελετού κατά μήκος γραμμών σκίτσου</translation>
+    </message>
+    <message>
+        <source>The profiles&apos; size: every profile of the frame is made in it</source>
+        <translation>Το μέγεθος των προφίλ: κάθε προφίλ του σκελετού κατασκευάζεται σε αυτό</translation>
+    </message>
+    <message>
+        <source>Pick a profile of a frame along sketch lines.</source>
+        <translation>Επιλέξτε ένα προφίλ ενός σκελετού κατά μήκος γραμμών σκίτσου.</translation>
+    </message>
+    <message>
+        <source>Choose the component the frame&apos;s profiles are made of.</source>
+        <translation>Επιλέξτε το εξάρτημα από το οποίο κατασκευάζονται τα προφίλ του σκελετού.</translation>
+    </message>
+    <message>
+        <source>The frame&apos;s profiles are of this component and size: choose another.</source>
+        <translation>Τα προφίλ του σκελετού είναι από αυτό το εξάρτημα και μέγεθος: επιλέξτε άλλο.</translation>
     </message>
     <message>
         <source>The bore&apos;s diameter; for a thread, its tap drill&apos;s</source>
@@ -14034,6 +14994,14 @@ m/min</translation>
         <translation>Κατά μήκος ευθύγραμμης ακμής</translation>
     </message>
     <message>
+        <source>Axis Parallel Through Point</source>
+        <translation>Παράλληλος άξονας μέσω σημείου</translation>
+    </message>
+    <message>
+        <source>Through a point, parallel to an axis or straight edge</source>
+        <translation>Μέσω σημείου, παράλληλα σε άξονα ή ευθεία ακμή</translation>
+    </message>
+    <message>
         <source>Axis Perpendicular to Face at Point</source>
         <translation>Άξονας από σημείο κάθετος σε έδρα</translation>
     </message>
@@ -14122,6 +15090,10 @@ m/min</translation>
         <translation>Απόσταση %1</translation>
     </message>
     <message>
+        <source>An axis, a straight edge, a sketch line or a curve feature&apos;s straight curve</source>
+        <translation>Ένας άξονας, μια ευθεία ακμή, μια ευθεία σκίτσου ή η ευθεία καμπύλη μιας λειτουργίας καμπύλης</translation>
+    </message>
+    <message>
         <source>A solid body, of this component or another</source>
         <translation>Ένα συμπαγές σώμα, αυτού του εξαρτήματος ή άλλου</translation>
     </message>
@@ -14152,6 +15124,38 @@ m/min</translation>
     <message>
         <source>A frame and plane: at 0 mm Offset, through Origin with Z Axis as its normal</source>
         <translation>Πλαίσιο και επίπεδο: με μετατόπιση 0 mm, διέρχεται από την Αρχή συντεταγμένων με κάθετο τον Άξονα Z</translation>
+    </message>
+    <message>
+        <source>A vertex, a point, a sketch point, or the center of a circular edge or a sketch circle</source>
+        <translation>Μια κορυφή, ένα σημείο, ένα σημείο σκίτσου ή το κέντρο μιας κυκλικής ακμής ή ενός κύκλου σκίτσου</translation>
+    </message>
+    <message>
+        <source>An edge, axis, straight curve, circle, plane, cylinder or point; the component&apos;s Z when empty</source>
+        <translation>Μια ακμή, ένας άξονας, μια ευθεία καμπύλη, ένας κύκλος, ένα επίπεδο, ένας κύλινδρος ή ένα σημείο· ο Z του εξαρτήματος όταν είναι κενό</translation>
+    </message>
+    <message>
+        <source>As Z Axis takes, turned square to Z; the component&apos;s X when empty</source>
+        <translation>Όπως δέχεται ο Άξονας Z, στραμμένος κάθετα προς τον Z· ο X του εξαρτήματος όταν είναι κενό</translation>
+    </message>
+    <message>
+        <source>Y Axis</source>
+        <translation>Άξονας Y</translation>
+    </message>
+    <message>
+        <source>Instead of Z or X, as they take; the axis left empty follows from the other two</source>
+        <translation>Αντί για Z ή X, όπως δέχονται· ο άξονας που μένει κενός προκύπτει από τους άλλους δύο</translation>
+    </message>
+    <message>
+        <source>Flip Y</source>
+        <translation>Αναστροφή Y</translation>
+    </message>
+    <message>
+        <source>Turn the Y axis round</source>
+        <translation>Αναστροφή του άξονα Y</translation>
+    </message>
+    <message>
+        <source>Pick two of Z Axis, X Axis and Y Axis.</source>
+        <translation>Επιλέξτε δύο από τους άξονες Z, X και Y.</translation>
     </message>
     <message>
         <source>Point Offset from Plane or Face</source>
@@ -14321,16 +15325,8 @@ m/min</translation>
         <translation>Αρχή αξόνων</translation>
     </message>
     <message>
-        <source>A vertex, a point, a circle&apos;s center or a sketch point</source>
-        <translation>Κορυφή, σημείο, κέντρο κύκλου ή σημείο σκαριφήματος</translation>
-    </message>
-    <message>
         <source>Z Axis</source>
         <translation>Άξονας Z</translation>
-    </message>
-    <message>
-        <source>An edge, an axis, a plane (its normal) or a cylinder (its axis); the component&apos;s Z when empty</source>
-        <translation>Ακμή, άξονας, κάθετος επιπέδου ή άξονας κυλίνδρου. Αν μείνει κενό, χρησιμοποιείται ο Z του εξαρτήματος</translation>
     </message>
     <message>
         <source>Flip Z</source>
@@ -14343,10 +15339,6 @@ m/min</translation>
     <message>
         <source>X Axis</source>
         <translation>Άξονας X</translation>
-    </message>
-    <message>
-        <source>An edge, an axis, a plane or a cylinder, turned square to Z; the component&apos;s X when empty</source>
-        <translation>Ακμή, άξονας, επίπεδο ή κύλινδρος, με τη διεύθυνση προσαρμοσμένη κάθετα στον Z. Αν μείνει κενό, χρησιμοποιείται ο X του εξαρτήματος</translation>
     </message>
     <message>
         <source>Flip X</source>
@@ -15714,10 +16706,6 @@ m/min</translation>
         <translation>Η Περιστροφή απαιτεί επίπεδη έδρα. Η επιλεγμένη έδρα δεν είναι επίπεδη.</translation>
     </message>
     <message>
-        <source>A revolution of a face turns by angles or a full turn.</source>
-        <translation>Η περιστροφή έδρας γίνεται κατά καθορισμένες γωνίες ή κατά μία πλήρη στροφή.</translation>
-    </message>
-    <message>
         <source>A revolution of a face does not project its axis.</source>
         <translation>Για περιστροφή έδρας ο άξονας χρησιμοποιείται χωρίς προβολή.</translation>
     </message>
@@ -17023,6 +18011,18 @@ m/min</translation>
         <translation>Πόσο μετακινούνται τα επιλεγμένα κατά τον Z</translation>
     </message>
     <message>
+        <source>How far the picks turn about X through their middle, before the Y and Z turns</source>
+        <translation>Πόσο στρέφονται τα επιλεγμένα γύρω από τον άξονα X διά του μέσου τους, πριν από τις στροφές Y και Z</translation>
+    </message>
+    <message>
+        <source>How far the picks turn about Y through their middle, after the X turn</source>
+        <translation>Πόσο στρέφονται τα επιλεγμένα γύρω από τον άξονα Y διά του μέσου τους, μετά τη στροφή X</translation>
+    </message>
+    <message>
+        <source>How far the picks turn about Z through their middle, after the X and Y turns</source>
+        <translation>Πόσο στρέφονται τα επιλεγμένα γύρω από τον άξονα Z διά του μέσου τους, μετά τις στροφές X και Y</translation>
+    </message>
+    <message>
         <source>The axis through the picks&apos; middle they turn about</source>
         <translation>Ο άξονας περιστροφής που περνά από το μέσο των επιλεγμένων στοιχείων</translation>
     </message>
@@ -17093,6 +18093,14 @@ m/min</translation>
     <message>
         <source>The plane the cage is mirrored about: the half on the side it faces is kept</source>
         <translation>Το επίπεδο ως προς το οποίο κατοπτρίζεται ο κλωβός. Διατηρείται το μισό προς τη φορά του επιπέδου</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>Εμφάνιση</translation>
+    </message>
+    <message>
+        <source>Box shows the cage&apos;s faces without the smooth body; Smooth shows the body</source>
+        <translation>Το Κουτί εμφανίζει τις έδρες του κλωβού χωρίς το ομαλό σώμα· το Ομαλά εμφανίζει το σώμα</translation>
     </message>
     <message numerus="yes">
         <source>%n edit(s) applied in this panel</source>
@@ -19190,12 +20198,24 @@ m/min</translation>
         <translation>Συνολικό εμβαδόν</translation>
     </message>
     <message>
+        <source>Maximum distance</source>
+        <translation>Μέγιστη απόσταση</translation>
+    </message>
+    <message>
         <source>What a click picks: faces, edges and vertices, whole bodies, sketch geometry or points on faces</source>
         <translation>Τι επιλέγει ένα κλικ: έδρες, ακμές και κορυφές, ολόκληρα σώματα, γεωμετρία σκίτσου ή σημεία σε έδρες</translation>
     </message>
     <message>
         <source>A second item: the distance and angle between the two; empty: the first alone</source>
         <translation>Ένα δεύτερο στοιχείο: η απόσταση και η γωνία μεταξύ των δύο· κενό: μόνο το πρώτο</translation>
+    </message>
+    <message>
+        <source>Main Distance</source>
+        <translation>Κύρια απόσταση</translation>
+    </message>
+    <message>
+        <source>The distance shown first: between the closest points, the axes or the farthest points</source>
+        <translation>Η απόσταση που εμφανίζεται πρώτη: μεταξύ των πλησιέστερων σημείων, των αξόνων ή των πιο απομακρυσμένων σημείων</translation>
     </message>
     <message>
         <source>A second body: the distance between the two; empty: the first alone</source>
@@ -19220,6 +20240,10 @@ m/min</translation>
     <message>
         <source>Design: positions and directions in the design&apos;s coordinates. Sketch: in the sketch&apos;s own</source>
         <translation>Μοντέλο: θέσεις και κατευθύνσεις στις συντεταγμένες του μοντέλου. Σκίτσο: στις δικές του συντεταγμένες του σκίτσου</translation>
+    </message>
+    <message>
+        <source>The farthest points of the two picks across their axes, from %1 to %2</source>
+        <translation>Τα πιο απομακρυσμένα σημεία των δύο επιλογών σε όλο το εύρος των αξόνων τους, από %1 έως %2</translation>
     </message>
     <message>
         <source>Flat Pattern outer %1</source>
@@ -19559,6 +20583,10 @@ m/min</translation>
     <message>
         <source>Faces colored by their draft from a pull direction, before molding</source>
         <translation>Οι έδρες χρωματίζονται ανάλογα με την κλίση τους ως προς τη διεύθυνση αποκόλλησης από τη μήτρα</translation>
+    </message>
+    <message>
+        <source>Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design</source>
+        <translation>Δεκαδικά ψηφία μαζών, εμβαδών, όγκων και αποθηκευμένων τιμών στο Αυτόματο, αποθηκεύονται με το μοντέλο</translation>
     </message>
     <message>
         <source>Thousands separator</source>
@@ -19943,10 +20971,6 @@ m/min</translation>
     <message>
         <source>Units</source>
         <translation>Μονάδες</translation>
-    </message>
-    <message>
-        <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
-        <translation>Δεκαδικά ψηφία για μάζες, όγκους και εμβαδά. Αποθηκεύονται στο μοντέλο και χρησιμοποιούνται και στα πλαίσια τίτλου</translation>
     </message>
     <message>
         <source>Decimals</source>
@@ -20383,6 +21407,10 @@ m/min</translation>
     <message>
         <source>Along the joint&apos;s Y axis as Angle turns it</source>
         <translation>Κατά μήκος του άξονα Y του συνδέσμου, όπως τον στρέφει η Γωνία</translation>
+    </message>
+    <message>
+        <source>Z Offset</source>
+        <translation>Μετατόπιση Z</translation>
     </message>
     <message>
         <source>Along the joint&apos;s Z axis</source>
@@ -22191,10 +23219,6 @@ m/min</translation>
         <translation>Κάντε κλικ όπου στερεώνεται το %1, σε οπή ή άξονα. Το Enter το εισάγει στην αρχή των αξόνων</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Shown where Enter drops it in, at the origin. Click where it mounts to place it there; dropped in, it is joined later with Joint.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Προβάλλεται στην αρχή των αξόνων, όπου εισάγεται με Enter. Για άμεση τοποθέτηση, κάντε κλικ στη θέση στερέωσης. Αν το εισαγάγετε έτσι, προσθέστε αργότερα Σύνδεσμο.</translation>
-    </message>
-    <message>
         <source>By its frame %1, %2</source>
         <translation>Με βάση το σύστημα αναφοράς του %1, %2</translation>
     </message>
@@ -22296,6 +23320,14 @@ m/min</translation>
         <translation>Τοποθετεί εξάρτημα βιβλιοθήκης σε έδρα, επίπεδο, οπή ή πλέγμα πλάκας βάσης</translation>
     </message>
     <message>
+        <source>Click a hole or a shaft for Place On, or press Enter to drop it in at the origin.</source>
+        <translation>Κάντε κλικ σε οπή ή άξονα για Τοποθέτηση σε ή πατήστε Enter για να το τοποθετήσετε στην αρχή των αξόνων.</translation>
+    </message>
+    <message>
+        <source>Click a face, a plane, a hole or a baseplate grid for Place On, or press Enter to drop it in at the origin.</source>
+        <translation>Κάντε κλικ σε έδρα, επίπεδο, οπή ή πλέγμα πλάκας βάσης για Τοποθέτηση σε ή πατήστε Enter για να το τοποθετήσετε στην αρχή των αξόνων.</translation>
+    </message>
+    <message>
         <source>A face, a plane, a hole or a baseplate grid; none drops it in</source>
         <translation>Έδρα, επίπεδο, οπή ή πλέγμα πλάκας βάσης. Χωρίς επιλογή, γίνεται απλή εισαγωγή</translation>
     </message>
@@ -22366,10 +23398,6 @@ m/min</translation>
     <message>
         <source>Select the target frame: a coordinate system or a point.</source>
         <translation>Επιλέξτε το σύστημα αναφοράς στόχου, δηλαδή σύστημα συντεταγμένων ή σημείο.</translation>
-    </message>
-    <message>
-        <source>Select the pivot point: a vertex, a point or a circle&apos;s center.</source>
-        <translation>Επιλέξτε το σημείο περιστροφής: κορυφή, σημείο ή κέντρο κύκλου.</translation>
     </message>
     <message>
         <source>Select what moves.</source>
@@ -22480,6 +23508,10 @@ m/min</translation>
         <translation>Σύστημα συντεταγμένων ή θέση του συστήματος αναφοράς, όπως κορυφή, σημείο ή κέντρο κύκλου</translation>
     </message>
     <message>
+        <source>As the Z axis takes, turned square to Z; the component&apos;s X when empty</source>
+        <translation>Όπως δέχεται ο άξονας Z, στραμμένος κάθετα προς τον Z· ο X του εξαρτήματος όταν είναι κενό</translation>
+    </message>
+    <message>
         <source>Turn the frame&apos;s Z axis round</source>
         <translation>Αντιστρέφει τον άξονα Z του συστήματος αναφοράς</translation>
     </message>
@@ -22580,8 +23612,28 @@ m/min</translation>
         <translation>Το σημείο γύρω από το οποίο περιστρέφονται οι γωνίες και από το οποίο ξεκινούν οι αποστάσεις</translation>
     </message>
     <message>
-        <source>A vertex, a point or a circle&apos;s center</source>
-        <translation>Κορυφή, σημείο ή κέντρο κύκλου</translation>
+        <source>Select the pivot point: a point, a vertex, a circle center, an edge midpoint or a planar face center.</source>
+        <translation>Επιλέξτε το σημείο περιστροφής: ένα σημείο, κορυφή, κέντρο κύκλου, μέσο ακμής ή κέντρο επίπεδης έδρας.</translation>
+    </message>
+    <message>
+        <source>A point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Ένα σημείο, κορυφή, κέντρο κύκλου, μέσο ακμής ή κέντρο επίπεδης έδρας</translation>
+    </message>
+    <message>
+        <source>Point: from the Origin Point; Middle: from the middle of what moves</source>
+        <translation>Σημείο: από το σημείο προέλευσης; Μέσο: από το μέσο του αντικειμένου που μετακινείται</translation>
+    </message>
+    <message>
+        <source>The point that moves: a point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Το σημείο που μετακινείται: ένα σημείο, κορυφή, κέντρο κύκλου, μέσο ακμής ή κέντρο επίπεδης έδρας</translation>
+    </message>
+    <message>
+        <source>Where the Origin Point goes: a point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Πού πηγαίνει το σημείο προέλευσης: ένα σημείο, κορυφή, κέντρο κύκλου, μέσο ακμής ή κέντρο επίπεδης έδρας</translation>
+    </message>
+    <message>
+        <source>Moves to the position: a point, vertex, circle center, edge midpoint or planar face center</source>
+        <translation>Μετακινείται στη θέση: ένα σημείο, κορυφή, κέντρο κύκλου, μέσο ακμής ή κέντρο επίπεδης έδρας</translation>
     </message>
     <message>
         <source>Create Copy</source>
@@ -23094,6 +24146,14 @@ m/min</translation>
     <message>
         <source>Increments</source>
         <translation>Προσαυξήσεις</translation>
+    </message>
+    <message>
+        <source>Scale Across the Pattern Only</source>
+        <translation>Κλιμάκωση μόνο κατά μήκος του μοτίβου</translation>
+    </message>
+    <message>
+        <source>Size per Step only across Directions 1 and 2: a cut keeps its depth</source>
+        <translation>Μέγεθος ανά βήμα μόνο κατά μήκος των κατευθύνσεων 1 και 2: μια κοπή διατηρεί το βάθος της</translation>
     </message>
     <message>
         <source>Boundary and overrides</source>
@@ -24384,6 +25444,10 @@ m/min</translation>
         <translation>Κώνος</translation>
     </message>
     <message>
+        <source>Tube</source>
+        <translation>Σωληνίσκος</translation>
+    </message>
+    <message>
         <source>Torus</source>
         <translation>Τόρος</translation>
     </message>
@@ -24470,6 +25534,22 @@ m/min</translation>
     <message>
         <source>0: a cone ending in an apex</source>
         <translation>0: κώνος που καταλήγει σε κορυφή</translation>
+    </message>
+    <message>
+        <source>A tube standing on a face, an axis or a point: a cylinder with a round bore</source>
+        <translation>Σωληνίσκος που στέκεται σε έδρα, άξονα ή σημείο: κύλινδρος με στρογγυλή εσωτερική οπή</translation>
+    </message>
+    <message>
+        <source>Outer Diameter</source>
+        <translation>Εξωτερική διάμετρος</translation>
+    </message>
+    <message>
+        <source>The outside&apos;s diameter, centered where the tube is placed</source>
+        <translation>Η εξωτερική διάμετρος, με κέντρο εκεί όπου τοποθετείται ο σωληνίσκος</translation>
+    </message>
+    <message>
+        <source>The bore&apos;s diameter: above 0 and below Outer Diameter</source>
+        <translation>Η διάμετρος της εσωτερικής οπής: πάνω από 0 και κάτω από την «Εξωτερική διάμετρο»</translation>
     </message>
     <message>
         <source>An empty component in the active one, or components made of bodies</source>
@@ -25607,6 +26687,18 @@ m/min</translation>
         <translation>Η ακμή είναι καμπύλη. Το χείλος τοποθετείται σε ευθείες ακμές.</translation>
     </message>
     <message>
+        <source>A cut does not open a lofted flange&apos;s or a contour roll&apos;s bends yet: draw it on a flat region and leave Across Bends empty.</source>
+        <translation>Μια κοπή δεν ανοίγει ακόμη τις κάμψεις φλάντζας μετάβασης ή κυλινδρικής διαμόρφωσης περιγράμματος. Σχεδιάστε την σε επίπεδη περιοχή και αφήστε κενό το «Διαμέσου κάμψεων».</translation>
+    </message>
+    <message>
+        <source>Corner Round and Corner Chamfer do not take a lofted flange&apos;s corners yet: edit the lofted flange, or cut the corner with Sheet Cut.</source>
+        <translation>Η «Στρογγύλευση γωνίας» και η «Λοξότμηση γωνίας» δεν δέχονται ακόμη γωνίες φλάντζας μετάβασης. Επεξεργαστείτε τη φλάντζα μετάβασης ή κόψτε τη γωνία με «Κοπή ελάσματος».</translation>
+    </message>
+    <message>
+        <source>Corner Round and Corner Chamfer do not take a contour roll&apos;s corners yet: edit the contour roll instead.</source>
+        <translation>Η «Στρογγύλευση γωνίας» και η «Λοξότμηση γωνίας» δεν δέχονται ακόμη γωνίες κυλινδρικής διαμόρφωσης περιγράμματος. Επεξεργαστείτε αντί γι&apos; αυτό την κυλινδρική διαμόρφωση περιγράμματος.</translation>
+    </message>
+    <message>
         <source>The edge runs through the sheet&apos;s thickness at a corner; pick an edge along the side of a flat face, or the side face.</source>
         <translation>Η ακμή διασχίζει το πάχος της λαμαρίνας σε μια γωνία. Επιλέξτε μια ακμή κατά μήκος της πλευράς μιας επίπεδης έδρας ή την πλευρική έδρα.</translation>
     </message>
@@ -26715,8 +27807,8 @@ m/min</translation>
         <translation>Τοιχώματα και κάμψεις κατά μήκος σχεδιασμένης διατομής, σε ακμή ελάσματος ή ως νέο έλασμα</translation>
     </message>
     <message>
-        <source>Lines of one sketch, in the order they run; without an edge, each chain apart makes a sheet</source>
-        <translation>Γραμμές ενός σκαριφήματος, με τη σειρά που ακολουθούνται. Χωρίς ακμή, κάθε ξεχωριστή αλυσίδα δημιουργεί έλασμα</translation>
+        <source>Lines of one sketch and arcs between them, in running order; without an edge, a sheet per chain</source>
+        <translation>Γραμμές ενός σκίτσου και τόξα μεταξύ τους, με τη σειρά που διατρέχονται· χωρίς ακμή, ένα φύλλο ανά αλυσίδα</translation>
     </message>
     <message>
         <source>Straight edges of a sheet; the section starts on the first, at right angles to it</source>
@@ -28539,6 +29631,38 @@ m/min</translation>
         <translation>Επιπλέον διάστιχο ανάμεσα στους χαρακτήρες, σε ποσοστό του ύψους· 0: αυτό της γραμματοσειράς</translation>
     </message>
     <message>
+        <source>Line Spacing</source>
+        <translation>Διάστιχο</translation>
+    </message>
+    <message>
+        <source>From one line&apos;s baseline to the next; 0 or empty: the font&apos;s</source>
+        <translation>Από τη γραμμή βάσης μιας γραμμής έως την επόμενη· 0 ή κενό: της γραμματοσειράς</translation>
+    </message>
+    <message>
+        <source>Width Scale (%)</source>
+        <translation>Κλίμακα πλάτους (%)</translation>
+    </message>
+    <message>
+        <source>How wide the characters are, in percent of the font&apos;s width</source>
+        <translation>Πόσο πλατιοί είναι οι χαρακτήρες, ως ποσοστό του πλάτους της γραμματοσειράς</translation>
+    </message>
+    <message>
+        <source>Frame Margin</source>
+        <translation>Περιθώριο πλαισίου</translation>
+    </message>
+    <message>
+        <source>Space kept free inside each side of the frame</source>
+        <translation>Ελεύθερος χώρος που διατηρείται μέσα σε κάθε πλευρά του πλαισίου</translation>
+    </message>
+    <message>
+        <source>Fit to Frame</source>
+        <translation>Προσαρμογή στο πλαίσιο</translation>
+    </message>
+    <message>
+        <source>Makes the text smaller where it would not fit the frame, never larger than its height</source>
+        <translation>Μικραίνει το κείμενο εκεί που δεν θα χωρούσε στο πλαίσιο, ποτέ όμως πάνω από το ύψος του</translation>
+    </message>
+    <message>
         <source>Mirrors the text left to right; on a path, along the curve</source>
         <translation>Κατοπτρίζει το κείμενο από αριστερά προς τα δεξιά· σε διαδρομή, κατά μήκος της καμπύλης</translation>
     </message>
@@ -28612,6 +29736,78 @@ m/min</translation>
             <numerusform>Ακολουθεί αρχικά τμήματα: %n</numerusform>
             <numerusform>Ακολουθεί αρχικά τμήματα: %n</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Points: %1 before, %2 after</source>
+        <translation>Σημεία: %1 πριν, %2 μετά</translation>
+    </message>
+    <message>
+        <source>Deviation %1 of tolerance %2</source>
+        <translation>Απόκλιση %1 με ανοχή %2</translation>
+    </message>
+    <message>
+        <source>Nothing to remove: the spline has the fewest points it can have.</source>
+        <translation>Δεν υπάρχει τίποτα προς αφαίρεση: η καμπύλη spline έχει τον ελάχιστο δυνατό αριθμό σημείων.</translation>
+    </message>
+    <message>
+        <source>Nothing to remove: every point of the spline is kept.</source>
+        <translation>Δεν υπάρχει τίποτα προς αφαίρεση: όλα τα σημεία της καμπύλης spline διατηρούνται.</translation>
+    </message>
+    <message>
+        <source>Nothing to remove: no point can go within the tolerance.</source>
+        <translation>Δεν υπάρχει τίποτα προς αφαίρεση: κανένα σημείο δεν μπορεί να αφαιρεθεί εντός της ανοχής.</translation>
+    </message>
+    <message>
+        <source>Removed with the points: %1</source>
+        <translation>Αφαιρέθηκαν μαζί με τα σημεία: %1</translation>
+    </message>
+    <message>
+        <source>Simplify Spline…</source>
+        <translation>Απλοποίηση spline…</translation>
+    </message>
+    <message>
+        <source>Removes the points a spline does not need to keep its shape</source>
+        <translation>Αφαιρεί τα σημεία που δεν χρειάζεται μια καμπύλη spline για να διατηρήσει το σχήμα της</translation>
+    </message>
+    <message>
+        <source>Simplify Spline takes a spline of this sketch.</source>
+        <translation>Η «Απλοποίηση spline» δέχεται μια καμπύλη spline αυτού του σκίτσου.</translation>
+    </message>
+    <message>
+        <source>The spline to simplify</source>
+        <translation>Η καμπύλη spline που θα απλοποιηθεί</translation>
+    </message>
+    <message>
+        <source>How far the simplified spline may be from the original</source>
+        <translation>Πόσο μπορεί να απέχει η απλοποιημένη καμπύλη spline από την αρχική</translation>
+    </message>
+    <message>
+        <source>Keep Constrained Points</source>
+        <translation>Διατήρηση περιορισμένων σημείων</translation>
+    </message>
+    <message>
+        <source>Keep points with constraints or dimensions, fixed points and own tangents</source>
+        <translation>Διατηρεί σημεία με περιορισμούς ή διαστάσεις, σταθερά σημεία και σημεία με δικές τους εφαπτομένες</translation>
+    </message>
+    <message>
+        <source>Keep End Directions</source>
+        <translation>Διατήρηση κατευθύνσεων άκρων</translation>
+    </message>
+    <message>
+        <source>Keep the directions at the ends of an open spline</source>
+        <translation>Διατηρεί τις κατευθύνσεις στα άκρα μιας ανοιχτής καμπύλης spline</translation>
+    </message>
+    <message>
+        <source>Draw the Curvature Comb of the previewed spline</source>
+        <translation>Σχεδιάζει τη χτένα καμπυλότητας της καμπύλης spline στην προεπισκόπηση</translation>
+    </message>
+    <message>
+        <source>Pick a spline.</source>
+        <translation>Επιλέξτε μια καμπύλη spline.</translation>
+    </message>
+    <message>
+        <source>Simplify Spline in %1</source>
+        <translation>Απλοποίηση spline στο %1</translation>
     </message>
     <message>
         <source>Lines end to end; drag from an end for an arc, tangent along the curve or normal across it</source>
@@ -31072,8 +32268,16 @@ m/min</translation>
         <translation>Διάταξη από πίνακα</translation>
     </message>
     <message>
-        <source>Copies features to each row of a table, with the row&apos;s sizes</source>
-        <translation>Αντιγράφει χαρακτηριστικά για κάθε γραμμή πίνακα, με τις διαστάσεις της γραμμής</translation>
+        <source>Copies features or bodies to each row of a table, features with the row&apos;s sizes</source>
+        <translation>Αντιγράφει λειτουργίες ή σώματα σε κάθε γραμμή ενός πίνακα, με τις λειτουργίες να παίρνουν τα μεγέθη της γραμμής</translation>
+    </message>
+    <message>
+        <source>Features are built again with each row&apos;s values; bodies are copied as they are</source>
+        <translation>Οι λειτουργίες δημιουργούνται ξανά με τις τιμές κάθε γραμμής. Τα σώματα αντιγράφονται όπως είναι</translation>
+    </message>
+    <message>
+        <source>The bodies to copy to each row&apos;s place</source>
+        <translation>Τα σώματα που θα αντιγραφούν στη θέση κάθε γραμμής</translation>
     </message>
     <message numerus="yes">
         <source>%1 (%n row(s))</source>
@@ -32293,6 +33497,28 @@ m/min</translation>
         <source>Bodies:</source>
         <translation>Σώματα:</translation>
     </message>
+    <message numerus="yes">
+        <source>The design&apos;s display (%n body(ies))</source>
+        <translation>
+            <numerusform>Η εμφάνιση του μοντέλου (%n σώμα)</numerusform>
+            <numerusform>Η εμφάνιση του μοντέλου (%n σώματα)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n body(ies))</source>
+        <translation>
+            <numerusform>%1 (%n σώμα)</numerusform>
+            <numerusform>%1 (%n σώματα)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The bodies a Display State shows, exported without applying it</source>
+        <translation>Τα σώματα που εμφανίζει μια κατάσταση εμφάνισης, εξαγόμενα χωρίς να εφαρμοστεί</translation>
+    </message>
+    <message>
+        <source>Display State:</source>
+        <translation>Κατάσταση εμφάνισης:</translation>
+    </message>
     <message>
         <source>Where the design shows them</source>
         <translation>Στις θέσεις όπου εμφανίζονται στο σχέδιο</translation>
@@ -32442,6 +33668,10 @@ m/min</translation>
         <translation>Ένα αρχείο USDZ διατηρεί τις συντεταγμένες του μοντέλου. Επιλέξτε αυτές ή διαφορετικό τύπο αρχείου.</translation>
     </message>
     <message>
+        <source>The Display State shows no bodies to export. Choose another, or All bodies.</source>
+        <translation>Η κατάσταση εμφάνισης δεν εμφανίζει σώματα για εξαγωγή. Επιλέξτε άλλη ή «Όλα τα σώματα».</translation>
+    </message>
+    <message>
         <source>There are no visible bodies to export. Show a body, or choose All bodies.</source>
         <translation>Δεν υπάρχουν ορατά σώματα προς εξαγωγή. Εμφανίστε ένα σώμα ή επιλέξτε «Όλα τα σώματα».</translation>
     </message>
@@ -32510,6 +33740,18 @@ m/min</translation>
         <translation>Στρώσεις:</translation>
     </message>
     <message>
+        <source>One sketch per layer</source>
+        <translation>Ένα σκίτσο ανά στρώση</translation>
+    </message>
+    <message>
+        <source>Each checked layer goes into a new sketch of its own, named as the layer</source>
+        <translation>Κάθε επιλεγμένη στρώση εισάγεται σε δικό της νέο σκίτσο, με το όνομα της στρώσης</translation>
+    </message>
+    <message>
+        <source>%1 goes into a new sketch for each checked layer.</source>
+        <translation>Το %1 εισάγεται σε νέο σκίτσο για κάθε επιλεγμένη στρώση.</translation>
+    </message>
+    <message>
         <source>Size:</source>
         <translation>Μέγεθος:</translation>
     </message>
@@ -32526,44 +33768,8 @@ m/min</translation>
         <translation>Επιλέξτε στρώση για εισαγωγή.</translation>
     </message>
     <message>
-        <source>Insert SVG</source>
-        <translation>Εισαγωγή SVG</translation>
-    </message>
-    <message>
-        <source>Millimeters in the sketch per millimeter of the drawing</source>
-        <translation>Χιλιοστά στο σκίτσο ανά χιλιοστό του σχεδίου</translation>
-    </message>
-    <message>
         <source>Scale:</source>
         <translation>Κλίμακα:</translation>
-    </message>
-    <message>
-        <source>Where the drawing&apos;s lower left corner goes in the sketch</source>
-        <translation>Η θέση στο σκίτσο όπου τοποθετείται η κάτω αριστερή γωνία του σχεδίου</translation>
-    </message>
-    <message>
-        <source>Lower left at X:</source>
-        <translation>Κάτω αριστερά στο X:</translation>
-    </message>
-    <message>
-        <source>Lower left at Y:</source>
-        <translation>Κάτω αριστερά στο Y:</translation>
-    </message>
-    <message>
-        <source>Stroked paths as bands of their stroke width</source>
-        <translation>Διαδρομές με πινελιά ως λωρίδες πλάτους ίσου με την πινελιά τους</translation>
-    </message>
-    <message>
-        <source>A stroked path becomes the outline of its stroke, a region to extrude; otherwise its middle line</source>
-        <translation>Η διαδρομή με πινελιά μετατρέπεται στο περίγραμμα της πινελιάς της ως περιοχή για εξώθηση. Χωρίς αυτήν την επιλογή χρησιμοποιείται η κεντρική γραμμή</translation>
-    </message>
-    <message>
-        <source>Contents:</source>
-        <translation>Περιεχόμενα:</translation>
-    </message>
-    <message>
-        <source>%1 filled shapes, %2 stroked, %3 texts</source>
-        <translation>%1 γεμισμένα σχήματα, %2 με πινελιά, %3 κείμενα</translation>
     </message>
     <message>
         <source>Insert Points</source>
@@ -34348,6 +35554,10 @@ m/min</translation>
         <translation>Σχέδιο DXF σε %1 (*.dxf)</translation>
     </message>
     <message>
+        <source>DXF %1 (*.dxf)</source>
+        <translation>DXF %1 (*.dxf)</translation>
+    </message>
+    <message>
         <source>Drag to share the height; double-click for the automatic split</source>
         <translation>Σύρετε για κατανομή του ύψους. Κάντε διπλό κλικ για αυτόματο διαχωρισμό</translation>
     </message>
@@ -35638,10 +36848,6 @@ Kept together, the components get: %2</source>
         <translation>Τμηματοποίηση: κάντε κλικ σε καμπύλη για να χωριστεί στα κοντινά σημεία όπου άλλες καμπύλες την τέμνουν ή όπου υπάρχουν σημεία πάνω της.</translation>
     </message>
     <message>
-        <source>Split at Point: click a curve where it is to be split.</source>
-        <translation>Διαχωρισμός σε σημείο: κάντε κλικ στην καμπύλη στο σημείο διαχωρισμού.</translation>
-    </message>
-    <message>
         <source>Trim: click the part of a curve to remove, or drag across the parts to remove.</source>
         <translation>Περικοπή: κάντε κλικ στο τμήμα της καμπύλης που θέλετε να αφαιρέσετε ή σύρετε πάνω από τα τμήματα προς αφαίρεση.</translation>
     </message>
@@ -35802,16 +37008,16 @@ Kept together, the components get: %2</source>
         <translation>Προστέθηκε %1.</translation>
     </message>
     <message>
-        <source>a point and a line or arc, or two lines or arcs</source>
-        <translation>ένα σημείο και μια γραμμή ή τόξο, ή δύο γραμμές ή τόξα</translation>
-    </message>
-    <message>
         <source>two lines, a line and a circle, arc or spline, two circles or arcs, or a spline handle and a line or another handle</source>
         <translation>δύο γραμμές, μία γραμμή και έναν κύκλο, τόξο ή spline, δύο κύκλους ή τόξα, ή μία λαβή spline και μία γραμμή ή άλλη λαβή</translation>
     </message>
     <message>
         <source>pick a curve</source>
         <translation>επιλέξτε καμπύλη</translation>
+    </message>
+    <message>
+        <source>Split at Point: click a curve where it is to be split, or where curves meet to separate them.</source>
+        <translation>Διαίρεση σε σημείο: κάντε κλικ σε καμπύλη εκεί όπου πρέπει να διαιρεθεί ή εκεί όπου συναντώνται καμπύλες για να τις διαχωρίσετε.</translation>
     </message>
     <message>
         <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, a Fit Point Spline&apos;s handle or a control polygon segment, then right-click for Driven.</source>
@@ -35854,6 +37060,14 @@ Kept together, the components get: %2</source>
         <translation>επιλέξτε σημείο, γραμμή ή τόξο</translation>
     </message>
     <message>
+        <source>pick a third point to hold at the middle of the two</source>
+        <translation>επιλέξτε ένα τρίτο σημείο που θα μένει στο μέσο των δύο</translation>
+    </message>
+    <message>
+        <source>pick a line, an arc or a second point</source>
+        <translation>επιλέξτε μια γραμμή, ένα τόξο ή ένα δεύτερο σημείο</translation>
+    </message>
+    <message>
         <source>pick a line or an arc</source>
         <translation>επιλέξτε γραμμή ή τόξο</translation>
     </message>
@@ -35868,6 +37082,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>it does not fit</source>
         <translation>δεν ταιριάζει</translation>
+    </message>
+    <message>
+        <source>Midpoint added: the middle point is held halfway between the other two, kept as a Symmetry about it.</source>
+        <translation>Προστέθηκε μέσο σημείο: το μεσαίο σημείο κρατιέται στο μέσο των άλλων δύο και διατηρείται ως συμμετρία ως προς αυτό.</translation>
     </message>
     <message>
         <source>%1: %2 of %3 added; the others were refused: %4</source>
@@ -35908,6 +37126,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>a line or a spline handle, or two points or midpoints</source>
         <translation>μία γραμμή ή λαβή καμπύλης spline, ή δύο σημεία ή μέσα</translation>
+    </message>
+    <message>
+        <source>the point to hold at the middle of the two</source>
+        <translation>το σημείο που θα μένει στο μέσο των δύο</translation>
+    </message>
+    <message>
+        <source>a point and a line or arc, two lines or arcs, or three points</source>
+        <translation>ένα σημείο και μια γραμμή ή τόξο, δύο γραμμές ή τόξα, ή τρία σημεία</translation>
     </message>
     <message>
         <source>a line to mirror about or a point as the center</source>
@@ -36060,6 +37286,13 @@ Kept together, the components get: %2</source>
     <message>
         <source>Could not paste: %1</source>
         <translation>Δεν ήταν δυνατή η επικόλληση: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n drafting entities a sketch has no place for left out</source>
+        <translation>
+            <numerusform>%n οντότητα σχεδίασης που δεν χωρά σε σκίτσο παραλείφθηκε</numerusform>
+            <numerusform>%n οντότητες σχεδίασης που δεν χωρούν σε σκίτσο παραλείφθηκαν</numerusform>
+        </translation>
     </message>
     <message>
         <source>Pasted: %1.</source>
@@ -37928,6 +39161,26 @@ Kept together, the components get: %2</source>
         <source>Roll: check the value.</source>
         <translation>Κύλιση: ελέγξτε την τιμή.</translation>
     </message>
+    <message>
+        <source>This feature makes no curve: pick a curve feature&apos;s curve, or geometry in the view.</source>
+        <translation>Αυτή η λειτουργία δεν δημιουργεί καμπύλη: επιλέξτε την καμπύλη μιας λειτουργίας καμπύλης ή γεωμετρία στην προβολή.</translation>
+    </message>
+    <message>
+        <source>Shows or hides %1</source>
+        <translation>Εμφανίζει ή αποκρύπτει: %1</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s 2D content could not be read: %1</source>
+        <translation>Το περιεχόμενο 2D του σχεδίου δεν μπόρεσε να διαβαστεί: %1</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s 3D content could not be read: %1</source>
+        <translation>Το περιεχόμενο 3D του σχεδίου δεν μπόρεσε να διαβαστεί: %1</translation>
+    </message>
+    <message>
+        <source>Made smaller to fit the frame: %1 %2 high</source>
+        <translation>Μικρύνθηκε ώστε να χωράει στο πλαίσιο: ύψος %1 %2</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -38008,6 +39261,70 @@ Kept together, the components get: %2</source>
 </context>
 <context>
     <name>RenderDevice</name>
+    <message>
+        <source>CPU: %1</source>
+        <translation>CPU: %1</translation>
+    </message>
+    <message>
+        <source>Automatic (%1)</source>
+        <translation>Αυτόματα (%1)</translation>
+    </message>
+    <message>
+        <source>NVIDIA CUDA GPUs</source>
+        <translation>GPU NVIDIA CUDA</translation>
+    </message>
+    <message>
+        <source>NVIDIA OptiX GPUs</source>
+        <translation>GPU NVIDIA OptiX</translation>
+    </message>
+    <message>
+        <source>AMD HIP GPUs</source>
+        <translation>GPU AMD HIP</translation>
+    </message>
+    <message>
+        <source>Apple Metal GPUs</source>
+        <translation>GPU Apple Metal</translation>
+    </message>
+    <message>
+        <source>Intel oneAPI GPUs</source>
+        <translation>GPU Intel oneAPI</translation>
+    </message>
+    <message>
+        <source>%1 GPUs</source>
+        <translation>GPU %1</translation>
+    </message>
+    <message>
+        <source>%1, but their driver was not found</source>
+        <translation>%1, αλλά δεν βρέθηκε το πρόγραμμα οδήγησής τους</translation>
+    </message>
+    <message>
+        <source>%1, but this installation lacks the programs that render on them</source>
+        <translation>%1, αλλά αυτή η εγκατάσταση δεν διαθέτει τα προγράμματα που κάνουν απόδοση σε αυτά</translation>
+    </message>
+    <message>
+        <source>%1, and none was found</source>
+        <translation>%1 και δεν βρέθηκε κανένα</translation>
+    </message>
+    <message>
+        <source>Render devices not listed: %1</source>
+        <translation>Συσκευές απόδοσης που δεν αναφέρονται: %1</translation>
+    </message>
+    <message>
+        <source>No GPU for rendering was found</source>
+        <translation>Δεν βρέθηκε GPU για απόδοση</translation>
+    </message>
+    <message>
+        <source>No GPU for rendering: this MitCad renders on the CPU only</source>
+        <translation>Δεν υπάρχει GPU για απόδοση: αυτό το MitCad κάνει απόδοση μόνο στη CPU</translation>
+    </message>
+    <message>
+        <source>No GPU for rendering: this MitCad renders on %1</source>
+        <translation>Δεν υπάρχει GPU για απόδοση: αυτό το MitCad κάνει απόδοση στο %1</translation>
+    </message>
+    <message>
+        <source>%1. Rendering uses the CPU.</source>
+        <translation>%1. Η απόδοση χρησιμοποιεί τη CPU.</translation>
+    </message>
     <message>
         <source>there is no render worker</source>
         <translation>δεν υπάρχει πρόγραμμα απόδοσης</translation>
@@ -38224,12 +39541,20 @@ Kept together, the components get: %2</source>
         <translation>Εμφανίσεις</translation>
     </message>
     <message>
+        <source>Filters</source>
+        <translation>Φίλτρα</translation>
+    </message>
+    <message>
         <source>New Setup</source>
         <translation>Νέα ρύθμιση</translation>
     </message>
     <message>
         <source>Auto Constrain</source>
         <translation>Αυτοπεριορ.</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <translation>Προφίλ</translation>
     </message>
     <message>
         <source>Fasteners</source>
@@ -38266,6 +39591,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Insert</source>
         <translation>Εισαγωγή</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Δημιουργία</translation>
     </message>
     <message>
         <source>Mesh</source>
@@ -38310,10 +39639,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>BOM</source>
         <translation>Λίστα υλικών</translation>
-    </message>
-    <message>
-        <source>Notes</source>
-        <translation>Σημειώσεις</translation>
     </message>
     <message>
         <source>Analysis</source>
@@ -38376,8 +39701,56 @@ Kept together, the components get: %2</source>
         <translation>Διάσταση</translation>
     </message>
     <message>
+        <source>Multiline</source>
+        <translation>Πολλών γρ.</translation>
+    </message>
+    <message>
+        <source>Multileader</source>
+        <translation>Πολλ. οδηγός</translation>
+    </message>
+    <message>
+        <source>Leader</source>
+        <translation>Οδηγός</translation>
+    </message>
+    <message>
         <source>Fillet</source>
         <translation>Στρογγύλευση</translation>
+    </message>
+    <message>
+        <source>Layer Off</source>
+        <translation>Απενεργ.</translation>
+    </message>
+    <message>
+        <source>Freeze</source>
+        <translation>Πάγωμα</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>Κλείδωμα</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>Ξεκλείδωμα</translation>
+    </message>
+    <message>
+        <source>Merge</source>
+        <translation>Συγχώνευση</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Διαγραφή</translation>
+    </message>
+    <message>
+        <source>Thaw All</source>
+        <translation>Απόψυξη όλων</translation>
+    </message>
+    <message>
+        <source>To Sheet</source>
+        <translation>Σε φύλλο</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Τρέχουσα</translation>
     </message>
     <message>
         <source>Horiz/Vert</source>
@@ -38622,6 +39995,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Centerline</source>
         <translation>Κεντρ. γραμμή</translation>
+    </message>
+    <message>
+        <source>Custom Table</source>
+        <translation>Προσ. πίνακας</translation>
     </message>
     <message>
         <source>Circular Pattern</source>
@@ -39536,14 +40913,6 @@ Kept together, the components get: %2</source>
         <translation>Προτιμ.: Git</translation>
     </message>
     <message>
-        <source>Selection Filters</source>
-        <translation>Φίλτρα</translation>
-    </message>
-    <message>
-        <source>Selection Filter</source>
-        <translation>Φίλτρο</translation>
-    </message>
-    <message>
         <source>Projected Curve</source>
         <translation>Προβαλ. καμπ.</translation>
     </message>
@@ -39570,6 +40939,26 @@ Kept together, the components get: %2</source>
     <message>
         <source>Joints</source>
         <translation>Σύνδεσμοι</translation>
+    </message>
+    <message>
+        <source>Simplify Spline</source>
+        <translation>Απλοποίηση</translation>
+    </message>
+    <message>
+        <source>2D Sketches</source>
+        <translation>2D σκίτσα</translation>
+    </message>
+    <message>
+        <source>Surfaces</source>
+        <translation>Επιφάνειες</translation>
+    </message>
+    <message>
+        <source>Meshes</source>
+        <translation>Πλέγματα</translation>
+    </message>
+    <message>
+        <source>Annot.</source>
+        <translation>Σημ.</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -39684,6 +41073,10 @@ Kept together, the components get: %2</source>
         <translation>Επίπ. διαδρ.</translation>
     </message>
     <message>
+        <source>Annotations</source>
+        <translation>Σημειώσεις</translation>
+    </message>
+    <message>
         <source>Open Log Folder</source>
         <translation>Φάκελ. καταγρ.</translation>
     </message>
@@ -39710,6 +41103,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Optimize</source>
         <translation>Βελτιστοπ.</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Φίλτρο</translation>
     </message>
 </context>
 <context>
@@ -40011,6 +41408,18 @@ Kept together, the components get: %2</source>
         <translation>Κοινοποίηση</translation>
     </message>
     <message>
+        <source>Drafting</source>
+        <translation>Τεχνική σχεδίαση</translation>
+    </message>
+    <message>
+        <source>Draw</source>
+        <translation>Σχεδίαση</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Στρώσεις</translation>
+    </message>
+    <message>
         <source>Project / Intersect</source>
         <translation>Προβολή / Τομή</translation>
     </message>
@@ -40111,6 +41520,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>a plane that is gone</source>
         <translation>ένα επίπεδο που δεν υπάρχει πια</translation>
+    </message>
+    <message>
+        <source>%1 plane of %2</source>
+        <translation>επίπεδο %1 του %2</translation>
     </message>
     <message>
         <source>offset %1</source>
@@ -42800,6 +44213,10 @@ Kept together, the components get: %2</source>
         <translation>Περιεχόμενη γωνία</translation>
     </message>
     <message>
+        <source>Inner Diameter</source>
+        <translation>Εσωτερική διάμετρος</translation>
+    </message>
+    <message>
         <source>Inset</source>
         <translation>Εσοχή</translation>
     </message>
@@ -43266,6 +44683,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Text</source>
         <translation>Κείμενο</translation>
+    </message>
+    <message>
+        <source>Z Offset</source>
+        <translation>Μετατόπιση Z</translation>
     </message>
     <message>
         <source>%1 of Side 2</source>
@@ -43966,8 +45387,8 @@ Kept together, the components get: %2</source>
         <translation>Προσθήκη ιδιότητας</translation>
     </message>
     <message>
-        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
-        <translation>Αυτόματα: οι μάζες, τα εμβαδά και οι όγκοι παίρνουν τα δεκαδικά ψηφία του μοντέλου, οι άλλες τιμές όσα έχουν</translation>
+        <source>Automatic: the design&apos;s Decimals when it has them, else as many as the value has</source>
+        <translation>Αυτόματο: τα δεκαδικά ψηφία του μοντέλου, όταν έχει, αλλιώς όσα έχει η τιμή</translation>
     </message>
     <message>
         <source>Level</source>
@@ -44190,6 +45611,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Auto</source>
         <translation>Αυτόματα</translation>
+    </message>
+    <message>
+        <source>Automatic: dark on a light background, light on a dark one</source>
+        <translation>Αυτόματα: σκούρο σε ανοιχτό φόντο, ανοιχτό σε σκούρο</translation>
     </message>
     <message numerus="yes">
         <source>%n annotation(s)</source>
@@ -45011,6 +46436,10 @@ Kept together, the components get: %2</source>
         <translation>θέση %1</translation>
     </message>
     <message>
+        <source>display state %1</source>
+        <translation>κατάσταση εμφάνισης %1</translation>
+    </message>
+    <message>
         <source>purchased item %1</source>
         <translation>αγοραζόμενο είδος %1</translation>
     </message>
@@ -45463,6 +46892,11 @@ Kept together, the components get: %2</source>
         <translation>Κίνηση του %1</translation>
     </message>
     <message>
+        <source>Sketches</source>
+        <comment>a component&apos;s context menu: its sketches shown or hidden</comment>
+        <translation>Σκίτσα</translation>
+    </message>
+    <message>
         <source>Show in Timeline Only</source>
         <translation>Εμφάνιση μόνο αυτού στο χρονολόγιο</translation>
     </message>
@@ -45515,6 +46949,11 @@ Kept together, the components get: %2</source>
         <translation>Επιλογές πλακέτας…</translation>
     </message>
     <message>
+        <source>Link</source>
+        <comment>a linked design&apos;s context menu: its file, its parts and its envelope</comment>
+        <translation>Σύνδεσμος</translation>
+    </message>
+    <message>
         <source>Locate Missing File…</source>
         <translation>Εντοπισμός αρχείου που λείπει…</translation>
     </message>
@@ -45550,6 +46989,23 @@ Kept together, the components get: %2</source>
     <message>
         <source>Reset Pose</source>
         <translation>Επαναφορά θέσης</translation>
+    </message>
+    <message>
+        <source>Pose</source>
+        <comment>a component&apos;s context menu: its assembly pose</comment>
+        <translation>Θέση</translation>
+    </message>
+    <message>
+        <source>Show in Whole Design</source>
+        <translation>Εμφάνιση σε ολόκληρο το μοντέλο</translation>
+    </message>
+    <message>
+        <source>Show in Subassembly</source>
+        <translation>Εμφάνιση στο υποσύνολο</translation>
+    </message>
+    <message>
+        <source>Save Display State</source>
+        <translation>Αποθήκευση κατάστασης εμφάνισης</translation>
     </message>
     <message>
         <source>Edit %1</source>
@@ -45662,6 +47118,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Edit Named View…</source>
         <translation>Επεξεργασία ονομασμένης όψης…</translation>
+    </message>
+    <message>
+        <source>Display State</source>
+        <translation>Κατάσταση εμφάνισης</translation>
     </message>
     <message>
         <source>New Section Analysis</source>
@@ -45842,6 +47302,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Capture Again</source>
         <translation>Νέα καταγραφή</translation>
+    </message>
+    <message>
+        <source>Apply Display State</source>
+        <translation>Εφαρμογή κατάστασης εμφάνισης</translation>
+    </message>
+    <message>
+        <source>Update with Current Display</source>
+        <translation>Ενημέρωση με την τρέχουσα εμφάνιση</translation>
     </message>
     <message>
         <source>Add Purchased Item…</source>
@@ -46251,6 +47719,10 @@ Kept together, the components get: %2</source>
         <translation>Όνομα ομάδας:</translation>
     </message>
     <message>
+        <source>Edit Frame</source>
+        <translation>Επεξεργασία σκελετού</translation>
+    </message>
+    <message>
         <source>The fit changes the parameter %1, which other places use too.</source>
         <translation>Η προσαρμογή αλλάζει την παράμετρο %1, η οποία χρησιμοποιείται και σε άλλα σημεία.</translation>
     </message>
@@ -46527,6 +47999,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>Αυτό το μοντέλο</translation>
     </message>
     <message>
+        <source>Clear Face Appearances</source>
+        <translation>Εκκαθάριση εμφανίσεων εδρών</translation>
+    </message>
+    <message>
         <source>Default Material…</source>
         <translation>Προεπιλεγμένο υλικό…</translation>
     </message>
@@ -46565,6 +48041,58 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>Some rows were left as they are: dimmed by Isolate, hidden with a component above them, or following a Show When condition.</source>
         <translation>Ορισμένες γραμμές αφέθηκαν ως έχουν: αχνές λόγω Απομόνωσης, κρυμμένες από ένα στοιχείο πάνω από αυτές ή υπαγόμενες σε συνθήκη Εμφάνιση όταν.</translation>
+    </message>
+    <message>
+        <source>Origins</source>
+        <translation>Αρχές συντεταγμένων</translation>
+    </message>
+    <message>
+        <source>Planes</source>
+        <translation>Επίπεδα</translation>
+    </message>
+    <message>
+        <source>Axes</source>
+        <translation>Άξονες</translation>
+    </message>
+    <message>
+        <source>Points</source>
+        <translation>Σημεία</translation>
+    </message>
+    <message>
+        <source>Curves</source>
+        <translation>Καμπύλες</translation>
+    </message>
+    <message>
+        <source>Planar Sketches</source>
+        <translation>Επίπεδα σκίτσα</translation>
+    </message>
+    <message>
+        <source>3D Sketches</source>
+        <translation>3D σκίτσα</translation>
+    </message>
+    <message>
+        <source>Surface Bodies</source>
+        <translation>Επιφανειακά σώματα</translation>
+    </message>
+    <message>
+        <source>Mesh Bodies</source>
+        <translation>Σώματα πλέγματος</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>Σύνδεσμοι</translation>
+    </message>
+    <message>
+        <source>Model Annotations</source>
+        <translation>Σημειώσεις μοντέλου</translation>
+    </message>
+    <message>
+        <source>Hidden in the whole design or in a subassembly above; show it there</source>
+        <translation>Κρυφό σε ολόκληρο το μοντέλο ή σε ένα υποσύνολο πιο πάνω· εμφανίστε το εκεί</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Καμία</translation>
     </message>
 </context>
 <context>
@@ -46986,8 +48514,20 @@ Undo takes back the edit and the separation together.</source>
         <translation>Δεξιά</translation>
     </message>
     <message>
-        <source>Double-click to look from here</source>
-        <translation>Κάντε διπλό κλικ για προβολή από εδώ</translation>
+        <source>Click to look from here</source>
+        <translation>Κάντε κλικ για προβολή από εδώ</translation>
+    </message>
+    <message>
+        <source>Click to look from here with the display state %1</source>
+        <translation>Κάντε κλικ για να δείτε από εδώ με την κατάσταση εμφάνισης %1</translation>
+    </message>
+    <message>
+        <source>Display States</source>
+        <translation>Καταστάσεις εμφάνισης</translation>
+    </message>
+    <message>
+        <source>Double-click to apply this display state</source>
+        <translation>Κάντε διπλό κλικ για να εφαρμόσετε αυτή την κατάσταση εμφάνισης</translation>
     </message>
     <message>
         <source>Selection Sets</source>
@@ -53836,6 +55376,184 @@ Click: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::DraftLayerList</name>
+    <message>
+        <source>On: click to turn the layer off</source>
+        <translation>Ενεργή: κάντε κλικ για απενεργοποίηση της στρώσης</translation>
+    </message>
+    <message>
+        <source>Off: click to turn the layer on</source>
+        <translation>Απενεργοποιημένη: κάντε κλικ για ενεργοποίηση της στρώσης</translation>
+    </message>
+    <message>
+        <source>Frozen: click to thaw the layer</source>
+        <translation>Παγωμένη: κάντε κλικ για απόψυξη της στρώσης</translation>
+    </message>
+    <message>
+        <source>Thawed: click to freeze the layer</source>
+        <translation>Μη παγωμένη: κάντε κλικ για πάγωμα της στρώσης</translation>
+    </message>
+    <message>
+        <source>Locked: click to unlock the layer</source>
+        <translation>Κλειδωμένη: κάντε κλικ για ξεκλείδωμα της στρώσης</translation>
+    </message>
+    <message>
+        <source>Unlocked: click to lock the layer</source>
+        <translation>Ξεκλείδωτη: κάντε κλικ για κλείδωμα της στρώσης</translation>
+    </message>
+    <message>
+        <source>Frozen in this viewport: click to thaw it here</source>
+        <translation>Παγωμένη σε αυτή τη θυρίδα προβολής: κάντε κλικ για απόψυξη εδώ</translation>
+    </message>
+    <message>
+        <source>Thawed in this viewport: click to freeze it here</source>
+        <translation>Μη παγωμένη σε αυτή τη θυρίδα προβολής: κάντε κλικ για πάγωμα εδώ</translation>
+    </message>
+    <message>
+        <source>The current layer: new entities are drawn on it</source>
+        <translation>Η τρέχουσα στρώση: σε αυτήν σχεδιάζονται οι νέες οντότητες</translation>
+    </message>
+    <message>
+        <source>Click to make the layer current</source>
+        <translation>Κάντε κλικ για να γίνει η στρώση τρέχουσα</translation>
+    </message>
+    <message>
+        <source>ByLayer</source>
+        <translation>Κατά στρώση</translation>
+    </message>
+    <message>
+        <source>ByBlock</source>
+        <translation>Κατά μπλοκ</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Κόκκινο</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Κίτρινο</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Πράσινο</translation>
+    </message>
+    <message>
+        <source>Cyan</source>
+        <translation>Κυανό</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Μπλε</translation>
+    </message>
+    <message>
+        <source>Magenta</source>
+        <translation>Ματζέντα</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>Λευκό</translation>
+    </message>
+    <message>
+        <source>Gray</source>
+        <translation>Γκρι</translation>
+    </message>
+    <message>
+        <source>Color %1</source>
+        <translation>Χρώμα %1</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Προεπιλογή</translation>
+    </message>
+    <message>
+        <source>%1 mm</source>
+        <translation>%1 mm</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Όνομα</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Τρέχουσα</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Ενεργή</translation>
+    </message>
+    <message>
+        <source>Freeze</source>
+        <translation>Πάγωμα</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>Κλείδωμα</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Χρώμα</translation>
+    </message>
+    <message>
+        <source>Line Type</source>
+        <translation>Τύπος γραμμής</translation>
+    </message>
+    <message>
+        <source>Line Weight</source>
+        <translation>Πάχος γραμμής</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Διαφάνεια</translation>
+    </message>
+    <message>
+        <source>Plot</source>
+        <translation>Εκτύπωση</translation>
+    </message>
+    <message>
+        <source>Plot Style</source>
+        <translation>Στυλ εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>VP Freeze</source>
+        <translation>Πάγωμα θυρίδας</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::DraftSnapToggles</name>
+    <message>
+        <source>Snaps</source>
+        <translation>Προσκολλήσεις</translation>
+    </message>
+    <message>
+        <source>Ortho</source>
+        <translation>Ορθο</translation>
+    </message>
+    <message>
+        <source>Polar</source>
+        <translation>Πολικό</translation>
+    </message>
+    <message>
+        <source>Tracking</source>
+        <translation>Ιχνηλάτηση</translation>
+    </message>
+    <message>
+        <source>Turns the running object snaps on or off (%1)</source>
+        <translation>Ενεργοποιεί ή απενεργοποιεί τις τρέχουσες προσκολλήσεις αντικειμένων (%1)</translation>
+    </message>
+    <message>
+        <source>Turns ortho on or off (%1)</source>
+        <translation>Ενεργοποιεί ή απενεργοποιεί την ορθογώνια λειτουργία (%1)</translation>
+    </message>
+    <message>
+        <source>Turns polar tracking on or off (%1)</source>
+        <translation>Ενεργοποιεί ή απενεργοποιεί την πολική ιχνηλάτηση (%1)</translation>
+    </message>
+    <message>
+        <source>Turns object snap tracking on or off (%1)</source>
+        <translation>Ενεργοποιεί ή απενεργοποιεί την ιχνηλάτηση προσκόλλησης αντικειμένων (%1)</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::DrawingPackDialog</name>
     <message>
         <source>STEP</source>
@@ -58347,6 +60065,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Προβολή κάθετα</translation>
     </message>
     <message>
+        <source>Inspect</source>
+        <translation>Έλεγχος</translation>
+    </message>
+    <message>
         <source>Appearance</source>
         <translation>Εμφάνιση</translation>
     </message>
@@ -59333,6 +61055,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Ανάλυση του σχεδίου</translation>
     </message>
     <message>
+        <source>Drawing a picture of the design</source>
+        <translation>Σχεδίαση εικόνας του σχεδίου</translation>
+    </message>
+    <message>
         <source>New Design</source>
         <translation>Νέο σχέδιο</translation>
     </message>
@@ -60074,16 +61800,92 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Βοηθητική γεωμετρία</translation>
     </message>
     <message>
-        <source>Shows or hides the construction planes, axes and points of every component</source>
-        <translation>Εμφανίζει ή αποκρύπτει τα βοηθητικά επίπεδα, τους άξονες και τα σημεία κάθε εξαρτήματος</translation>
-    </message>
-    <message>
         <source>Sketches</source>
         <translation>Σκίτσα</translation>
     </message>
     <message>
-        <source>Shows or hides the sketches of every component</source>
-        <translation>Εμφανίζει ή αποκρύπτει τα σκίτσα κάθε εξαρτήματος</translation>
+        <source>Shows or hides the construction planes, axes, points and curves everywhere</source>
+        <translation>Εμφανίζει ή αποκρύπτει παντού τα βοηθητικά επίπεδα, άξονες, σημεία και καμπύλες</translation>
+    </message>
+    <message>
+        <source>Shows or hides the planar and 3D sketches of every component</source>
+        <translation>Εμφανίζει ή αποκρύπτει τα επίπεδα και τα 3D σκίτσα κάθε εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>Planes</source>
+        <translation>Επίπεδα</translation>
+    </message>
+    <message>
+        <source>Shows or hides the construction planes of every component</source>
+        <translation>Εμφανίζει ή αποκρύπτει τα βοηθητικά επίπεδα κάθε εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>Axes</source>
+        <translation>Άξονες</translation>
+    </message>
+    <message>
+        <source>Shows or hides the construction axes and coordinate systems of every component</source>
+        <translation>Εμφανίζει ή αποκρύπτει τους βοηθητικούς άξονες και τα συστήματα συντεταγμένων κάθε εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>Shows or hides the construction points of every component</source>
+        <translation>Εμφανίζει ή αποκρύπτει τα βοηθητικά σημεία κάθε εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>Curves</source>
+        <translation>Καμπύλες</translation>
+    </message>
+    <message>
+        <source>Shows or hides the intersection curves and other curve features everywhere</source>
+        <translation>Εμφανίζει ή αποκρύπτει παντού τις καμπύλες τομής και άλλες λειτουργίες καμπυλών</translation>
+    </message>
+    <message>
+        <source>Planar Sketches</source>
+        <translation>Επίπεδα σκίτσα</translation>
+    </message>
+    <message>
+        <source>Shows or hides the planar sketches of every component</source>
+        <translation>Εμφανίζει ή αποκρύπτει τα επίπεδα σκίτσα κάθε εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>3D Sketches</source>
+        <translation>3D σκίτσα</translation>
+    </message>
+    <message>
+        <source>Shows or hides the 3D sketches of every component</source>
+        <translation>Εμφανίζει ή αποκρύπτει τα 3D σκίτσα κάθε εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>Surface Bodies</source>
+        <translation>Επιφανειακά σώματα</translation>
+    </message>
+    <message>
+        <source>Shows or hides the surface bodies of every component; the solids stay</source>
+        <translation>Εμφανίζει ή αποκρύπτει τα επιφανειακά σώματα κάθε εξαρτήματος· τα στερεά παραμένουν</translation>
+    </message>
+    <message>
+        <source>Mesh Bodies</source>
+        <translation>Σώματα πλέγματος</translation>
+    </message>
+    <message>
+        <source>Shows or hides the mesh bodies of every component</source>
+        <translation>Εμφανίζει ή αποκρύπτει τα σώματα πλέγματος κάθε εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>Joints</source>
+        <translation>Σύνδεσμοι</translation>
+    </message>
+    <message>
+        <source>Shows or hides the frames of the joints of every component</source>
+        <translation>Εμφανίζει ή αποκρύπτει τα συστήματα αναφοράς των συνδέσμων κάθε εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>Model Annotations</source>
+        <translation>Σημειώσεις μοντέλου</translation>
+    </message>
+    <message>
+        <source>Shows or hides the design&apos;s annotations</source>
+        <translation>Εμφανίζει ή αποκρύπτει τις σημειώσεις του μοντέλου</translation>
     </message>
     <message>
         <source>Show All Sketches</source>
@@ -61987,6 +63789,10 @@ Name:</source>
         <translation>Ορισμός του μηδενός εργασίας στις συντεταγμένες μηχανής</translation>
     </message>
     <message>
+        <source>Tab Spacing</source>
+        <translation>Απόσταση γεφυρών</translation>
+    </message>
+    <message>
         <source>A pause of {seconds} or {milliseconds} for the spindle&apos;s spin-up; empty: no dwell</source>
         <translation>Παύση {seconds} ή {milliseconds} για την επιτάχυνση της ατράκτου· κενό: χωρίς αναμονή</translation>
     </message>
@@ -62707,6 +64513,18 @@ Name:</source>
         <translation>Αφήνει γέφυρες που συγκρατούν το τεμάχιο στο ακατέργαστο υλικό</translation>
     </message>
     <message>
+        <source>Tab Layout</source>
+        <translation>Διάταξη γεφυρών</translation>
+    </message>
+    <message>
+        <source>Gives each outline the same number of tabs, or tabs a set distance apart</source>
+        <translation>Δίνει σε κάθε περίγραμμα τον ίδιο αριθμό γεφυρών ή γέφυρες σε σταθερή απόσταση μεταξύ τους</translation>
+    </message>
+    <message>
+        <source>About how far apart the tabs are along each outline; every outline gets at least one</source>
+        <translation>Περίπου πόσο απέχουν οι γέφυρες κατά μήκος κάθε περιγράμματος· κάθε περίγραμμα παίρνει τουλάχιστον μία</translation>
+    </message>
+    <message>
         <source>Multiple Finishing Passes</source>
         <translation>Πολλαπλά περάσματα φινιρίσματος</translation>
     </message>
@@ -62857,6 +64675,10 @@ Name:</source>
     <message>
         <source> (from the tool)</source>
         <translation> (από το εργαλείο)</translation>
+    </message>
+    <message>
+        <source>Tabs every %1 %2 %3 × %4</source>
+        <translation>Γέφυρες ανά %1 %2 %3 × %4</translation>
     </message>
     <message>
         <source>%1 tabs %2 %3 × %4</source>
@@ -64384,6 +66206,22 @@ Name:</source>
         <translation>Εξάγει το σχέδιο σε αρχείο %1</translation>
     </message>
     <message>
+        <source>DXF with Model and Layouts…</source>
+        <translation>DXF με μοντέλο και διατάξεις…</translation>
+    </message>
+    <message>
+        <source>Writes the model space, and each sheet as a layout with its viewports, to edit on</source>
+        <translation>Γράφει τον χώρο μοντέλου και κάθε φύλλο ως διάταξη με τις θυρίδες προβολής του, για επεξεργασία σε</translation>
+    </message>
+    <message>
+        <source>Write Block…</source>
+        <translation>Εγγραφή μπλοκ…</translation>
+    </message>
+    <message>
+        <source>Writes a block, selected objects or the model space as a drawing file of its own</source>
+        <translation>Γράφει ένα μπλοκ, επιλεγμένα αντικείμενα ή τον χώρο μοντέλου ως ξεχωριστό αρχείο σχεδίου</translation>
+    </message>
+    <message>
         <source>Include View Warnings</source>
         <translation>Συμπερίληψη προειδοποιήσεων προβολής</translation>
     </message>
@@ -65265,8 +67103,16 @@ Choose its file to repair the projections?</source>
         <translation>Το MitCad δεν μπορεί να ανοίξει αρχεία %1.</translation>
     </message>
     <message>
+        <source>%1 cannot be opened in a tab of its own here.</source>
+        <translation>Το %1 δεν μπορεί να ανοιχθεί εδώ σε δική του καρτέλα.</translation>
+    </message>
+    <message>
         <source>Importing %1</source>
         <translation>Εισαγωγή του %1</translation>
+    </message>
+    <message>
+        <source>Recovering %1</source>
+        <translation>Ανάκτηση του %1</translation>
     </message>
     <message>
         <source>The imported geometry could not be computed.</source>
@@ -65329,6 +67175,14 @@ Choose its file to repair the projections?</source>
     <message>
         <source>YZ plane</source>
         <translation>Επίπεδο YZ</translation>
+    </message>
+    <message>
+        <source>Inserted %1 into a sketch of its layer. Extrude (E) a profile of it.</source>
+        <translation>Το %1 εισήχθη σε σκίτσο της στρώσης του. Χρησιμοποιήστε την Εξώθηση (E) σε ένα προφίλ του.</translation>
+    </message>
+    <message>
+        <source>Inserted %1 into %2 sketches, one per layer. Extrude (E) a profile of them.</source>
+        <translation>Το %1 εισήχθη σε %2 σκίτσα, ένα ανά στρώση. Χρησιμοποιήστε την Εξώθηση (E) σε ένα προφίλ τους.</translation>
     </message>
     <message>
         <source>Inserted %1: its filled regions are selected. Extrude (E) them.</source>
@@ -65429,6 +67283,10 @@ Choose its file to repair the projections?</source>
     <message>
         <source>stopped early, the rest came in as the file&apos;s bodies</source>
         <translation>διακόπηκε πρόωρα και τα υπόλοιπα εισήχθησαν ως σώματα του αρχείου</translation>
+    </message>
+    <message>
+        <source>Opened %1 as a drawing.</source>
+        <translation>Το %1 άνοιξε ως σχέδιο.</translation>
     </message>
     <message>
         <source>No temporary directory for the import.</source>
@@ -66529,6 +68387,10 @@ Inserts the saved design.</source>
         <translation>Σχέδιο ως DWG (*.dwg)</translation>
     </message>
     <message>
+        <source>Drawing&apos;s model and layouts as DXF (*.dxf)</source>
+        <translation>Μοντέλο και διατάξεις του σχεδίου ως DXF (*.dxf)</translation>
+    </message>
+    <message>
         <source>Snapshot of the view (*.png)</source>
         <translation>Στιγμιότυπο προβολής (*.png)</translation>
     </message>
@@ -67238,8 +69100,19 @@ Inserts the saved design.</source>
         <translation>Δεν υπάρχει τίποτα προς εκτύπωση. Ανοίξτε ένα σχέδιο, ένα σκίτσο με περιεχόμενο ή τη Λίστα κοπής.</translation>
     </message>
     <message>
+        <source>Could not plot %1: %2</source>
+        <translation>Δεν ήταν δυνατή η εκτύπωση του %1: %2</translation>
+    </message>
+    <message>
         <source>Could not print %1: %2</source>
         <translation>Δεν ήταν δυνατή η εκτύπωση του %1: %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Plotted %1 on %n page(s).</source>
+        <translation>
+            <numerusform>Εκτυπώθηκε το %1 σε %n σελίδα.</numerusform>
+            <numerusform>Εκτυπώθηκε το %1 σε %n σελίδες.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>Printed %1 on %n page(s).</source>
@@ -67325,8 +69198,372 @@ Inserts the saved design.</source>
         <translation>Μετονομασία</translation>
     </message>
     <message>
+        <source>Line</source>
+        <translation>Γραμμή</translation>
+    </message>
+    <message>
+        <source>Draws straight segments from point to point (alias L)</source>
+        <translation>Σχεδιάζει ευθύγραμμα τμήματα από σημείο σε σημείο (συντόμευση L)</translation>
+    </message>
+    <message>
+        <source>Polyline</source>
+        <translation>Πολυγραμμή</translation>
+    </message>
+    <message>
+        <source>Draws one entity of straight and arc segments (alias PL)</source>
+        <translation>Σχεδιάζει μία οντότητα από ευθύγραμμα τμήματα και τόξα (συντόμευση PL)</translation>
+    </message>
+    <message>
+        <source>Rectangle</source>
+        <translation>Ορθογώνιο</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle by two corners (alias REC)</source>
+        <translation>Σχεδιάζει ορθογώνιο με δύο γωνίες (συντόμευση REC)</translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <translation>Κύκλος</translation>
+    </message>
+    <message>
+        <source>Draws a circle by its center and radius, or by points (alias C)</source>
+        <translation>Σχεδιάζει κύκλο με κέντρο και ακτίνα ή με σημεία (συντόμευση C)</translation>
+    </message>
+    <message>
+        <source>Arc</source>
+        <translation>Τόξο</translation>
+    </message>
+    <message>
+        <source>Draws an arc through three points, or from its center (alias A)</source>
+        <translation>Σχεδιάζει τόξο μέσω τριών σημείων ή από το κέντρο του (συντόμευση A)</translation>
+    </message>
+    <message>
+        <source>Spline</source>
+        <translation>Καμπύλη spline</translation>
+    </message>
+    <message>
+        <source>Draws a smooth curve through points (alias SPL)</source>
+        <translation>Σχεδιάζει ομαλή καμπύλη μέσω σημείων (συντόμευση SPL)</translation>
+    </message>
+    <message>
+        <source>Hatch</source>
+        <translation>Διαγράμμιση</translation>
+    </message>
+    <message>
+        <source>Fills closed areas with a pattern (alias H)</source>
+        <translation>Γεμίζει κλειστές περιοχές με μοτίβο (συντόμευση H)</translation>
+    </message>
+    <message>
+        <source>Writes texts of one line each (alias DT)</source>
+        <translation>Γράφει κείμενα μίας γραμμής το καθένα (συντόμευση DT)</translation>
+    </message>
+    <message>
+        <source>Multiline Text</source>
+        <translation>Κείμενο πολλών γραμμών</translation>
+    </message>
+    <message>
+        <source>Writes a text of several lines in a frame (alias T)</source>
+        <translation>Γράφει κείμενο πολλών γραμμών σε πλαίσιο (συντόμευση T)</translation>
+    </message>
+    <message>
         <source>Move</source>
         <translation>Μετακίνηση</translation>
+    </message>
+    <message>
+        <source>Moves entities from a base point to a second point (alias M)</source>
+        <translation>Μετακινεί οντότητες από σημείο βάσης σε δεύτερο σημείο (συντόμευση M)</translation>
+    </message>
+    <message>
+        <source>Copies entities from a base point to other points (alias CO)</source>
+        <translation>Αντιγράφει οντότητες από σημείο βάσης σε άλλα σημεία (συντόμευση CO)</translation>
+    </message>
+    <message>
+        <source>Rotate</source>
+        <translation>Περιστροφή</translation>
+    </message>
+    <message>
+        <source>Turns entities about a base point (alias RO)</source>
+        <translation>Περιστρέφει οντότητες γύρω από σημείο βάσης (συντόμευση RO)</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>Κλιμάκωση</translation>
+    </message>
+    <message>
+        <source>Scales entities about a base point (alias SC)</source>
+        <translation>Κλιμακώνει οντότητες ως προς σημείο βάσης (συντόμευση SC)</translation>
+    </message>
+    <message>
+        <source>Mirror</source>
+        <translation>Κατοπτρισμός</translation>
+    </message>
+    <message>
+        <source>Mirrors entities across a line (alias MI)</source>
+        <translation>Κατοπτρίζει οντότητες ως προς μια γραμμή (συντόμευση MI)</translation>
+    </message>
+    <message>
+        <source>Trim</source>
+        <translation>Περικοπή</translation>
+    </message>
+    <message>
+        <source>Cuts an entity off where other entities cross it (alias TR)</source>
+        <translation>Κόβει μια οντότητα εκεί που την τέμνουν άλλες οντότητες (συντόμευση TR)</translation>
+    </message>
+    <message>
+        <source>Extend</source>
+        <translation>Προέκταση</translation>
+    </message>
+    <message>
+        <source>Lengthens an entity to meet another (alias EX)</source>
+        <translation>Επιμηκύνει μια οντότητα μέχρι να συναντήσει άλλη (συντόμευση EX)</translation>
+    </message>
+    <message>
+        <source>Offset</source>
+        <translation>Μετατόπιση</translation>
+    </message>
+    <message>
+        <source>Draws an entity again at a distance beside it (alias O)</source>
+        <translation>Σχεδιάζει ξανά μια οντότητα σε απόσταση δίπλα της (συντόμευση O)</translation>
+    </message>
+    <message>
+        <source>Fillet</source>
+        <translation>Στρογγύλευση</translation>
+    </message>
+    <message>
+        <source>Rounds the corner between two entities (alias F)</source>
+        <translation>Στρογγυλεύει τη γωνία μεταξύ δύο οντοτήτων (συντόμευση F)</translation>
+    </message>
+    <message>
+        <source>Erase</source>
+        <translation>Διαγραφή</translation>
+    </message>
+    <message>
+        <source>Erases entities (alias E)</source>
+        <translation>Διαγράφει οντότητες (συντόμευση E)</translation>
+    </message>
+    <message>
+        <source>Linear Dimension</source>
+        <translation>Γραμμική διάσταση</translation>
+    </message>
+    <message>
+        <source>Dimensions a horizontal or vertical distance (alias DLI)</source>
+        <translation>Διαστασιολογεί μια οριζόντια ή κατακόρυφη απόσταση (συντόμευση DLI)</translation>
+    </message>
+    <message>
+        <source>Aligned Dimension</source>
+        <translation>Ευθυγραμμισμένη διάσταση</translation>
+    </message>
+    <message>
+        <source>Dimensions a distance along the line it measures (alias DAL)</source>
+        <translation>Διαστασιολογεί μια απόσταση κατά μήκος της γραμμής που μετράει (συντόμευση DAL)</translation>
+    </message>
+    <message>
+        <source>Angular Dimension</source>
+        <translation>Γωνιακή διάσταση</translation>
+    </message>
+    <message>
+        <source>Dimensions the angle between two lines or of an arc (alias DAN)</source>
+        <translation>Διαστασιολογεί τη γωνία μεταξύ δύο γραμμών ή ενός τόξου (συντόμευση DAN)</translation>
+    </message>
+    <message>
+        <source>Radius Dimension</source>
+        <translation>Διάσταση ακτίνας</translation>
+    </message>
+    <message>
+        <source>Dimensions the radius of a circle or an arc (alias DRA)</source>
+        <translation>Διαστασιολογεί την ακτίνα ενός κύκλου ή τόξου (συντόμευση DRA)</translation>
+    </message>
+    <message>
+        <source>Diameter Dimension</source>
+        <translation>Διάσταση διαμέτρου</translation>
+    </message>
+    <message>
+        <source>Dimensions the diameter of a circle or an arc (alias DDI)</source>
+        <translation>Διαστασιολογεί τη διάμετρο ενός κύκλου ή τόξου (συντόμευση DDI)</translation>
+    </message>
+    <message>
+        <source>Arc Length Dimension</source>
+        <translation>Διάσταση μήκους τόξου</translation>
+    </message>
+    <message>
+        <source>Dimensions the length along an arc (alias DAR)</source>
+        <translation>Διαστασιολογεί το μήκος κατά μήκος ενός τόξου (συντόμευση DAR)</translation>
+    </message>
+    <message>
+        <source>Ordinate Dimension</source>
+        <translation>Διάσταση τεταγμένης</translation>
+    </message>
+    <message>
+        <source>Dimensions a point&apos;s distance from the origin along an axis (alias DOR)</source>
+        <translation>Διαστασιολογεί την απόσταση ενός σημείου από την αρχή κατά μήκος ενός άξονα (συντόμευση DOR)</translation>
+    </message>
+    <message>
+        <source>Baseline Dimension</source>
+        <translation>Διάσταση βάσης</translation>
+    </message>
+    <message>
+        <source>Dimensions further points from the last dimension&apos;s start (alias DBA)</source>
+        <translation>Διαστασιολογεί περαιτέρω σημεία από την αρχή της τελευταίας διάστασης (συντόμευση DBA)</translation>
+    </message>
+    <message>
+        <source>Continue Dimension</source>
+        <translation>Συνεχόμενη διάσταση</translation>
+    </message>
+    <message>
+        <source>Dimensions on from the last dimension&apos;s end (alias DCO)</source>
+        <translation>Συνεχίζει τη διαστασιολόγηση από το τέλος της τελευταίας διάστασης (συντόμευση DCO)</translation>
+    </message>
+    <message>
+        <source>Leader</source>
+        <translation>Οδηγός</translation>
+    </message>
+    <message>
+        <source>Draws an arrow on a line to a text (alias LE)</source>
+        <translation>Σχεδιάζει ένα βέλος σε μια γραμμή προς ένα κείμενο (συντόμευση LE)</translation>
+    </message>
+    <message>
+        <source>Multileader</source>
+        <translation>Πολλαπλός οδηγός</translation>
+    </message>
+    <message>
+        <source>Draws a leader of the multileader style, its text in place (alias MLD)</source>
+        <translation>Σχεδιάζει οδηγό με το στυλ πολλαπλού οδηγού, με το κείμενό του επιτόπου (συντόμευση MLD)</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Πίνακας</translation>
+    </message>
+    <message>
+        <source>Draws a table of rows and columns and fills its cells (alias TB)</source>
+        <translation>Σχεδιάζει πίνακα από σειρές και στήλες και γεμίζει τα κελιά του (συντόμευση TB)</translation>
+    </message>
+    <message>
+        <source>Layer</source>
+        <translation>Στρώση</translation>
+    </message>
+    <message>
+        <source>Makes, sets and lists the drawing&apos;s layers by its options (alias LA)</source>
+        <translation>Δημιουργεί, ορίζει και απαριθμεί τις στρώσεις του σχεδίου με τις επιλογές του (συντόμευση LA)</translation>
+    </message>
+    <message>
+        <source>Turn Layer Off</source>
+        <translation>Απενεργοποίηση στρώσης</translation>
+    </message>
+    <message>
+        <source>Turns off the layers of the entities picked</source>
+        <translation>Απενεργοποιεί τις στρώσεις των οντοτήτων που επιλέχθηκαν</translation>
+    </message>
+    <message>
+        <source>Freeze Layer</source>
+        <translation>Πάγωμα στρώσης</translation>
+    </message>
+    <message>
+        <source>Freezes the layers of the entities picked</source>
+        <translation>Παγώνει τις στρώσεις των οντοτήτων που επιλέχθηκαν</translation>
+    </message>
+    <message>
+        <source>Lock Layer</source>
+        <translation>Κλείδωμα στρώσης</translation>
+    </message>
+    <message>
+        <source>Locks the layers of the entities picked</source>
+        <translation>Κλειδώνει τις στρώσεις των οντοτήτων που επιλέχθηκαν</translation>
+    </message>
+    <message>
+        <source>Unlock Layer</source>
+        <translation>Ξεκλείδωμα στρώσης</translation>
+    </message>
+    <message>
+        <source>Unlocks the layer of the entity picked</source>
+        <translation>Ξεκλειδώνει τη στρώση της οντότητας που επιλέχθηκε</translation>
+    </message>
+    <message>
+        <source>Change to Current Layer</source>
+        <translation>Αλλαγή σε τρέχουσα στρώση</translation>
+    </message>
+    <message>
+        <source>Moves the entities picked to the current layer</source>
+        <translation>Μετακινεί τις οντότητες που επιλέχθηκαν στην τρέχουσα στρώση</translation>
+    </message>
+    <message>
+        <source>Merge Layers</source>
+        <translation>Συγχώνευση στρώσεων</translation>
+    </message>
+    <message>
+        <source>Moves the entities of picked layers to another layer</source>
+        <translation>Μετακινεί τις οντότητες των στρώσεων που επιλέχθηκαν σε άλλη στρώση</translation>
+    </message>
+    <message>
+        <source>Delete Layer</source>
+        <translation>Διαγραφή στρώσης</translation>
+    </message>
+    <message>
+        <source>Deletes the layer of the entity picked with its entities</source>
+        <translation>Διαγράφει τη στρώση της οντότητας που επιλέχθηκε μαζί με τις οντότητές της</translation>
+    </message>
+    <message>
+        <source>Thaw All Layers</source>
+        <translation>Απόψυξη όλων των στρώσεων</translation>
+    </message>
+    <message>
+        <source>Thaws every frozen layer</source>
+        <translation>Αποψύχει κάθε παγωμένη στρώση</translation>
+    </message>
+    <message>
+        <source>Turn All Layers On</source>
+        <translation>Ενεργοποίηση όλων των στρώσεων</translation>
+    </message>
+    <message>
+        <source>Turns on every layer that is off</source>
+        <translation>Ενεργοποιεί κάθε στρώση που είναι απενεργοποιημένη</translation>
+    </message>
+    <message>
+        <source>Insert Block</source>
+        <translation>Εισαγωγή μπλοκ</translation>
+    </message>
+    <message>
+        <source>Places a block of the drawing or a drawing file (alias I)</source>
+        <translation>Τοποθετεί ένα μπλοκ του σχεδίου ή ένα αρχείο σχεδίου (συντόμευση I)</translation>
+    </message>
+    <message>
+        <source>Create Block</source>
+        <translation>Δημιουργία μπλοκ</translation>
+    </message>
+    <message>
+        <source>Makes a block of entities by a name and a base point (alias B)</source>
+        <translation>Δημιουργεί μπλοκ από οντότητες με όνομα και σημείο βάσης (συντόμευση B)</translation>
+    </message>
+    <message>
+        <source>Plot to Sheet</source>
+        <translation>Τοποθέτηση σε φύλλο</translation>
+    </message>
+    <message>
+        <source>Puts an area of the model space on a sheet as a model space view (alias PTS)</source>
+        <translation>Τοποθετεί μια περιοχή του χώρου μοντέλου σε ένα φύλλο ως όψη χώρου μοντέλου (συντόμευση PTS)</translation>
+    </message>
+    <message>
+        <source>it works on the Model tab</source>
+        <translation>λειτουργεί στην καρτέλα Μοντέλο</translation>
+    </message>
+    <message>
+        <source>Model Space View</source>
+        <translation>Όψη χώρου μοντέλου</translation>
+    </message>
+    <message>
+        <source>Shows the drawing&apos;s model space in a frame drawn on the sheet (alias MSV)</source>
+        <translation>Εμφανίζει τον χώρο μοντέλου του σχεδίου σε πλαίσιο που σχεδιάζεται στο φύλλο (συντόμευση MSV)</translation>
+    </message>
+    <message>
+        <source>it works on a sheet, not on the Model tab</source>
+        <translation>λειτουργεί σε φύλλο, όχι στην καρτέλα Μοντέλο</translation>
+    </message>
+    <message>
+        <source>Current Layer</source>
+        <translation>Τρέχουσα στρώση</translation>
+    </message>
+    <message>
+        <source>Current Layer: the layer new entities are drawn on</source>
+        <translation>Τρέχουσα στρώση: η στρώση στην οποία σχεδιάζονται οι νέες οντότητες</translation>
     </message>
     <message>
         <source>Renamed %1 to %2.</source>
@@ -68075,6 +70312,114 @@ Delete all the same? Those changes are lost.</source>
         <source>%1 is shown moved (Play): nothing is kept, and Measure and other picks use where the components are built. Reset Pose or leaving Play shows them there again.</source>
         <translation>Το %1 εμφανίζεται μετακινημένο (Δοκιμή): τίποτα δεν διατηρείται, και η «Μέτρηση» και άλλες επιλογές χρησιμοποιούν τη θέση όπου έχουν κατασκευαστεί τα εξαρτήματα. Η «Επαναφορά θέσης» ή η έξοδος από τη Δοκιμή τα εμφανίζει ξανά εκεί.</translation>
     </message>
+    <message>
+        <source>Recover</source>
+        <translation>Ανάκτηση</translation>
+    </message>
+    <message>
+        <source>Could not open %1.</source>
+        <translation>Δεν ήταν δυνατό το άνοιγμα του %1.</translation>
+    </message>
+    <message>
+        <source>The file is damaged.</source>
+        <translation>Το αρχείο είναι κατεστραμμένο.</translation>
+    </message>
+    <message>
+        <source>The file is damaged: %1.</source>
+        <translation>Το αρχείο είναι κατεστραμμένο: %1.</translation>
+    </message>
+    <message>
+        <source>%1
+
+Recover reads what can be read of the file into a new design and fixes the defects Audit finds. The file itself is not changed.</source>
+        <translation>%1
+
+Η Ανάκτηση διαβάζει ό,τι μπορεί να διαβαστεί από το αρχείο σε ένα νέο μοντέλο και διορθώνει τα σφάλματα που βρίσκει ο Έλεγχος. Το ίδιο το αρχείο δεν αλλάζει.</translation>
+    </message>
+    <message>
+        <source>Places the chosen SVG drawing by its corners, then inserts it</source>
+        <translation>Τοποθετεί το επιλεγμένο σχέδιο SVG από τις γωνίες του και στη συνέχεια το εισάγει</translation>
+    </message>
+    <message>
+        <source>%1 goes into a new sketch.</source>
+        <translation>Το %1 εισάγεται σε νέο σκίτσο.</translation>
+    </message>
+    <message>
+        <source>%1 goes into the edited sketch.</source>
+        <translation>Το %1 εισάγεται στο σκίτσο που επεξεργάζεστε.</translation>
+    </message>
+    <message>
+        <source>The plane of the new sketch the drawing goes into</source>
+        <translation>Το επίπεδο του νέου σκίτσου στο οποίο εισάγεται το σχέδιο</translation>
+    </message>
+    <message>
+        <source>Millimeters in the sketch per millimeter of the drawing; a corner&apos;s handle drags it</source>
+        <translation>Χιλιοστά στο σκίτσο ανά χιλιοστό του σχεδίου· αλλάζει με σύρσιμο της λαβής μιας γωνίας</translation>
+    </message>
+    <message>
+        <source>Lower left at X</source>
+        <translation>Κάτω αριστερά στο X</translation>
+    </message>
+    <message>
+        <source>Where the drawing&apos;s lower left corner goes in the sketch, along its x axis</source>
+        <translation>Πού τοποθετείται η κάτω αριστερή γωνία του σχεδίου στο σκίτσο, κατά μήκος του άξονα x του</translation>
+    </message>
+    <message>
+        <source>Lower left at Y</source>
+        <translation>Κάτω αριστερά στο Y</translation>
+    </message>
+    <message>
+        <source>Where the drawing&apos;s lower left corner goes in the sketch, along its y axis</source>
+        <translation>Πού τοποθετείται η κάτω αριστερή γωνία του σχεδίου στο σκίτσο, κατά μήκος του άξονα y του</translation>
+    </message>
+    <message>
+        <source>Stroked paths as bands of their stroke width</source>
+        <translation>Διαδρομές με περίγραμμα ως λωρίδες με το πλάτος της γραμμής τους</translation>
+    </message>
+    <message>
+        <source>A stroked path becomes the outline of its stroke, a region to extrude; otherwise its middle line</source>
+        <translation>Μια διαδρομή με περίγραμμα γίνεται το περίγραμμα της γραμμής της, μια περιοχή για εξώθηση· διαφορετικά, η κεντρική γραμμή της</translation>
+    </message>
+    <message>
+        <source>%1 × %2 mm</source>
+        <translation>%1 × %2 mm</translation>
+    </message>
+    <message>
+        <source>%1 filled shapes, %2 stroked, %3 texts</source>
+        <translation>%1 γεμάτα σχήματα, %2 με περίγραμμα, %3 κείμενα</translation>
+    </message>
+    <message>
+        <source>(too large to draw whole while it is placed)</source>
+        <translation>(πολύ μεγάλο για να σχεδιαστεί ολόκληρο κατά την τοποθέτηση)</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Περιεχόμενα</translation>
+    </message>
+    <message>
+        <source>Choose the drawing again: it is not open any more.</source>
+        <translation>Επιλέξτε ξανά το σχέδιο: δεν είναι πλέον ανοιχτό.</translation>
+    </message>
+    <message>
+        <source>Scale: a number greater than zero.</source>
+        <translation>Κλίμακα: αριθμός μεγαλύτερος από μηδέν.</translation>
+    </message>
+    <message>
+        <source>Lower left: check the values.</source>
+        <translation>Κάτω αριστερά: ελέγξτε τις τιμές.</translation>
+    </message>
+    <message>
+        <source>The chosen plane is not there: choose another one.</source>
+        <translation>Το επιλεγμένο επίπεδο δεν υπάρχει: επιλέξτε άλλο.</translation>
+    </message>
+    <message>
+        <source>Finish the open command first, then insert the drawing.</source>
+        <translation>Ολοκληρώστε πρώτα την ανοιχτή εντολή και μετά εισαγάγετε το σχέδιο.</translation>
+    </message>
+    <message>
+        <source>The drawing cannot be placed here.</source>
+        <translation>Το σχέδιο δεν μπορεί να τοποθετηθεί εδώ.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -68608,6 +70953,10 @@ Delete all the same? Those changes are lost.</source>
         <translation>Αντοχή σε εφελκυσμό</translation>
     </message>
     <message>
+        <source>Elongation at break</source>
+        <translation>Επιμήκυνση θραύσης</translation>
+    </message>
+    <message>
         <source>Stress–strain curve</source>
         <translation>Καμπύλη τάσης–παραμόρφωσης</translation>
     </message>
@@ -68622,6 +70971,10 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Thermal conductivity</source>
         <translation>Θερμική αγωγιμότητα</translation>
+    </message>
+    <message>
+        <source>Specific heat capacity</source>
+        <translation>Ειδική θερμοχωρητικότητα</translation>
     </message>
     <message>
         <source>Extruder temperature</source>
@@ -70731,16 +73084,8 @@ Click for this session&apos;s messages.</source>
         <translation>Ρυθμιστικό</translation>
     </message>
     <message>
-        <source>Delete a user parameter (when nothing uses it)</source>
-        <translation>Διαγράφει παράμετρο χρήστη εφόσον δεν χρησιμοποιείται</translation>
-    </message>
-    <message>
         <source>Number for a number without a unit; Text for a text</source>
         <translation>Επιλέξτε «Αριθμός» για αριθμό χωρίς μονάδα ή «Κείμενο» για κείμενο</translation>
-    </message>
-    <message>
-        <source>Published: on the design&apos;s form and listed first</source>
-        <translation>Δημοσιευμένη: εμφανίζεται στη φόρμα του μοντέλου και προηγείται στη λίστα</translation>
     </message>
     <message>
         <source>Published</source>
@@ -70757,10 +73102,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Values are rounded to steps counted from the minimum</source>
         <translation>Οι τιμές στρογγυλοποιούνται σε βήματα που μετρώνται από το ελάχιστο</translation>
-    </message>
-    <message>
-        <source>Refuse a value outside the limits instead of limiting it</source>
-        <translation>Απορρίπτει τιμή εκτός ορίων αντί να την περιορίσει</translation>
     </message>
     <message>
         <source>Between the minimum and the maximum</source>
@@ -70803,6 +73144,10 @@ Click for this session&apos;s messages.</source>
         <translation>Η Τυπική προβολή δείχνει τις αποθηκευμένες ομάδες και τους ιδιοκτήτες. Οι άλλες δύο δείχνουν πού χρησιμοποιούνται οι παράμετροι</translation>
     </message>
     <message>
+        <source>Delete a user parameter; dimmed while something uses it (its tooltip says what)</source>
+        <translation>Διαγράφει μια παράμετρο χρήστη. Είναι απενεργοποιημένο όσο τη χρησιμοποιεί κάτι (η επεξήγηση λέει τι)</translation>
+    </message>
+    <message>
         <source>&amp;Edit Formula…</source>
         <translation>&amp;Επεξεργασία τύπου…</translation>
     </message>
@@ -70819,8 +73164,12 @@ Click for this session&apos;s messages.</source>
         <translation>Μετριέται από εξαρτημένη διάσταση. Κάντε τη διάσταση οδηγούσα για να ορίσετε την τιμή</translation>
     </message>
     <message>
-        <source>Published: on the design&apos;s form</source>
-        <translation>Δημοσιευμένη: εμφανίζεται στη φόρμα του μοντέλου</translation>
+        <source>from %1</source>
+        <translation>από %1</translation>
+    </message>
+    <message>
+        <source>%1 measures %2 of the linked component %3</source>
+        <translation>Το %1 μετρά το %2 του συνδεδεμένου εξαρτήματος %3</translation>
     </message>
     <message>
         <source>Only user parameters are published: move it to User Parameters first (its context menu)</source>
@@ -70837,10 +73186,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Fixed by %1 (%2): %3</source>
         <translation>Ορίζεται από %1 (%2): %3</translation>
-    </message>
-    <message>
-        <source>Strict: refuse a value outside the limits instead of limiting it</source>
-        <translation>Αυστηρά όρια: τιμή εκτός ορίων απορρίπτεται αντί να περιοριστεί</translation>
     </message>
     <message>
         <source>A text: %1</source>
@@ -71027,6 +73372,22 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Delete</source>
         <translation>Διαγραφή</translation>
+    </message>
+    <message>
+        <source>Published: on the design&apos;s form and listed first. Other designs do not see it.</source>
+        <translation>Δημοσιευμένο: στη φόρμα του μοντέλου και πρώτο στη λίστα. Τα άλλα μοντέλα δεν το βλέπουν.</translation>
+    </message>
+    <message>
+        <source>Refuse a value below Min or above Max. Off: such a value is set to Min or Max.</source>
+        <translation>Απορρίπτει τιμή κάτω από το Ελάχ. ή πάνω από το Μέγ. Ανενεργό: μια τέτοια τιμή ορίζεται στο Ελάχ. ή στο Μέγ.</translation>
+    </message>
+    <message>
+        <source>Published: on the design&apos;s form (Form tab, Published Parameters card). Other designs do not see it.</source>
+        <translation>Δημοσιευμένο: στη φόρμα του μοντέλου (καρτέλα Φόρμα, κάρτα Δημοσιευμένες παράμετροι). Τα άλλα μοντέλα δεν το βλέπουν.</translation>
+    </message>
+    <message>
+        <source>Strict: refuse a value below Min or above Max. Off: such a value is set to Min or Max.</source>
+        <translation>Αυστηρό: απορρίπτει τιμή κάτω από το Ελάχ. ή πάνω από το Μέγ. Ανενεργό: μια τέτοια τιμή ορίζεται στο Ελάχ. ή στο Μέγ.</translation>
     </message>
     <message>
         <source>Form Properties…</source>
@@ -72294,8 +74655,8 @@ Click for this session&apos;s messages.</source>
         <translation>Δεκαδικά ψηφία του %1</translation>
     </message>
     <message>
-        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
-        <translation>Αυτόματα: οι μάζες, τα εμβαδά και οι όγκοι παίρνουν τα δεκαδικά ψηφία του μοντέλου, οι άλλες τιμές όσα έχουν</translation>
+        <source>Automatic: the design&apos;s Decimals when it has them, else as many as the value has</source>
+        <translation>Αυτόματο: τα δεκαδικά ψηφία του μοντέλου, όταν έχει, αλλιώς όσα έχει η τιμή</translation>
     </message>
     <message>
         <source>Decimals</source>
@@ -72309,12 +74670,40 @@ Click for this session&apos;s messages.</source>
         <translation>Κείμενο</translation>
     </message>
     <message>
+        <source>Integer</source>
+        <translation>Ακέραιος</translation>
+    </message>
+    <message>
         <source>Number</source>
         <translation>Αριθμός</translation>
     </message>
     <message>
+        <source>Length</source>
+        <translation>Μήκος</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Εμβαδόν</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Όγκος</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Μάζα</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Γωνία</translation>
+    </message>
+    <message>
         <source>Yes/No</source>
         <translation>Ναι/Όχι</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Ημερομηνία</translation>
     </message>
     <message>
         <source>Choice</source>
@@ -72373,8 +74762,8 @@ Click for this session&apos;s messages.</source>
         <translation>Υποχρεωτικό</translation>
     </message>
     <message>
-        <source>Choices are separated by commas. A yes/no default is yes or no.</source>
-        <translation>Χωρίστε τις επιλογές με κόμματα. Για πεδία Ναι/Όχι, πληκτρολογήστε yes ή no ως προεπιλογή.</translation>
+        <source>Choices are separated by commas. A yes/no default is yes or no; a length or another quantity may have its unit, a date is YYYY-MM-DD.</source>
+        <translation>Οι επιλογές χωρίζονται με κόμματα. Η προεπιλογή ναι/όχι είναι ναι ή όχι· ένα μήκος ή άλλο μέγεθος μπορεί να έχει μονάδα, μια ημερομηνία γράφεται YYYY-MM-DD.</translation>
     </message>
     <message>
         <source>Add Field</source>
@@ -72504,6 +74893,18 @@ Click for this session&apos;s messages.</source>
         <translation>Ένας αριθμός</translation>
     </message>
     <message>
+        <source>A whole number</source>
+        <translation>Ακέραιος αριθμός</translation>
+    </message>
+    <message>
+        <source>A number, a value with its unit or {param:Name}</source>
+        <translation>Αριθμός, τιμή με τη μονάδα της ή {param:Name}</translation>
+    </message>
+    <message>
+        <source>YYYY-MM-DD</source>
+        <translation>YYYY-MM-DD</translation>
+    </message>
+    <message>
         <source>%1 (required)</source>
         <translation>%1 (υποχρεωτικό)</translation>
     </message>
@@ -72557,10 +74958,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Decimals</source>
         <translation>Δεκαδικά ψηφία</translation>
-    </message>
-    <message>
-        <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
-        <translation>Δεκαδικά ψηφία μαζών, όγκων και εμβαδών, αποθηκεύονται με το μοντέλο και ισχύουν και για τις πινακίδες τίτλου</translation>
     </message>
     <message>
         <source>Thousands separator</source>
@@ -72623,12 +75020,96 @@ Click for this session&apos;s messages.</source>
         <translation>Προεπιλογή του slicer</translation>
     </message>
     <message>
+        <source>Text</source>
+        <translation>Κείμενο</translation>
+    </message>
+    <message>
+        <source>Integer</source>
+        <translation>Ακέραιος</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>Αριθμός</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Μήκος</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Εμβαδόν</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Όγκος</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Μάζα</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Γωνία</translation>
+    </message>
+    <message>
+        <source>Yes/No</source>
+        <translation>Ναι/Όχι</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Ημερομηνία</translation>
+    </message>
+    <message>
+        <source>Entered</source>
+        <translation>Καταχωρισμένο</translation>
+    </message>
+    <message>
+        <source>Computed</source>
+        <translation>Υπολογισμένο</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Βιβλιοθήκη</translation>
+    </message>
+    <message>
+        <source>Imported (.rvt)</source>
+        <translation>Εισαγόμενο (.rvt)</translation>
+    </message>
+    <message>
+        <source>Imported (.ifc)</source>
+        <translation>Εισαγόμενο (.ifc)</translation>
+    </message>
+    <message>
+        <source>Imported (.ipt)</source>
+        <translation>Εισαγόμενο (.ipt)</translation>
+    </message>
+    <message>
+        <source>Imported (.f3d)</source>
+        <translation>Εισαγόμενο (.f3d)</translation>
+    </message>
+    <message>
+        <source>Imported (.3mf)</source>
+        <translation>Εισαγόμενο (.3mf)</translation>
+    </message>
+    <message>
+        <source>Circuit board</source>
+        <translation>Πλακέτα κυκλώματος</translation>
+    </message>
+    <message>
+        <source>Linked design</source>
+        <translation>Συνδεδεμένο μοντέλο</translation>
+    </message>
+    <message>
         <source>Occurrence %1</source>
         <translation>Παρουσία %1</translation>
     </message>
     <message>
         <source>Component %1</source>
         <translation>Εξάρτημα %1</translation>
+    </message>
+    <message>
+        <source>Decimals of masses, areas, volumes and of stored values on Automatic, saved with the design</source>
+        <translation>Δεκαδικά ψηφία μαζών, εμβαδών, όγκων και αποθηκευμένων τιμών στο Αυτόματο, αποθηκεύονται με το μοντέλο</translation>
     </message>
     <message>
         <source>No properties</source>
@@ -72727,8 +75208,8 @@ Click for this session&apos;s messages.</source>
         <translation>Δεκαδικά ψηφία…</translation>
     </message>
     <message>
-        <source>Only a number or quantity stored on this level has decimals of its own</source>
-        <translation>Μόνο ένας αριθμός ή μια ποσότητα που είναι αποθηκευμένη σε αυτό το επίπεδο έχει δικά της δεκαδικά ψηφία</translation>
+        <source>Only a number, quantity or text stored on this level has decimals of its own</source>
+        <translation>Μόνο ένας αριθμός, μέγεθος ή κείμενο που είναι αποθηκευμένο σε αυτό το επίπεδο έχει δικά του δεκαδικά ψηφία</translation>
     </message>
 </context>
 <context>
@@ -74358,6 +76839,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Μια εικόνα υφής δεν εμφανίζεται (%1).</translation>
     </message>
     <message>
+        <source>The shot&apos;s Display State was deleted: the image shows what the design shows.</source>
+        <translation>Η κατάσταση εμφάνισης της λήψης διαγράφηκε. Η εικόνα δείχνει ό,τι δείχνει το μοντέλο.</translation>
+    </message>
+    <message>
         <source>%1: not rendered</source>
         <translation>%1: δεν αποδόθηκε</translation>
     </message>
@@ -74744,6 +77229,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Αποδίδει κάθε επιλεγμένη λήψη ή όψη τη μία μετά την άλλη και αποθηκεύει την εικόνα της στον φάκελο</translation>
     </message>
     <message>
+        <source>The bodies a render through the shot shows, without applying the state</source>
+        <translation>Τα σώματα που δείχνει μια απόδοση μέσω της λήψης, χωρίς να εφαρμοστεί η κατάσταση</translation>
+    </message>
+    <message>
+        <source>Display State</source>
+        <translation>Κατάσταση εμφάνισης</translation>
+    </message>
+    <message>
+        <source>GPU where available (%1)</source>
+        <translation>GPU όπου είναι διαθέσιμη (%1)</translation>
+    </message>
+    <message>
+        <source>Its Display State was deleted: Render shows what the design shows</source>
+        <translation>Η κατάσταση εμφάνισής της διαγράφηκε. Η «Απόδοση» δείχνει ό,τι δείχνει το μοντέλο</translation>
+    </message>
+    <message>
         <source>Render renders this shot; Render All Shots renders it when checked</source>
         <translation>Η «Απόδοση» αποδίδει αυτή τη λήψη· με επιλογή την αποδίδει και η «Απόδοση όλων των λήψεων»</translation>
     </message>
@@ -74754,6 +77255,18 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Render All Shots renders this view, fitted to the shown bodies, when checked</source>
         <translation>Με επιλογή, η «Απόδοση όλων των λήψεων» αποδίδει αυτή την όψη, προσαρμοσμένη στα ορατά σώματα</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Κανένα</translation>
+    </message>
+    <message>
+        <source>%1 (deleted)</source>
+        <translation>%1 (διαγράφηκε)</translation>
+    </message>
+    <message>
+        <source>Its Display State was deleted: Render shows what the design shows; choose another or None</source>
+        <translation>Η κατάσταση εμφάνισής της διαγράφηκε. Η «Απόδοση» δείχνει ό,τι δείχνει το μοντέλο. Επιλέξτε άλλη ή «Καμία»</translation>
     </message>
     <message>
         <source>Check</source>
@@ -75871,6 +78384,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Cut Sheet: the tools of the cut sheet open</source>
         <translation>Φύλλο κοπής: εργαλεία για το ανοιχτό φύλλο κοπής</translation>
+    </message>
+    <message>
+        <source>Drafting: the 2D drafting commands of the drawing&apos;s model space</source>
+        <translation>Τεχνική σχεδίαση: οι εντολές σχεδίασης 2D του χώρου μοντέλου του σχεδίου</translation>
     </message>
     <message>
         <source>Drawing: the tools of the drawing open</source>
@@ -77233,40 +79750,20 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Πόροι</translation>
     </message>
     <message>
-        <source>Component Libraries</source>
-        <translation>Βιβλιοθήκες εξαρτημάτων</translation>
-    </message>
-    <message>
         <source>Standard components to place</source>
         <translation>Τυποποιημένα εξαρτήματα για τοποθέτηση</translation>
-    </message>
-    <message>
-        <source>User Guide</source>
-        <translation>Οδηγός χρήσης</translation>
     </message>
     <message>
         <source>Tools and workflows</source>
         <translation>Εργαλεία και ροές εργασίας</translation>
     </message>
     <message>
-        <source>Tutorials</source>
-        <translation>Μαθήματα</translation>
-    </message>
-    <message>
         <source>Learn step by step in a design</source>
         <translation>Μάθετε βήμα προς βήμα μέσα σε ένα μοντέλο</translation>
     </message>
     <message>
-        <source>Keyboard Shortcuts</source>
-        <translation>Συντομεύσεις πληκτρολογίου</translation>
-    </message>
-    <message>
         <source>Every key and the mouse</source>
         <translation>Όλα τα πλήκτρα και οι χειρισμοί του ποντικιού</translation>
-    </message>
-    <message>
-        <source>Connect AI Assistant</source>
-        <translation>Σύνδεση βοηθού ΤΝ</translation>
     </message>
     <message>
         <source>Set up your preferred agent</source>
@@ -77329,8 +79826,28 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Αφαίρεση από τη λίστα</translation>
     </message>
     <message>
+        <source>Rename…</source>
+        <translation>Μετονομασία…</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Διαγραφή</translation>
+    </message>
+    <message>
         <source>Tags…</source>
         <translation>Ετικέτες…</translation>
+    </message>
+    <message>
+        <source>Rename Design</source>
+        <translation>Μετονομασία μοντέλου</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Όνομα:</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be a name: it may not be empty, start or end with a dot, or hold / \ &lt; &gt; : &quot; | ? *.</source>
+        <translation>“%1” δεν μπορεί να είναι όνομα: δεν επιτρέπεται να είναι κενό, να αρχίζει ή να τελειώνει με τελεία ή να περιέχει / \ &lt; &gt; : &quot; | ? *.</translation>
     </message>
     <message>
         <source>MitCad Cloud</source>
@@ -79846,6 +82363,38 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Εμφανίζει κάθε εξάρτημα με διαφορετικό χρώμα</translation>
     </message>
     <message>
+        <source>For Each Component</source>
+        <translation>Για κάθε εξάρτημα</translation>
+    </message>
+    <message>
+        <source>Component Colors gives every occurrence of a component the component&apos;s color</source>
+        <translation>Τα Χρώματα εξαρτημάτων δίνουν σε κάθε παρουσία ενός εξαρτήματος το χρώμα του εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>For Each Occurrence</source>
+        <translation>Για κάθε παρουσία</translation>
+    </message>
+    <message>
+        <source>Component Colors gives every occurrence a color of its own</source>
+        <translation>Τα Χρώματα εξαρτημάτων δίνουν σε κάθε παρουσία δικό της χρώμα</translation>
+    </message>
+    <message>
+        <source>For Each Top-Level Component</source>
+        <translation>Για κάθε εξάρτημα ανώτατου επιπέδου</translation>
+    </message>
+    <message>
+        <source>Component Colors colors each body by its top-level component</source>
+        <translation>Τα Χρώματα εξαρτημάτων χρωματίζουν κάθε σώμα ανάλογα με το εξάρτημα ανώτατου επιπέδου του</translation>
+    </message>
+    <message>
+        <source>For Each Top-Level Occurrence</source>
+        <translation>Για κάθε παρουσία ανώτατου επιπέδου</translation>
+    </message>
+    <message>
+        <source>Component Colors colors each body by its top-level occurrence</source>
+        <translation>Τα Χρώματα εξαρτημάτων χρωματίζουν κάθε σώμα ανάλογα με την παρουσία ανώτατου επιπέδου του</translation>
+    </message>
+    <message>
         <source>Anaglyph 3D</source>
         <translation>Ανάγλυφο 3D</translation>
     </message>
@@ -80622,10 +83171,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>&amp;Μεγέθυνση προσαρμογής:</translation>
     </message>
     <message>
-        <source>Auto: diameter for circles, radius for arcs</source>
-        <translation>Αυτόματα: διάμετρος για κύκλους, ακτίνα για τόξα</translation>
-    </message>
-    <message>
         <source>Radius</source>
         <translation>Ακτίνα</translation>
     </message>
@@ -80660,6 +83205,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Pause align&amp;ment hints with:</source>
         <translation>Παύση υποδείξεων &amp;ευθυγράμμισης με:</translation>
+    </message>
+    <message>
+        <source>Snap to alignment guides</source>
+        <translation>Προσκόλληση σε οδηγούς ευθυγράμμισης</translation>
+    </message>
+    <message>
+        <source>Point alignment&apos;s guides move the cursor and add constraints; off, they are only shown</source>
+        <translation>Οι οδηγοί της Ευθυγράμμισης σημείου μετακινούν τον δρομέα και προσθέτουν περιορισμούς· όταν είναι απενεργοποιημένη, απλώς εμφανίζονται</translation>
     </message>
     <message>
         <source>Custom style for fully &amp;constrained curves</source>
@@ -81207,10 +83760,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Αυτόματα (η καλύτερη GPU, αλλιώς η CPU)</translation>
     </message>
     <message>
-        <source>CPU: %1</source>
-        <translation>CPU: %1</translation>
-    </message>
-    <message>
         <source>Supports rendering and denoising on this device</source>
         <translation>Υποστηρίζει απόδοση και αφαίρεση θορύβου σε αυτή τη συσκευή</translation>
     </message>
@@ -81714,6 +84263,82 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>Auto</source>
         <extracomment>The 3D view&apos;s anti-aliasing: the usual choice for this computer&apos;s graphics.</extracomment>
         <translation>Αυτόματα</translation>
+    </message>
+    <message>
+        <source>Auto: diameter for circles and slot ends, radius for arcs</source>
+        <translation>Αυτόματο: διάμετρος για κύκλους και άκρα υποδοχών, ακτίνα για τόξα</translation>
+    </message>
+    <message>
+        <source>Classic drafting selection</source>
+        <translation>Κλασική επιλογή σχεδίασης</translation>
+    </message>
+    <message>
+        <source>In 2D drafting a click adds to the selection, Shift+click removes, Esc clears</source>
+        <translation>Στη σχεδίαση 2D ένα κλικ προσθέτει στην επιλογή, το Shift+κλικ αφαιρεί, το Esc καθαρίζει</translation>
+    </message>
+    <message>
+        <source>Model space background:</source>
+        <translation>Φόντο χώρου μοντέλου:</translation>
+    </message>
+    <message>
+        <source>Follow the theme</source>
+        <translation>Ακολούθηση του θέματος</translation>
+    </message>
+    <message>
+        <source>What the Model tab&apos;s drawing area is drawn on: the theme&apos;s background or a color of your own</source>
+        <translation>Το φόντο της περιοχής σχεδίασης της καρτέλας Μοντέλο: το φόντο του θέματος ή ένα δικό σας χρώμα</translation>
+    </message>
+    <message>
+        <source>The color of the Model tab&apos;s drawing area</source>
+        <translation>Το χρώμα της περιοχής σχεδίασης της καρτέλας Μοντέλο</translation>
+    </message>
+    <message>
+        <source>Sheet paper:</source>
+        <translation>Χαρτί φύλλου:</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>Λευκό</translation>
+    </message>
+    <message>
+        <source>The color of a sheet&apos;s paper on the screen; plots are always on white paper</source>
+        <translation>Το χρώμα του χαρτιού ενός φύλλου στην οθόνη· οι εκτυπώσεις γίνονται πάντα σε λευκό χαρτί</translation>
+    </message>
+    <message>
+        <source>The color of a sheet&apos;s paper on the screen</source>
+        <translation>Το χρώμα του χαρτιού ενός φύλλου στην οθόνη</translation>
+    </message>
+    <message>
+        <source>Around the sheet:</source>
+        <translation>Γύρω από το φύλλο:</translation>
+    </message>
+    <message>
+        <source>What a sheet lies on in the Drawing workspace: the theme&apos;s background or a color of your own</source>
+        <translation>Το φόντο πάνω στο οποίο βρίσκεται ένα φύλλο στον χώρο εργασίας Σχέδιο: το φόντο του θέματος ή ένα δικό σας χρώμα</translation>
+    </message>
+    <message>
+        <source>The color around a sheet in the Drawing workspace</source>
+        <translation>Το χρώμα γύρω από ένα φύλλο στον χώρο εργασίας Σχέδιο</translation>
+    </message>
+    <message>
+        <source>Model Space Background</source>
+        <translation>Φόντο χώρου μοντέλου</translation>
+    </message>
+    <message>
+        <source>Sheet Paper</source>
+        <translation>Χαρτί φύλλου</translation>
+    </message>
+    <message>
+        <source>Around the Sheet</source>
+        <translation>Γύρω από το φύλλο</translation>
+    </message>
+    <message>
+        <source>Use drop-down lists for Extrude options</source>
+        <translation>Χρήση αναπτυσσόμενων λιστών για τις επιλογές Εξώθησης</translation>
+    </message>
+    <message>
+        <source>Extrude&apos;s Start, Direction and Extent show their options&apos; names in lists instead of icon buttons</source>
+        <translation>Η Αρχή, η Κατεύθυνση και η Έκταση της εξώθησης δείχνουν τα ονόματα των επιλογών τους σε λίστες αντί για κουμπιά με εικονίδια</translation>
     </message>
     <message>
         <source>As close to the pointer as it fits</source>
@@ -85022,6 +87647,28 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::drawings::DraftTextEditor</name>
+    <message>
+        <source>Drafting text</source>
+        <translation>Κείμενο σχεδίασης</translation>
+    </message>
+    <message>
+        <source>Enter starts a new line; %1 gives the text; Esc closes</source>
+        <translation>Το Enter ξεκινά νέα γραμμή· το %1 δίνει το κείμενο· το Esc κλείνει</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::drawings::DraftingCanvas</name>
+    <message>
+        <source>Model space</source>
+        <translation>Χώρος μοντέλου</translation>
+    </message>
+    <message>
+        <source>Constraint expression</source>
+        <translation>Έκφραση περιορισμού</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::drawings::DrawingBookDialog</name>
     <message>
         <source>Drawing Book</source>
@@ -85122,6 +87769,10 @@ Signing out also signs out the other Codex programs on this computer that use th
 </context>
 <context>
     <name>mitcad::drawings::DrawingSheetView</name>
+    <message>
+        <source>The cell&apos;s text: Enter keeps it, Esc leaves the cell as it was</source>
+        <translation>Το κείμενο του κελιού: το Enter το κρατά, το Esc αφήνει το κελί όπως ήταν</translation>
+    </message>
     <message>
         <source>View %1: %2</source>
         <translation>Όψη %1: %2</translation>
@@ -85697,8 +88348,52 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Το βήμα του πλέγματος ενός σχεδίου είναι από %1 έως %2.</translation>
     </message>
     <message>
+        <source>Click on a view, or on a line or a circle drawn on the sheet.</source>
+        <translation>Κάντε κλικ σε μια όψη ή σε μια γραμμή ή έναν κύκλο που έχει σχεδιαστεί στο φύλλο.</translation>
+    </message>
+    <message>
+        <source>Hole Table</source>
+        <translation>Πίνακας οπών</translation>
+    </message>
+    <message>
+        <source>Bend Table</source>
+        <translation>Πίνακας κάμψεων</translation>
+    </message>
+    <message>
+        <source>Bill of Materials</source>
+        <translation>Λίστα υλικών</translation>
+    </message>
+    <message>
+        <source>This sheet&apos;s template keeps no format for a %1: use Save Format to Template on one first.</source>
+        <translation>Το πρότυπο του φύλλου δεν διατηρεί μορφή για %1: χρησιμοποιήστε πρώτα το Αποθήκευση μορφής στο πρότυπο σε έναν μορφοποιημένο πίνακα.</translation>
+    </message>
+    <message>
+        <source>The format of this %1 is kept in the sheet&apos;s template: new ones on the sheet start with it. Save as Template… keeps it for other drawings.</source>
+        <translation>Η μορφή αυτού του πίνακα (%1) διατηρείται στο πρότυπο του φύλλου: οι νέοι πίνακες του φύλλου ξεκινούν με αυτήν. Το Αποθήκευση ως πρότυπο… τη διατηρεί για άλλα σχέδια.</translation>
+    </message>
+    <message>
+        <source>The %1 has the template&apos;s format.</source>
+        <translation>Ο πίνακας (%1) έχει τη μορφή του προτύπου.</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click the edge that sets the direction (Enter: keep the marked one, Esc: cancel)</source>
+        <translation>Επανασύνδεση %1 %2: κάντε κλικ στην ακμή που ορίζει την κατεύθυνση (Enter: διατήρηση της σημειωμένης, Esc: ακύρωση)</translation>
+    </message>
+    <message>
+        <source>Re-attach %1 %2: click the edge that sets the direction (Esc: cancel)</source>
+        <translation>Επανασύνδεση %1 %2: κάντε κλικ στην ακμή που ορίζει την κατεύθυνση (Esc: ακύρωση)</translation>
+    </message>
+    <message>
         <source>Click on the view its other picks are on.</source>
         <translation>Κάντε κλικ στην προβολή όπου βρίσκονται οι άλλες επιλογές της.</translation>
+    </message>
+    <message>
+        <source>Which ends have an arrow and an extension line</source>
+        <translation>Ποια άκρα έχουν βέλος και βοηθητική γραμμή</translation>
+    </message>
+    <message>
+        <source>Ends</source>
+        <translation>Άκρα</translation>
     </message>
     <message>
         <source>A text height is a size in millimeters, not %1.</source>
@@ -85711,6 +88406,58 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>ISO</source>
         <translation>ISO</translation>
+    </message>
+    <message>
+        <source>Frame, upper left corner</source>
+        <translation>Πλαίσιο, πάνω αριστερή γωνία</translation>
+    </message>
+    <message>
+        <source>Frame, upper right corner</source>
+        <translation>Πλαίσιο, πάνω δεξιά γωνία</translation>
+    </message>
+    <message>
+        <source>Frame, lower left corner</source>
+        <translation>Πλαίσιο, κάτω αριστερή γωνία</translation>
+    </message>
+    <message>
+        <source>Frame, lower right corner</source>
+        <translation>Πλαίσιο, κάτω δεξιά γωνία</translation>
+    </message>
+    <message>
+        <source>Frame, top edge</source>
+        <translation>Πλαίσιο, πάνω ακμή</translation>
+    </message>
+    <message>
+        <source>Frame, bottom edge</source>
+        <translation>Πλαίσιο, κάτω ακμή</translation>
+    </message>
+    <message>
+        <source>Frame, left edge</source>
+        <translation>Πλαίσιο, αριστερή ακμή</translation>
+    </message>
+    <message>
+        <source>Frame, right edge</source>
+        <translation>Πλαίσιο, δεξιά ακμή</translation>
+    </message>
+    <message>
+        <source>Title block, upper left corner</source>
+        <translation>Πλαίσιο τίτλου, πάνω αριστερή γωνία</translation>
+    </message>
+    <message>
+        <source>Title block, upper right corner</source>
+        <translation>Πλαίσιο τίτλου, πάνω δεξιά γωνία</translation>
+    </message>
+    <message>
+        <source>Title block, lower left corner</source>
+        <translation>Πλαίσιο τίτλου, κάτω αριστερή γωνία</translation>
+    </message>
+    <message>
+        <source>Title block, top edge</source>
+        <translation>Πλαίσιο τίτλου, πάνω ακμή</translation>
+    </message>
+    <message>
+        <source>Title block, left edge</source>
+        <translation>Πλαίσιο τίτλου, αριστερή ακμή</translation>
     </message>
     <message>
         <source>Intersection of two edges of %1</source>
@@ -85745,12 +88492,36 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Άκρο γραμμής στην προβολή</translation>
     </message>
     <message>
+        <source>End Line of Thread %1 of %2</source>
+        <translation>Γραμμή άκρου του σπειρώματος %1 του %2</translation>
+    </message>
+    <message>
         <source>Edge-on circle of %1</source>
         <translation>Κύκλος του %1 από το πλάι</translation>
     </message>
     <message>
+        <source>DXF with Model and Layouts…</source>
+        <translation>DXF με μοντέλο και διατάξεις…</translation>
+    </message>
+    <message>
+        <source>Writes the model space, and each sheet as a layout with its viewports, to edit on</source>
+        <translation>Γράφει τον χώρο μοντέλου και κάθε φύλλο ως διάταξη με τις θυρίδες προβολής του, για επεξεργασία σε</translation>
+    </message>
+    <message>
+        <source>Write Block…</source>
+        <translation>Εγγραφή μπλοκ…</translation>
+    </message>
+    <message>
+        <source>Writes a block, selected objects or the model space as a drawing file of its own</source>
+        <translation>Γράφει ένα μπλοκ, επιλεγμένα αντικείμενα ή τον χώρο μοντέλου ως ξεχωριστό αρχείο σχεδίου</translation>
+    </message>
+    <message>
         <source>Click a straight edge</source>
         <translation>Κάντε κλικ σε ευθεία ακμή</translation>
+    </message>
+    <message>
+        <source>%1 works on a sheet: choose a sheet&apos;s tab first.</source>
+        <translation>Το %1 λειτουργεί σε φύλλο: επιλέξτε πρώτα την καρτέλα ενός φύλλου.</translation>
     </message>
     <message>
         <source>Finding what can be picked on the views…</source>
@@ -85763,6 +88534,18 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Click the two edges, circles or corners to dimension, then the edge that sets the direction</source>
         <translation>Κάντε κλικ στις δύο ακμές, στους κύκλους ή στις γωνίες που θα διαστασιολογηθούν και μετά στην ακμή που ορίζει την κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>Click a straight edge or a corner and a circle, an arc or a rounded face: to its near side</source>
+        <translation>Κάντε κλικ σε ευθεία ακμή ή γωνία και σε κύκλο, τόξο ή στρογγυλεμένη έδρα: προς την κοντινή πλευρά του</translation>
+    </message>
+    <message>
+        <source>Click a straight edge or a corner and a circle, an arc or a rounded face: to its far side</source>
+        <translation>Κάντε κλικ σε ευθεία ακμή ή γωνία και σε κύκλο, τόξο ή στρογγυλεμένη έδρα: προς τη μακρινή πλευρά του</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Μοντέλο</translation>
     </message>
     <message>
         <source>ASME</source>
@@ -86015,6 +88798,26 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Orient In</source>
         <translation>Σύστημα προσανατολισμού</translation>
+    </message>
+    <message>
+        <source>%1 (deleted)</source>
+        <translation>%1 (διαγράφηκε)</translation>
+    </message>
+    <message>
+        <source>Its Display State was deleted: choose another or None</source>
+        <translation>Η κατάσταση εμφάνισής της διαγράφηκε. Επιλέξτε άλλη ή «Καμία»</translation>
+    </message>
+    <message>
+        <source>Draws the bodies a Display State shows, without applying it</source>
+        <translation>Σχεδιάζει τα σώματα που εμφανίζει μια κατάσταση εμφάνισης, χωρίς να την εφαρμόζει</translation>
+    </message>
+    <message>
+        <source>Display State</source>
+        <translation>Κατάσταση εμφάνισης</translation>
+    </message>
+    <message>
+        <source>It draws the bodies the Display State %1 shows. A change in Shows leaves the state.</source>
+        <translation>Σχεδιάζει τα σώματα που εμφανίζει η κατάσταση εμφάνισης %1. Μια αλλαγή στο «Εμφανίζει» αποσυνδέει την όψη από την κατάσταση.</translation>
     </message>
     <message>
         <source>Update from Model</source>
@@ -86869,6 +89672,94 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Υπογράμμιση</translation>
     </message>
     <message>
+        <source>Cell</source>
+        <translation>Κελί</translation>
+    </message>
+    <message>
+        <source>Row %1, Column %2</source>
+        <translation>Γραμμή %1, στήλη %2</translation>
+    </message>
+    <message>
+        <source>A double-click on the cell types it there too</source>
+        <translation>Ένα διπλό κλικ στο κελί πληκτρολογεί το κείμενο και εκεί</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Τύπος</translation>
+    </message>
+    <message>
+        <source>Column&apos;s</source>
+        <translation>Της στήλης</translation>
+    </message>
+    <message>
+        <source>Column Alignment</source>
+        <translation>Στοίχιση στήλης</translation>
+    </message>
+    <message>
+        <source>A column&apos;s width is a size in millimeters, not %1.</source>
+        <translation>Το πλάτος μιας στήλης είναι μέγεθος σε χιλιοστά, όχι %1.</translation>
+    </message>
+    <message>
+        <source>A row&apos;s height is a size in millimeters, not %1.</source>
+        <translation>Το ύψος μιας γραμμής είναι μέγεθος σε χιλιοστά, όχι %1.</translation>
+    </message>
+    <message>
+        <source>Insert Row Above</source>
+        <translation>Εισαγωγή γραμμής από πάνω</translation>
+    </message>
+    <message>
+        <source>Adds an empty row above the cell&apos;s</source>
+        <translation>Προσθέτει μια κενή γραμμή πάνω από το κελί</translation>
+    </message>
+    <message>
+        <source>Insert Row Below</source>
+        <translation>Εισαγωγή γραμμής από κάτω</translation>
+    </message>
+    <message>
+        <source>Adds an empty row below the cell&apos;s</source>
+        <translation>Προσθέτει μια κενή γραμμή κάτω από το κελί</translation>
+    </message>
+    <message>
+        <source>Insert Column Left</source>
+        <translation>Εισαγωγή στήλης αριστερά</translation>
+    </message>
+    <message>
+        <source>Adds an empty column left of the cell&apos;s</source>
+        <translation>Προσθέτει μια κενή στήλη αριστερά από το κελί</translation>
+    </message>
+    <message>
+        <source>Insert Column Right</source>
+        <translation>Εισαγωγή στήλης δεξιά</translation>
+    </message>
+    <message>
+        <source>Adds an empty column right of the cell&apos;s</source>
+        <translation>Προσθέτει μια κενή στήλη δεξιά από το κελί</translation>
+    </message>
+    <message>
+        <source>Delete Row</source>
+        <translation>Διαγραφή γραμμής</translation>
+    </message>
+    <message>
+        <source>Deletes the cell&apos;s row</source>
+        <translation>Διαγράφει τη γραμμή του κελιού</translation>
+    </message>
+    <message>
+        <source>Delete Column</source>
+        <translation>Διαγραφή στήλης</translation>
+    </message>
+    <message>
+        <source>Deletes the cell&apos;s column</source>
+        <translation>Διαγράφει τη στήλη του κελιού</translation>
+    </message>
+    <message>
+        <source>A table keeps one row at least</source>
+        <translation>Ένας πίνακας διατηρεί τουλάχιστον μία γραμμή</translation>
+    </message>
+    <message>
+        <source>A table keeps one column at least</source>
+        <translation>Ένας πίνακας διατηρεί τουλάχιστον μία στήλη</translation>
+    </message>
+    <message>
         <source>Header Style</source>
         <translation>Στυλ κεφαλίδας</translation>
     </message>
@@ -86939,6 +89830,39 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Set the color of the selected annotations of %1</source>
         <translation>Ορισμός χρώματος των επιλεγμένων σημειώσεων του %1</translation>
+    </message>
+    <message>
+        <source>Varies</source>
+        <translation>Διαφέρει</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n selected item(s) not changed: %1</source>
+        <translation>
+            <numerusform>%n επιλεγμένο στοιχείο δεν άλλαξε: %1</numerusform>
+            <numerusform>%n επιλεγμένα στοιχεία δεν άλλαξαν: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Edit %n item(s) of %1</source>
+        <translation>
+            <numerusform>Επεξεργασία %n στοιχείου του %1</numerusform>
+            <numerusform>Επεξεργασία %n στοιχείων του %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>How far the views are turned on the sheet, degrees counter-clockwise</source>
+        <translation>Πόσο είναι περιστραμμένες οι όψεις στο φύλλο, σε μοίρες αριστερόστροφα</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n selected item(s)</source>
+        <translation>
+            <numerusform>%n επιλεγμένο στοιχείο</numerusform>
+            <numerusform>%n επιλεγμένα στοιχεία</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>it has no weld on that side.</source>
+        <translation>δεν έχει συγκόλληση σε εκείνη την πλευρά.</translation>
     </message>
     <message>
         <source>Delete %1 items of %2</source>
@@ -87203,6 +90127,78 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>View Label Height (%1)</source>
         <translation>Ύψος ετικέτας όψης (%1)</translation>
+    </message>
+    <message>
+        <source>Text Color</source>
+        <translation>Χρώμα κειμένου</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Κανένα</translation>
+    </message>
+    <message>
+        <source>Blank: one block; else a new block beside the last after that many rows</source>
+        <translation>Κενό: ένα μπλοκ· αλλιώς νέο μπλοκ δίπλα στο τελευταίο μετά από τόσες γραμμές</translation>
+    </message>
+    <message>
+        <source>Split After Rows is a whole number of rows, 1 or more, not %1.</source>
+        <translation>Το «Διαίρεση μετά από γραμμές» είναι ακέραιος αριθμός γραμμών, 1 ή περισσότερες, όχι %1.</translation>
+    </message>
+    <message>
+        <source>Split After Rows</source>
+        <translation>Διαίρεση μετά από γραμμές</translation>
+    </message>
+    <message>
+        <source>Off: only the first block has the header row</source>
+        <translation>Ανενεργό: μόνο το πρώτο μπλοκ έχει γραμμή κεφαλίδας</translation>
+    </message>
+    <message>
+        <source>Repeat Header</source>
+        <translation>Επανάληψη κεφαλίδας</translation>
+    </message>
+    <message>
+        <source>The side each next block goes, from the block before it</source>
+        <translation>Η πλευρά όπου πηγαίνει κάθε επόμενο μπλοκ, σε σχέση με το προηγούμενο</translation>
+    </message>
+    <message>
+        <source>Split Direction</source>
+        <translation>Κατεύθυνση διαίρεσης</translation>
+    </message>
+    <message>
+        <source>Blank or 0: the blocks share their border line</source>
+        <translation>Κενό ή 0: τα μπλοκ μοιράζονται τη γραμμή του περιγράμματός τους</translation>
+    </message>
+    <message>
+        <source>A gap between blocks is a size in millimeters, not %1.</source>
+        <translation>Το διάκενο μεταξύ μπλοκ είναι μέγεθος σε χιλιοστά, όχι %1.</translation>
+    </message>
+    <message>
+        <source>Split Gap (mm)</source>
+        <translation>Διάκενο διαίρεσης (mm)</translation>
+    </message>
+    <message>
+        <source>Set the text color of the selected annotations of %1</source>
+        <translation>Ορισμός του χρώματος κειμένου των επιλεγμένων σημειώσεων του %1</translation>
+    </message>
+    <message>
+        <source>Second</source>
+        <translation>Δεύτερο</translation>
+    </message>
+    <message>
+        <source>First</source>
+        <translation>Πρώτο</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>Και τα δύο</translation>
+    </message>
+    <message>
+        <source>Save Format to Template</source>
+        <translation>Αποθήκευση μορφής στο πρότυπο</translation>
+    </message>
+    <message>
+        <source>Apply Template Format</source>
+        <translation>Εφαρμογή μορφής προτύπου</translation>
     </message>
     <message>
         <source>The design&apos;s name</source>
@@ -87584,6 +90580,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Ευθυγράμμιση</translation>
     </message>
     <message>
+        <source>Label Style</source>
+        <translation>Στυλ ετικέτας</translation>
+    </message>
+    <message>
+        <source>Text Style</source>
+        <translation>Στυλ κειμένου</translation>
+    </message>
+    <message>
         <source>Deletes the selected line, field or image</source>
         <translation>Διαγράφει την επιλεγμένη γραμμή, το πεδίο ή την εικόνα</translation>
     </message>
@@ -87660,6 +90664,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Ακύρωση</translation>
     </message>
     <message>
+        <source>Tangent Near and Tangent Far measure to a circle, an arc or a rounded face: click one.</source>
+        <translation>Οι Εφαπτομένη, κοντά και Εφαπτομένη, μακριά μετρούν ως προς κύκλο, τόξο ή στρογγυλεμένη έδρα: κάντε κλικ σε ένα από αυτά.</translation>
+    </message>
+    <message>
         <source>Leaves the title block as it was</source>
         <translation>Διατηρεί το πλαίσιο τίτλου όπως ήταν</translation>
     </message>
@@ -87690,6 +90698,31 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>DWG (*.dwg)</source>
         <translation>DWG (*.dwg)</translation>
+    </message>
+    <message>
+        <source>Export DXF with Model and Layouts</source>
+        <translation>Εξαγωγή DXF με μοντέλο και διατάξεις</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %1 (%n layout(s)).</source>
+        <translation>
+            <numerusform>Εξήχθη το %1 (%n διάταξη).</numerusform>
+            <numerusform>Εξήχθη το %1 (%n διατάξεις).</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n constraint(s) not written: an object they hold is gone.</source>
+        <translation>
+            <numerusform>%n περιορισμός δεν γράφτηκε: ένα αντικείμενο που περιείχε έχει χαθεί.</numerusform>
+            <numerusform>%n περιορισμοί δεν γράφτηκαν: ένα αντικείμενο που περιείχαν έχει χαθεί.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) left out: DXF %1 has none of their kind.</source>
+        <translation>
+            <numerusform>%n αντικείμενο παραλείφθηκε: το DXF %1 δεν έχει αντίστοιχο είδος.</numerusform>
+            <numerusform>%n αντικείμενα παραλείφθηκαν: το DXF %1 δεν έχει αντίστοιχο είδος.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>Exported %1 (%n component(s)%2).</source>
@@ -87796,6 +90829,774 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Draws it on the sheet again, as it was</source>
         <translation>Το σχεδιάζει ξανά στο φύλλο στην προηγούμενη κατάστασή του</translation>
+    </message>
+    <message>
+        <source>A group of constraints does not hold: its constraints are marked as conflicting.</source>
+        <translation>Μια ομάδα περιορισμών δεν ισχύει: οι περιορισμοί της επισημαίνονται ως αντικρουόμενοι.</translation>
+    </message>
+    <message>
+        <source>%1 groups of constraints do not hold: their constraints are marked as conflicting.</source>
+        <translation>%1 ομάδες περιορισμών δεν ισχύουν: οι περιορισμοί τους επισημαίνονται ως αντικρουόμενοι.</translation>
+    </message>
+    <message>
+        <source>ByLayer</source>
+        <translation>Κατά στρώση</translation>
+    </message>
+    <message>
+        <source>ByBlock</source>
+        <translation>Κατά μπλοκ</translation>
+    </message>
+    <message>
+        <source>Layer Properties</source>
+        <translation>Ιδιότητες στρώσεων</translation>
+    </message>
+    <message>
+        <source>Quick Select</source>
+        <translation>Γρήγορη επιλογή</translation>
+    </message>
+    <message>
+        <source>Selects the entities of a type whose property matches a value, on the command line</source>
+        <translation>Επιλέγει από τη γραμμή εντολών τις οντότητες ενός τύπου των οποίων μια ιδιότητα ταιριάζει με μια τιμή</translation>
+    </message>
+    <message>
+        <source>Select Objects</source>
+        <translation>Επιλογή αντικειμένων</translation>
+    </message>
+    <message>
+        <source>Makes the entities picked in the view the selection; Enter ends</source>
+        <translation>Κάνει επιλογή τις οντότητες που υποδείχθηκαν στην προβολή· το Enter τερματίζει</translation>
+    </message>
+    <message>
+        <source>Narrows the selection to the entities of one type</source>
+        <translation>Περιορίζει την επιλογή στις οντότητες ενός τύπου</translation>
+    </message>
+    <message>
+        <source>All (%1)</source>
+        <translation>Όλα (%1)</translation>
+    </message>
+    <message>
+        <source>New Entities</source>
+        <translation>Νέες οντότητες</translation>
+    </message>
+    <message>
+        <source>Shows or hides what new entities are drawn with</source>
+        <translation>Εμφανίζει ή αποκρύπτει με τι σχεδιάζονται οι νέες οντότητες</translation>
+    </message>
+    <message>
+        <source>Layer</source>
+        <translation>Στρώση</translation>
+    </message>
+    <message>
+        <source>Line Type</source>
+        <translation>Τύπος γραμμής</translation>
+    </message>
+    <message>
+        <source>Scales the dashes of new entities&apos; line types</source>
+        <translation>Κλιμακώνει τις παύλες των τύπων γραμμής των νέων οντοτήτων</translation>
+    </message>
+    <message>
+        <source>Line Type Scale</source>
+        <translation>Κλίμακα τύπου γραμμής</translation>
+    </message>
+    <message>
+        <source>Line Weight</source>
+        <translation>Πάχος γραμμής</translation>
+    </message>
+    <message>
+        <source>ByLayer, ByBlock or a percent from 0 (opaque) to 90</source>
+        <translation>Κατά στρώση, κατά μπλοκ ή ποσοστό από 0 (αδιαφανές) έως 90</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>Διαφάνεια</translation>
+    </message>
+    <message>
+        <source>The height of new texts whose style has none of its own</source>
+        <translation>Το ύψος των νέων κειμένων των οποίων το στυλ δεν έχει δικό του</translation>
+    </message>
+    <message>
+        <source>Text Height</source>
+        <translation>Ύψος κειμένου</translation>
+    </message>
+    <message>
+        <source>Dimension Style</source>
+        <translation>Στυλ διάστασης</translation>
+    </message>
+    <message>
+        <source>Plot Style</source>
+        <translation>Στυλ εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>Open a drawing to type drafting commands.</source>
+        <translation>Ανοίξτε ένα σχέδιο για να πληκτρολογήσετε εντολές σχεδίασης.</translation>
+    </message>
+    <message>
+        <source>Shows the drawing&apos;s model space</source>
+        <translation>Εμφανίζει τον χώρο μοντέλου του σχεδίου</translation>
+    </message>
+    <message>
+        <source>The sheet of that view is not in the drawing.</source>
+        <translation>Το φύλλο αυτής της όψης δεν υπάρχει στο σχέδιο.</translation>
+    </message>
+    <message>
+        <source>Index Color…</source>
+        <translation>Χρώμα ευρετηρίου…</translation>
+    </message>
+    <message>
+        <source>True Color…</source>
+        <translation>Πραγματικό χρώμα…</translation>
+    </message>
+    <message>
+        <source>Index Color</source>
+        <translation>Χρώμα ευρετηρίου</translation>
+    </message>
+    <message>
+        <source>Color index (1 to 255):</source>
+        <translation>Δείκτης χρώματος (1 έως 255):</translation>
+    </message>
+    <message>
+        <source>True Color</source>
+        <translation>Πραγματικό χρώμα</translation>
+    </message>
+    <message>
+        <source>Delete Layer</source>
+        <translation>Διαγραφή στρώσης</translation>
+    </message>
+    <message>
+        <source>Layer “%1” has 1 entity.</source>
+        <translation>Η στρώση «%1» έχει 1 οντότητα.</translation>
+    </message>
+    <message>
+        <source>Layer “%1” has %2 entities.</source>
+        <translation>Η στρώση «%1» έχει %2 οντότητες.</translation>
+    </message>
+    <message>
+        <source>Move it to another layer, or erase it with the layer. Undo takes it back.</source>
+        <translation>Μετακινήστε την σε άλλη στρώση ή διαγράψτε την μαζί με τη στρώση. Η αναίρεση την επαναφέρει.</translation>
+    </message>
+    <message>
+        <source>Move them to another layer, or erase them with the layer. Undo takes it back.</source>
+        <translation>Μετακινήστε τις σε άλλη στρώση ή διαγράψτε τις μαζί με τη στρώση. Η αναίρεση τις επαναφέρει.</translation>
+    </message>
+    <message>
+        <source>Move To</source>
+        <translation>Μετακίνηση σε</translation>
+    </message>
+    <message>
+        <source>Move and Delete</source>
+        <translation>Μετακίνηση και διαγραφή</translation>
+    </message>
+    <message>
+        <source>Erase and Delete</source>
+        <translation>Διαγραφή οντοτήτων και στρώσης</translation>
+    </message>
+    <message>
+        <source>Merge Layers</source>
+        <translation>Συγχώνευση στρώσεων</translation>
+    </message>
+    <message>
+        <source>Layers to merge</source>
+        <translation>Στρώσεις προς συγχώνευση</translation>
+    </message>
+    <message>
+        <source>Into</source>
+        <translation>Σε</translation>
+    </message>
+    <message>
+        <source>Merge</source>
+        <translation>Συγχώνευση</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Στρώσεις</translation>
+    </message>
+    <message>
+        <source>Shows or hides the drawing&apos;s layers</source>
+        <translation>Εμφανίζει ή αποκρύπτει τις στρώσεις του σχεδίου</translation>
+    </message>
+    <message>
+        <source>Current Layer: the layer new entities are drawn on</source>
+        <translation>Τρέχουσα στρώση: η στρώση στην οποία σχεδιάζονται οι νέες οντότητες</translation>
+    </message>
+    <message>
+        <source>Current Layer</source>
+        <translation>Τρέχουσα στρώση</translation>
+    </message>
+    <message>
+        <source>New Layer</source>
+        <translation>Νέα στρώση</translation>
+    </message>
+    <message>
+        <source>Adds a layer with the next free name</source>
+        <translation>Προσθέτει μια στρώση με το επόμενο ελεύθερο όνομα</translation>
+    </message>
+    <message>
+        <source>Layer Properties…</source>
+        <translation>Ιδιότητες στρώσεων…</translation>
+    </message>
+    <message>
+        <source>Shows every layer with all its columns, to change any of them</source>
+        <translation>Εμφανίζει κάθε στρώση με όλες τις στήλες της, για να αλλάξετε οποιαδήποτε από αυτές</translation>
+    </message>
+    <message>
+        <source>Make Current</source>
+        <translation>Ορισμός ως τρέχουσας</translation>
+    </message>
+    <message>
+        <source>Makes the selected layer the one new entities are drawn on</source>
+        <translation>Ορίζει την επιλεγμένη στρώση ως αυτήν στην οποία σχεδιάζονται οι νέες οντότητες</translation>
+    </message>
+    <message>
+        <source>Deletes the selected layer, asking first what becomes of its entities</source>
+        <translation>Διαγράφει την επιλεγμένη στρώση, ρωτώντας πρώτα τι θα γίνουν οι οντότητές της</translation>
+    </message>
+    <message>
+        <source>Merge Layers…</source>
+        <translation>Συγχώνευση στρώσεων…</translation>
+    </message>
+    <message>
+        <source>Moves the entities of chosen layers to another layer and deletes them</source>
+        <translation>Μετακινεί τις οντότητες των στρώσεων που επιλέχθηκαν σε άλλη στρώση και διαγράφει τις στρώσεις</translation>
+    </message>
+    <message>
+        <source>Isolate Layer</source>
+        <translation>Απομόνωση στρώσης</translation>
+    </message>
+    <message>
+        <source>Turns every other layer off and locks it, keeping their states</source>
+        <translation>Απενεργοποιεί και κλειδώνει κάθε άλλη στρώση, κρατώντας τις καταστάσεις τους</translation>
+    </message>
+    <message>
+        <source>Unisolate</source>
+        <translation>Άρση απομόνωσης</translation>
+    </message>
+    <message>
+        <source>Gives the layers back the states they had before Isolate Layer</source>
+        <translation>Επιστρέφει στις στρώσεις τις καταστάσεις που είχαν πριν από την Απομόνωση στρώσης</translation>
+    </message>
+    <message>
+        <source>Thaw All</source>
+        <translation>Απόψυξη όλων</translation>
+    </message>
+    <message>
+        <source>Thaws every frozen layer</source>
+        <translation>Αποψύχει κάθε παγωμένη στρώση</translation>
+    </message>
+    <message>
+        <source>Turn All On</source>
+        <translation>Ενεργοποίηση όλων</translation>
+    </message>
+    <message>
+        <source>Turns every layer that is off on</source>
+        <translation>Ενεργοποιεί κάθε στρώση που είναι απενεργοποιημένη</translation>
+    </message>
+    <message>
+        <source>Unlock All</source>
+        <translation>Ξεκλείδωμα όλων</translation>
+    </message>
+    <message>
+        <source>Unlocks every locked layer</source>
+        <translation>Ξεκλειδώνει κάθε κλειδωμένη στρώση</translation>
+    </message>
+    <message>
+        <source>Layer Previous</source>
+        <translation>Προηγούμενες στρώσεις</translation>
+    </message>
+    <message>
+        <source>Gives the layers back their states before the last change</source>
+        <translation>Επιστρέφει στις στρώσεις τις καταστάσεις που είχαν πριν από την τελευταία αλλαγή</translation>
+    </message>
+    <message>
+        <source>A percent from 0 (opaque) to 90</source>
+        <translation>Ποσοστό από 0 (αδιαφανές) έως 90</translation>
+    </message>
+    <message>
+        <source>Plot</source>
+        <translation>Εκτύπωση</translation>
+    </message>
+    <message>
+        <source>Prints the layer&apos;s entities; off, they are drawn but not printed</source>
+        <translation>Εκτυπώνει τις οντότητες της στρώσης· όταν είναι απενεργοποιημένο, σχεδιάζονται αλλά δεν εκτυπώνονται</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Περιγραφή</translation>
+    </message>
+    <message>
+        <source>Type the transparency as a percent from 0 to 90.</source>
+        <translation>Πληκτρολογήστε τη διαφάνεια ως ποσοστό από 0 έως 90.</translation>
+    </message>
+    <message>
+        <source>Loads a line type of the library into the drawing</source>
+        <translation>Φορτώνει έναν τύπο γραμμής της βιβλιοθήκης στο σχέδιο</translation>
+    </message>
+    <message>
+        <source>Choose a line type</source>
+        <translation>Επιλέξτε έναν τύπο γραμμής</translation>
+    </message>
+    <message>
+        <source>Load Line Type</source>
+        <translation>Φόρτωση τύπου γραμμής</translation>
+    </message>
+    <message>
+        <source>Scales the dashes of every line type of the drawing</source>
+        <translation>Κλιμακώνει τις παύλες κάθε τύπου γραμμής του σχεδίου</translation>
+    </message>
+    <message>
+        <source>Type the line type scale as a number more than 0.</source>
+        <translation>Πληκτρολογήστε την κλίμακα τύπου γραμμής ως αριθμό μεγαλύτερο από 0.</translation>
+    </message>
+    <message>
+        <source>Show Line Weights</source>
+        <translation>Εμφάνιση πάχους γραμμών</translation>
+    </message>
+    <message>
+        <source>Draws the lines in their weights on the screen; they are printed in them either way</source>
+        <translation>Σχεδιάζει τις γραμμές με το πάχος τους στην οθόνη· εκτυπώνονται με αυτό σε κάθε περίπτωση</translation>
+    </message>
+    <message>
+        <source>1 Entity Selected</source>
+        <translation>1 επιλεγμένη οντότητα</translation>
+    </message>
+    <message>
+        <source>%1 Entities Selected</source>
+        <translation>%1 επιλεγμένες οντότητες</translation>
+    </message>
+    <message>
+        <source>Shows or hides the selected entities&apos; properties</source>
+        <translation>Εμφανίζει ή αποκρύπτει τις ιδιότητες των επιλεγμένων οντοτήτων</translation>
+    </message>
+    <message>
+        <source>On a locked layer: unlock the layer to change it.</source>
+        <translation>Σε κλειδωμένη στρώση: ξεκλειδώστε τη στρώση για να την αλλάξετε.</translation>
+    </message>
+    <message>
+        <source>Make Its Layer Current</source>
+        <translation>Τρέχουσα η στρώση της</translation>
+    </message>
+    <message>
+        <source>Makes the layer of the selection the one new entities are drawn on</source>
+        <translation>Ορίζει τη στρώση της επιλογής ως αυτήν στην οποία σχεδιάζονται οι νέες οντότητες</translation>
+    </message>
+    <message>
+        <source>Isolate Its Layers</source>
+        <translation>Απομόνωση των στρώσεών της</translation>
+    </message>
+    <message>
+        <source>Turns every layer but those of the selection off and locks it</source>
+        <translation>Απενεργοποιεί και κλειδώνει κάθε στρώση εκτός από αυτές της επιλογής</translation>
+    </message>
+    <message>
+        <source>Selected Entity %1</source>
+        <translation>Επιλεγμένη οντότητα %1</translation>
+    </message>
+    <message>
+        <source>Item %1</source>
+        <translation>Στοιχείο %1</translation>
+    </message>
+    <message>
+        <source>Choose the entity</source>
+        <translation>Επιλέξτε την οντότητα</translation>
+    </message>
+    <message>
+        <source>Gives the other selected entities this one&apos;s layer, color, line type and other properties</source>
+        <translation>Δίνει στις άλλες επιλεγμένες οντότητες τη στρώση, το χρώμα, τον τύπο γραμμής και άλλες ιδιότητες αυτής της οντότητας</translation>
+    </message>
+    <message>
+        <source>Match Properties From</source>
+        <translation>Αντιστοίχιση ιδιοτήτων από</translation>
+    </message>
+    <message>
+        <source>Moves the other selected entities to this one&apos;s layer</source>
+        <translation>Μετακινεί τις άλλες επιλεγμένες οντότητες στη στρώση αυτής της οντότητας</translation>
+    </message>
+    <message>
+        <source>Match Layer From</source>
+        <translation>Αντιστοίχιση στρώσης από</translation>
+    </message>
+    <message>
+        <source>The drawing has no sheet to plot: add a sheet first.</source>
+        <translation>Το σχέδιο δεν έχει φύλλο για εκτύπωση: προσθέστε πρώτα ένα φύλλο.</translation>
+    </message>
+    <message>
+        <source>Takes the plot settings of a page setup of the drawing&apos;s file</source>
+        <translation>Παίρνει τις ρυθμίσεις εκτύπωσης από μια διαμόρφωση σελίδας του αρχείου του σχεδίου</translation>
+    </message>
+    <message>
+        <source>Page Setup</source>
+        <translation>Διαμόρφωση σελίδας</translation>
+    </message>
+    <message>
+        <source>The plot style table the sheet plots with</source>
+        <translation>Ο πίνακας στυλ εκτύπωσης με τον οποίο εκτυπώνεται το φύλλο</translation>
+    </message>
+    <message>
+        <source>Load…</source>
+        <translation>Φόρτωση…</translation>
+    </message>
+    <message>
+        <source>Load Plot Style Table</source>
+        <translation>Φόρτωση πίνακα στυλ εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>Plot style tables (*.ctb *.stb);;All files (*)</source>
+        <translation>Πίνακες στυλ εκτύπωσης (*.ctb *.stb);;Όλα τα αρχεία (*)</translation>
+    </message>
+    <message>
+        <source>Plot Style Table</source>
+        <translation>Πίνακας στυλ εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>Plot with Plot Styles</source>
+        <translation>Εκτύπωση με στυλ εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>Plots with the plot style table&apos;s colors and line weights</source>
+        <translation>Εκτυπώνει με τα χρώματα και τα πάχη γραμμών του πίνακα στυλ εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>Plot Line Weights</source>
+        <translation>Εκτύπωση πάχους γραμμών</translation>
+    </message>
+    <message>
+        <source>Plots the objects&apos; line weights; off, every line the thinnest</source>
+        <translation>Εκτυπώνει το πάχος γραμμών των αντικειμένων· όταν είναι απενεργοποιημένο, κάθε γραμμή εκτυπώνεται με το λεπτότερο πάχος</translation>
+    </message>
+    <message>
+        <source>Scale Line Weights</source>
+        <translation>Κλιμάκωση πάχους γραμμών</translation>
+    </message>
+    <message>
+        <source>Scales the line weights with a sheet fitted to its paper</source>
+        <translation>Κλιμακώνει το πάχος γραμμών με ένα φύλλο που προσαρμόζεται στο χαρτί του</translation>
+    </message>
+    <message>
+        <source>Display Plot Styles</source>
+        <translation>Εμφάνιση στυλ εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>Shows the sheet as it plots, with its plot style table</source>
+        <translation>Εμφανίζει το φύλλο όπως εκτυπώνεται, με τον πίνακα στυλ εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>The plot style new entities take</source>
+        <translation>Το στυλ εκτύπωσης που παίρνουν οι νέες οντότητες</translation>
+    </message>
+    <message>
+        <source>Current Plot Style</source>
+        <translation>Τρέχον στυλ εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s model space has nothing to put on a sheet.</source>
+        <translation>Ο χώρος μοντέλου του σχεδίου δεν έχει τίποτα για τοποθέτηση σε φύλλο.</translation>
+    </message>
+    <message>
+        <source>First corner of the area</source>
+        <translation>Πρώτη γωνία της περιοχής</translation>
+    </message>
+    <message>
+        <source>Extents</source>
+        <translation>Εκτάσεις</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Όψη</translation>
+    </message>
+    <message>
+        <source>Opposite corner of the area</source>
+        <translation>Απέναντι γωνία της περιοχής</translation>
+    </message>
+    <message>
+        <source>Name of the view</source>
+        <translation>Όνομα της όψης</translation>
+    </message>
+    <message>
+        <source>Sheet to put it on</source>
+        <translation>Φύλλο όπου θα τοποθετηθεί</translation>
+    </message>
+    <message>
+        <source>New Sheet</source>
+        <translation>Νέο φύλλο</translation>
+    </message>
+    <message>
+        <source>Size of the new sheet</source>
+        <translation>Μέγεθος του νέου φύλλου</translation>
+    </message>
+    <message>
+        <source>Scale, such as 1:10 or 2:1</source>
+        <translation>Κλίμακα, όπως 1:10 ή 2:1</translation>
+    </message>
+    <message>
+        <source>Fit</source>
+        <translation>Προσαρμογή</translation>
+    </message>
+    <message>
+        <source>Center of the view at %1</source>
+        <translation>Κέντρο της όψης στο %1</translation>
+    </message>
+    <message>
+        <source>Center of the view, fitted at %1</source>
+        <translation>Κέντρο της όψης, προσαρμοσμένο στο %1</translation>
+    </message>
+    <message>
+        <source>Center of the view</source>
+        <translation>Κέντρο της όψης</translation>
+    </message>
+    <message>
+        <source>First corner of the view&apos;s frame</source>
+        <translation>Πρώτη γωνία του πλαισίου της όψης</translation>
+    </message>
+    <message>
+        <source>First corner of the view&apos;s frame at %1</source>
+        <translation>Πρώτη γωνία του πλαισίου της όψης στο %1</translation>
+    </message>
+    <message>
+        <source>Opposite corner of the frame</source>
+        <translation>Απέναντι γωνία του πλαισίου</translation>
+    </message>
+    <message>
+        <source>Pick the area&apos;s corners on the Model tab.</source>
+        <translation>Επιλέξτε τις γωνίες της περιοχής στην καρτέλα Μοντέλο.</translation>
+    </message>
+    <message>
+        <source>The area has no width or no height: pick another corner.</source>
+        <translation>Η περιοχή δεν έχει πλάτος ή ύψος: επιλέξτε άλλη γωνία.</translation>
+    </message>
+    <message>
+        <source>Click on the sheet where the view goes.</source>
+        <translation>Κάντε κλικ στο φύλλο εκεί που θα τοποθετηθεί η όψη.</translation>
+    </message>
+    <message>
+        <source>Pick the frame&apos;s corners on the sheet.</source>
+        <translation>Επιλέξτε τις γωνίες του πλαισίου στο φύλλο.</translation>
+    </message>
+    <message>
+        <source>The frame has no width or no height: pick another corner.</source>
+        <translation>Το πλαίσιο δεν έχει πλάτος ή ύψος: επιλέξτε άλλη γωνία.</translation>
+    </message>
+    <message>
+        <source>Choose one of the options first.</source>
+        <translation>Επιλέξτε πρώτα μία από τις επιλογές.</translation>
+    </message>
+    <message>
+        <source>“%1” is not an answer to this step.</source>
+        <translation>Το «%1» δεν είναι απάντηση σε αυτό το βήμα.</translation>
+    </message>
+    <message>
+        <source>Click where the view&apos;s center goes, or type a scale such as 1:10.</source>
+        <translation>Κάντε κλικ εκεί που θα μπει το κέντρο της όψης ή πληκτρολογήστε μια κλίμακα όπως 1:10.</translation>
+    </message>
+    <message>
+        <source>That view shows no area.</source>
+        <translation>Αυτή η όψη δεν δείχνει καμία περιοχή.</translation>
+    </message>
+    <message>
+        <source>The drawing has no view of its model space by that name.</source>
+        <translation>Το σχέδιο δεν έχει όψη του χώρου μοντέλου του με αυτό το όνομα.</translation>
+    </message>
+    <message>
+        <source>Choose one of the sizes.</source>
+        <translation>Επιλέξτε ένα από τα μεγέθη.</translation>
+    </message>
+    <message>
+        <source>The drawing has no named views of its model space.</source>
+        <translation>Το σχέδιο δεν έχει επώνυμες όψεις του χώρου μοντέλου του.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such sheet.</source>
+        <translation>Το σχέδιο δεν έχει τέτοιο φύλλο.</translation>
+    </message>
+    <message>
+        <source>Choose one of the options.</source>
+        <translation>Επιλέξτε μία από τις επιλογές.</translation>
+    </message>
+    <message>
+        <source>No area was picked: the whole drawing is taken. Click on the sheet to place it.</source>
+        <translation>Δεν επιλέχθηκε περιοχή: λαμβάνεται ολόκληρο το σχέδιο. Κάντε κλικ στο φύλλο για να το τοποθετήσετε.</translation>
+    </message>
+    <message>
+        <source>The area does not fit the sheet: type a scale such as 1:10.</source>
+        <translation>Η περιοχή δεν χωράει στο φύλλο: πληκτρολογήστε μια κλίμακα όπως 1:10.</translation>
+    </message>
+    <message>
+        <source>Plot to Sheet</source>
+        <translation>Τοποθέτηση σε φύλλο</translation>
+    </message>
+    <message>
+        <source>Click the first corner of the view&apos;s frame on the sheet.</source>
+        <translation>Κάντε κλικ στην πρώτη γωνία του πλαισίου της όψης στο φύλλο.</translation>
+    </message>
+    <message>
+        <source>Click the first corner of the view&apos;s frame on the sheet. At %1 the frame takes the whole drawing&apos;s size.</source>
+        <translation>Κάντε κλικ στην πρώτη γωνία του πλαισίου της όψης στο φύλλο. Στο %1 το πλαίσιο παίρνει το μέγεθος ολόκληρου του σχεδίου.</translation>
+    </message>
+    <message>
+        <source>Click the opposite corner: the whole drawing is fitted into the frame.</source>
+        <translation>Κάντε κλικ στην απέναντι γωνία: ολόκληρο το σχέδιο προσαρμόζεται στο πλαίσιο.</translation>
+    </message>
+    <message>
+        <source>Click the opposite corner: the whole drawing at %1 goes between the two corners.</source>
+        <translation>Κάντε κλικ στην απέναντι γωνία: ολόκληρο το σχέδιο στο %1 τοποθετείται ανάμεσα στις δύο γωνίες.</translation>
+    </message>
+    <message>
+        <source>Choose the scale, or Fit to the Frame.</source>
+        <translation>Επιλέξτε την κλίμακα ή Προσαρμογή στο πλαίσιο.</translation>
+    </message>
+    <message>
+        <source>Step 1 of 4, Area: press Enter or go to a sheet for the whole drawing, or click the area&apos;s first corner on the Model tab.</source>
+        <translation>Βήμα 1 από 4, Περιοχή: πατήστε Enter ή μεταβείτε σε ένα φύλλο για ολόκληρο το σχέδιο ή κάντε κλικ στην πρώτη γωνία της περιοχής στην καρτέλα Μοντέλο.</translation>
+    </message>
+    <message>
+        <source>Step 1 of 4, Area: click the area&apos;s opposite corner on the Model tab.</source>
+        <translation>Βήμα 1 από 4, Περιοχή: κάντε κλικ στην απέναντι γωνία της περιοχής στην καρτέλα Μοντέλο.</translation>
+    </message>
+    <message>
+        <source>Step 1 of 4, Area: type the name of a view of the model space.</source>
+        <translation>Βήμα 1 από 4, Περιοχή: πληκτρολογήστε το όνομα μιας όψης του χώρου μοντέλου.</translation>
+    </message>
+    <message>
+        <source>Step 2 of 4, Sheet: choose the sheet the view goes on, or press Enter for the sheet shown.</source>
+        <translation>Βήμα 2 από 4, Φύλλο: επιλέξτε το φύλλο όπου θα τοποθετηθεί η όψη ή πατήστε Enter για το φύλλο που εμφανίζεται.</translation>
+    </message>
+    <message>
+        <source>Step 2 of 4, Sheet: choose the new sheet&apos;s size.</source>
+        <translation>Βήμα 2 από 4, Φύλλο: επιλέξτε το μέγεθος του νέου φύλλου.</translation>
+    </message>
+    <message>
+        <source>Step 3 of 4, Scale: choose a scale, or Fit to the Sheet.</source>
+        <translation>Βήμα 3 από 4, Κλίμακα: επιλέξτε μια κλίμακα ή Προσαρμογή στο φύλλο.</translation>
+    </message>
+    <message>
+        <source>Step 4 of 4: click on the sheet to place it (Enter places it fitted to the sheet).</source>
+        <translation>Βήμα 4 από 4: κάντε κλικ στο φύλλο για να την τοποθετήσετε (το Enter την τοποθετεί προσαρμοσμένη στο φύλλο).</translation>
+    </message>
+    <message>
+        <source>Step 4 of 4: click on the sheet to place it at %1.</source>
+        <translation>Βήμα 4 από 4: κάντε κλικ στο φύλλο για να την τοποθετήσετε στο %1.</translation>
+    </message>
+    <message>
+        <source>Model Space View</source>
+        <translation>Όψη χώρου μοντέλου</translation>
+    </message>
+    <message>
+        <source>Whole Drawing (Extents)</source>
+        <translation>Ολόκληρο το σχέδιο (εκτάσεις)</translation>
+    </message>
+    <message>
+        <source>Pick on the Model Tab</source>
+        <translation>Επιλογή στην καρτέλα Μοντέλο</translation>
+    </message>
+    <message>
+        <source>What of the model space the view shows</source>
+        <translation>Τι από τον χώρο μοντέλου δείχνει η όψη</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Περιοχή</translation>
+    </message>
+    <message>
+        <source>%1 × %2</source>
+        <translation>%1 × %2</translation>
+    </message>
+    <message>
+        <source>Area size</source>
+        <translation>Μέγεθος περιοχής</translation>
+    </message>
+    <message>
+        <source>The sheet the view goes on; its tab opens when placing starts</source>
+        <translation>Το φύλλο όπου θα τοποθετηθεί η όψη· η καρτέλα του ανοίγει όταν ξεκινά η τοποθέτηση</translation>
+    </message>
+    <message>
+        <source>The new sheet&apos;s size</source>
+        <translation>Το μέγεθος του νέου φύλλου</translation>
+    </message>
+    <message>
+        <source>Fit to the Frame</source>
+        <translation>Προσαρμογή στο πλαίσιο</translation>
+    </message>
+    <message>
+        <source>Fit to the Sheet</source>
+        <translation>Προσαρμογή στο φύλλο</translation>
+    </message>
+    <message>
+        <source>The whole drawing fitted into the frame, or the scale it is shown at whole</source>
+        <translation>Ολόκληρο το σχέδιο προσαρμοσμένο στο πλαίσιο ή η κλίμακα με την οποία εμφανίζεται ολόκληρο</translation>
+    </message>
+    <message>
+        <source>Fitted into the sheet&apos;s free area, or the scale it is placed at</source>
+        <translation>Προσαρμοσμένη στην ελεύθερη περιοχή του φύλλου ή η κλίμακα με την οποία τοποθετείται</translation>
+    </message>
+    <message>
+        <source>Fitted</source>
+        <translation>Προσαρμοσμένη</translation>
+    </message>
+    <message>
+        <source>1. Scale: Fit to the Frame shows the whole drawing in the frame; a scale shows it whole at that scale.
+2. Click two corners of the view&apos;s frame on the sheet.
+Esc cancels.</source>
+        <translation>1. Κλίμακα: η Προσαρμογή στο πλαίσιο δείχνει ολόκληρο το σχέδιο στο πλαίσιο· μια κλίμακα το δείχνει ολόκληρο με αυτή την κλίμακα.
+2. Κάντε κλικ σε δύο γωνίες του πλαισίου της όψης στο φύλλο.
+Το Esc ακυρώνει.</translation>
+    </message>
+    <message>
+        <source>1. Area: the whole drawing, or two corners picked on the Model tab.
+2. Sheet: the sheet the view goes on.
+3. Scale: fitted to the sheet, or a scale from the list.
+4. Click on the sheet to place it.
+Esc cancels.</source>
+        <translation>1. Περιοχή: ολόκληρο το σχέδιο ή δύο γωνίες που επιλέγονται στην καρτέλα Μοντέλο.
+2. Φύλλο: το φύλλο όπου θα τοποθετηθεί η όψη.
+3. Κλίμακα: προσαρμοσμένη στο φύλλο ή μια κλίμακα από τη λίστα.
+4. Κάντε κλικ στο φύλλο για να την τοποθετήσετε.
+Το Esc ακυρώνει.</translation>
+    </message>
+    <message>
+        <source>Model Space View %1</source>
+        <translation>Όψη χώρου μοντέλου %1</translation>
+    </message>
+    <message>
+        <source>The scale the model is shown at in the frame; the frame grows or shrinks with it</source>
+        <translation>Η κλίμακα με την οποία εμφανίζεται το μοντέλο στο πλαίσιο· το πλαίσιο μεγαλώνει ή μικραίνει μαζί της</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s model space has nothing to fit into the frame.</source>
+        <translation>Ο χώρος μοντέλου του σχεδίου δεν έχει τίποτα για προσαρμογή στο πλαίσιο.</translation>
+    </message>
+    <message>
+        <source>Display Locked: its scale and the model in it stay as they are.</source>
+        <translation>Κλείδωμα απεικόνισης: η κλίμακα της όψης και το μοντέλο μέσα της μένουν όπως είναι.</translation>
+    </message>
+    <message>
+        <source>Drag its handles to resize the frame; double-click inside it to pan and zoom the model.</source>
+        <translation>Σύρετε τις λαβές της για να αλλάξετε το μέγεθος του πλαισίου· κάντε διπλό κλικ μέσα σε αυτό για μετακίνηση και ζουμ του μοντέλου.</translation>
+    </message>
+    <message>
+        <source>Inside the view: the wheel zooms, a drag pans the model (Esc or a click outside ends)</source>
+        <translation>Μέσα στην όψη: ο τροχός κάνει ζουμ, η μεταφορά μετακινεί το μοντέλο (το Esc ή ένα κλικ έξω τερματίζει)</translation>
+    </message>
+    <message>
+        <source>Named views</source>
+        <translation>Επώνυμες όψεις</translation>
+    </message>
+    <message>
+        <source>Shows or hides the drawing&apos;s named views</source>
+        <translation>Εμφανίζει ή αποκρύπτει τις επώνυμες όψεις του σχεδίου</translation>
+    </message>
+    <message>
+        <source>Shows a view on its Model tab or sheet</source>
+        <translation>Εμφανίζει μια όψη στην καρτέλα Μοντέλο ή σε ένα φύλλο</translation>
+    </message>
+    <message>
+        <source>Write Block</source>
+        <translation>Εγγραφή μπλοκ</translation>
+    </message>
+    <message>
+        <source>Nothing drawn there: click a line, a circle or a corner drawn on the sheet.</source>
+        <translation>Εκεί δεν υπάρχει τίποτα σχεδιασμένο: κάντε κλικ σε μια γραμμή, έναν κύκλο ή μια γωνία που έχει σχεδιαστεί στο φύλλο.</translation>
+    </message>
+    <message>
+        <source>One annotation&apos;s picks are all on one view or all drawn on the sheet: click the view again, or press Esc and start on the sheet.</source>
+        <translation>Οι επιλογές μιας σημείωσης βρίσκονται όλες σε μία όψη ή είναι όλες σχεδιασμένες στο φύλλο: κάντε ξανά κλικ στην όψη ή πατήστε Esc και ξεκινήστε στο φύλλο.</translation>
     </message>
 </context>
 <context>
@@ -87905,6 +91706,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>%1: out of date, as the view it is made from</source>
         <translation>%1: χρειάζεται ενημέρωση, όπως και η όψη από την οποία προέρχεται</translation>
+    </message>
+    <message>
+        <source>%1: its Display State was deleted, it shows what the 3D view shows</source>
+        <translation>%1: η κατάσταση εμφάνισής της διαγράφηκε, δείχνει ό,τι δείχνει η τρισδιάστατη προβολή</translation>
     </message>
     <message>
         <source>Hide it on the sheet</source>
@@ -90862,6 +94667,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Αφαιρεί το %1</translation>
     </message>
     <message>
+        <source>A source was not found: the sketch keeps its definition and nothing was detached. Replace or Detach the failed reference to recover, or put its source back.</source>
+        <translation>Δεν βρέθηκε μια πηγή: το σκίτσο διατηρεί τον ορισμό του και δεν αποσυνδέθηκε τίποτα. Αντικαταστήστε ή αποσυνδέστε την αποτυχημένη αναφορά για να την ανακτήσετε, ή επαναφέρετε την πηγή της.</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;Linked references&lt;/b&gt;&lt;br&gt;A source was not found: the sketch keeps its definition and nothing was detached. Replace or Detach the failed reference to recover, or put its source back.</source>
         <translation>&lt;b&gt;Συνδεδεμένες αναφορές&lt;/b&gt;&lt;br&gt;Δεν βρέθηκε μια πηγή. Ο ορισμός του σκίτσου διατηρείται και δεν αποσυνδέθηκε κανένα στοιχείο. Αντικαταστήστε ή αποσυνδέστε την αναφορά που απέτυχε ή επαναφέρετε την πηγή της.</translation>
     </message>
@@ -90945,6 +94754,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Δεν ήταν δυνατή η αποκοπή: %1</translation>
     </message>
     <message>
+        <source>Could not paste: %1</source>
+        <translation>Δεν ήταν δυνατή η επικόλληση: %1</translation>
+    </message>
+    <message>
+        <source>The drafting entities on the clipboard have nothing a sketch can hold.</source>
+        <translation>Οι οντότητες σχεδίασης στο πρόχειρο δεν έχουν τίποτα που να μπορεί να κρατήσει ένα σκίτσο.</translation>
+    </message>
+    <message>
         <source>The clipboard holds no sketch geometry: copy some first (%1).</source>
         <translation>Το πρόχειρο δεν περιέχει γεωμετρία σκίτσου. Αντιγράψτε πρώτα τη γεωμετρία (%1).</translation>
     </message>
@@ -90979,6 +94796,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Could not delete: %1</source>
         <translation>Δεν ήταν δυνατή η διαγραφή: %1</translation>
+    </message>
+    <message>
+        <source>Delete: %1</source>
+        <translation>Delete: %1</translation>
     </message>
     <message>
         <source>New geometry is construction geometry (X).</source>
@@ -91059,6 +94880,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Explode Text: %1</source>
         <translation>Διάσπαση κειμένου: %1</translation>
+    </message>
+    <message>
+        <source>Coincident: the curves share this point; Delete separates them</source>
+        <translation>Σύμπτωση: οι καμπύλες μοιράζονται αυτό το σημείο· το Delete τις διαχωρίζει</translation>
     </message>
     <message>
         <source>%1: %2 and %3 do not take it</source>
@@ -91545,6 +95370,14 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>Μετατροπή σε καμπύλη</translation>
     </message>
     <message>
+        <source>Separate Joint</source>
+        <translation>Διαχωρισμός συνδέσμου</translation>
+    </message>
+    <message>
+        <source>Simplify Spline</source>
+        <translation>Απλοποίηση spline</translation>
+    </message>
+    <message>
         <source>Sketch Step</source>
         <translation>Βήμα σκίτσου</translation>
     </message>
@@ -91738,16 +95571,16 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>Προεκτάσεις γραμμών</translation>
     </message>
     <message>
-        <source>Rest the pointer on a line to snap onto its extension and to where two such extensions meet</source>
-        <translation>Κρατήστε τον δείκτη σε μια γραμμή για προσκόλληση στην προέκτασή της ή στην τομή δύο τέτοιων προεκτάσεων</translation>
-    </message>
-    <message>
         <source>Point alignment</source>
         <translation>Ευθυγράμμιση σημείου</translation>
     </message>
     <message>
-        <source>Hover over a point, then place a point on its guide to add a Horizontal or Vertical constraint</source>
-        <translation>Τοποθετήστε το δείκτη του ποντικιού επάνω από ένα σημείο για να προσαρμόσετε οριζόντια ή κατακόρυφα σε ευθυγράμμιση με αυτό.Η τοποθέτηση ενός σημείου με αυτόν τον τρόπο προσθέτει έναν οριζοντίο ή κάθετο περιορισμό μεταξύ των σημείων</translation>
+        <source>Rest the pointer on a line to continue it along its slope beyond its ends</source>
+        <translation>Αφήστε τον δείκτη σε μια γραμμή για να τη συνεχίσετε κατά την κλίση της πέρα από τα άκρα της</translation>
+    </message>
+    <message>
+        <source>Rest the pointer on a point or a line&apos;s or arc&apos;s midpoint to follow it horizontally or vertically</source>
+        <translation>Αφήστε τον δείκτη σε ένα σημείο ή στο μέσο μιας γραμμής ή ενός τόξου για να το ακολουθήσετε οριζόντια ή κατακόρυφα</translation>
     </message>
     <message>
         <source>Snap to grid</source>
@@ -91908,6 +95741,18 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>%1; its corner opens %2</source>
         <translation>%1. Από τη γωνία ανοίγει το %2</translation>
+    </message>
+    <message>
+        <source>More Modify commands</source>
+        <translation>Περισσότερες εντολές τροποποίησης</translation>
+    </message>
+    <message>
+        <source>More constraints</source>
+        <translation>Περισσότεροι περιορισμοί</translation>
+    </message>
+    <message>
+        <source>More Create commands</source>
+        <translation>Περισσότερες εντολές δημιουργίας</translation>
     </message>
     <message>
         <source>&lt;b&gt;Sketch Palette&lt;/b&gt; &lt;span style=&apos;color:%2&apos;&gt;%1&lt;/span&gt;</source>
@@ -92207,6 +96052,10 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Only on this computer</source>
         <translation>Μόνο σε αυτόν τον υπολογιστή</translation>
+    </message>
+    <message>
+        <source>Remote: %1</source>
+        <translation>Απομακρυσμένο αποθετήριο: %1</translation>
     </message>
 </context>
 </TS>

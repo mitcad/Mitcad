@@ -57,8 +57,8 @@ use mitcad_model::{BomStructure, Document, PartsListRow};
 use mitcad_model_drawing::annotate::{AnnotationType, ViewAnnotation};
 use mitcad_model_drawing::internal::hole_text;
 use mitcad_model_drawing::tables::{
-    CellAlign, HeaderRow, Levels, TAG_TEXT, TableData, TableOrigin, TableSettings, TagStyle,
-    compare_cells,
+    CellAlign, HeaderRow, Levels, SplitSide, TAG_TEXT, TableData, TableDock, TableOrigin,
+    TableSettings, TagStyle, compare_cells,
 };
 use mitcad_model_drawing::{DecimalSeparator, Units};
 
@@ -99,6 +99,24 @@ pub(super) struct TableEdit {
     /// How its headers are lettered (mitcad#5247): what is given changes.
     #[serde(default)]
     header_style: Option<HeaderStyleEdit>,
+    /// After how many body rows it continues in a new block (mitcad#5522);
+    /// `null`: not split.
+    #[serde(default, deserialize_with = "present")]
+    split_rows: Option<Option<u32>>,
+    /// Whether each block has the header row (mitcad#5522).
+    #[serde(default)]
+    repeat_header: Option<bool>,
+    /// The side the next block goes (mitcad#5522): `left` or `right`.
+    #[serde(default)]
+    split_side: Option<SplitSide>,
+    /// The gap between the blocks, mm on the paper (mitcad#5522); `null`:
+    /// none.
+    #[serde(default, deserialize_with = "present")]
+    split_gap: Option<Option<f64>>,
+    /// The outline and its corner or side it is docked to (mitcad#5473);
+    /// `null`: free, where the sheet draws it now.
+    #[serde(default, deserialize_with = "present")]
+    dock: Option<Option<TableDock>>,
 }
 
 /// A table's header style as `table.header_style` takes it (mitcad#5247):
@@ -142,6 +160,78 @@ impl TableEdit {
     /// The side it puts the header row on, if it gives one (mitcad#5247).
     pub(super) fn header_row(&self) -> Option<HeaderRow> {
         self.header_row
+    }
+
+    /// Whether it docks the table or sets it free (mitcad#5473).
+    pub(super) fn sets_dock(&self) -> bool {
+        self.dock.is_some()
+    }
+
+    /// Whether it gives the dock and nothing else (mitcad#5473: a drag
+    /// dropped on a snap of the frame or the title block, still a move).
+    pub(super) fn only_docks(&self) -> bool {
+        self.sets_dock()
+            && self.columns.is_none()
+            && self.sort.is_none()
+            && self.descending.is_none()
+            && self.tags.is_none()
+            && self.origin.is_none()
+            && self.levels.is_none()
+            && self.group_identical.is_none()
+            && self.title.is_none()
+            && self.column_formats.is_none()
+            && self.row_height.is_none()
+            && self.header_row.is_none()
+            && self.header_style.is_none()
+            && self.split_rows.is_none()
+            && self.repeat_header.is_none()
+            && self.split_side.is_none()
+            && self.split_gap.is_none()
+    }
+
+    /// The edit that gives a table (now `current`) the settings of a
+    /// template's format (mitcad#5676, Apply Template Format): every one
+    /// of them, a column format the format lacks cleared; its dock only
+    /// when the format is docked (a free table keeps its place).
+    pub(super) fn whole(format: &TableSettings, current: &TableSettings) -> Self {
+        let mut column_formats: BTreeMap<String, Option<ColumnFormatEdit>> = current
+            .column_formats
+            .keys()
+            .map(|column| (column.clone(), None))
+            .collect();
+        for (column, own) in &format.column_formats {
+            column_formats.insert(
+                column.clone(),
+                Some(ColumnFormatEdit {
+                    width: Some(own.width),
+                    align: Some(own.align),
+                    header: Some(own.header.clone()),
+                }),
+            );
+        }
+        Self {
+            columns: Some(format.columns.clone()),
+            sort: Some(format.sort.clone()),
+            descending: Some(format.descending),
+            tags: Some(format.tags),
+            origin: Some(format.origin),
+            levels: Some(format.levels),
+            group_identical: Some(format.group_identical),
+            title: Some(format.title.clone()),
+            column_formats: Some(column_formats),
+            row_height: Some(format.row_height),
+            header_row: Some(format.header_row),
+            header_style: Some(HeaderStyleEdit {
+                bold: Some(format.header_style.bold),
+                italic: Some(format.header_style.italic),
+                underline: Some(format.header_style.underline),
+            }),
+            split_rows: Some(format.split_rows),
+            repeat_header: Some(format.repeat_header),
+            split_side: Some(format.split_side),
+            split_gap: Some(Some(format.split_gap)),
+            dock: format.dock.map(Some),
+        }
     }
 
     /// The settings changed as it says.
@@ -212,6 +302,23 @@ impl TableEdit {
             own.bold = style.bold.unwrap_or(own.bold);
             own.italic = style.italic.unwrap_or(own.italic);
             own.underline = style.underline.unwrap_or(own.underline);
+        }
+        // Its blocks side by side (mitcad#5522).
+        if let Some(rows) = self.split_rows {
+            table.split_rows = rows;
+        }
+        if let Some(repeat) = self.repeat_header {
+            table.repeat_header = repeat;
+        }
+        if let Some(side) = self.split_side {
+            table.split_side = side;
+        }
+        if let Some(gap) = self.split_gap {
+            table.split_gap = gap.unwrap_or(0.0);
+        }
+        // Its dock (mitcad#5473).
+        if let Some(dock) = self.dock {
+            table.dock = dock;
         }
     }
 }

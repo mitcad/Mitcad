@@ -284,6 +284,21 @@ occ::handle<Graphic3d_Texture2D> textureOf(const QImage& image) {
   return texture;
 }
 
+// The axes' geometry as computeAxes draws them (AIS_ViewCube::Compute's):
+// their common origin by the cube's corner (-1, -1, -1), `origin` from the
+// middle along each axis; each axis `length` long, its arrowhead's cone the
+// last `arrow` of it; its letter's point `arrow` past the arrowhead's tip.
+struct AxesGeometry {
+  double origin;
+  double length;
+  double arrow;
+};
+
+AxesGeometry axesGeometry(const AIS_ViewCube& cube) {
+  const double length = cube.Size() + 2.0 * cube.BoxFacetExtension() + cube.AxesPadding();
+  return {cube.Size() * 0.5 + cube.BoxFacetExtension() + cube.AxesPadding(), length, 0.2 * length};
+}
+
 // The face's "up" as AIS_ViewCube writes its labels (Z up).
 gp_Dir sideUp(V3d_TypeOfOrientation side) {
   if (side == V3d_Zpos) {
@@ -611,8 +626,9 @@ private:
 
   // The axes as AIS_ViewCube draws them (AIS_ViewCube::Compute).
   void computeAxes(const occ::handle<Prs3d_Presentation>& prs) const {
-    const gp_Pnt location((mySize * 0.5 + myBoxFacetExtension + myAxesPadding) * gp_XYZ(-1.0, -1.0, -1.0));
-    const double length = mySize + 2.0 * myBoxFacetExtension + myAxesPadding;
+    const AxesGeometry axes = axesGeometry(*this);
+    const gp_Pnt location(axes.origin * gp_XYZ(-1.0, -1.0, -1.0));
+    const double length = axes.length;
     const occ::handle<Prs3d_DatumAspect>& datum = myDrawer->DatumAspect();
     for (const auto& [part, direction] : {std::pair{Prs3d_DatumParts_XAxis, gp::DX()},
                                           std::pair{Prs3d_DatumParts_YAxis, gp::DY()},
@@ -624,7 +640,7 @@ private:
       occ::handle<Graphic3d_Group> group = prs->NewGroup();
       group->SetClosed(true);
       group->SetGroupPrimitivesAspect(datum->ShadingAspect(part)->Aspect());
-      const double arrow = 0.2 * length;
+      const double arrow = axes.arrow;
       const occ::handle<Graphic3d_ArrayOfTriangles> shaft =
           Prs3d_Arrow::DrawShaded(axis, myAxesRadius, length, myAxesConeRadius, arrow, 20);
       warp(*shaft);
@@ -769,6 +785,45 @@ void setViewCubeFit(AIS_ViewCube& cube, ViewCubeFit fit) {
   if (auto* glass = dynamic_cast<GlassViewCube*>(&cube)) {
     glass->setFit(std::move(fit));
   }
+}
+
+std::array<gp_XYZ, 3> viewCubeAxisLetters(const AIS_ViewCube& cube) {
+  const AxesGeometry axes = axesGeometry(cube);
+  const gp_XYZ origin = axes.origin * gp_XYZ(-1.0, -1.0, -1.0);
+  const double along = axes.length + axes.arrow;
+  return {viewCubePoint(cube, origin + gp_XYZ(along, 0.0, 0.0)),
+          viewCubePoint(cube, origin + gp_XYZ(0.0, along, 0.0)),
+          viewCubePoint(cube, origin + gp_XYZ(0.0, 0.0, along))};
+}
+
+double viewCubeAxisLetterHeight(const AIS_ViewCube& cube) {
+  const occ::handle<Prs3d_DatumAspect>& datum = cube.Attributes()->DatumAspect();
+  return datum.IsNull() ? 0.0 : datum->TextAspect(Prs3d_DatumParts_XAxis)->Height();
+}
+
+double viewCubeAxesReach(const AIS_ViewCube& cube) {
+  const AxesGeometry axes = axesGeometry(cube);
+  const double side = axes.origin * axes.origin;
+  // A letter's point, past its arrowhead (the farthest of the axes).
+  const double along = axes.length + axes.arrow - axes.origin;
+  const double letter = std::sqrt(along * along + 2.0 * side);
+  // The ball at the origin, and the rim of an arrowhead's cone at its base.
+  const double ball = std::sqrt(3.0 * side) + cube.AxesSphereRadius();
+  const double base = axes.length - axes.arrow - axes.origin;
+  const double rim = std::sqrt(base * base + 2.0 * side) + cube.AxesConeRadius();
+  const double reach = std::max({letter, ball, rim});
+  // The cube's own perspective (GlassViewCube::warped) keeps the plane of
+  // the front face at its size and draws what lies behind it smaller, in
+  // front of it larger: a point `reach` from the middle is drawn at most
+  // (eye - half) reach / sqrt(eye^2 - reach^2) from it, at a depth of
+  // reach^2 / eye towards the eye. The larger of the two, so that the reach
+  // stays when the projection changes.
+  const double half = cube.Size() * 0.5 + cube.BoxFacetExtension();
+  const double eye = 2.0 * half / kTanHalfFieldOfView;
+  if (reach >= 0.9 * eye) {
+    return reach; // not for the cube's proportions; no division by zero
+  }
+  return std::max(reach, (eye - half) * reach / std::sqrt(eye * eye - reach * reach));
 }
 
 // ---------------------------------------------------------------------------

@@ -1366,7 +1366,20 @@ glyphs' vertices) and its preview:
   character's middle on the circle;
 - the matrices run clockwise from the last character: a text below its
   path stores its characters against the reading order, so the order gives
-  `isAbovePath` (false here);
+  `isAbovePath` (false here). On an arc that is not a whole circle the
+  order follows the arc's own direction instead (mitcad#5404: a reported
+  ring's text stands on its arc, yet its characters are stored against
+  their reading direction), so there the side comes from where the
+  characters stand: their pens, on the ascender line, lie an ascender
+  from the arc along their up for a text standing on it, the ascender
+  less the capitals' height for one hanging from it. Which side of an
+  open arc the text lies on and which way it reads come from the
+  characters' up (mitcad#5628): toward the arc's centre, the text reads
+  along the arc turning counter-clockwise (the ring's); away from it,
+  against the arc (a reported turned body's text stands outside its arc
+  of 50 mm and reads clockwise, its 24 matrices stored in its reading
+  order, against the arc's direction: so the order does not follow the
+  arc's direction there either);
 - the text is left-aligned in the record, and its last character ends
   exactly (to 1e-6°) opposite the circle's reference direction: a whole
   circle as a path starts there (its parameter runs from -π to π about the

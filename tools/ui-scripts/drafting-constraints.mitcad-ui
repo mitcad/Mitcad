@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: MIT
+# 2D drafting constraints (mitcad#4753) on drafting-constraints.json:
+# Drawing1 with one A3 sheet whose paper space has a slanted line from
+# 20,50 to 120,60.
+#   1. Geometric Constraint typed by its alias: Horizontal on the line
+#      clicked levels it as one undo step; the command line says its
+#      degrees of freedom.
+#   2. Dimensional Constraint typed by its alias: Aligned on the line
+#      (Object), its value typed, makes d1 and the line that long.
+#   3. On the sheet, over the paper space: Horizontal's symbol beside the
+#      line and d1's value as d1=80; Constraint Bar hides and shows the
+#      symbols, Dynamic Constraint Display the value.
+#   4. A double-click on d1's value edits its expression in place: 90.
+#   5. A click on Horizontal's symbol picks it, Delete deletes it.
+# The marks are drawn (and logged, and placed for the clicks) when the
+# sheet is painted: each check of them grabs the sheet first, as a
+# window that is not exposed (Windows' session 0) is never painted.
+# Run by tools/ui-windows-drafting-constraints-test.ps1 (Windows),
+# tools/ui-drafting-constraints-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-constraints-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 1. Horizontal on the line.
+mark
+type gcon
+key Return
+wait-log '^Drafting command line: (?=.*"command":"geometric_constraint")(?=.*"prompt":"Constraint")'
+type horizontal
+key Return
+wait-log '^Drafting command line: (?=.*"command":"geometric_constraint")(?=.*"prompt":"Select the object")'
+drawing-sheet-move 70 55
+drawing-sheet-click 70 55
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"message":"3 degrees of freedom\.")(?=.*"undo":"Geometric Constraint in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1","sheet":0}' 'constraints.0.kind' '^horizontal$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1","sheet":0}' 'groups.0.dof' '^3$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/constraints-1.png'
+wait-log '^Drafting sheet constraints: symbols: horizontal; dynamic: none; unmet 0; conflicting 0; fully constrained 0$'
+wait-log '^Drafting sheet constraint symbol horizontal at '
+wait-idle
+
+# 2. Aligned on the line as an object, 80 long.
+mark
+type dcon
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dimensional_constraint")(?=.*"prompt":"Dimensional constraint")'
+type aligned
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dimensional_constraint")(?=.*"prompt":"Select the first point")'
+type object
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dimensional_constraint")(?=.*"prompt":"Select the line")'
+drawing-sheet-move 70 55
+drawing-sheet-click 70 55
+wait-log '^Drafting command line: (?=.*"command":"dimensional_constraint")(?=.*"prompt":"Value or expression")'
+type 80
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"message":"2 degrees of freedom\.")(?=.*"undo":"Dimensional Constraint in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1","sheet":0}' 'constraints.1.dimensional.name' '^d1$'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1","sheet":0}' 'constraints.1.dimensional.value' '^80(\.0+)?$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/constraints-2.png'
+wait-log '^Drafting sheet constraints: symbols: horizontal; dynamic: d1=80; unmet 0; conflicting 0; fully constrained 0$'
+wait-log '^Drafting sheet constraint value d1 at '
+wait-idle
+
+# 3. Constraint Bar and Dynamic Constraint Display hide and show them.
+mark
+focus-widget draft_command_field
+type cbar
+key Return
+wait-log '^Drafting command line: (?=.*"command":"constraint_bar")(?=.*"prompt":"Constraint symbols")'
+type hide
+key Return
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/constraints-3.png'
+wait-log '^Drafting sheet constraints: symbols: hidden; dynamic: d1=80; '
+type dcdisplay
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dynamic_constraint_display")(?=.*"prompt":"Dynamic constraints")'
+type hide
+key Return
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/constraints-4.png'
+wait-log '^Drafting sheet constraints: symbols: hidden; dynamic: hidden; '
+type cbar
+key Return
+type show
+key Return
+type dcdisplay
+key Return
+type show
+key Return
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/constraints-5.png'
+wait-log '^Drafting sheet constraints: symbols: horizontal; dynamic: d1=80; unmet 0; conflicting 0; fully constrained 0$'
+wait-idle
+
+# 4. d1's expression edited in place.
+mark
+dblclick-logged '^Drafting sheet constraint value d1 at '
+wait-log '^Drafting constraint editor opened: d1$'
+type 90
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_constraint")(?=.*"expression":"90")'
+expect-model-text '{"query":"drafting_constraints","drawing":"D1","sheet":0}' 'constraints.1.dimensional.value' '^90(\.0+)?$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/constraints-6.png'
+wait-log '^Drafting sheet constraints: symbols: horizontal; dynamic: d1=90; '
+wait-idle
+
+# 5. Horizontal's symbol picked and deleted.
+mark
+click-logged '^Drafting sheet constraint symbol horizontal at '
+wait-log '^Drafting constraint picked: horizontal '
+key Delete
+wait-log '^Drawing command: (?=.*"cmd":"drafting_delete_constraints")'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/constraints-7.png'
+wait-log '^Drafting sheet constraints: symbols: none; dynamic: d1=90; '
+expect-model-text '{"query":"drafting_constraints","drawing":"D1","sheet":0}' 'constraints.0.kind' '^aligned$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

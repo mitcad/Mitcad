@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Move/Copy's points on edges and faces, and Point to Point from the middle
+# of what moves (mitcad#5474, GitHub mitcad/Mitcad#1752): the input script
+# of tools/ui-move-middle-test.sh, on the pedestal
+# tools/ui-scripts/move-middle.json makes (Base:1's top face's middle at
+# (100, 100, 20); Side:1's top edge along Y from (500, 300, 340) to (500,
+# 400, 340); the four panels in RigidGroup1, the column's middle at (550,
+# 350, 190)).
+#   1. Move/Copy, Components: Side:1 from the Browser, Point to Point.
+#   2. Origin Point: over Side:1's top edge a provisional marker captioned
+#      Edge midpoint at the edge's middle, (500, 350, 340), or (515, 350,
+#      340) on its other top edge.
+#   3. Origin Middle: Origin Point goes. Target Point: over the base's top
+#      face, Face center at its middle, (100, 100, 20); clicked, the
+#      preview is ok.
+#   4. OK and saved: the wrapper checks with move-middle-check.json that
+#      the move has origin middle and that the whole column moved, its
+#      middle onto the face's middle.
+wait-idle
+expect-ever '^Browser opened (folded|expanded): ' 30
+key F6
+wait-idle
+
+# --- 1. Move/Copy of Side:1 as a component, Point to Point.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Side:1 at '
+wait-log '^Move/Copy Objects: 1 component \[component C[0-9]+ in O2\]$'
+wait-idle
+mark
+qt-choice input_type 'Point to Point'
+wait-log '^Move/Copy: Move Type = Point to Point$'
+wait-idle
+command view.fit
+wait-idle
+
+# --- 2. Origin Point over a straight edge: its middle, captioned. The
+# cursor goes to the edge's middle itself, far from every panel corner: a
+# point near the edge's end lies within the vertex snap of Front:1's top
+# corner (515, 315, 340), and the hover then takes the vertex. Side:1 is
+# 15 mm thick: its two top edges along Y, at x 500 and 515, lie about 15
+# pixels apart, and the hover takes either (the nearer one in the drawn
+# picture), so the marker is at (500, 350, 340) or (515, 350, 340).
+mark
+click-logged '^Panel Move/Copy input from at '
+wait-idle
+mark
+move-view-point 500,350,340
+wait-log '^Move/Copy pick markers: Edge midpoint provisional [(]from[)]$' 20
+wait-log '^Pick marker Move/Copy Edge midpoint provisional world 5(00|15)[.]000000,350[.]000000,340[.]000000 at '
+wait-idle
+
+# --- 3. Origin Middle; Target Point on the base's top face, its middle.
+mark
+qt-choice input_origin 'Middle'
+wait-log '^Move/Copy: Origin = Middle$'
+wait-idle
+mark
+click-logged '^Panel Move/Copy input to at '
+wait-idle
+mark
+move-view-point 40,40,20
+wait-log '^Move/Copy pick markers: Face center provisional [(]to[)]$' 20
+wait-log '^Pick marker Move/Copy Face center provisional world 100[.]000000,100[.]000000,20[.]000000 at '
+mark
+click-view-point 40,40,20
+wait-log '^Move/Copy Target Point: 1 face ' 20
+wait-log '^Preview Move/Copy: ok' 60
+wait-idle
+expect-no-log 'Move/Copy Origin Point: '
+screenshot-view '${MITCAD_TEST_WORK}/move-middle.png'
+
+# --- 4. OK, saved.
+mark
+key Return
+wait-log '^Moved 1 components \(Point to Point\)$'
+wait-idle
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

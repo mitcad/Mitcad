@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MIT
+# The Model tab's ribbon of 2D drafting (mitcad#5348) on
+# drafting-ribbon.json (Drawing1, one A3 sheet, its model space empty):
+#   1. The drawing opened on its sheet: the Drawing tab.
+#   2. The Model tab shown: the Drafting tab in its place, with the groups
+#      Close Drawing, Draw, Modify, Annotate, Layers and Blocks.
+#   3. Line from its button: the command line's Line starts, two points
+#      picked in the drawing area and Enter: a line from 10,10 to 60,10.
+#   4. Rectangle from its button: two corners picked: a closed polyline
+#      from 20,30 to 50,50.
+#   5. The sheet's tab: the Drawing tab back at once.
+# Run by tools/ui-windows-drafting-ribbon-test.ps1 (Windows),
+# tools/ui-drafting-ribbon-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-ribbon-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+
+# 1. The sheet's ribbon.
+wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-idle
+
+# 2. The Model tab: the Drafting tab and its groups.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Ribbon tabs: DRAFTING [(]shown DRAFTING[)]$'
+# The tab's groups (logged as the ribbon is made).
+expect-ever '^Ribbon groups of DRAFTING: CLOSE DRAWING, DRAW, MODIFY, ANNOTATE, LAYERS, BLOCKS, OUTPUT$' 10
+wait-log '^Ribbon button drafting[.]line at '
+wait-log '^Ribbon button drafting[.]rectangle at '
+wait-idle
+
+# The view on a window of the model space, so that its points can be
+# picked (Windows' session 0 paints the area only when it is grabbed).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")'
+type 0,0
+key Return
+type 80,60
+key Return
+wait-log '^Drafting view change: window on the model space'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/drafting-ribbon-model.png'
+wait-log '^Drafting view origin '
+wait-idle
+
+# 3. Line from its button: two points and Enter (the picks within a
+#    pixel of the points asked for).
+mark
+click-logged '^Ribbon button drafting[.]line at '
+wait-log '^Drafting command from the toolbar: line$'
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/drafting-ribbon-line.png'
+drafting-click 10 10
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"Next point")'
+wait-idle
+mark
+drafting-click 60 10
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"Next point")'
+wait-idle
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space)'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[35,10],"tolerance":0.5}' 'entity.type' '^LINE$'
+
+# 4. Rectangle from its button: two corners.
+mark
+click-logged '^Ribbon button drafting[.]rectangle at '
+wait-log '^Drafting command from the toolbar: rectangle$'
+wait-log '^Drafting command line: (?=.*"command":"rectangle")(?=.*"prompt":"First corner point")'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/drafting-ribbon-rectangle.png'
+drafting-click 20 30
+wait-log '^Drafting command line: (?=.*"command":"rectangle")(?=.*"prompt":"Other corner point")'
+wait-idle
+drafting-click 50 50
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Rectangle in the model space)'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[35,30],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[50,40],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
+expect-no-log '^Drawing command refused'
+
+# 5. The sheet's tab: the Drawing tab back.
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drawing model space left for sheet 1'
+wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-idle
+expect-never 'TestDriver: FAIL'

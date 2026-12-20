@@ -22,6 +22,9 @@ mitcad-model-drawing = { path = "../model-drawing" }
 mitcad-3mf = { path = "../3mf" }
 # CAM: toolpaths, posts and the spindle's collision check (mitcad#1013).
 mitcad-cam = { path = "../cam" }
+# The process's processor time of each step of a timed script, logged with
+# MITCAD_LOG_TIMING (mitcad#5512); a crate without dependencies.
+mitcad-test-time = { path = "../test-time" }
 serde.workspace = true
 serde_json.workspace = true
 

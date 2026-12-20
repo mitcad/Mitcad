@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MIT
+# Insert DXF's One sketch per layer (mitcad#5748) through the real UI, the
+# shared input script of tools/ui-dxf-layer-sketches-test.sh (Linux, the
+# Floating and the Docked layout), tools/ui-windows-dxf-layer-sketches-test.ps1
+# and tools/ui-macos-dxf-layer-sketches-test.sh, on the layered plate the
+# runner writes to ${MITCAD_TEST_WORK}/plate.dxf (a 60 x 40 mm rectangle on
+# Outline, a circle on the frozen layer Holes, the text PLATE on Notes):
+#   1. File > Import of plate.dxf into a new design: the Insert DXF dialog
+#      offers One sketch per layer, unchecked, below Layers; Holes unchecked
+#      as the file freezes it;
+#   2. One sketch per layer checked: the dialog says each checked layer
+#      goes into a sketch of its own; placed by its lower left corner at
+#      (0, 0);
+#   3. two sketches named Outline (four lines, one profile) and Notes (the
+#      text), one undo step that takes both away.
+wait-idle
+
+# 1. File > Import.
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/plate.dxf"
+sleep 300
+key Return
+wait-log '^Insert DXF drawing: unit mm, layers Outline \(4\) \| Holes \(1\) off \| Notes \(1\)$'
+wait-log '^Insert DXF offers one sketch per layer$'
+wait-log '^Insert DXF one sketch per layer at '
+wait-log '^Insert DXF OK at '
+focus-dialog '^Insert DXF$'
+
+# 2. Placed by its lower left corner, a sketch per layer.
+dialog-click-logged '^Insert DXF place lower_left at '
+dialog-click-logged '^Insert DXF one sketch per layer at '
+wait-log '^Insert DXF one sketch per layer on: plate\.dxf goes into a new sketch for each checked layer\.$'
+dialog-click-logged '^Insert DXF OK at '
+focus-main
+wait-log '^Insert DXF: lower left corner at \(0, 0\), layers Outline, Notes, one sketch per layer$'
+
+# 3. A sketch of each checked layer, named as the layer.
+wait-log '^Inserted plate\.dxf into Outline: 4 curves, 4 points, 0 texts, 1 profiles, 0 warnings$'
+wait-log '^Inserted plate\.dxf into Notes: 0 curves, 0 points, 1 texts, '
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: Insert plate\.dxf$'
+expect-never 'TestDriver: FAIL|Could not import'

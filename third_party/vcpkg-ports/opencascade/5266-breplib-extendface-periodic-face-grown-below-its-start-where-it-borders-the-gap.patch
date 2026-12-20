@@ -1,0 +1,251 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepLib::ExtendFace, BOPAlgo_RemoveFeatures: a face on a periodic surface
+whose side at the start of its range borders the removed faces is grown
+below its start as far as above its end, also past the surface's first
+bound (mitcad#5266, follow-up of mitcad#4956).
+
+The defeaturing (BOPAlgo_RemoveFeatures) fills the gap of a removed
+feature with the faces next to it, each grown by ExtendFace over the sides
+SidesToGrow picks (port patches 5018 and 4956). ExtendFace brings a
+periodic face's range into the first period, so that it starts at or
+above the surface's first bound (u = 0), and bounds the growth below by
+that bound, while above it grows up to one period past the new start. A
+face starting at exactly 0 (a rounding whose frame's x axis points at one
+of its edges) was not grown below it at all, one starting a little above
+0 only down to 0, unless the reach closed it all the way round; the same
+face starting at -1e-16 is brought one period up and grows on both sides.
+
+On a synthetic bar 20 x 10 x 5 whose end is a step of 3 x 2 with a
+rounding of 3 from the step's top to the bar's top, the rounding's
+cylinder starting at 0 at the step, the step's end face removed with a
+reach of 2.5 was refused: the rounding was not grown below the step to
+the bottom.
+
+Now ExtendFace takes two more flags, theUMinPastBound and
+theVMinPastBound (false by default: the stock growth), and the
+defeaturing sets them only where the face needs the growth: for a face on
+a periodic surface whose side at the start of its u (or v) range has an
+edge shared with one of the removed faces (StartsOnTheGap, beside
+SidesToGrow), where the face fills the gap. With the flag, where the
+growth below would pass the surface's first bound, the face is taken one
+period up first, as the one starting at -1e-16, and grows below by its
+reach, bounded by its own end less one period (so that it never overlaps
+itself). Its parameters stay at or above the bound, as for the face
+starting at -1e-16. In u and in v (a torus's tube) alike. The bar's end
+now comes away at 2.5: valid, the section's exact volume, 6 faces. Every
+other face grows as stock.
+
+Two first versions (in port patch 4956 of an earlier round) grew every
+periodic face below its start, whatever borders it there: one without
+taking the face a period up, so that grown faces had parameters below the
+surface's first bound; its bundle check timed out in
+geometry.fillet_web_pocket_cusps (900 s, 170 to 280 s without it). The
+next (taking the face a period up) had that test's command-line run take
+626 s instead of 80, and port.3818 and dressup_blend_remnants_reported
+reach their 10 s limit. A face starting at a seam grew below it also
+where it borders kept faces and needs no growth there (which faces'
+larger trims cost the time was not seen). In a DRAW emulation of the web
+link's strip removal (a top strip's edges rounded 0.1 % smaller, the
+narrow strip removed, the kernel's own reach), of the four faces grown
+next to the strip one has its flag set, on a side starting 4.71 rad above
+the bound, which grows as stock.
+
+ExtendFace has no caller but the defeaturing. Its other call there, which
+grows a face on a B-spline surface next to several features once for all
+of them, passes no flags; the flags act on analytic periodic surfaces
+only.
+
+The patch's test and its before/after proof:
+geometry/tests/port/p5266-periodic-face-grown-below-its-start-where-it-borders-the-gap.cpp;
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5266.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index 3a4fd9ff..6ce1c5c8 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -305,6 +305,74 @@ static void SidesToGrow(const TopoDS_Face&
+   }
+ }
+ 
++//=======================================================================
++// function: StartsOnTheGap
++// purpose: Of a face on a periodic surface, whether its side at the start
++//          of its U range (theOnGap[0]) and of its V range (theOnGap[1])
++//          has an edge shared with a removed face (one of <theRemoved>):
++//          the face fills the gap there, and BRepLib::ExtendFace grows it
++//          below its start past the surface's first bound (mitcad#5266).
++//          Stock that growth stops at the bound, so a face starting at
++//          exactly the bound is not grown into the gap; on its other
++//          sides it stays so, where it needs no more.
++//=======================================================================
++static void StartsOnTheGap(const TopoDS_Face&                                            theF,
++                           const NCollection_IndexedDataMap<TopoDS_Shape,
++                                                            NCollection_List<TopoDS_Shape>,
++                                                            TopTools_ShapeMapHasher>&    theEFMap,
++                           const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theRemoved,
++                           bool                                                          theOnGap[2])
++{
++  theOnGap[0] = theOnGap[1] = false;
++  TopLoc_Location                  aLoc;
++  const occ::handle<Geom_Surface>& aS = BRep_Tool::Surface(theF, aLoc);
++  if (aS.IsNull() || (!aS->IsUPeriodic() && !aS->IsVPeriodic()))
++  {
++    return;
++  }
++  double aUMin = 0.0, aUMax = 0.0, aVMin = 0.0, aVMax = 0.0;
++  BRepTools::UVBounds(theF, aUMin, aUMax, aVMin, aVMax);
++  const double aTolU = 1.e-6 * std::max(1.0, aUMax - aUMin);
++  const double aTolV = 1.e-6 * std::max(1.0, aVMax - aVMin);
++  for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(anExp.Current());
++    if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theF))
++    {
++      continue;
++    }
++    const NCollection_List<TopoDS_Shape>* pLF = theEFMap.Seek(aE);
++    if (pLF == nullptr)
++    {
++      continue;
++    }
++    bool isOnRemoved = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator itLF(*pLF); !isOnRemoved && itLF.More(); itLF.Next())
++    {
++      isOnRemoved = !itLF.Value().IsSame(theF) && theRemoved.Contains(itLF.Value());
++    }
++    if (!isOnRemoved)
++    {
++      continue;
++    }
++    double                          aT1 = 0.0, aT2 = 0.0;
++    const occ::handle<Geom2d_Curve> aC2d = BRep_Tool::CurveOnSurface(aE, theF, aT1, aT2);
++    if (aC2d.IsNull())
++    {
++      continue;
++    }
++    bool anOn[2] = {aS->IsUPeriodic(), aS->IsVPeriodic()};
++    for (int k = 0; k <= 4; ++k)
++    {
++      const gp_Pnt2d aP = aC2d->Value(aT1 + (aT2 - aT1) * k / 4.0);
++      anOn[0]           = anOn[0] && std::abs(aP.X() - aUMin) < aTolU;
++      anOn[1]           = anOn[1] && std::abs(aP.Y() - aVMin) < aTolV;
++    }
++    theOnGap[0] = theOnGap[0] || anOn[0];
++    theOnGap[1] = theOnGap[1] || anOn[1];
++  }
++}
++
+ namespace
+ {
+ //=======================================================================
+@@ -807,7 +875,17 @@ private: //! @name Private methods performing the operation
+       {
+         bool aGrow[4];
+         SidesToGrow(aF, *myEFMap, myFeatureFacesMap, aGrow);
+-        BRepLib::ExtendFace(aF, anExtLength, aGrow[0], aGrow[1], aGrow[2], aGrow[3], aFExt);
++        bool aPastBound[2];
++        StartsOnTheGap(aF, *myEFMap, myFeatureFacesMap, aPastBound);
++        BRepLib::ExtendFace(aF,
++                            anExtLength,
++                            aGrow[0],
++                            aGrow[1],
++                            aGrow[2],
++                            aGrow[3],
++                            aFExt,
++                            aPastBound[0],
++                            aPastBound[1]);
+       }
+       theFaceExtFaceMap.Add(aF, aFExt);
+       myHistory->AddModified(aF, aFExt);
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+index fa14cd2f..714b1e2e 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+@@ -3131,7 +3131,9 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+                          const bool         theExtUMax,
+                          const bool         theExtVMin,
+                          const bool         theExtVMax,
+-                         TopoDS_Face&       theFExtended)
++                         TopoDS_Face&       theFExtended,
++                         const bool         theUMinPastBound,
++                         const bool         theVMinPastBound)
+ {
+   // Get face bounds
+   BRepAdaptor_Surface aBAS(theF);
+@@ -3191,9 +3193,29 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+       aVRes = aBAS.VResolution(theExtVal);
+     }
+ 
++    // A face on a periodic surface brought into the first period starts
++    // within a period above the surface's first bound, which caps its
++    // growth below: a face starting at exactly the bound (a rounding whose
++    // frame's x axis points at one of its edges) is not grown on that side
++    // at all, one starting a little above it only down to the bound, while
++    // the same face starting a little below it (brought one period up)
++    // grows on both sides. Where the caller asks for it (the side of the
++    // face that borders a removed feature's gap) and the growth below
++    // would pass the bound, the face is taken one period up, as that one:
++    // it then grows below as far as above, by no more than makes it whole
++    // round, and its parameters stay above the bound (mitcad#5266).
+     if (theExtUMin)
+     {
+-      aFUMin = std::max(aSUMin, aFUMin - anURes);
++      if (theUMinPastBound && isUPeriodic && aFUMin - anURes < aSUMin)
++      {
++        aFUMin += anUPeriod;
++        aFUMax += anUPeriod;
++        aFUMin = std::max(aFUMax - anUPeriod, aFUMin - anURes);
++      }
++      else
++      {
++        aFUMin = std::max(aSUMin, aFUMin - anURes);
++      }
+     }
+     if (theExtUMax)
+     {
+@@ -3201,7 +3223,16 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+     }
+     if (theExtVMin)
+     {
+-      aFVMin = std::max(aSVMin, aFVMin - aVRes);
++      if (theVMinPastBound && isVPeriodic && aFVMin - aVRes < aSVMin)
++      {
++        aFVMin += aVPeriod;
++        aFVMax += aVPeriod;
++        aFVMin = std::max(aFVMax - aVPeriod, aFVMin - aVRes);
++      }
++      else
++      {
++        aFVMin = std::max(aSVMin, aFVMin - aVRes);
++      }
+     }
+     if (theExtVMax)
+     {
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.hxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.hxx
+index 3bd02c03..31e7d5f9 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.hxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.hxx
+@@ -317,13 +317,20 @@ public:
+   //! @param[in] theExtVMin  Defines whether to extend the face in VMin direction
+   //! @param[in] theExtVMax  Defines whether to extend the face in VMax direction
+   //! @param[in] theFExtended  The extended face
++  //! @param[in] theUMinPastBound  Whether a face on a U-periodic surface is
++  //!            grown below its start by the whole value, past the surface's
++  //!            first U bound where it would reach it (by no more than makes
++  //!            it whole round); otherwise its growth below stops at that bound
++  //! @param[in] theVMinPastBound  The same in V
+   Standard_EXPORT static void ExtendFace(const TopoDS_Face& theF,
+                                          const double       theExtVal,
+                                          const bool         theExtUMin,
+                                          const bool         theExtUMax,
+                                          const bool         theExtVMin,
+                                          const bool         theExtVMax,
+-                                         TopoDS_Face&       theFExtended);
++                                         TopoDS_Face&       theFExtended,
++                                         const bool         theUMinPastBound = false,
++                                         const bool         theVMinPastBound = false);
+ };
+ 
+ #endif // _BRepLib_HeaderFile

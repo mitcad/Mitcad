@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# Measure and the clipboard of 2D drafting (mitcad#4750) on
+# drafting-clipboard.json: Drawing1 with a line on its sheet, Drawing2
+# with an empty sheet.
+#   1. Distance between the line's ends: its report shown over the line
+#      in the drawing's format.
+#   2. CopyBase with the line's start as the base point, the line picked
+#      on the sheet, Enter: the clip copied.
+#   3. In Drawing2, opened from its sheet row on the Drawings card,
+#      PasteClip at 50,50: the line pasted there, one undo
+#      step; Drawing2 had no line before.
+# Run by tools/ui-windows-drafting-clipboard-test.ps1 (Windows),
+# tools/ui-drafting-clipboard-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-clipboard-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# The field takes the keys (see drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 1. Distance, its report over the line.
+mark
+type di
+key Return
+wait-log '^Drafting command line: (?=.*"command":"distance")(?=.*"prompt":"First point")'
+type 250,40
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Second point")'
+type 350,40
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"report":)'
+wait-log '^Panel Drafting result values: Distance = 100[.]0000'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. CopyBase: the base point typed, the line picked on the sheet.
+mark
+type copybase
+key Return
+wait-log '^Drafting command line: (?=.*"command":"copy_base")(?=.*"prompt":"Base point")'
+type 250,40
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select the entities to copy")'
+drawing-sheet-click 300 40
+wait-log '^Drafting selection: 1 selected by click, picked .* under it, for the command$'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"clipboard":)'
+wait-log '^Drafting clip copied: 1 entities$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Drawing2, opened from its sheet row on the Drawings card (with
+# Drawing1 open the browser's Drawings rows are under the card): PasteClip
+# at 50,50.
+mark
+click-logged '^Drawings card Drawing2/Sheet1 at '
+wait-log '^Drawing opened: D2 Drawing2, sheet 1 of 1'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D2","sheet":0,"at":[100,50],"tolerance":0.5}' 'entity' '^null$'
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+type pasteclip
+key Return
+wait-log '^Drafting command line: (?=.*"command":"paste_clip")(?=.*"prompt":"Insertion point")'
+type 50,50
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"PasteClip in the paper space of Sheet1 of Drawing2")'
+expect-model-text '{"query":"drafting_pick","drawing":"D2","sheet":0,"at":[100,50],"tolerance":0.5}' 'entity.type' '^LINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D2","sheet":0,"at":[100,50],"tolerance":0.5}' 'entity.start' '^\[50,50\]$'
+expect-model-text '{"query":"drafting_pick","drawing":"D2","sheet":0,"at":[100,50],"tolerance":0.5}' 'entity.end' '^\[150,50\]$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

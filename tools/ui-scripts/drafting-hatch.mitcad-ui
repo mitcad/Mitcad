@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MIT
+# 2D drafting hatch by a picked point (mitcad#4746) on drafting-hatch.json:
+# Drawing1 with one A3 sheet whose paper space has a rectangle of four
+# lines from 20,50 to 120,150 with a circle of radius 20 at 70,100 in it.
+#   1. Hatch typed by its alias; a click outside every closed area is
+#      refused in words, the prompt staying.
+#   2. A click between the rectangle and the circle hatches the rectangle
+#      with the circle as its island; Enter ends the command as one undo
+#      step; the hatch is there, its pattern the default.
+#   3. A pattern of the user's own pattern file (drafting-hatch.pat, given
+#      by MITCAD_DRAFTING_PATTERNS, mitcad#5015): read with the command
+#      line, chosen by Hatch's Pattern option and the circle hatched with
+#      it.
+# Run by tools/ui-windows-drafting-hatch-test.ps1 (Windows),
+# tools/ui-drafting-hatch-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-hatch-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting hatch patterns: TESTGRID$'
+expect-no-log '^Drafting pattern file '
+wait-idle
+
+# 1. Hatch, and a click outside every closed area.
+mark
+type h
+key Return
+wait-log '^Drafting command line: (?=.*"command":"hatch")(?=.*"prompt":"Pick an internal point")'
+drawing-sheet-move 250 100
+drawing-sheet-click 250 100
+wait-log '^Drafting command line: (?=.*"command":"hatch")(?=.*"message":"The point is not inside an area)'
+wait-idle
+
+# 2. A click between the rectangle and the circle; Enter.
+mark
+drawing-sheet-move 35 65
+drawing-sheet-click 35 65
+wait-log '^Drafting command line: (?=.*"command":"hatch")(?!.*"message")(?=.*"prompt":"Pick an internal point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Hatch in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[35,65],"tolerance":0.5}' 'entity.type' '^HATCH$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[35,65],"tolerance":0.5}' 'entity.pattern' '^ANSI31$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Hatch with the user's pattern: Pattern, its name, a click inside the
+#    circle; Enter.
+mark
+type h
+key Return
+wait-log '^Drafting command line: (?=.*"command":"hatch")(?=.*"prompt":"Pick an internal point")'
+mark
+type pattern
+key Return
+wait-log '^Drafting command line: (?=.*"command":"hatch")(?=.*"prompt":"Pattern name, SOLID, USER or a gradient")'
+mark
+type TESTGRID
+key Return
+wait-log '^Drafting command line: (?=.*"command":"hatch")(?!.*"message")(?=.*"prompt":"Pick an internal point")'
+mark
+drawing-sheet-move 70 100
+drawing-sheet-click 70 100
+wait-log '^Drafting command line: (?=.*"command":"hatch")(?!.*"message")(?=.*"prompt":"Pick an internal point")'
+mark
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Hatch in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[70,100],"tolerance":0.5}' 'entity.type' '^HATCH$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[70,100],"tolerance":0.5}' 'entity.pattern' '^TESTGRID$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

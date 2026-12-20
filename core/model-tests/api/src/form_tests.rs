@@ -723,3 +723,74 @@ fn a_symmetric_form_fills_both_sides() {
     assert!(error.contains("crosses the symmetry plane"), "{error}");
     assert_eq!(undo_label(&doc), "Delete Faces in Form1");
 }
+
+/// Edit Form's Transform (mitcad#5529): the top of a box cage turned about
+/// its middle (x, then y, then z) and then moved, as one undo step that
+/// one undo takes back whole; a preview changes nothing; a turn that is no
+/// number leaves no step.
+#[test]
+fn a_transform_turns_and_moves_as_one_step() {
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!({"cmd": "form.create", "primitive": {"type": "box", "size": [40, 40, 40]}}),
+    );
+    let before = cage(&doc, "F1");
+    let top = face_towards(&before, [0.0, 0.0, 1.0]);
+    let corners: Vec<i64> = before["faces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["id"] == top)
+        .unwrap()["vertices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_i64().unwrap())
+        .collect();
+    let quarter = std::f64::consts::FRAC_PI_2;
+    let transform = json!({"cmd": "form.transform", "form": "F1", "faces": [top],
+                           "angles": [0, 0, quarter], "by": [3, 0, 5]});
+
+    // A preview answers with the turned and moved cage and changes nothing.
+    let mut preview = transform.clone();
+    preview["preview"] = json!(true);
+    let previewed = command(&mut doc, preview);
+    assert_eq!(previewed["preview"], true);
+    assert_eq!(undo_label(&doc), "Add Form1");
+    assert_eq!(cage(&doc, "F1"), before);
+
+    // A quarter turn about z through the top's middle (0, 0, 20), then 3
+    // along x and 5 up: (x, y, 20) goes to (3 - y, x, 25).
+    let moved = command(&mut doc, transform);
+    assert_eq!(moved["moved"].as_array().unwrap().len(), 4);
+    assert_eq!(undo_label(&doc), "Transform in Form1");
+    let after = cage(&doc, "F1");
+    for corner in &corners {
+        let p = position(&before, *corner);
+        let q = position(&after, *corner);
+        assert!(
+            (q[0] - (3.0 - p[1])).abs() < 1e-9
+                && (q[1] - p[0]).abs() < 1e-9
+                && (q[2] - 25.0).abs() < 1e-9,
+            "{p:?} went to {q:?}"
+        );
+        assert_eq!(
+            position(&previewed["cage"], *corner),
+            q,
+            "the preview showed the same edit"
+        );
+    }
+    // One undo takes the whole edit back.
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(undo_label(&doc), "Add Form1");
+    assert_eq!(cage(&doc, "F1"), before);
+
+    // Nothing picked: refused in words, no step.
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "form.transform", "form": "F1", "angles": [0, 0, quarter]}),
+    );
+    assert!(error.contains("nothing is selected"), "{error}");
+    assert_eq!(undo_label(&doc), "Add Form1");
+}

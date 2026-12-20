@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: MIT
+# Live previews of the 2D drafting commands (mitcad#5542) on
+# drafting-preview.json: Drawing1 whose model space has the lines 10,10 to
+# 40,10 and 10,40 to 40,40 (and two at -10 and 60, far from every point
+# the steps take), in the Model tab's drawing area. Each step moves
+# the pointer onto a line's end, so that the snapped pointer, the rubber
+# band and what the preview draws are exact in the log ("Drafting preview:
+# <command> at <pointer> from <base>: <n> added, <n> changed, <n> removed,
+# draws <n> within <box of what it draws>").
+#   1. Line from 10,40: the pointer on the end 40,10 previews the segment
+#      10,40 to 40,10 with the band from 10,40; Esc ends it, the preview
+#      goes.
+#   2. Circle centred at 25,10: the pointer on 40,10 previews the circle of
+#      radius 15 (its box 10,-5 to 40,25, as finely as the view draws it).
+#   3. Move of the line 10,10 to 40,10 from 10,10: the pointer on 40,40
+#      previews it changed, drawn at 40,40 to 70,40.
+#   4. A Linear dimension of 10,40 to 40,40: at the dimension line's step
+#      the pointer on 10,10 previews the dimension (no band: the step has
+#      no base point).
+#   5. Drawing2, new, with no 2D drafting yet (mitcad#5592): the first
+#      Rectangle from 20,20 previews its rectangle with the band from the
+#      first corner, as later ones do (the pointer anywhere: its Model tab
+#      shows 0,0 to 100,100 and 5 % round them, no snaps near).
+# Nothing of the previews stays: the model space keeps its lines.
+# Windows' session 0 paints a widget only when it is grabbed: the drawing
+# area is painted by a screenshot (screenshot-widget) before its place is
+# read. The Model tab shows the extents and 5 % round them (-13.5 to 63.5
+# upward): each point stays well inside when the command line's history,
+# shown once a command runs, takes some of the area's height (the view
+# keeps its centre).
+# Run by tools/ui-windows-drafting-preview-test.ps1 (Windows),
+# tools/ui-drafting-preview-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-preview-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+
+# The command line takes the keys (as drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# The model space shown whole.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/preview-whole.png'
+wait-log '^Drafting view origin '
+wait-idle
+
+# 1. Line: the segment to the pointer and the band from the last point.
+mark
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 10,40
+key Return
+wait-log '^Drafting command line: (?=.*"base":.10,40.)(?=.*"prompt":"Next point")'
+drafting-move 40.3 10.3
+wait-log '^Drafting snap: endpoint at 40,10$'
+wait-log '^Drafting preview: line at 40,10 from 10,40: 1 added, 0 changed, 0 removed, draws [0-9]+ within 10,10 40,40$'
+look-picture preview-line
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-log '^Drafting preview: none$'
+wait-idle
+
+# 2. Circle: the circle through the pointer, the band from its centre.
+mark
+type c
+key Return
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Center point")'
+type 25,10
+key Return
+wait-log '^Drafting command line: (?=.*"base":.25,10.)(?=.*"prompt":"Radius")'
+drafting-move 40.3 10.3
+wait-log '^Drafting snap: endpoint at 40,10$'
+wait-log '^Drafting preview: circle at 40,10 from 25,10: 1 added, 0 changed, 0 removed, draws [0-9]+ within 10(\.[0-9]+)?,-(5|4\.[0-9]+) 40,(25|24\.[0-9]+)$'
+look-picture preview-circle
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-log '^Drafting preview: none$'
+wait-idle
+
+# 3. Move: the line drawn where it goes, its present form dimmed.
+mark
+type m
+key Return
+wait-log '^Drafting command line: (?=.*"command":"move")(?=.*"prompt":"Select entities to move")'
+drafting-click 25 10
+wait-log '^Drafting selection: 1 selected by click'
+key Return
+wait-log '^Drafting command line: (?=.*"command":"move")(?=.*"prompt":"Base point")'
+type 10,10
+key Return
+wait-log '^Drafting command line: (?=.*"base":.10,10.)(?=.*"prompt":"Second point")'
+drafting-move 40.3 40.3
+wait-log '^Drafting snap: endpoint at 40,40$'
+wait-log '^Drafting preview: move at 40,40 from 10,10: 0 added, 1 changed, 0 removed, draws [0-9]+ within 40,40 70,40$'
+look-picture preview-move
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-log '^Drafting preview: none$'
+wait-idle
+
+# 4. A Linear dimension: the dimension through the pointer.
+mark
+type dli
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"First extension line origin or pick an object")'
+type 10,40
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Second extension line origin")'
+type 40,40
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Dimension line location")'
+drafting-move 10.3 10.3
+wait-log '^Drafting snap: endpoint at 10,10$'
+wait-log '^Drafting preview: dim_linear at 10,10: 1 added, 0 changed, 0 removed, draws [0-9]+ within '
+look-picture preview-dimension
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-log '^Drafting preview: none$'
+wait-idle
+
+# Nothing of the previews stays in the model space.
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[25,10],"tolerance":0.5}' 'entity.end' '^\[40,10\]$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[25,40],"tolerance":0.5}' 'entity.end' '^\[40,40\]$'
+
+# 5. The first command in a new drawing, with no drafting yet, previews
+# (mitcad#5592). Drawing2 opened from its sheet row on the Drawings card
+# (with Drawing1 open the browser's Drawings rows are under the card).
+mark
+click-logged '^Drawings card Drawing2/Sheet1 at '
+wait-log '^Drawing opened: D2 Drawing2, sheet 1 of 1'
+wait-idle
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D2'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/preview-new-drawing.png'
+wait-log '^Drafting view origin '
+wait-idle
+mark
+type rec
+key Return
+wait-log '^Drafting command line: (?=.*"command":"rectangle")(?=.*"prompt":"First corner point")'
+type 20,20
+key Return
+wait-log '^Drafting command line: (?=.*"base":.20,20.)(?=.*"prompt":"Other corner point")'
+drafting-move 60.3 50.3
+wait-log '^Drafting preview: rectangle at [^:]* from 20,20: 1 added, 0 changed, 0 removed, draws [0-9]+ within '
+look-picture preview-first-rectangle
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-log '^Drafting preview: none$'
+wait-idle
+expect-no-log '^Drafting preview: rectangle at [^:]*: not previewed'
+
+expect-no-log '^Drafting preview not asked'
+expect-never 'TestDriver: FAIL'

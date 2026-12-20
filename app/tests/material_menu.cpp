@@ -321,6 +321,74 @@ void materialGroupTests() {
   CHECK(!withSteel.isEmpty() && withSteel.first().items == QVector<int>{5});
 }
 
+// Appearance ▸'s Clear Face Appearances (mitcad#5475): a body target with
+// faces of their own loses them all; a face target only its own, by the
+// names as assigned that find it; a body without any adds nothing, and
+// with nothing at all the entry is not shown.
+void clearFaceAppearanceTests() {
+  const auto own = [](const char* face, const char* appearance, const QStringList& found) {
+    return QJsonObject{{QStringLiteral("face"), QString::fromLatin1(face)},
+                       {QStringLiteral("appearance"), QString::fromLatin1(appearance)},
+                       {QStringLiteral("faces"), QJsonArray::fromStringList(found)}};
+  };
+  const QJsonArray bodies{
+      // Every face of its own.
+      QJsonObject{{QStringLiteral("uid"), QStringLiteral("F1.b0")},
+                  {QStringLiteral("face_appearances"),
+                   QJsonArray{own("F1:top", "steel_polished", {QStringLiteral("F1:top")}),
+                              own("F1:bottom", "steel_polished", {QStringLiteral("F1:bottom")}),
+                              // Renamed since it was given: found by another name now.
+                              own("F1:side(c1[c4,c2])", "steel_polished", {QStringLiteral("F1:side(c1[c4,c5])")})}}},
+      // None of its own, an appearance of the body's.
+      QJsonObject{{QStringLiteral("uid"), QStringLiteral("F2.b0")},
+                  {QStringLiteral("appearance"), QStringLiteral("brass_polished")}},
+      // A binding only.
+      QJsonObject{{QStringLiteral("uid"), QStringLiteral("F3.b0")},
+                  {QStringLiteral("face_appearance_exprs"),
+                   QJsonObject{{QStringLiteral("F3:top"), QStringLiteral("if(A; 'paint_red'; 'paint_blue')")}}}}};
+  const auto body = [](const char* uid) { return mitcad::AppearanceTarget{QString::fromLatin1(uid), QString()}; };
+  const auto face = [](const char* uid, const char* name) {
+    return mitcad::AppearanceTarget{QString::fromLatin1(uid), QString::fromLatin1(name)};
+  };
+
+  // A body with faces of their own, one without: the first only.
+  mitcad::FaceAppearanceClearing clearing = mitcad::faceAppearanceClearing(bodies, {body("F1.b0"), body("F2.b0")});
+  CHECK(clearing.bodies == QStringList{QStringLiteral("F1.b0")});
+  CHECK(clearing.faces.isEmpty());
+  CHECK(clearing.pickedFaces == 0);
+  CHECK(!clearing.isEmpty());
+  // A body without any: nothing, the entry is not shown.
+  clearing = mitcad::faceAppearanceClearing(bodies, {body("F2.b0")});
+  CHECK(clearing.isEmpty());
+  CHECK(mitcad::faceAppearanceClearing(QJsonArray(), {body("F1.b0")}).isEmpty());
+  CHECK(mitcad::faceAppearanceClearing(bodies, {}).isEmpty());
+  // A binding counts as a face's own.
+  clearing = mitcad::faceAppearanceClearing(bodies, {body("F3.b0")});
+  CHECK(clearing.bodies == QStringList{QStringLiteral("F3.b0")});
+
+  // Faces: their own only, by the names as assigned (a renamed one by the
+  // name it was given), each once; a face without one adds nothing.
+  clearing = mitcad::faceAppearanceClearing(
+      bodies, {face("F1.b0", "F1:top"), face("F1.b0", "F1:side(c1[c4,c5])"), face("F1.b0", "F1:top"),
+               face("F1.b0", "F1:side0"), face("F3.b0", "F3:top")});
+  CHECK(clearing.bodies.isEmpty());
+  CHECK(clearing.pickedFaces == 3);
+  CHECK(clearing.faces.size() == 2);
+  if (clearing.faces.size() == 2) {
+    CHECK(clearing.faces[0].body == QStringLiteral("F1.b0"));
+    CHECK(clearing.faces[0].faces == (QStringList{QStringLiteral("F1:top"), QStringLiteral("F1:side(c1[c4,c2])")}));
+    CHECK(clearing.faces[1].body == QStringLiteral("F3.b0"));
+    CHECK(clearing.faces[1].faces == QStringList{QStringLiteral("F3:top")});
+  }
+  // Faces without their own only: the entry is not shown.
+  CHECK(mitcad::faceAppearanceClearing(bodies, {face("F1.b0", "F1:side0"), face("F2.b0", "F2:top")}).isEmpty());
+  // A body targeted as a whole takes its faces along: no face command.
+  clearing = mitcad::faceAppearanceClearing(bodies, {face("F1.b0", "F1:top"), body("F1.b0")});
+  CHECK(clearing.bodies == QStringList{QStringLiteral("F1.b0")});
+  CHECK(clearing.faces.isEmpty());
+  CHECK(clearing.pickedFaces == 0);
+}
+
 } // namespace
 
 int materialMenuTests() {
@@ -329,6 +397,7 @@ int materialMenuTests() {
   replaceAppearanceTests();
   appearanceRowTests();
   materialGroupTests();
+  clearFaceAppearanceTests();
   // The settings in a folder of the test's own, never the user's.
   QTemporaryDir directory;
   CHECK(directory.isValid());

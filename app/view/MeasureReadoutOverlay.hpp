@@ -8,6 +8,7 @@
 
 #include <QHash>
 #include <QPointF>
+#include <QPolygonF>
 #include <QRectF>
 #include <QString>
 #include <QWidget>
@@ -54,7 +55,12 @@ void setMeasureComponentsSetting(bool shown);
 // Logged for the UI tests: "Measure readout: <n> lines (Δx, …), <m>
 // callouts (distance: Minimum distance = 37.417 mm | dx: Δx = 30 mm | …),
 // marks 1 and 2" when it changes, "Measure readout callout <key> at x,y"
-// (window coordinates) once laid out, "Measure readout hovered: <key>|none",
+// (window coordinates) once laid out, then "Measure readout callouts clear
+// of the view's controls" or "... over the view's controls: <key>, …"
+// (mitcad#5504, OcctViewer::readoutObstacles), then "Measure readout
+// anchors and leaders in sight" or "Measure readout anchors or leaders
+// covered by: <key>, …" (mitcad#5663, calloutsInTheWay: the callouts over
+// another's anchor or across another's leader), "Measure readout hovered: <key>|none",
 // "Measure readout callout <key> dragged by dx,dy", "Context menu: Copy"
 // and "Measure readout copied <key>: <value>".
 class MeasureReadoutOverlay : public QWidget {
@@ -109,6 +115,8 @@ private:
     std::vector<LaidCallout> callouts;
     std::optional<QPointF> first;
     std::optional<QPointF> second;
+    std::vector<QRectF> keepClear; // the view's controls (mitcad#5504)
+    std::vector<QPolygonF> bodies; // the shown bodies' outlines (mitcad#5664)
   };
 
   bool shown(const MeasureCallout& callout) const;

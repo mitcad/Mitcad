@@ -75,7 +75,7 @@ bool DrawingWorkspace::openPickList(int view, const QPointF& at, const QPoint& p
                     {QStringLiteral("at"), QJsonArray{at.x(), at.y()}},
                     {QStringLiteral("choices"), true},
                     {QStringLiteral("outline"), true}};
-  addWanted(query, m_options.value(m_tool->id));
+  addWanted(query, toolOptions());
   QJsonObject answer;
   try {
     answer = m_host.model().queryObject(query);

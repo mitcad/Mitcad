@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The header variables (the specification's chapter 9), read up to the
-//! drawing units (`$INSUNITS`), with the model space's extents
-//! (`$EXTMIN`, `$EXTMAX`) on the way. From R2007 on the texts are in a
+//! drawing units (`$INSUNITS`), with the model space's base point
+//! (`$INSBASE`, mitcad#5192) and extents (`$EXTMIN`, `$EXTMAX`) on the
+//! way. From R2007 on the texts are in a
 //! string stream and the handles in a handle stream after the data; the
 //! reader skips both kinds there, so it needs neither stream.
 
@@ -14,6 +15,9 @@ use crate::{DwgError, Version};
 pub struct HeaderVars {
     /// `$INSUNITS` (0 unitless, 4 millimetres, ...).
     pub insunits: Option<i16>,
+    /// The model space's base point, `$INSBASE` (drawing units): where an
+    /// external reference of the drawing is placed (mitcad#5192).
+    pub insbase: Option<[f64; 3]>,
     /// The model space's `$EXTMIN` and `$EXTMAX` (drawing units).
     pub extmin: Option<[f64; 3]>,
     pub extmax: Option<[f64; 3]>,
@@ -21,11 +25,33 @@ pub struct HeaderVars {
     pub handseed: Option<u64>,
     /// Line weights shown on screen (`$LWDISPLAY`, R2000 on; mitcad#5403).
     pub lwdisplay: Option<bool>,
+    /// `$XCLIPFRAME` (mitcad#5215), read from R2004 on: 0 no clip frame,
+    /// 1 shown and plotted, 2 shown and not plotted.
+    pub xclipframe: Option<u8>,
+    /// `$SPLINESEGS` and `$SPLINETYPE` (mitcad#5320): a polyline's spline
+    /// fit's points to a frame segment (negative values too) and its type
+    /// (5 quadratic, 6 cubic).
+    pub splinesegs: Option<i16>,
+    pub splinetype: Option<i16>,
 }
 
-/// The maintenance release the test files claim (the writers of the
-/// header variables and classes lay out R2010 and R2013 by it).
+/// The maintenance release the R2000 and R2007 files of the writers claim.
 pub const MAINTENANCE: u8 = 6;
+
+/// The maintenance release the writer claims for a version: that of the
+/// releases a strict reader knows; below 4 for R2010, whose header
+/// variables and classes then have no high size word, and 6 for R2013,
+/// whose then have it (DWG TrueView takes an R2013 file claiming 0 as
+/// damaged).
+pub fn maintenance_of(v: Version) -> u8 {
+    match v {
+        Version::R2010 => 2,
+        Version::R2013 => 6,
+        Version::R2018 => 4,
+        Version::R2007 => MAINTENANCE,
+        _ => 0,
+    }
+}
 
 /// The first value of the header variables, the same in every file.
 pub const FIRST_VALUE: f64 = 412_148_564_080.0;
@@ -224,7 +250,14 @@ fn walk(r: &mut BitReader, v: Version) -> Result<HeaderVars, DwgError> {
     if v >= R2004 {
         w.bl(3)?;
     }
-    w.bs(19)?;
+    // USERI1-5 SPLINESEGS SURFU SURFV SURFTYPE SURFTAB1 SURFTAB2
+    // SPLINETYPE SHADEDGE SHADEDIF UNITMODE MAXACTVP ISOLINES CMLJUST
+    // TEXTQLTY: the spline fit's two kept (mitcad#5320).
+    w.bs(5)?;
+    out.splinesegs = Some(w.r.bs()?);
+    w.bs(5)?;
+    out.splinetype = Some(w.r.bs()?);
+    w.bs(7)?;
     w.bd(21)?;
     if v <= R2004 {
         w.tv(1)?;
@@ -258,7 +291,7 @@ fn walk(r: &mut BitReader, v: Version) -> Result<HeaderVars, DwgError> {
         w.bd3(6)?;
     }
     // Model space.
-    w.bd3(1)?;
+    out.insbase = Some(w.r.bd3()?);
     out.extmin = Some(w.r.bd3()?);
     out.extmax = Some(w.r.bd3()?);
     w.rd2(2)?;
@@ -360,8 +393,26 @@ fn walk(r: &mut BitReader, v: Version) -> Result<HeaderVars, DwgError> {
             return Err(DwgError::Corrupt(format!("$INSUNITS {units}")));
         }
         out.insunits = Some(units);
+        // The clip frame (mitcad#5215), after the plot style type, the
+        // two GUIDs and three bytes; a file it cannot be read from keeps
+        // what is read before it.
+        if v >= R2004 {
+            out.xclipframe = clip_frame(&mut w).ok().filter(|x| *x <= 2);
+        }
     }
     Ok(out)
+}
+
+/// `$XCLIPFRAME`, read from just after `$INSUNITS`: CEPSNTYPE (with its
+/// plot style's handle when 3), FINGERPRINTGUID, VERSIONGUID, SORTENTS,
+/// INDEXCTL, HIDETEXT, then it.
+fn clip_frame(w: &mut Walk<'_, '_>) -> Result<u8, DwgError> {
+    if w.r.bs()? == 3 {
+        w.h(1)?;
+    }
+    w.tv(2)?;
+    w.rc(3)?;
+    w.r.rc()
 }
 
 /// Writes header variables as `read` reads them (the test files): every
@@ -472,7 +523,12 @@ pub fn write(version: Version, vars: &HeaderVars) -> Vec<u8> {
     if v >= R2004 {
         bl(&mut w, 3);
     }
-    bs(&mut w, 19);
+    // USERI1-5, SPLINESEGS, SURFU … SURFTAB2, SPLINETYPE, the others.
+    bs(&mut w, 5);
+    w.bs(vars.splinesegs.unwrap_or(0));
+    bs(&mut w, 5);
+    w.bs(vars.splinetype.unwrap_or(0));
+    bs(&mut w, 7);
     bd(&mut w, 21);
     if v <= R2004 {
         tv(&mut w, 1);
@@ -504,7 +560,7 @@ pub fn write(version: Version, vars: &HeaderVars) -> Vec<u8> {
         h(&mut w, 1);
         bd(&mut w, 18);
     }
-    bd(&mut w, 3);
+    w.bd3(vars.insbase.unwrap_or([0.0; 3]));
     w.bd3(vars.extmin.unwrap_or([0.0; 3]));
     w.bd3(vars.extmax.unwrap_or([0.0; 3]));
     for _ in 0..4 {
@@ -608,12 +664,19 @@ pub fn write(version: Version, vars: &HeaderVars) -> Vec<u8> {
         bl(&mut w, 1);
         w.bs(vars.insunits.unwrap_or(0));
     }
+    // The clip frame (mitcad#5215), as `read` reads it: CEPSNTYPE by
+    // layer, the two GUIDs, SORTENTS, INDEXCTL, HIDETEXT, then it.
+    if let Some(x) = vars.xclipframe.filter(|_| v >= R2004) {
+        w.bs(0);
+        tv(&mut w, 2);
+        w.rc(127).rc(0).rc(1).rc(x);
+    }
     // The rest of the variables are not written: a reader of the full
     // list would stop here.
     w.align();
     let mut out = HEADER_SENTINEL.to_vec();
     out.extend_from_slice(&(w.data.len() as u32).to_le_bytes());
-    if (matches!(v, R2010 | R2013) && crate::header::MAINTENANCE > 3) || v >= R2018 {
+    if (matches!(v, R2010 | R2013) && maintenance_of(v) > 3) || v >= R2018 {
         out.extend_from_slice(&0u32.to_le_bytes());
     }
     out.extend_from_slice(&w.data);

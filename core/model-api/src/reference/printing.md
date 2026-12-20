@@ -1093,6 +1093,15 @@ undo step; an update with no differences leaves both untouched.
 | `import_print_profile` | `path`, `dialect`, `into` (`design` the default, `user`, `project`), `project`, `choose` (into the design: the root chooses the printer and process read; true by default) | into the design (one undo step `Import Print Settings plate.3mf`): `printers`, `processes` (`id`, `name`), `materials` (`id`, `name`: a name the design already holds is numbered, `PLA (2)`, `PLA (3)`, ...; `colour`: its appearance's `#RRGGBB`; `source`: the file it came from), `chosen`; into a library: `items` (`kind`, `id`, `name`, `version`, `path`); both `dialect` and `report`: `mapped`, `mapped_keys`, `kept`, `kept_keys`, `left_out`, `problems`, `log` |
 | `import_slicer_presets` | `dialect` (`bambu_studio`, `orcaslicer`, `qidi_studio`), `folder` (the slicer's data folder, `slicer_presets`' `folder`), `presets` (`[{path, same_name, review}]`, `same_name` `copy`, `override` or `update_print_settings` with its `review`; may be empty with `merge_separate`), `into` (`design` the default, `user`, `project`), `project`, `printers` (`[{"printer", "nozzle"}]`, a nozzle null or left out for any: only the presets and variants of those printers and nozzles come in, a preset for any printer always; all when left out), `merge_separate` (merge the target's [materials kept apart](#a-filaments-variants-per-printer-and-nozzle) first, in the same undo step) | as `import_print_profile`'s (into the design `printers`, `processes`, `materials`, each `id` and `name`; into a library `items`), the overridden items among them, with `overridden` (`kind`, `id`, `name`; in a library `version`, `path`), `copied` (`kind`, `name`, `from`: the preset's name), `updated` (with `update_print_settings`), `merged` (`[{"id", "name", "from"}]`, `from` the ids merged; with `merge_separate`), `dialect`, `into`, `report` |
 
+A 3MF project's settings into the design, and a filament preset of an
+installed slicer, its path as the `slicer_presets` query lists it, for
+one printer and nozzle:
+
+```json
+{"cmd": "import_print_profile", "path": "plates/plate.3mf", "into": "design"}
+{"cmd": "import_slicer_presets", "dialect": "orcaslicer", "folder": "/slicer/data", "presets": [{"path": "/slicer/data/user/default/filament/Shop PLA.json", "same_name": "copy"}], "printers": [{"printer": "Bench X", "nozzle": 0.4}]}
+```
+
 | Query | Fields | Result |
 |---|---|---|
 | `slicer_presets` | `into` (`design` the default, `user`, `project`), `project`, `folders` (`[{dialect, path}]`: data folders to read instead of the installed slicers', for tests), `review_updates` (with `into: "user"`: each matching filament preset's `update`, above) | `slicers`: `dialect`, `name` (`Bambu Studio`), `folder`, `flatpak`, `printers` (those of its filament presets, in their order), `presets` (the user's, then the enabled system ones): `kind` (`printer`, `process`, `material` for a filament), `name`, `path`, `account` (null for a system preset), `inherits`, `system`, `vendor` (a system preset's vendor folder, else null), `same` (the target's item of its kind and name: `id`, `name`, `place` `design`, `user` or `project`; null when it has none; for a filament of several presets the item of the filament's name); a filament's preset also `filament` (its name before the `@`), `printers` (`[{"printer", "nozzle"}]` it is for: its own `compatible_printers`, else those of the enabled preset it inherits from, else its name's) and `update` (with `review_updates`); `merge`: the target's groups of materials kept apart (`[{"name", "items": [{"id", "name"}]}]`) |
@@ -2040,6 +2049,11 @@ the other 3MF and print bed fields of `export` (`dialect`, `on_bed`,
 "bambu_studio"}}`. Each file of `file_per_plate` must be a new file in
 the folders the agent may write to, or an existing one there with
 `"overwrite": true`, checked before any is written.
+Without `bodies`, `plates` or `plate` (and no `occurrence`, `occurrences`
+or `whole`), `model_export` writes the visible bodies only
+([Export of the visible bodies](import-export.md#export-of-the-visible-bodies)):
+a Print Regions body's hidden source stays out of the slicer's project;
+`"bodies": []` writes every body.
 The application's File › Export of a 3MF file sends the same fields
 (`plates` or `plate`, `dialect`, `on_bed`, `center`, `drop`;
 app/COMMANDS.md *Export and 3D Print*).

@@ -19,6 +19,10 @@
 #      (Selecting… (1 selected)); the optional Center Point says None.
 #   5. Center Point's button: Center Point says Selecting…, Objects
 #      1 selected.
+# The panel's log reads the button taking the picks as it shows (mitcad#5732):
+# the accent fill, read from what it draws, in both layouts (the Docked
+# one was the platform's plain gray button), and the text it shows in its
+# room ("selecting <key> shows the accent fill: Selecting…").
 # In each state one button is checked and says Selecting…, the others
 # their own text, and the panel's inputs are whole (no "inputs clipped").
 wait-idle
@@ -39,6 +43,7 @@ mark
 command sketch.blend_curve
 wait-log '^Command Blend Curve started'
 wait-log '^Panel Blend Curve selecting curve2: Selecting…$'
+wait-log '^Panel Blend Curve selecting curve2 shows the accent fill: Selecting…$'
 wait-idle
 expect-widget-property select_curve1 text '1 selected'
 expect-widget-property select_curve1 checked false
@@ -52,6 +57,7 @@ screenshot '${MITCAD_TEST_WORK}/selecting-blend-curve2-${MITCAD_TEST_LAYOUT}.png
 mark
 button '^✕$' clear_curve1
 wait-log '^Panel Blend Curve selecting curve1: Selecting…$'
+wait-log '^Panel Blend Curve selecting curve1 shows the accent fill: Selecting…$'
 wait-log '^Panel Blend Curve inputs: none clipped$' 10
 wait-idle
 expect-widget-property select_curve1 text 'Selecting…'
@@ -65,6 +71,7 @@ expect-no-log '^Panel Blend Curve inputs clipped: '
 mark
 button '^Select$' select_curve2
 wait-log '^Panel Blend Curve selecting curve2: Selecting…$'
+wait-log '^Panel Blend Curve selecting curve2 shows the accent fill: Selecting…$'
 wait-log '^Panel Blend Curve inputs: none clipped$' 10
 wait-idle
 expect-widget-property select_curve2 text 'Selecting…'
@@ -87,6 +94,7 @@ mark
 command sketch.circular_pattern
 wait-log '^Command Circular Pattern started'
 wait-log '^Panel Circular Pattern selecting entities: Selecting… [(]1 selected[)]$'
+wait-log '^Panel Circular Pattern selecting entities shows the accent fill: Selecting…'
 wait-idle
 # The button, sized for its own text beside the ▸ and ✕, shows
 # Selecting… (1 selected) where it has the room, else Selecting… (1),
@@ -105,6 +113,7 @@ screenshot '${MITCAD_TEST_WORK}/selecting-pattern-objects-${MITCAD_TEST_LAYOUT}.
 mark
 button '^None$' select_center
 wait-log '^Panel Circular Pattern selecting center: Selecting…$'
+wait-log '^Panel Circular Pattern selecting center shows the accent fill: Selecting…$'
 wait-log '^Panel Circular Pattern inputs: none clipped$' 10
 wait-idle
 expect-widget-property select_center text 'Selecting…'

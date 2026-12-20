@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-plot.mitcad-ui (mitcad#4756): Drawing1 (D1) with two sheets: Sheet1, A3, with a line on its paper space from 50,40 to 350,40, plotted at its size; Sheet2, A3, blank, whose page setup plots it fitted to A4 paper with monochrome.ctb."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0, "entities": [{"type": "LINE", "start": [50, 40], "end": [350, 40]}]},
+  {"cmd": "add_drawing_sheet", "drawing": "D1", "size": "A3", "template": "blank"},
+  {"cmd": "drafting_page_setup", "drawing": "D1", "sheet": 1, "style_table": "monochrome.ctb", "paper": "A4", "fit": true}
+]

@@ -26,6 +26,17 @@
 #   6. Remember variants on, MitCad started again (a new design): the
 #      palette and the toolbar show the choices again. Both options off,
 #      started again: the layout's defaults.
+#   7. The sections' "…" buttons (mitcad#5482, GitHub mitcad/Mitcad#1756):
+#      each of Create, Modify and Constraints has one, in the last column
+#      (under Create's seventh button); Create's menu lists Ellipse and
+#      Text but no button's command or shown family's variant, and Ellipse
+#      chosen from it starts; Esc closes Modify's without a start, Break
+#      chosen from it starts; Hide/Show Constraints and Dimensions chosen
+#      from Constraints' runs.
+#   8. Modify's "…" menu from the keyboard (mitcad#5548): Tab brings the
+#      keyboard to the button; Down, Alt+Down, F4 and the Menu key each open
+#      its menu, Esc closes it without a start; opened again with Down,
+#      Break chosen with Down and Return starts.
 # Runs headless on Xvfb (see ui-test-lib.sh).
 
 source "$(dirname "$0")/ui-test-lib.sh"
@@ -146,6 +157,91 @@ place_current() {
   [ "$cx" -ge "$px" ] && [ "$cx" -le $((px + 20)) ] && [ "$cy" -ge "$py" ] && [ "$cy" -le $((py + 20)) ] ||
     ui_fail "the $1 button's place is not where its corner is: '$place', '$corner'"
   echo "ok   the $1 button's place is current"
+}
+
+# more_choose section id: the section's "…" menu opened by a click on its
+# button, the command chosen with the keys: Down over the enabled entries
+# ("Palette more <section>: a, b, c" in the menu's order, "Palette more
+# <section> disabled: b" or none).
+more_choose() {
+  local before
+  reveal "Palette paletteMore_$1" 5
+  before=$(grep -c "^Palette more $1: " "$UI_LOG")
+  ui_click_logged "Palette paletteMore_$1"
+  more_pick "$1" "$2" "$before" "on a click"
+}
+
+# more_keys section id: the section's "…" button has the keyboard; its menu
+# opened with Down, the command chosen with Down and Return (mitcad#5548).
+more_keys() {
+  local before
+  before=$(grep -c "^Palette more $1: " "$UI_LOG")
+  ui_key Down
+  more_pick "$1" "$2" "$before" "on Down"
+}
+
+# more_pick section id before how: once the section's "…" menu has opened
+# (more "Palette more <section>: " lines than `before`), the command chosen
+# with Down over the enabled entries and Return.
+more_pick() {
+  local menu disabled index=0 item
+  for _ in $(seq 1 25); do
+    [ "$(grep -c "^Palette more $1: " "$UI_LOG")" -gt "$3" ] && break
+    sleep 0.2
+  done
+  menu=$(grep "^Palette more $1: " "$UI_LOG" | tail -1)
+  [ "$(grep -c "^Palette more $1: " "$UI_LOG")" -gt "$3" ] || ui_fail "the $1 section's … menu did not open $4"
+  disabled=$(grep "^Palette more $1 disabled: " "$UI_LOG" | tail -1)
+  IFS=',' read -ra items <<< "${menu#*: }"
+  for item in "${items[@]}"; do
+    item=${item# }
+    [[ ", ${disabled#*: }," == *", $item,"* ]] && continue
+    index=$((index + 1))
+    if [ "$item" = "$2" ]; then
+      xdotool key --delay 80 --repeat "$index" Down
+      ui_key Return
+      return 0
+    fi
+  done
+  ui_fail "'$2' is not an enabled entry of the $1 section's … menu: $menu ($disabled)"
+}
+
+# more_has section yes|no ids…: the section's newest "…" menu lists each id
+# (yes) or none of them (no).
+more_has() {
+  local menu section=$1 want=$2 id
+  shift 2
+  ui_sync
+  menu=$(grep "^Palette more $section: " "$UI_LOG" | tail -1)
+  for id in "$@"; do
+    if [[ ", ${menu#*: }," == *", $id,"* ]]; then
+      [ "$want" = yes ] || ui_fail "the $section section's … menu lists $id: $menu"
+    else
+      [ "$want" = no ] || ui_fail "the $section section's … menu does not list $id: $menu"
+    fi
+  done
+  echo "ok   the $section section's … menu: $want $*"
+}
+
+# tab_to name: Tab pressed, one press at a time, until the palette's
+# button `name` has the keyboard ("Palette <name> has the keyboard" logged
+# after the press; the button logs it as Tab brings the keyboard to it).
+tab_to() {
+  local start
+  for _ in $(seq 1 300); do
+    start=$(wc -l < "$UI_LOG")
+    ui_key Tab
+    ui_sync
+    grep -qxF -- "Palette $1 has the keyboard" < <(tail -n +$((start + 1)) "$UI_LOG") && return 0
+    ui_crashed && ui_fail "crashed while Tab went on to the $1 button"
+  done
+  ui_fail "300 presses of Tab did not bring the keyboard to the $1 button"
+}
+
+# logged_x name: the x of the newest "<name> at x,y" line.
+logged_x() {
+  ui_sync
+  grep -F "$1 at " "$UI_LOG" | tail -1 | sed -n 's/.* at \([0-9]*\),[0-9]*$/\1/p'
 }
 
 # settings_clear: no remembered options or choices before a start.
@@ -287,6 +383,86 @@ for layout in floating docked; do
   ui_step "create sketch on XY"            ui_create_sketch xy
   ui_expect_new "Palette family Lines: line" "a fresh session starts from the layout's Line"
   no_new_line "Palette family Lines: line_midpoint" "Midpoint Line is not remembered"
+
+  echo "--- 7. The sections' … menus"
+  ui_expect_new "Palette more buttons: Create " "the … buttons are made"
+  more=$(grep "^Palette more buttons: " "$UI_LOG" | tail -1)
+  echo "     $more"
+  [[ $more != *"Create 0"* && $more != *"Modify 0"* && $more != *"Constraints 0"* ]] ||
+    ui_fail "a section has no … button: $more"
+  ui_expect_new "Palette buttons clipped: none" "no button is clipped, the … buttons too"
+  # The last column: under Create's seventh button (Slot by default), in
+  # every section.
+  ui_step "Create's … button in sight"     reveal "Palette paletteMore_Create" 5
+  create_x=$(logged_x "Palette paletteMore_Create")
+  slot_x=$(logged_x "Palette paletteCreate_sketch.slot")
+  ui_step "Modify's … button in sight"     reveal "Palette paletteMore_Modify" 5
+  modify_x=$(logged_x "Palette paletteMore_Modify")
+  ui_step "Constraints' … button in sight" reveal "Palette paletteMore_Constraints" 5
+  constraints_x=$(logged_x "Palette paletteMore_Constraints")
+  [ -n "$create_x" ] && [ -n "$slot_x" ] && [ -n "$modify_x" ] && [ -n "$constraints_x" ] ||
+    ui_fail "the … buttons' places are not all logged: $create_x $slot_x $modify_x $constraints_x"
+  for x in "$create_x" "$modify_x" "$constraints_x"; do
+    [ $((x - slot_x)) -le 2 ] && [ $((slot_x - x)) -le 2 ] ||
+      ui_fail "a … button is not in the last column: Create $create_x, Modify $modify_x, Constraints $constraints_x, Slot $slot_x"
+  done
+  echo "ok   the … buttons are in the last column"
+
+  ui_mark
+  ui_step "Ellipse from Create's … menu"   more_choose Create sketch.ellipse
+  ui_expect_new "Palette more Create opened (click)" "a click opened Create's … menu"
+  more_has Create yes sketch.ellipse sketch.text sketch.conic
+  more_has Create no sketch.line sketch.line_midpoint sketch.point sketch.rectangle_3pt sketch.circle_2pt \
+    sketch.arc_tangent sketch.polygon sketch.mirror sketch.dimension
+  ui_expect_new "Palette more Create chosen: sketch.ellipse" "Ellipse chosen"
+  ui_expect_new "Sketch tool Ellipse" "the Ellipse tool started"
+  ui_step "end the tool (Esc)"             ui_key Escape
+
+  ui_step "Modify's … button in sight"     reveal "Palette paletteMore_Modify" 5
+  ui_mark
+  ui_step "Modify's … menu"                ui_click_logged "Palette paletteMore_Modify"
+  ui_expect_new "Palette more Modify: " "Modify's … menu opened"
+  more_has Modify yes sketch.break sketch.construction sketch.centerline
+  more_has Modify no sketch.fillet sketch.trim sketch.extend sketch.offset
+  ui_step "Esc"                            ui_key Escape
+  ui_expect_new "Palette more Modify closed" "Esc closed it"
+  no_new_line "Sketch tool " "no tool started"
+  ui_mark
+  ui_step "Break from Modify's … menu"     more_choose Modify sketch.break
+  ui_expect_new "Palette more Modify chosen: sketch.break" "Break chosen"
+  ui_expect_new "Sketch tool Break" "the Break tool started"
+  ui_step "end the tool (Esc)"             ui_key Escape
+
+  ui_mark
+  ui_step "Hide/Show Constraints and Dimensions from Constraints' … menu" \
+    more_choose Constraints sketch.toggle_annotations
+  more_has Constraints yes sketch.auto_constrain sketch.show_unconstrained_profile sketch.toggle_annotations
+  more_has Constraints no sketch.constraint.coincident sketch.equal_spacing
+  ui_expect_new "Palette more Constraints chosen: sketch.toggle_annotations" "Hide/Show chosen"
+  ui_expect_new "Sketch dimensions and constraints hidden" "the constraints and dimensions are hidden"
+
+  echo "--- 8. Modify's … menu from the keyboard"
+  ui_mark
+  ui_step "Tab to Modify's … button"       tab_to paletteMore_Modify
+  # Each key opens the menu (as the key's name logs it), Esc closes it.
+  for keys in Down:Down alt+Down:Alt+Down F4:F4 Menu:Menu; do
+    ui_mark
+    ui_step "${keys#*:} on Modify's … button" ui_key "${keys%%:*}"
+    ui_expect_new "Palette more Modify opened (key ${keys#*:})" "${keys#*:} opened Modify's … menu"
+    ui_expect_new "Palette more Modify: " "the menu's entries are logged"
+    more_has Modify yes sketch.break sketch.construction sketch.centerline
+    more_has Modify no sketch.fillet sketch.trim sketch.extend sketch.offset
+    ui_step "Esc"                          ui_key Escape
+    ui_expect_new "Palette more Modify closed" "Esc closed it"
+    no_new_line "Palette more Modify chosen: " "no entry chosen"
+    no_new_line "Sketch tool " "no tool started"
+  done
+  ui_mark
+  ui_step "Break from Modify's … menu with Down and Return" more_keys Modify sketch.break
+  ui_expect_new "Palette more Modify opened (key Down)" "Down opened Modify's … menu again"
+  ui_expect_new "Palette more Modify chosen: sketch.break" "Break chosen with the keys"
+  ui_expect_new "Sketch tool Break" "the Break tool started"
+  ui_step "end the tool (Esc)"             ui_key Escape
   ui_stop_app
 done
 

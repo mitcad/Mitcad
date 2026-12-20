@@ -37,6 +37,12 @@ use serde::{Deserialize, Serialize};
 use super::P2;
 use super::annotate_def::{Drawn, SheetNote, SketchItem, ViewAnnotation, ViewPick};
 use super::def::{Drawing, DrawingSheet, DrawingView, LinkedView, ViewKind};
+use super::drawn_def::DrawnAnnotation;
+
+/// Why an annotation of what is drawn on the sheet (mitcad#5553) is not
+/// copied without what it picks.
+const NO_DRAWN: &str = "a dimension of lines or circles drawn on the sheet needs them: copy \
+                        them together";
 use super::sheet_names::is_default_sheet_name;
 use crate::notice::FeatureError;
 
@@ -78,6 +84,10 @@ pub struct SheetItems {
     /// Views of linked designs' drawings (mitcad#3661, mitcad#3893).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub linked: Vec<LinkedView>,
+    /// Annotations of what is drawn on the sheet (mitcad#5553), each
+    /// copied with the lines, arcs and circles it picks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drawn_annotations: Vec<DrawnAnnotation>,
 }
 
 /// Where copied items come from, seen from the drawing they are pasted
@@ -184,6 +194,8 @@ fn remap_pick(pick: &mut ViewPick, ids: &HashMap<u32, u32>) {
         Drawn::CenterMark { .. } | Drawn::AxisCenterline { mark: None } => return,
         // A thread's lines (mitcad#4573): of the model, no annotation's.
         Drawn::Thread => return,
+        // The line across a thread's end (mitcad#5472), of the model too.
+        Drawn::ThreadEnd { .. } => return,
     };
     if let Some(new) = ids.get(owner) {
         *owner = *new;
@@ -237,12 +249,39 @@ impl Remap<'_> {
     }
 }
 
+impl Drawing {
+    /// The items of its sheet `si` with these ids copied (mitcad#3651):
+    /// the views whole, the annotations, notes and drawn items of
+    /// `annotations` (one on a view copied comes with its view; one drawn
+    /// on the sheet from its paper space, mitcad#4734, found by its handle).
+    /// An id the sheet does not have is refused, as is nothing at all.
+    pub fn sheet_items(
+        &self,
+        si: usize,
+        views: &[u32],
+        annotations: &[u32],
+    ) -> Result<SheetItems, String> {
+        let Some(sheet) = self.sheets.get(si) else {
+            return Err(format!("{} has no sheet {si}", self.name));
+        };
+        let own: Vec<SketchItem> = annotations
+            .iter()
+            .filter_map(|id| self.sheet_sketch_item(si, *id))
+            .chain(sheet.legacy_sketch.iter().cloned())
+            .collect();
+        sheet.items(&own, views, annotations)
+    }
+}
+
 impl DrawingSheet {
-    /// The items of this sheet with these ids copied (mitcad#3651): the
-    /// views whole, the annotations, notes and drawn items of `annotations`
-    /// (one on a view copied comes with its view). An id the sheet does
-    /// not have is refused, as is nothing at all.
-    pub fn items(&self, views: &[u32], annotations: &[u32]) -> Result<SheetItems, String> {
+    /// The items of this sheet with these ids copied ([`Drawing::sheet_items`]),
+    /// `own` holding (at least) the items drawn on the sheet asked for.
+    fn items(
+        &self,
+        own: &[SketchItem],
+        views: &[u32],
+        annotations: &[u32],
+    ) -> Result<SheetItems, String> {
         if views.is_empty() && annotations.is_empty() {
             return Err("nothing is selected to copy".to_owned());
         }
@@ -306,10 +345,33 @@ impl DrawingSheet {
             found.push(note.id);
             out.notes.push(note.clone());
         }
-        for item in self.sketch.iter().filter(|k| annotations.contains(&k.id())) {
+        for item in own.iter().filter(|k| annotations.contains(&k.id())) {
             points.push(sketch_point(item));
             found.push(item.id());
             out.sketch.push(item.clone());
+        }
+        // Annotations of what is drawn on the sheet (mitcad#5553), with
+        // every item they pick.
+        for drawn in self
+            .drawn_annotations
+            .iter()
+            .filter(|a| annotations.contains(&a.id()))
+        {
+            if let Some(missing) = drawn
+                .drawn
+                .iter()
+                .find(|p| !out.sketch.iter().any(|k| k.id() == p.item))
+            {
+                return Err(FeatureError::new(NO_DRAWN)
+                    .with_detail(format!(
+                        "annotation {} picks item {}, which is not copied",
+                        drawn.id(),
+                        missing.item
+                    ))
+                    .text());
+            }
+            found.push(drawn.id());
+            out.drawn_annotations.push(drawn.clone());
         }
         if let Some(gone) = annotations.iter().find(|id| !found.contains(id)) {
             return Err(FeatureError::new("an item to copy is not on this sheet")
@@ -441,6 +503,7 @@ impl Drawing {
         }
         items.notes.iter().for_each(|n| fresh(n.id));
         items.sketch.iter().for_each(|k| fresh(k.id()));
+        items.drawn_annotations.iter().for_each(|a| fresh(a.id()));
         // Each datum letter is one label's: the copies take free ones.
         let mut datums: BTreeMap<String, String> = BTreeMap::new();
         for letter in letters {
@@ -540,10 +603,32 @@ impl Drawing {
             pasted.annotations.push(copy.id);
             target.notes.push(copy);
         }
-        for item in &items.sketch {
-            let copy = sketch_moved(item, &ids, offset);
+        // Into the sheet's paper space (mitcad#4734), each id its handle.
+        let drawn: Vec<SketchItem> = items
+            .sketch
+            .iter()
+            .map(|item| sketch_moved(item, &ids, offset))
+            .collect();
+        if !drawn.is_empty() {
+            pasted
+                .annotations
+                .extend(self.push_sheet_sketch(sheet, drawn)?);
+        }
+        // Annotations of what is drawn on the sheet (mitcad#5553): on the
+        // copies of the items they pick, their places kept from those.
+        for source in &items.drawn_annotations {
+            let mut copy = source.clone();
+            copy.annotation.id = ids[&source.id()];
+            for pick in &mut copy.drawn {
+                if let Some(new) = ids.get(&pick.item) {
+                    pick.item = *new;
+                }
+            }
+            if let Some(at) = &mut copy.annotation.at {
+                *at = plus(*at, offset);
+            }
             pasted.annotations.push(copy.id());
-            target.sketch.push(copy);
+            self.sheets[sheet].drawn_annotations.push(copy);
         }
         Ok(pasted)
     }
@@ -575,16 +660,28 @@ impl Drawing {
             views: Vec::new(),
             linked: Vec::new(),
             notes: Vec::new(),
-            sketch: Vec::new(),
+            legacy_sketch: Vec::new(),
+            drawn_annotations: Vec::new(),
+            // A paper space of its own, given when its items are pasted.
+            paper: None,
             ..DrawingSheet::clone(&source)
         };
         let at = index + 1;
         let views: Vec<u32> = source.views.iter().map(|v| v.id).collect();
+        // What is drawn on it: every item of its paper space the sheets'
+        // items are (copying them all walks them all, as it must).
+        let own = self.sheet_sketch(index);
         let annotations: Vec<u32> = source
             .notes
             .iter()
             .map(|n| n.id)
-            .chain(source.sketch.iter().map(SketchItem::id))
+            .chain(own.iter().map(SketchItem::id))
+            .chain(source.legacy_sketch.iter().map(SketchItem::id))
+            .chain(source.drawn_annotations.iter().map(DrawnAnnotation::id))
+            .collect();
+        let own: Vec<SketchItem> = own
+            .into_iter()
+            .chain(source.legacy_sketch.iter().cloned())
             .collect();
         self.sheets.insert(at, sheet.into());
         // Linked designs' views (mitcad#3661) copied at their places with
@@ -597,7 +694,7 @@ impl Drawing {
             });
         }
         if !views.is_empty() || !annotations.is_empty() {
-            let items = source.items(&views, &annotations)?;
+            let items = source.items(&own, &views, &annotations)?;
             self.paste_items(at, &items, [0.0, 0.0], datum)?;
         }
         Ok(at)

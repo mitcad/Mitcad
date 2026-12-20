@@ -11,8 +11,10 @@
 #include <string>
 
 #include <QElapsedTimer>
+#include <QByteArray>
 #include <QHash>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -166,6 +168,10 @@ public:
   // A job holds the model that does not give way at once: busy, except
   // while only readsGiveWay's job runs (a window's modelBusy).
   bool holdsModel() const { return busy() && !readsGiveWay(); }
+  // The running job's name as the log names it ("set_marker", "preview",
+  // "display"; mitcad#5649: what a panel's preview waited for), empty when
+  // none runs.
+  QString jobLabel() const;
   bool asynchronousJob() const { return m_async != nullptr; }
   ModelWorker& worker() const { return *m_worker; }
   ModelJob* activeJob() const { return m_job; }
@@ -194,7 +200,10 @@ public:
   void setBeforeJob(std::function<void()> hook) { m_beforeJob = std::move(hook); }
   bool runJob(const QString& label, const QString& stage, const Job& job, JobLog log = JobLog::Always);
   QJsonObject command(const QJsonObject& request);
-  QJsonObject preview(const QByteArray& request, const QString& name);
+  // A preview's bodies are meshed for display in `tier`: the interactive
+  // one's stand-ins, refined later (mitcad#635), or the final one at once
+  // (an edit's first preview, mitcad#5492).
+  QJsonObject preview(const QByteArray& request, const QString& name, DisplayTier tier = DisplayTier::Interactive);
   // Returns false if a job is already running. Completion always runs on
   // the session's thread and is dropped if its context has been destroyed.
   bool commandAsync(const QJsonObject& request, QObject* context, Completion completion);
@@ -214,7 +223,8 @@ public:
   bool yieldRuntimeJob();
   // Calls wait for the idle point (whenIdle).
   bool idleCallsWaiting() const { return !m_idleCalls.empty(); }
-  bool previewAsync(const QByteArray& request, const QString& name, QObject* context, Completion completion);
+  bool previewAsync(const QByteArray& request, const QString& name, QObject* context, Completion completion,
+                    DisplayTier tier = DisplayTier::Interactive);
   bool inspectionAsync(const QString& name, QObject* context, InspectionTask task,
                        InspectionCompletion completion);
   // Model commands that change nothing (an export's plan) as one job named
@@ -302,6 +312,22 @@ public:
   MacroRecorder& macro() { return m_macro; }
   const MacroRecorder& macro() const { return m_macro; }
 
+  // Reads of the model kept while it stays as it is (mitcad#5649): the
+  // answer to a request (its compact JSON) read once is given again until
+  // anything may have changed the document (a job of any kind starts, a
+  // background evaluation's results are adopted, the preview is cleared,
+  // the document is another). Only for reads whose answer depends on
+  // nothing but the document: profilesRead.
+  std::optional<QJsonValue> keptRead(const QByteArray& request) const;
+  void keepRead(const QByteArray& request, const QJsonValue& answer);
+  // The `profiles` read with each region's hash, which a refresh makes
+  // twice (the snapshot and the profiles shown, MainWindow::showProfiles):
+  // kept (keptRead), and read in the job of a command that rolls the
+  // timeline (set_marker, undo, redo) while it meshes the bodies, as the
+  // window refreshes everything after it (a dense design's edit: 0.3 to
+  // 0.45 s on the window's thread after its roll-back).
+  static const QJsonObject& profilesRead();
+
 signals:
   void changed();
   void busyChanged(bool busy);
@@ -387,6 +413,19 @@ private:
   bool m_lastJobCancelRequested = false;
   const Document* m_backgroundDoneDocument = nullptr;
   std::uint64_t m_backgroundDoneRevision = 0;
+  // What may have changed the document since the session began (keptRead,
+  // mitcad#5649): counted at every job's start, at an adoption of a
+  // background evaluation's results and at clearPreview; the kept reads go
+  // with each.
+  void noteModelChange();
+  quint64 m_modelChanges = 0;
+  QString m_jobLabel; // runJob's job (jobLabel)
+  struct KeptReads {
+    quint64 changes = 0;
+    const Document* document = nullptr;
+    QHash<QByteArray, QJsonValue> answers;
+  };
+  KeptReads m_keptReads;
 };
 
 } // namespace mitcad

@@ -1205,6 +1205,32 @@ fn own_plane_geometry(seg: &Segment, feature: u64, position: usize) -> Option<Ge
     geometry
 }
 
+/// The component whose origin the origin entity `id` (a plane, axis or
+/// point) is (mitcad#5112): the [`COMPONENT`] that refers to the
+/// [`ORIGIN_SET`] holding it. A feature may name another component's origin
+/// (a plane at an angle about the root's Y axis, picked in the assembly in
+/// a component placed turned), which the import must not take for its own.
+fn origin_component(seg: &Segment, id: u64) -> Option<u64> {
+    let set = seg
+        .objects_of(ORIGIN_SET)
+        .find(|s| seg.ref_ids(seg.data(s)).contains(&id))?
+        .id;
+    seg.objects_of(COMPONENT)
+        .find(|c| seg.ref_ids(seg.data(c)).contains(&set))
+        .map(|c| c.id)
+}
+
+/// An origin entity's reference with its component's object
+/// ([`origin_component`]) as `_f3d_origin_component`, for the import to
+/// tell another component's origin from the item's own.
+fn with_origin_component(seg: &Segment, target: u64, mut r: ConstructionRef) -> ConstructionRef {
+    if let Some(c) = origin_component(seg, target) {
+        r.other
+            .insert("_f3d_origin_component".to_owned(), serde_json::json!(c));
+    }
+    r
+}
+
 /// `XY`/`XZ`/`YZ`, `X`/`Y`/`Z` or `Origin` for origin geometry.
 fn origin_name(seg: &Segment, id: u64) -> Option<String> {
     let o = seg.object(id)?;
@@ -1735,12 +1761,16 @@ impl Builder<'_> {
             None
         };
         let mut out = if let Some(on) = on {
-            ConstructionRef {
-                name: Some(Some(on.clone())),
-                origin: Some(Some(on)),
-                timeline_index: Some(None),
-                ..ConstructionRef::default()
-            }
+            with_origin_component(
+                self.seg,
+                tid,
+                ConstructionRef {
+                    name: Some(Some(on.clone())),
+                    origin: Some(Some(on)),
+                    timeline_index: Some(None),
+                    ..ConstructionRef::default()
+                },
+            )
         } else if let Some(&f) = self.plane_feature.get(&tid) {
             ConstructionRef {
                 name: Some(self.name(Some(f))),
@@ -1813,12 +1843,18 @@ impl Builder<'_> {
         if let Some(on) =
             origin_name(self.seg, tid).filter(|o| matches!(o.as_str(), "X" | "Y" | "Z"))
         {
-            return Some(Reference::ConstructionAxis(Box::new(ConstructionRef {
-                name: Some(Some(on.clone())),
-                origin: Some(Some(on)),
-                timeline_index: Some(None),
-                ..ConstructionRef::default()
-            })));
+            return Some(Reference::ConstructionAxis(Box::new(
+                with_origin_component(
+                    self.seg,
+                    tid,
+                    ConstructionRef {
+                        name: Some(Some(on.clone())),
+                        origin: Some(Some(on)),
+                        timeline_index: Some(None),
+                        ..ConstructionRef::default()
+                    },
+                ),
+            )));
         }
         // A construction axis (mitcad#67).
         if let Some(&f) = self.axis_feature.get(&tid) {
@@ -3849,20 +3885,40 @@ impl Builder<'_> {
                 };
                 // A reference to the profiles' sketch per selected profile
                 // (its profile source; the slot holds no profile inputs an
-                // extrusion's has).
-                if let Some(loops) = self.profile_loops(fid) {
-                    let count = loops.as_array().map_or(0, Vec::len);
-                    if let Some(sid) = self.profile_sketch(fid)
-                        && count > 0
-                    {
-                        let f = self.feat_of_sk.get(&sid).copied();
-                        let r = Reference::Profile(ProfileRef {
-                            sketch: Some(self.name(f)),
-                            sketch_timeline_index: Some(self.pos(f)),
-                            ..ProfileRef::default()
-                        });
-                        x.profile = Some(vec![r; count]);
-                    }
+                // extrusion's has): the profiles of sketch curves, and the
+                // texts its text profiles name (mitcad#5404: a text embossed
+                // on a cone, whose only profile source is the text's, so
+                // its sketch and its letters were not read and the replay
+                // guessed the regions). An emboss selects a text whole, as
+                // one profile: every letter of it (`whole`).
+                let loops = self
+                    .profile_loops(fid)
+                    .filter(|l| l.as_array().is_some_and(|a| !a.is_empty()));
+                let texts = self.text_profiles(fid);
+                let count = loops
+                    .as_ref()
+                    .and_then(serde_json::Value::as_array)
+                    .map_or(0, Vec::len)
+                    + texts.len();
+                if let Some(sid) = self.profile_sketch(fid)
+                    && count > 0
+                {
+                    let f = self.feat_of_sk.get(&sid).copied();
+                    let r = Reference::Profile(ProfileRef {
+                        sketch: Some(self.name(f)),
+                        sketch_timeline_index: Some(self.pos(f)),
+                        ..ProfileRef::default()
+                    });
+                    x.profile = Some(vec![r; count]);
+                }
+                if !texts.is_empty() {
+                    x.other.insert(
+                        "_f3d_text_profiles".to_owned(),
+                        serde_json::json!({"texts": texts, "profiles": texts.len(),
+                                           "only": loops.is_none(), "whole": true}),
+                    );
+                }
+                if let Some(loops) = loops {
                     x.other.insert("_f3d_profile_loops".to_owned(), loops);
                 }
                 Detail::Emboss(Box::new(x))

@@ -4,7 +4,7 @@
 # sketch-blend-curve.json's Sketch1 (a line from (-30, 15) to (-20, 15),
 # one from (-10, 5) down to (-10, -5); an arc of r 5 about (0, -20) from
 # (0, -25) to (5, -20)):
-#   1. No pick yet: the required-pick prompt "Select curve 1." under the
+#   1. No pick yet: the required-pick prompt "Select Curve 1." under the
 #      panel's title (its place logged before the inputs'), no marker.
 #   2. The pointer over the first line 3 mm from its end: a provisional
 #      End 1 at its end; 3 mm from its start: at its start.
@@ -31,7 +31,7 @@ wait-idle
 mark
 command sketch.blend_curve
 wait-log '^Command Blend Curve started'
-wait-log '^Panel Blend Curve prompt: Select curve 1[.]$'
+wait-log '^Panel Blend Curve prompt: Select Curve 1[.]$'
 wait-log '^Panel Blend Curve prompt at [0-9]+,[0-9]+$'
 expect-no-log '^Blend Curve pick markers: End'
 # The fit with the panel open, so that the curves are in the view's free
@@ -57,7 +57,7 @@ sketch-click -23 15
 wait-log '^Blend Curve Curve 1: '
 wait-log '^Blend Curve pick markers: End 1 [(]curve1[)]$'
 wait-log '^Pick marker Blend Curve End 1 world -20[.]000000,15[.]000000,0[.]000000 at .* on a light view$'
-wait-log '^Panel Blend Curve prompt: Select curve 2[.]$'
+wait-log '^Panel Blend Curve prompt: Select Curve 2[.]$'
 expect-no-log '^Preview Blend Curve: ok'
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/blend-curve-sketch-first-pick-light.png'
@@ -74,7 +74,7 @@ wait-log '^Pick marker Blend Curve End 1 world -20[.]000000,15[.]000000,0[.]0000
 # The prompt still shown in the dark theme (its place is logged only when
 # the panel's layout moves, which a theme change does not).
 expect-widget-property commandPickPrompt visible true
-expect-widget-property commandPickPrompt text 'Select curve 2.'
+expect-widget-property commandPickPrompt text 'Select Curve 2.'
 screenshot '${MITCAD_TEST_WORK}/blend-curve-sketch-first-pick-dark.png'
 color-scheme light
 wait-idle
@@ -100,7 +100,7 @@ wait-idle
 mark
 button '.*' clear_curve2
 wait-log '^Blend Curve pick markers: End 1 [(]curve1[)]$'
-wait-log '^Panel Blend Curve prompt: Select curve 2[.]$'
+wait-log '^Panel Blend Curve prompt: Select Curve 2[.]$'
 key Escape
 wait-log '^Command Blend Curve cancelled'
 wait-idle

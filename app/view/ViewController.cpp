@@ -75,8 +75,11 @@
 #include "../browser/BrowserBackground.hpp"
 #include "../browser/DocumentHost.hpp"
 #include "../drawings/DrawingPreferences.hpp"
+#include "../drawings/DraftSelection.hpp"
+#include "../drawings/DraftBackground.hpp"
 #include "../build/ListPages.hpp"
 #include "../printing/PaperPrint.hpp"
+#include "../framework/Command.hpp"
 #include "../framework/CommandLayout.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
@@ -164,6 +167,7 @@
 // Preferences › Assembly › When the picks are in another component than
 // the active one (mitcad#1856).
 #include "../browser/JointHolderQuestion.hpp"
+#include "../commands/JointNaming.hpp"
 // General: show the version in the view (mitcad#1209).
 #include "VersionWatermark.hpp"
 #include "OriginPreference.hpp"
@@ -402,6 +406,7 @@ const PreferencePage kAllPreferencePages[] = {
      "menu_bar menus hamburger origin_planes origin planes axes size screen model millimetres corner centred "
      "font text_size icon_size interface_size style toolbar_labels selection_color line_width corners dots "
      "drawings small_circles circles boost navigation_bar "
+     "drafting classic_selection crossing grips model_space_background sheet_paper around_the_sheet "
      "plane_names names labels xy xz yz "
      "selection_card lines totals total_length mass material "
      "light lights lighting light_sources main_light backlight fill_light ambient_light ambient intensity "
@@ -461,11 +466,13 @@ const PreferencePage kAllPreferencePages[] = {
     // Joints whose picks lie under another component than the active one
     // (mitcad#1856). The folders searched for an assembly's missing files
     // (mitcad#2658). Circuit boards' 3D model folders (mitcad#3110).
-    // Component activation action (mitcad#3417).
+    // Component activation action (mitcad#3417). Joints and motion links
+    // named after their type (mitcad#5485).
     {"assembly", QT_TRANSLATE_NOOP("View", "Assembly"),
      "assembly joint joints rigid_group constraint component active holds picks ask "
      "missing files search folders iam import locate circuit board pcb 3d_model model variable "
-     "activation activate collapse expand fold unfold browser rows previous target"},
+     "activation activate collapse expand fold unfold browser rows previous target "
+     "name names naming rename type kind motion_link motion_links"},
     // MitCad Cloud on or off, the account and the terms (mitcad#2322).
     {"mitcad_cloud", QT_TRANSLATE_NOOP("View", "MitCad Cloud"),
      "mitcad_cloud connect turn_on turn_off account sign_in sign_out service terms privacy feedback online "
@@ -692,6 +699,22 @@ bool editOriginPlaneNames(QWidget* parent, OriginPlaneNames& names) {
   return true;
 }
 
+// The command of a Component Colors grouping (mitcad#5523, View ›
+// Component Colors).
+QString componentColorGroupingCommand(ComponentColorGrouping grouping) {
+  switch (grouping) {
+  case ComponentColorGrouping::Occurrence:
+    return QStringLiteral("view.component_colors_by_occurrence");
+  case ComponentColorGrouping::TopLevelComponent:
+    return QStringLiteral("view.component_colors_by_top_level_component");
+  case ComponentColorGrouping::TopLevelOccurrence:
+    return QStringLiteral("view.component_colors_by_top_level_occurrence");
+  case ComponentColorGrouping::Component:
+    break;
+  }
+  return QStringLiteral("view.component_colors_by_component");
+}
+
 } // namespace
 
 QString visualStyleName(VisualStyle style) {
@@ -722,6 +745,9 @@ ViewSettings ViewSettings::load(const QSettings& store) {
   // Perspective with Orthographic Faces (mitcad#2473): only with perspective.
   s.orthographicFaces = s.perspective && flag("orthographicFaces", s.orthographicFaces);
   s.componentColors = flag("componentColors", s.componentColors);
+  // Its grouping (mitcad#5523) by id; For Each Component without one.
+  s.componentColorGrouping =
+      componentColorGroupingOf(store.value(kGroup + QStringLiteral("componentColorGrouping")).toString());
   // Follow System (Automatic) unless the settings name another background.
   s.background = static_cast<Background>(
       std::clamp(number("background", int(s.background)), 0, int(Background::Automatic)));
@@ -802,6 +828,8 @@ void ViewSettings::save(QSettings& store, Keys keys) const {
   }
   if (has(KeyComponentColors)) {
     store.setValue(kGroup + QStringLiteral("componentColors"), componentColors);
+    store.setValue(kGroup + QStringLiteral("componentColorGrouping"), // mitcad#5523
+                   componentColorGroupingId(componentColorGrouping));
   }
   if (has(KeyBackground)) {
     store.setValue(kGroup + QStringLiteral("background"), int(background));
@@ -882,6 +910,7 @@ void ViewSettings::take(const ViewSettings& from, Keys keys) {
   }
   if (has(KeyComponentColors)) {
     componentColors = from.componentColors;
+    componentColorGrouping = from.componentColorGrouping; // mitcad#5523
   }
   if (has(KeyBackground)) {
     background = from.background;
@@ -1147,8 +1176,9 @@ void ViewController::registerCommands() {
       tr("Looks straight at the selected plane, planar face or sketch"));
   // The view at a typed scale on the physical screen (mitcad#5164,
   // view/ZoomToScale.cpp): in the View menu after Fit, while a command's
-  // panel is open too; no default key.
-  add("view.zoom_to_scale", tr("Zoom to Scale…"), "fit", [this] { showZoomToScale(); },
+  // panel is open too; no default key. Its own icon (mitcad#5602): Fit's
+  // `fit` beside it is another action.
+  add("view.zoom_to_scale", tr("Zoom to Scale…"), "zoom-to-scale", [this] { showZoomToScale(); },
       {QStringLiteral("zoom"), QStringLiteral("scale"), QStringLiteral("1:1"), QStringLiteral("real size"),
        QStringLiteral("actual size"), QStringLiteral("true size"), QStringLiteral("ruler"),
        QStringLiteral("calibrate"), QStringLiteral("screen")},
@@ -1200,9 +1230,10 @@ void ViewController::registerCommands() {
   add("view.perspective", tr("Perspective"), "perspective", [this] { setPerspective(true); },
       {QStringLiteral("camera")});
   // Perspective, orthographic while the camera looks along one of the six
-  // face directions (mitcad#2473).
-  add("view.perspective_orthographic_faces", tr("Perspective with Orthographic Faces"), "perspective",
-      [this] { setProjection(CameraProjection::PerspectiveOrthographicFaces); },
+  // face directions (mitcad#2473). Its own icon beside Perspective's
+  // (mitcad#5573).
+  add("view.perspective_orthographic_faces", tr("Perspective with Orthographic Faces"),
+      "perspective-orthographic-faces", [this] { setProjection(CameraProjection::PerspectiveOrthographicFaces); },
       {QStringLiteral("camera"), QStringLiteral("orthographic"), QStringLiteral("face"), QStringLiteral("standard view")},
       tr("Shows the view in perspective, orthographic while it looks straight at a face"));
   for (const StyleEntry& entry : kStyles) {
@@ -1243,9 +1274,39 @@ void ViewController::registerCommands() {
     m_viewer.setComponentColors(m_settings.componentColors);
     m_settings.save(ViewSettings::KeyComponentColors);
     syncChecks();
-    qDebug() << "Component colors" << (m_settings.componentColors ? "on" : "off");
+    // With its grouping while on (mitcad#5523): "Component colors on (by
+    // component)".
+    if (m_settings.componentColors) {
+      qDebug().noquote() << QStringLiteral("Component colors on (by %1)")
+                                .arg(componentColorGroupingId(m_settings.componentColorGrouping));
+    } else {
+      qDebug().noquote() << QStringLiteral("Component colors off");
+    }
   }, {QStringLiteral("component"), QStringLiteral("color"), QStringLiteral("colour"), QStringLiteral("assembly")},
       tr("Shows each component in a distinct color"));
+  // Its groupings (mitcad#5523, View › Component Colors after the toggle):
+  // which bodies share a color; one exclusive group, no default keys.
+  // The ids are componentColorGroupingCommand's.
+  {
+    const QStringList groupingWords = {QStringLiteral("component"),  QStringLiteral("color"),
+                                       QStringLiteral("colour"),     QStringLiteral("assembly"),
+                                       QStringLiteral("occurrence"), QStringLiteral("group")};
+    const auto choose = [this](ComponentColorGrouping grouping) {
+      return [this, grouping] { setComponentColorGrouping(grouping); };
+    };
+    add("view.component_colors_by_component", tr("For Each Component"), "visual-style",
+        choose(ComponentColorGrouping::Component), groupingWords,
+        tr("Component Colors gives every occurrence of a component the component's color"));
+    add("view.component_colors_by_occurrence", tr("For Each Occurrence"), "visual-style",
+        choose(ComponentColorGrouping::Occurrence), groupingWords,
+        tr("Component Colors gives every occurrence a color of its own"));
+    add("view.component_colors_by_top_level_component", tr("For Each Top-Level Component"), "visual-style",
+        choose(ComponentColorGrouping::TopLevelComponent), groupingWords,
+        tr("Component Colors colors each body by its top-level component"));
+    add("view.component_colors_by_top_level_occurrence", tr("For Each Top-Level Occurrence"), "visual-style",
+        choose(ComponentColorGrouping::TopLevelOccurrence), groupingWords,
+        tr("Component Colors colors each body by its top-level occurrence"));
+  }
   // Red/cyan stereo through OCCT's stereo camera (mitcad#1449), its depth
   // and convergence in Preferences › Display.
   add("view.anaglyph", tr("Anaglyph 3D"), "perspective", [this] { setAnaglyph(!m_settings.anaglyph); },
@@ -1424,7 +1485,11 @@ void ViewController::prepareMenuActions() {
   // Show: the origins, construction geometry and sketches of the whole
   // design (mitcad#1287, MainWindowVisibility.cpp, which keeps their check
   // marks as the design has them).
-  for (const char* id : {"view.show_origins", "view.show_construction", "view.show_sketches"}) {
+  // Their finer kinds since mitcad#5530.
+  for (const char* id :
+       {"view.show_origins", "view.show_construction", "view.show_sketches", "view.show_planes", "view.show_axes",
+        "view.show_points", "view.show_curves", "view.show_planar_sketches", "view.show_sketches_3d",
+        "view.show_surface_bodies", "view.show_mesh_bodies", "view.show_joints", "view.show_annotations"}) {
     if (QAction* kind = action(QString::fromLatin1(id))) {
       kind->setCheckable(true);
     }
@@ -1432,6 +1497,11 @@ void ViewController::prepareMenuActions() {
   checkable(QStringLiteral("view.sketches_through")); // mitcad#1931
   checkable(QStringLiteral("view.selection_through")); // mitcad#1956
   checkable(QStringLiteral("view.component_colors"));
+  // Its groupings (mitcad#5523): one exclusive group.
+  auto* componentGroupings = new QActionGroup(this);
+  for (const ComponentColorGrouping grouping : kComponentColorGroupings) {
+    checkable(componentColorGroupingCommand(grouping), componentGroupings);
+  }
   checkable(QStringLiteral("view.build_volume"));
   auto* backgrounds = new QActionGroup(this);
   for (const BackgroundEntry& entry : kBackgrounds) {
@@ -1566,6 +1636,9 @@ void ViewController::follow(const ViewSettings& from, ViewSettings::Keys keys) {
   }
   if (has(ViewSettings::KeyComponentColors)) {
     m_viewer.setComponentColors(m_settings.componentColors);
+    if (componentColorGroupingChanged) {
+      componentColorGroupingChanged(); // its grouping too (mitcad#5523)
+    }
   }
   // In apply()'s order: the projection, the stereo camera's parameters, the
   // focal lengths, then Anaglyph 3D.
@@ -1667,6 +1740,9 @@ void ViewController::syncChecks() {
         projection == CameraProjection::PerspectiveOrthographicFaces);
   check(QStringLiteral("view.anaglyph"), m_settings.anaglyph);
   check(QStringLiteral("view.component_colors"), m_settings.componentColors);
+  for (const ComponentColorGrouping grouping : kComponentColorGroupings) { // mitcad#5523
+    check(componentColorGroupingCommand(grouping), m_settings.componentColorGrouping == grouping);
+  }
   check(QStringLiteral("view.sketches_through"), m_settings.sketchesThroughBodies);
   check(QStringLiteral("view.selection_through"), m_settings.selectionThroughBodies);
   check(QStringLiteral("view.grid"), m_settings.gridShown);
@@ -1771,6 +1847,25 @@ void ViewController::applyFocalLengths(int perspective, int anaglyph) {
   m_viewer.setFocalLengths(perspective, anaglyph); // logs "View: focal length …"
 }
 
+void ViewController::setComponentColorGrouping(ComponentColorGrouping grouping) {
+  const bool groupingChanged = m_settings.componentColorGrouping != grouping;
+  m_settings.componentColorGrouping = grouping;
+  // Choosing a grouping shows it: Component Colors on, out of the rendered
+  // view as the toggle does.
+  if (!m_settings.componentColors) {
+    m_settings.componentColors = true;
+    setRendered(false);
+    m_viewer.setComponentColors(true);
+  }
+  m_settings.save(ViewSettings::KeyComponentColors);
+  // The bodies' palette indices are the window's (MainWindow::displayBodies).
+  if (groupingChanged && componentColorGroupingChanged) {
+    componentColorGroupingChanged();
+  }
+  syncChecks();
+  qDebug().noquote() << QStringLiteral("Component colors on (by %1)").arg(componentColorGroupingId(grouping));
+}
+
 void ViewController::setRendered(bool on) {
   if (on && m_settings.anaglyph) {
     // Not offered in Anaglyph 3D (mitcad#1449): the action is disabled; a
@@ -1824,7 +1919,14 @@ void ViewController::showRenderImage() {
     return;
   }
   if (!m_renderImage) {
-    m_renderImage = new RenderImageDialog(m_host, m_viewer, m_window);
+    auto* dialog = new RenderImageDialog(m_host, m_viewer, m_window);
+    m_renderImage = dialog;
+    // The live rendered view rests while the dialog renders (mitcad#5741).
+    connect(dialog, &RenderImageDialog::busyChanged, this, [this, dialog](bool busy) {
+      if (m_render != nullptr) {
+        m_render->rest(dialog, busy);
+      }
+    });
   }
   m_renderImage->setDocument(m_documentFolder, m_documentName);
   showDialog(m_renderImage);
@@ -3388,10 +3490,11 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   }
   // Circle and arc dimensions (mitcad#3213, GitHub mitcad/Mitcad#792): what
   // Sketch Dimension makes of one circle or arc picked by itself. Auto, the
-  // default, gives a circle a diameter and an arc a radius.
+  // default, gives a circle and a slot's end arc (the slot's width,
+  // mitcad#5479) a diameter and any other arc a radius.
   auto* circleDimension = new QComboBox;
   circleDimension->setObjectName(QStringLiteral("sketchCircleDimension"));
-  circleDimension->addItem(tr("Auto: diameter for circles, radius for arcs"),
+  circleDimension->addItem(tr("Auto: diameter for circles and slot ends, radius for arcs"),
                            sketch::circleDimensionId(sketch::CircleDimension::Auto));
   circleDimension->addItem(tr("Radius"), sketch::circleDimensionId(sketch::CircleDimension::Radius));
   circleDimension->addItem(tr("Diameter"), sketch::circleDimensionId(sketch::CircleDimension::Diameter));
@@ -3440,6 +3543,29 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(hintPauseKey, &QComboBox::currentIndexChanged, host, saving(applyHintPauseKey));
   } else {
     connect(dialog.get(), &QDialog::accepted, hintPauseKey, applyHintPauseKey);
+  }
+  // Snap to alignment guides (mitcad#5755, GitHub mitcad/Mitcad#1808), on
+  // by default: off, Point alignment's guides are shown but do not move
+  // the cursor, show no snap marker and add no constraint
+  // (SketchController reads it at each move). No mnemonic: its letters are
+  // taken on this page.
+  auto* guideSnap = new QCheckBox(tr("Snap to alignment guides"));
+  guideSnap->setObjectName(QStringLiteral("sketchSnapToAlignmentGuides"));
+  guideSnap->setChecked(sketch::snapToAlignmentGuides());
+  guideSnap->setToolTip(tr("Point alignment's guides move the cursor and add constraints; off, they are only shown"));
+  control(sketchForm, guideSnap);
+  const auto applyGuideSnap = [guideSnap] {
+    const bool on = guideSnap->isChecked();
+    if (on == sketch::snapToAlignmentGuides()) {
+      return;
+    }
+    sketch::saveSnapToAlignmentGuides(on);
+    qDebug().noquote() << QStringLiteral("Preferences: snap to alignment guides %1").arg(onOff(on));
+  };
+  if (window != nullptr) {
+    connect(guideSnap, &QCheckBox::toggled, host, saving(applyGuideSnap));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, guideSnap, applyGuideSnap);
   }
   // Custom style for fully constrained curves (mitcad#3201, GitHub
   // mitcad/Mitcad#746), off by default: on, fully constrained curves are
@@ -3986,6 +4112,32 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(linkedRowEdit, &QCheckBox::toggled, host, saving(applyLinkedRowEdit));
   } else {
     connect(dialog.get(), &QDialog::accepted, linkedRowEdit, applyLinkedRowEdit);
+  }
+  // Joints and motion links named after their type (mitcad#5485, GitHub
+  // mitcad/Mitcad#1751, commands/JointNaming.hpp): off by default; each
+  // second check box only while its first is on. Two by two in two rows
+  // (Preferences fits a 1366 x 768 screen). Saved when the dialog is
+  // accepted, at once in the Settings window; the next Joint or Motion
+  // Link command reads them.
+  const KindNamingChecks kindNaming = kindNamingChecks();
+  control(assemblyForm, kindNaming.box);
+  const auto applyKindNaming = [kindNaming] {
+    if (!applyKindNamingChecks(kindNaming)) {
+      return;
+    }
+    const auto onOff = [](const QCheckBox* box) { return box->isChecked() ? QStringLiteral("on") : QStringLiteral("off"); };
+    qDebug().noquote() << QStringLiteral("Preferences: joints named after their type %1, renamed %2; motion links %3, "
+                                         "renamed %4")
+                              .arg(onOff(kindNaming.jointsByType), onOff(kindNaming.jointsFollow),
+                                   onOff(kindNaming.linksByType), onOff(kindNaming.linksFollow));
+  };
+  if (window != nullptr) {
+    for (QCheckBox* box :
+         {kindNaming.jointsByType, kindNaming.jointsFollow, kindNaming.linksByType, kindNaming.linksFollow}) {
+      connect(box, &QCheckBox::toggled, host, saving(applyKindNaming));
+    }
+  } else {
+    connect(dialog.get(), &QDialog::accepted, kindNaming.box, applyKindNaming);
   }
   // The folders the Missing Files dialog of an .iam import searched
   // (mitcad#2658), which the next imports search first: listed, the one
@@ -4986,18 +5138,18 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     // Preferences nor sets its minimum width (mitcad#690).
     renderDevice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     renderDevice->setMinimumContentsLength(32);
-    renderDevice->addItem(tr("Automatic (the best GPU, else the CPU)"), QStringLiteral("auto"));
-    QString error;
-    const render::WorkerChoice worker = render::RenderClient::workerChoice();
-    QList<render::RenderDevice> devices = render::renderDevices(worker.path, error);
-    if (devices.isEmpty() && worker.picked) {
-      // A picked worker that does not list its devices (mitcad#1332): the
-      // shipped one's, which renders instead.
-      qWarning().noquote() << QStringLiteral("Render devices of %1 not listed: %2").arg(worker.path, error);
-      devices = render::renderDevices(render::shippedWorkerExecutable(), error);
-    }
+    // The worker's devices, or the shipped one's when a picked worker does
+    // not list them (mitcad#1332).
+    const render::RenderDeviceList listed = render::RenderClient::deviceList();
+    const QList<render::RenderDevice>& devices = listed.devices;
+    // Automatic names the device it renders on among the listed ones
+    // (mitcad#5527, chooseDevice's order); a long name is cut by the list's
+    // size policy above.
+    const QString automatic = listed.automaticText();
+    renderDevice->addItem(automatic.isEmpty() ? tr("Automatic (the best GPU, else the CPU)") : automatic,
+                          QStringLiteral("auto"));
     for (const render::RenderDevice& device : devices) {
-      renderDevice->addItem(device.type == QLatin1String("CPU") ? tr("CPU: %1").arg(device.label()) : device.label(),
+      renderDevice->addItem(device.choiceText(),
                             device.type == QLatin1String("CPU") ? QStringLiteral("cpu") : device.id);
       renderDevice->setItemData(renderDevice->count() - 1,
                                 device.denoiserAvailable ? tr("Supports rendering and denoising on this device")
@@ -5006,7 +5158,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     }
     if (devices.isEmpty()) {
       renderDevice->addItem(tr("CPU"), QStringLiteral("cpu"));
-      qWarning().noquote() << QStringLiteral("Render devices not listed: %1").arg(error);
+      qWarning().noquote() << QStringLiteral("Render devices not listed: %1").arg(listed.error);
     }
     const QString chosen = render::renderDeviceChoice();
     if (renderDevice->findData(chosen) < 0) {
@@ -5015,14 +5167,28 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       renderDevice->addItem(tr("Not found: %1").arg(chosen), chosen);
     }
     renderDevice->setCurrentIndex(renderDevice->findData(chosen));
-    renderDevice->setToolTip(tr("Where the rendered view and Render Image render; the CPU takes over when a "
-                                "GPU fails"));
+    // No GPU listed (mitcad#5527): why, in the list's tooltip and in a note
+    // under it, as the other notes of Preferences are (word-wrapped, so
+    // that it never widens the page); none while a GPU is listed.
+    const QString noGpu = listed.noGpuReason();
+    renderDevice->setToolTip(noGpu.isEmpty() ? tr("Where the rendered view and Render Image render; the CPU takes "
+                                                  "over when a GPU fails")
+                                             : noGpu);
     display->addRow(tr("Render device:"), renderDevice);
+    if (!noGpu.isEmpty()) {
+      auto* renderDeviceNote = new QLabel(listed.noGpuNote());
+      renderDeviceNote->setObjectName(QStringLiteral("renderDeviceNote"));
+      renderDeviceNote->setWordWrap(true);
+      renderDeviceNote->setEnabled(false); // the quiet colour of a hint
+      display->addRow(QString(), renderDeviceNote);
+    }
     QStringList labels;
     for (int i = 0; i < renderDevice->count(); ++i) {
       labels << renderDevice->itemData(i).toString();
     }
     qDebug().noquote() << QStringLiteral("Preferences: render devices %1").arg(labels.join(QStringLiteral(", ")));
+    qDebug().noquote() << QStringLiteral("Preferences: render device automatic item \"%1\"; note \"%2\"")
+                              .arg(renderDevice->itemText(0), noGpu.isEmpty() ? QString() : listed.noGpuNote());
   }
   // The render worker (mitcad#1332): the shipped mitcad-render, or one the
   // user built for this machine, such as an OptiX worker (docs/rendering.md
@@ -6132,16 +6298,55 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   cornerDotSizeRow->addSpacing(12);
   cornerDotSizeRow->addWidget(cornerDotSizeLabel);
   cornerDotSizeRow->addWidget(cornerDotSize);
+  // The established drafting rule for clicks in 2D drafting (mitcad#4739,
+  // drawings/DraftSelection.hpp), off by default: MitCad's rule, as in the
+  // 3D view. Beside the corner dots, the other drawings' row; saved when
+  // the dialog is accepted, at once in the Settings window; read at each
+  // click, so every drawing follows at once. No mnemonic: the page has no
+  // letters free.
+  auto* classicSelection = new QCheckBox(tr("Classic drafting selection"));
+  classicSelection->setObjectName(QStringLiteral("classicDraftSelection"));
+  classicSelection->setChecked(drawings::classicDraftSelection());
+  classicSelection->setToolTip(
+      tr("In 2D drafting a click adds to the selection, Shift+click removes, Esc clears"));
+  cornerDotSizeRow->addSpacing(12);
+  cornerDotSizeRow->addWidget(classicSelection);
   cornerDotSizeRow->addStretch(1);
   if (window != nullptr) {
     // macOS sizes a check box a few pixels short of its text (as control()).
-    for (QCheckBox* box : {navigationBar, highContrastPointer, sketchPenPointer, sketchPrecisionCross, cornerDots}) {
+    for (QCheckBox* box :
+         {navigationBar, highContrastPointer, sketchPenPointer, sketchPrecisionCross, cornerDots, classicSelection}) {
       box->ensurePolished();
       box->setMinimumWidth(box->sizeHint().width() + 8);
     }
   }
   control(display, cornerDotsRow);
   control(display, cornerDotSizeRow);
+  // Extrude's Start, Direction, Extent and Extent 2 as drop-downs of their
+  // names instead of icon buttons (mitcad#5705, GitHub mitcad/Mitcad#1787;
+  // framework/Command.hpp choiceDropDownsPreferred): off by default. A row
+  // of its own under the pointer's checks, beside which it would make the
+  // pane wider than a 1366 x 768 screen. Saved when the dialog is accepted,
+  // at once in the Settings window; the next Extrude panel opened, for a
+  // new extrusion or an edit, follows it. No mnemonic: none is free on
+  // Display (mitcad#3068).
+  auto* extrudeDropDowns = new QCheckBox(tr("Use drop-down lists for Extrude options"));
+  extrudeDropDowns->setObjectName(QStringLiteral("extrudeDropDowns"));
+  extrudeDropDowns->setChecked(choiceDropDownsPreferred());
+  extrudeDropDowns->setToolTip(
+      tr("Extrude's Start, Direction and Extent show their options' names in lists instead of icon buttons"));
+  control(display, extrudeDropDowns);
+  const auto applyExtrudeDropDowns = [extrudeDropDowns] {
+    const bool on = extrudeDropDowns->isChecked();
+    if (saveChoiceDropDownsPreferred(on)) {
+      qDebug().noquote() << QStringLiteral("Preferences: Extrude drop-down lists %1").arg(onOff(on));
+    }
+  };
+  if (window != nullptr) {
+    connect(extrudeDropDowns, &QCheckBox::toggled, host, saving(applyExtrudeDropDowns));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, extrudeDropDowns, applyExtrudeDropDowns);
+  }
   connect(cornerDots, &QCheckBox::toggled, cornerDotSize, &QWidget::setEnabled);
   const auto applyCornerDots = [cornerDots, cornerDotSize] {
     drawings::CornerDots chosen;
@@ -6158,6 +6363,127 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(cornerDotSize, &QComboBox::currentIndexChanged, host, saving(applyCornerDots));
   } else {
     connect(dialog.get(), &QDialog::accepted, cornerDots, applyCornerDots);
+  }
+  const auto applyClassicSelection = [classicSelection] {
+    const bool on = classicSelection->isChecked();
+    if (drawings::saveClassicDraftSelection(on)) {
+      qDebug().noquote() << QStringLiteral("Preferences: classic drafting selection %1").arg(onOff(on));
+    }
+  };
+  if (window != nullptr) {
+    connect(classicSelection, &QCheckBox::toggled, host, saving(applyClassicSelection));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, classicSelection, applyClassicSelection);
+  }
+  // The backgrounds of 2D drafting (mitcad#5227, drawings/DraftBackground.hpp):
+  // Model space background, Sheet paper and Around the sheet, each a choice
+  // of its default (Follow the theme; White for the paper) or Custom with
+  // its color button beside it, enabled only for Custom, as View
+  // background's Custom Background and its colors are. Three rows under
+  // Classic drafting selection's, the drawings' other row (the page
+  // scrolls). Saved when the dialog is accepted, at once in the Settings
+  // window; every open drawing paints its drafting areas again
+  // (DraftBackgroundsNotifier). No mnemonics: the page has no letters free.
+  struct DraftBackgroundRow {
+    QComboBox* choice = nullptr;
+    QPushButton* button = nullptr;
+    std::shared_ptr<QColor> color;
+  };
+  const drawings::DraftBackgrounds keptDraftBackgrounds = drawings::savedDraftBackgrounds();
+  const QColor themeDraftBackground = drawings::draftThemeBackground(host->palette());
+  const auto draftBackgroundRow = [display](const QString& name, const QString& label, const QString& otherwise,
+                                            const QString& tip, const QString& buttonTip,
+                                            const std::optional<QColor>& saved, const QColor& shown) {
+    DraftBackgroundRow row;
+    row.choice = new QComboBox;
+    row.choice->setObjectName(name);
+    row.choice->addItem(otherwise, QStringLiteral("default"));
+    row.choice->addItem(tr("Custom"), QStringLiteral("custom"));
+    row.choice->setCurrentIndex(saved ? 1 : 0);
+    row.choice->setToolTip(tip);
+    row.color = std::make_shared<QColor>(QColor(saved.value_or(shown).rgb()));
+    row.button = new QPushButton;
+    row.button->setObjectName(name + QStringLiteral("Color"));
+    row.button->setAutoDefault(false); // Return takes the dialog's OK, not the color dialog
+    row.button->setToolTip(buttonTip);
+    row.button->setIcon(swatchIcon(*row.color));
+    row.button->setText(row.color->name());
+    row.button->setEnabled(saved.has_value());
+    auto* layout = new QHBoxLayout;
+    layout->addWidget(row.choice);
+    layout->addWidget(row.button);
+    layout->addStretch(1);
+    auto* rowLabel = new QLabel(label);
+    rowLabel->setBuddy(row.choice);
+    display->addRow(rowLabel, layout);
+    return row;
+  };
+  const DraftBackgroundRow modelBackground = draftBackgroundRow(
+      QStringLiteral("draftModelBackground"), tr("Model space background:"), tr("Follow the theme"),
+      tr("What the Model tab's drawing area is drawn on: the theme's background or a color of your own"),
+      tr("The color of the Model tab's drawing area"), keptDraftBackgrounds.model, themeDraftBackground);
+  const DraftBackgroundRow paperBackground = draftBackgroundRow(
+      QStringLiteral("draftPaper"), tr("Sheet paper:"), tr("White"),
+      tr("The color of a sheet's paper on the screen; plots are always on white paper"),
+      tr("The color of a sheet's paper on the screen"), keptDraftBackgrounds.paper, QColor(Qt::white));
+  const DraftBackgroundRow workspaceBackground = draftBackgroundRow(
+      QStringLiteral("draftWorkspaceBackground"), tr("Around the sheet:"), tr("Follow the theme"),
+      tr("What a sheet lies on in the Drawing workspace: the theme's background or a color of your own"),
+      tr("The color around a sheet in the Drawing workspace"), keptDraftBackgrounds.workspace,
+      themeDraftBackground);
+  const auto applyDraftBackgrounds = [modelBackground, paperBackground, workspaceBackground] {
+    const auto chosen = [](const DraftBackgroundRow& row) -> std::optional<QColor> {
+      if (row.choice->currentData().toString() == QLatin1String("custom")) {
+        return QColor(row.color->rgb());
+      }
+      return std::nullopt;
+    };
+    drawings::DraftBackgrounds backgrounds;
+    backgrounds.model = chosen(modelBackground);
+    backgrounds.paper = chosen(paperBackground);
+    backgrounds.workspace = chosen(workspaceBackground);
+    if (drawings::saveDraftBackgrounds(backgrounds)) {
+      // "Preferences: drafting backgrounds model #202020, paper white,
+      // workspace theme".
+      qDebug().noquote() << QStringLiteral("Preferences: drafting backgrounds %1").arg(backgrounds.describe());
+    }
+  };
+  const std::pair<DraftBackgroundRow, QString> draftBackgroundRows[] = {
+      {modelBackground, tr("Model Space Background")},
+      {paperBackground, tr("Sheet Paper")},
+      {workspaceBackground, tr("Around the Sheet")}};
+  for (const auto& entry : draftBackgroundRows) {
+    // Copies for the lambdas (a structured binding cannot be captured in
+    // C++17).
+    const DraftBackgroundRow shown = entry.first;
+    const QString title = entry.second;
+    connect(shown.choice, &QComboBox::currentIndexChanged, host,
+            [shown, applyDraftBackgrounds, saved, live = window != nullptr] {
+              shown.button->setEnabled(shown.choice->currentData().toString() == QLatin1String("custom"));
+              if (live) {
+                applyDraftBackgrounds();
+                saved();
+              }
+            });
+    connect(shown.button, &QPushButton::clicked, host,
+            [host, shown, title, applyDraftBackgrounds, saved, live = window != nullptr] {
+              const QColor picked = dialogColor(*shown.color, host, title);
+              if (!picked.isValid()) {
+                return;
+              }
+              *shown.color = QColor(picked.rgb()); // opaque
+              shown.button->setIcon(swatchIcon(*shown.color));
+              shown.button->setText(shown.color->name());
+              qDebug().noquote() << QStringLiteral("Preferences drafting background color chosen: %1 %2")
+                                        .arg(shown.choice->objectName(), shown.color->name());
+              if (live) {
+                applyDraftBackgrounds();
+                saved();
+              }
+            });
+  }
+  if (window == nullptr) {
+    connect(dialog.get(), &QDialog::accepted, modelBackground.choice, applyDraftBackgrounds);
   }
   // Warnings at cursor (mitcad#4510, GitHub mitcad/Mitcad#1576,
   // framework/PointerNotice.hpp): off by default; on, a warning or an

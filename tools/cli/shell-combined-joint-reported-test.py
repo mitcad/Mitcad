@@ -1,0 +1,336 @@
+# SPDX-License-Identifier: MIT
+"""Shell of a reporter's combined body (mitcad#5367, MitCad Cloud feedback
+#2038; the designs are never committed), with the real kernel.
+
+The designs are the reporter's `.mitcad` files in `cloud-2038/` under
+MITCAD_MITCAD_REPORTED, found by their content ids, one part each:
+
+- `v4` (304b9caa) and `v4b` (9b3718c7): a plate 2 thick (a rounded
+  rectangle 64 x 26, corners 4) lofted from its top face to a circle of
+  radius 19.05 at z = 20, Tangent Edges merged, a ball of that radius moved
+  onto the loft's circle and a moved cylinder with a tube end joined on;
+- `v5` (0274fbc8): the same plate and loft, a half ball and a cylinder
+  joined and moved onto it, a tube end extruded from the cylinder's end;
+- `v6` (edc5c150): the same plate and loft, a cylinder 20 long on the
+  loft's circle, and a half ball with a tube 20 long, turned 45 degrees about
+  y and z and moved 40 up, joined on.
+
+Each is one body, F30.b0 (the plate's feature). The report's Shell removes
+the tube's round end and the plate's bottom: the plate's bottom is the face
+named `F30:start(...)`, the round end the planar face of the area of a
+circle of radius 19.05 farthest from it.
+
+Each part shells the body Inside 1 and 2 mm with the two faces removed,
+Rounded and Sharp, Tangent Chain on. A shell that builds is previewed and
+committed: one valid solid, its volume between half and 1.3 times the kept
+faces' area times the wall, and both openings clear (the faces left in each
+removed face's plane hold less than half its area: the wall's end only).
+A shell that does not build must say so in words (no names, ids or
+coordinates in the message) with the faces that stop it placed on the body
+(mitcad#5367 Wanted 4). In v5 and v6 the ball stands a fraction of a
+millimetre off the circle it is joined to, so the joined body keeps
+crescent-shaped slivers of that circle's flat face, narrower than the wall
+beside the ball: their offsets vanish in the wall, and the message paints
+them. In v4 the Rounded wall 2 mm must build (MUST_BUILD: with port patch
+5367 the kernel's offset of that body closes up); at 1 mm the kernel builds
+the wall with one edge broken where the walls of the ball and the loft meet,
+and the message paints those faces. Each case prints whether it built. v4,
+v5 and v6 are registered as ctests (ctests/shell-combined-joint-reported.cmake
+says why not v4b); v4's Rounded 1 mm and v4b's Rounded and Sharp 1 mm also
+run alone as timed probes (--timed, below).
+
+`--timed <wall> --dump <folder> [--budget <seconds>] [--sharp]` previews
+that one case (Rounded, or Sharp with --sharp) with the shell's trace and
+its shapes dumped (MITCAD_SHELL_DUMP), cut after the budget, and prints each
+step's time and the shapes written: for a design whose whole test runs past
+the time limit, or a case whose kernel input the OCCT lab needs. It never
+fails on the shell's outcome or time.
+
+The shell's trace (MITCAD_SHELL_TRACE) and the error's detail are printed
+only with `--probe` or MITCAD_SHELL_REPORTED_TRACE=1 (a probe run); `--probe`
+also never fails.
+
+Skipped when the folder or the design is not there.
+
+  python3 shell-combined-joint-reported-test.py --cli <mitcad-cli> --work <folder> --part v4|v4b|v5|v6 [--probe]
+      [--timed <wall> --dump <folder> [--budget <seconds>] [--sharp]]
+"""
+
+import argparse
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+
+from reported_designs import check, find_design, run
+
+FOLDER = "cloud-2038"
+DESIGNS = {"v4": "304b9caa", "v4b": "9b3718c7", "v5": "0274fbc8", "v6": "edc5c150"}
+SKIP = "shell combined joint reported: skipped"
+TRACE_VARIABLE = "MITCAD_SHELL_REPORTED_TRACE"
+
+BODY = "F30.b0"
+NEW = "F900"  # the shell's uid (the designs' own end below F120)
+TUBE_RADIUS = 19.05
+PLATE = "F30:start("
+SAME_AREA = 1e-3  # relative
+PLANE = 1e-4  # mm: a face in a removed face's plane
+WALL_BAND = (0.5, 1.3)  # the wall's volume over the kept area times the wall
+
+CASES = [
+    # (wall, Rounded, Tangent Chain)
+    (1.0, True, True),
+    (2.0, True, True),
+    (1.0, False, True),
+    (2.0, False, True),
+]
+
+# The cases each part must build (a refusal fails them): v4's Rounded 2 mm
+# wall since port patch 5367 (the tube round the plate's side and the
+# loft's offset held different copies of their edge, then an apex and a
+# continuity code without a root threw; in the bundle check with the patch
+# the wall is one valid solid, 0.949 times the kept area times the wall).
+# Its Rounded 1 mm is built by the kernel with one edge broken where the
+# walls of the ball and the loft meet: refused, those faces painted (its
+# kernel input is dumped by the timed probe for the OCCT lab).
+MUST_BUILD = {"v4": {(2.0, True, True)}}
+
+
+def label(wall, rounded, chain):
+    return f"{'Rounded' if rounded else 'Sharp'} {wall:g} mm, Tangent Chain {'on' if chain else 'off'}"
+
+
+def slug(wall, rounded, chain):
+    return f"{'rounded' if rounded else 'sharp'}-{wall:g}-{'chain' if chain else 'alone'}"
+
+
+def faces_of(cli, work, design, case, steps=()):
+    _, faces = run(cli, work, case, design, list(steps), query={"query": "faces", "body": BODY, "geometry": True})
+    check(isinstance(faces, list) and faces, f"{case}: the faces query answered {str(faces)[:400]}")
+    return faces
+
+
+def centre(face):
+    box = face.get("bbox") or {}
+    return [0.5 * (box["min"][i] + box["max"][i]) for i in range(3)] if box else [0.0, 0.0, 0.0]
+
+
+def removed_faces(faces):
+    """The plate's bottom and the tube's round end (see the top)."""
+    bottoms = [f for f in faces if any(n.startswith(PLATE) for n in f.get("names") or [])]
+    check(len(bottoms) == 1, f"{len(bottoms)} faces named {PLATE}...), not 1: "
+                             f"{[f.get('names') for f in bottoms]}")
+    bottom = bottoms[0]
+    disk = math.pi * TUBE_RADIUS * TUBE_RADIUS
+    ends = [f for f in faces if f.get("surface") == "plane" and f is not bottom and f.get("names")
+            and abs(f.get("area", 0.0) - disk) <= SAME_AREA * disk]
+    check(ends, f"no planar face of {disk:.3f} mm2 (a circle of radius {TUBE_RADIUS}): "
+                f"{[(f.get('surface'), round(f.get('area', 0.0), 3)) for f in faces]}")
+    end = max(ends, key=lambda f: math.dist(centre(f), centre(bottom)))
+    return bottom, end
+
+
+def same_plane(a, b):
+    na, nb = a.get("normal"), b.get("normal")
+    if not na or not nb or not a.get("origin") or not b.get("origin"):
+        return False
+    if sum(na[i] * nb[i] for i in range(3)) < 1.0 - 1e-9:
+        return False
+    return abs(sum((a["origin"][i] - b["origin"][i]) * na[i] for i in range(3))) <= PLANE
+
+
+def shell(wall, rounded, chain, opened):
+    return {"type": "shell", "body": BODY, "faces": [f["names"][0] for f in opened], "inside": wall,
+            "tangent_chain": chain, "rounded": rounded}
+
+
+def error_notice(preview):
+    """A preview's refusal (mitcad#4915: an error among its notices)."""
+    return preview.get("error_notice") or next(
+        (n for n in preview.get("notices") or [] if n.get("level") == "error"), {})
+
+
+def trace(cli, work, design, case, definition):
+    """The shell's trace of `definition` previewed, printed (a probe run's
+    output only, see the top)."""
+    env = dict(os.environ, MITCAD_SHELL_TRACE="1")
+    asked = os.path.join(work, f"trace-{case}.json")
+    answer = os.path.join(work, f"trace-{case}-answer.json")
+    script = os.path.join(work, "trace-script.json")
+    with open(script, "w", encoding="utf-8") as f:
+        json.dump([], f)
+    with open(asked, "w", encoding="utf-8") as f:
+        json.dump({"cmd": "add_feature", "def": definition}, f)
+    done = subprocess.run([cli, "run", script, "--open", design, "--preview", asked, answer],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    lines = [line for line in (done.stdout + done.stderr).splitlines() if line.startswith("shell trace: ")]
+    print(f"   {case}: the shell's trace ({len(lines)} lines, exit {done.returncode})")
+    for line in lines[:400]:
+        print(f"   {line[:500]}")
+    if len(lines) > 400:
+        print(f"   ... {len(lines) - 400} more lines")
+
+
+def built(cli, work, design, case, definition, kept_area, wall, opened):
+    """The committed shell's checks (see the top); a list of what failed."""
+    steps = [{"cmd": "add_feature", "uid": NEW, "def": definition}]
+    _, answers = run(cli, work, case, design, steps,
+                     query=[{"query": "feature", "uid": NEW},
+                            {"query": "check_geometry", "bodies": [BODY], "intersections": False},
+                            {"query": "bodies", "volumes": True},
+                            {"query": "faces", "body": BODY, "geometry": True}])
+    feature, checked, bodies, faces = answers
+    failed = []
+    if not isinstance(feature, dict) or feature.get("status") != "ok":
+        failed.append(f"the committed shell's status: {json.dumps(feature)[:600]}")
+        return failed
+    results = (checked.get("bodies") or []) if isinstance(checked, dict) else []
+    if not results or results[0].get("kind") != "solid" or not results[0].get("valid"):
+        failed.append(f"not one valid solid: {json.dumps(checked)[:600]}")
+    volume = next((b.get("volume") for b in bodies or [] if b.get("uid") == BODY), None)
+    if volume is None:
+        failed.append("no volume of the body")
+    else:
+        ratio = volume / (kept_area * wall)
+        print(f"   {case}: volume {volume:.3f}, {ratio:.3f} times the kept area times the wall")
+        if not WALL_BAND[0] <= ratio <= WALL_BAND[1]:
+            failed.append(f"the wall's volume {volume:.3f} is {ratio:.3f} times the kept area times the wall")
+    for face in opened:
+        left = sum(f.get("area", 0.0) for f in faces or [] if f.get("surface") == "plane" and same_plane(f, face))
+        if left >= 0.5 * face["area"]:
+            failed.append(f"the opening of {face['names'][0]} is closed: {left:.3f} of its {face['area']:.3f} mm2 "
+                          f"left in its plane")
+    return failed
+
+
+def timed_probe(cli, work, design, opened, wall, rounded, dump, budget):
+    """One case previewed with the shell's trace and its shapes dumped into
+    `dump` (MITCAD_SHELL_DUMP: the kernel's input first, so it is there even
+    when the shell runs long), cut after `budget` seconds: prints each step's
+    time from the trace and the shapes written. For a design whose whole
+    test runs past the time limit (v4b), so that a bundle check records where
+    the time goes and the body for the OCCT lab; also for a case whose
+    kernel input and result the lab needs (v4's Rounded 1 mm). Never fails
+    on the shell's outcome or time."""
+    os.makedirs(dump, exist_ok=True)
+    case = slug(wall, rounded, True)
+    definition = shell(wall, rounded, True, opened)
+    env = dict(os.environ, MITCAD_SHELL_TRACE="1", MITCAD_SHELL_DUMP=dump)
+    asked = os.path.join(work, f"timed-{case}.json")
+    answer = os.path.join(work, f"timed-{case}-answer.json")
+    script = os.path.join(work, "timed-script.json")
+    with open(script, "w", encoding="utf-8") as f:
+        json.dump([], f)
+    with open(asked, "w", encoding="utf-8") as f:
+        json.dump({"cmd": "add_feature", "def": definition}, f)
+    command = [cli, "run", script, "--open", design, "--preview", asked, answer]
+    output = ""
+    cut = False
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              env=env, timeout=budget)
+        output = done.stdout + done.stderr
+        print(f"   {case}: the preview ended (exit {done.returncode})")
+    except subprocess.TimeoutExpired as expired:
+        cut = True
+        for part in (expired.stdout, expired.stderr):
+            if part:
+                output += part.decode("utf-8", "replace") if isinstance(part, bytes) else part
+        print(f"   {case}: the preview was cut after {budget} s")
+    lines = [line for line in output.splitlines() if line.startswith("shell trace: ")]
+    steps = [line for line in lines if "step " in line or "wrote " in line]
+    print(f"   {case}: {len(lines)} trace lines; the steps and shapes written:")
+    for line in steps[:200]:
+        print(f"   {line[:400]}")
+    if not cut and os.path.exists(answer):
+        with open(answer, encoding="utf-8") as f:
+            preview = json.load(f)
+        notice = error_notice(preview) if isinstance(preview, dict) else {}
+        print(f"   {case}: status {preview.get('status') if isinstance(preview, dict) else '?'}; "
+              f"{(notice.get('message') or '')[:400]}")
+    written = sorted(name for name in os.listdir(dump) if name.endswith(".brep"))
+    print(f"ok   {case}: timed probe done, {len(written)} shapes in {dump}: {written[:20]}")
+
+
+def main():
+    # (Each line as it comes: a run cut by its time limit still shows how
+    # far it got.)
+    sys.stdout.reconfigure(line_buffering=True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cli", required=True)
+    parser.add_argument("--work", required=True)
+    parser.add_argument("--part", required=True, choices=sorted(DESIGNS))
+    parser.add_argument("--probe", action="store_true")
+    # (mitcad#5367) One case alone, timed, with its shapes dumped
+    # (timed_probe): --timed <wall> --dump <folder> --budget <seconds>,
+    # Rounded, or Sharp with --sharp.
+    parser.add_argument("--timed", type=float)
+    parser.add_argument("--dump")
+    parser.add_argument("--budget", type=int, default=900)
+    parser.add_argument("--sharp", action="store_true")
+    args = parser.parse_args()
+    tracing = args.probe or os.environ.get(TRACE_VARIABLE) == "1"
+    work = os.path.join(args.work, args.part)
+    design = find_design(work, FOLDER, SKIP, ids=(DESIGNS[args.part],))
+    if design is None:
+        return
+
+    before = faces_of(args.cli, work, design, "opened")
+    opened = removed_faces(before)
+    total = sum(f.get("area", 0.0) for f in before)
+    kept_area = total - sum(f["area"] for f in opened)
+    print(f"ok   opened {args.part}: {len(before)} faces, kept area {kept_area:.3f} mm2; removed "
+          f"{opened[0]['names'][0]} ({opened[0]['area']:.3f} mm2) and {opened[1]['names'][0]} "
+          f"({opened[1]['area']:.3f} mm2)")
+    if args.timed is not None:
+        check(args.dump, "--timed needs --dump")
+        timed_probe(args.cli, work, design, opened, args.timed, not args.sharp, args.dump, args.budget)
+        return
+
+    failures = []
+    outcomes = []
+    for wall, rounded, chain in CASES:
+        case = slug(wall, rounded, chain)
+        what = label(wall, rounded, chain)
+        definition = shell(wall, rounded, chain, opened)
+        preview, _ = run(args.cli, work, f"{case}-preview", design, [],
+                         preview={"cmd": "add_feature", "def": definition})
+        ok = isinstance(preview, dict) and preview.get("status") == "ok"
+        if ok:
+            failed = built(args.cli, work, design, case, definition, kept_area, wall, opened)
+            if failed:
+                failures.append(f"{what}: " + "; ".join(failed))
+            else:
+                print(f"ok   {what}: built, one valid solid, both openings clear")
+                outcomes.append(f"{what}: built")
+            if tracing:
+                trace(args.cli, work, design, case, definition)
+            continue
+        notice = error_notice(preview) if isinstance(preview, dict) else {}
+        message = notice.get("message") or ""
+        places = [p for p in notice.get("places") or [] if p.get("kind") in ("edge", "face")]
+        print(f"   {what}: refused: {message or json.dumps(preview)[:600]}")
+        print(f"   {what}: placed on {len(places)} edges and faces")
+        if tracing:
+            print(f"   {what}: the places: {[p.get('name') or p.get('face') or p.get('edge') for p in places][:20]}")
+            print(f"   {what}: the error's detail: {str(notice.get('detail') or '')[:1200]}")
+            trace(args.cli, work, design, case, definition)
+        if (wall, rounded, chain) in MUST_BUILD.get(args.part, set()):
+            failures.append(f"{what}: refused, but it must build (port patch 5367): {message[:600]}")
+        elif not message or re.search(r"E\{|F\d+:|\d+\.\d{3}", message) or not places:
+            failures.append(f"{what}: refused without words or places: {message or json.dumps(notice)[:800]}")
+        else:
+            print(f"ok   {what}: not built; refused in words, placed on {len(places)} edges and faces")
+            outcomes.append(f"{what}: refused, {len(places)} places")
+    if args.probe:
+        for failure in failures:
+            print(f"probe: {failure}")
+        return
+    check(not failures, f"{args.part}: " + "\n".join(failures))
+    print(f"ok   the reported Shell of {args.part}: " + "; ".join(outcomes))
+
+
+if __name__ == "__main__":
+    main()

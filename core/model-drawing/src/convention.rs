@@ -2074,6 +2074,12 @@ pub struct ThreadInput {
     /// edges' `source`). Only its lines are left out and replaced; every
     /// other body's stay as the kernel drew them. None: any line.
     pub source: Option<usize>,
+    /// A taper pipe thread known to start at `start` (the `threads`
+    /// query's `taper_from_end`, mitcad#5546): the convention starts it
+    /// there unless the radii of its cut cone show the other way, and
+    /// does not take the end a face ends instead. False: where it starts
+    /// is taken from the view's lines.
+    pub start_known: bool,
 }
 
 impl ThreadInput {
@@ -2760,8 +2766,9 @@ fn across(
     }
     // A taper pipe thread starts at its narrow end when external, at its
     // wide end when internal: which end that is, from what was left out
-    // (its crests are widest at the wide end), else the one a face ends
-    // (the free end), else the axis' start.
+    // (its crests are widest at the wide end), else the axis' start when
+    // the model says it starts there (mitcad#5546), else the one a face
+    // ends (the free end), else the axis' start.
     let starts_at_0 = {
         let widest_near = |from: f64, to: f64| {
             radii
@@ -2776,6 +2783,8 @@ fn across(
         );
         if change > 0.0 && r0.is_finite() && r1.is_finite() && (r0 - r1).abs() > 0.6 * change {
             (r0 > r1) == thread.internal
+        } else if thread.start_known {
+            true
         } else if ended[0] != ended[1] {
             ended[0]
         } else {

@@ -205,3 +205,45 @@ mod table_header_5247_tests;
 // A drawing table whose title is cleared draws none and keeps its grid
 // where it was; `null` brings its own title back (mitcad#5427).
 mod table_title_5427_tests;
+
+// model_render as a model job: the same picture with the job's monitor, a
+// cancelled job stopping before any body (mitcad#5519).
+mod render_job_5519_tests;
+// Bold, Italic and Underline on texts and title block fields, and the
+// reporter's table built with Custom Table (mitcad#5430).
+mod text_style_5430_tests;
+
+// A dimension's end hidden, and a radius seen from the side on the half
+// it is placed on (mitcad#5481).
+mod hide_end_5481_tests;
+
+// A long drawing table split into blocks side by side: Split After Rows,
+// Repeat Header, Split Direction and Split Gap (mitcad#5522).
+mod table_split_5522_tests;
+
+// Drawing tables docked to the frame and the title block (mitcad#5473).
+mod table_dock_5473_tests;
+
+// What is drawn on a sheet snapped to, picked and dimensioned, the
+// dimensions following it (mitcad#5553).
+mod sheet_drawn_5553_tests;
+
+// Tables' formats kept in the sheet template: Save Format to Template,
+// Apply Template Format and new tables starting with the format, carried
+// to another design's drawing (mitcad#5676).
+mod template_table_formats_5676_tests;
+// A sheet's rectangle and styled texts kept in its paper space, and a
+// design saved before the paper space opened with its rectangle tied
+// (mitcad#5618).
+mod sheet_paper_space_5618_tests;
+
+// Form fields of every property type, Automatic decimals that follow the
+// design's Decimals, a Text property's decimals (mitcad#5675).
+mod property_decimals_5675_tests;
+
+// A drawing view of a Display State, drawn without applying it
+// (mitcad#5538).
+mod display_state_view_5538_tests;
+// Notes and balloons on what is drawn on a sheet, and the drags' snaps of
+// annotations of what is drawn (mitcad#5682).
+mod sheet_drawn_5682_tests;

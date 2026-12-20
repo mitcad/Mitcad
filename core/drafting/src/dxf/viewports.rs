@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: MIT
+//! A layout's `VIEWPORT`s as a sheet's model space viewports and back
+//! (mitcad#4748). A sheet's model space viewport is a window of the model
+//! space (the drawing's unit) drawn at a scale (sheet millimetres per
+//! model millimetre) about its place on the sheet; a `VIEWPORT` is its
+//! size and center on the paper with the model's view center and height.
+//! Only a plain viewport is one: seen from above, not turned, of a size;
+//! a turned or 3D one stays as the file has it.
+
+use mitcad_geom2d::geometry::P2;
+
+use super::ViewportOut;
+use crate::command::Ucs;
+use crate::handle::Handle;
+use crate::kinds::Viewport;
+use crate::rect::Rect;
+use crate::tables::Tables;
+use crate::ucs::UcsSet;
+
+/// Whether a paper space's `VIEWPORT` is a model space viewport a sheet
+/// can show: not the paper space's own (id 1), seen from above, not
+/// turned, of a size.
+pub fn plain_viewport(vp: &Viewport) -> bool {
+    let [x, y, z] = vp.view_direction;
+    let up = x == 0.0 && y == 0.0 && z > 0.0;
+    vp.id != 1
+        && up
+        && vp.twist == 0.0
+        && [vp.width, vp.height, vp.view_height]
+            .iter()
+            .all(|v| v.is_finite() && *v > 0.0)
+}
+
+/// A plain viewport's window of the model space (the drawing's unit) and
+/// scale (sheet millimetres per model millimetre); its paper space's
+/// lengths are paper millimetres, `mm_per_unit` the drawing's unit.
+pub fn viewport_window(vp: &Viewport, mm_per_unit: f64) -> Option<(Rect, f64)> {
+    if !plain_viewport(vp) || !(mm_per_unit.is_finite() && mm_per_unit > 0.0) {
+        return None;
+    }
+    let h = vp.view_height;
+    let w = h * vp.width / vp.height;
+    let c = vp.view_center;
+    let window = Rect::new(
+        [c[0] - w / 2.0, c[1] - h / 2.0],
+        [c[0] + w / 2.0, c[1] + h / 2.0],
+    );
+    let scale = vp.height / (h * mm_per_unit);
+    (window.is_finite() && scale.is_finite() && scale > 0.0).then_some((window, scale))
+}
+
+/// A viewport's own UCS (mitcad#4902; DXF 110, 120, 111, 121 and the named
+/// UCS of 345), when it has one other than the world's.
+pub fn viewport_ucs(vp: &Viewport, tables: &Tables) -> Option<UcsSet> {
+    let value = |code: i32| {
+        vp.extra
+            .iter()
+            .find(|g| g.0 == code)
+            .and_then(|g| g.1.trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+    };
+    let origin = [value(110).unwrap_or(0.0), value(120).unwrap_or(0.0)];
+    let x = [value(111).unwrap_or(1.0), value(121).unwrap_or(0.0)];
+    if x[0] == 0.0 && x[1] == 0.0 {
+        return None;
+    }
+    let name = vp
+        .extra
+        .iter()
+        .find(|g| g.0 == 345)
+        .and_then(|g| Handle::parse_hex(&g.1))
+        .and_then(|h| tables.ucss.get(h))
+        .map(|u| u.name.clone())
+        .unwrap_or_default();
+    let set = UcsSet {
+        ucs: Ucs::new(origin, x[1].atan2(x[0])),
+        name,
+    };
+    (set != UcsSet::default()).then_some(set)
+}
+
+impl ViewportOut {
+    /// A sheet's model space viewport as a `VIEWPORT`: its place on the
+    /// sheet (paper millimetres), its window of the model space (the
+    /// drawing's unit) and scale (sheet millimetres per model millimetre),
+    /// `mm_per_unit` the drawing's unit.
+    pub fn of_window(
+        place: P2,
+        window: &Rect,
+        scale: f64,
+        mm_per_unit: f64,
+        frozen_layers: Vec<Handle>,
+        ucs: Option<UcsSet>,
+    ) -> ViewportOut {
+        let paper = scale * mm_per_unit;
+        ViewportOut {
+            center: place,
+            width: window.width() * paper,
+            height: window.height() * paper,
+            view_center: window.center(),
+            view_height: window.height(),
+            frozen_layers,
+            ucs,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn viewport() -> Viewport {
+        Viewport {
+            center: [150.0, 100.0],
+            width: 200.0,
+            height: 100.0,
+            id: 2,
+            status: 2,
+            view_center: [5.0, 2.5],
+            view_height: 2.0,
+            twist: 0.0,
+            view_direction: [0.0, 0.0, 1.0],
+            view_target: [0.0, 0.0, 0.0],
+            flags: 0,
+            frozen_layers: Vec::new(),
+            clip: None,
+            extra: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_viewport_is_a_window_at_a_scale_and_back() {
+        let vp = viewport();
+        // A metre drawing: 2 m high on 100 mm of paper, 1:20.
+        let (window, scale) = viewport_window(&vp, 1000.0).unwrap();
+        assert_eq!(window, Rect::new([3.0, 1.5], [7.0, 3.5]));
+        assert!((scale - 0.05).abs() < 1e-12);
+        let out = ViewportOut::of_window(vp.center, &window, scale, 1000.0, Vec::new(), None);
+        assert!((out.width - 200.0).abs() < 1e-9 && (out.height - 100.0).abs() < 1e-9);
+        assert_eq!(out.view_center, vp.view_center);
+        assert_eq!(out.view_height, vp.view_height);
+        // Turned, seen from aside or the paper space's own: none.
+        let changes: [fn(&mut Viewport); 3] = [
+            |v| v.twist = 0.5,
+            |v| v.view_direction = [1.0, 0.0, 0.0],
+            |v| v.id = 1,
+        ];
+        for change in changes {
+            let mut v = viewport();
+            change(&mut v);
+            assert!(viewport_window(&v, 1.0).is_none());
+        }
+    }
+
+    #[test]
+    fn a_viewport_s_own_ucs_is_read() {
+        let mut vp = viewport();
+        let d = crate::space::Drafting::new();
+        let tables = &d.tables;
+        assert_eq!(viewport_ucs(&vp, tables), None);
+        vp.extra = vec![
+            crate::raw::RawGroup(110, "3".to_string()),
+            crate::raw::RawGroup(120, "4".to_string()),
+            crate::raw::RawGroup(111, "0".to_string()),
+            crate::raw::RawGroup(121, "1".to_string()),
+        ];
+        let set = viewport_ucs(&vp, tables).unwrap();
+        assert_eq!(set.ucs.origin, [3.0, 4.0]);
+        assert!((set.ucs.angle - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
+    }
+}

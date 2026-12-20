@@ -4,7 +4,8 @@
 # builds them into a library of the build tree (every feature and every
 # configuration row computed), `library check` passes, and the designs
 # are opened and configured (tests/gridfinity/bins.json, baseplate.json,
-# drawer.json, case.json), and a 7 x 6 baseplate, open and with holes,
+# drawer.json, case.json; each opened shows its bodies alone, no
+# construction geometry or sketch, mitcad#5614), and a 7 x 6 baseplate, open and with holes,
 # recomputes within a time limit (baseplate-7x6.json,
 # baseplate-7x6-holes.json run with --timings, mitcad#2866); then, in the
 # library's folder, bins linked with their

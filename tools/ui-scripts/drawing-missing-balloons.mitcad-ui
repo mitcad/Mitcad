@@ -3,8 +3,10 @@
 # mitcad/Mitcad#1240) on drawing-missing-balloons.json: the list was placed
 # with its balloons, then the design gained Component3, whose row has none.
 # Run in the layout the wrapper starts (Docked and Floating).
-#   1. The list's context menu: Add Missing Balloons, Hide, Delete and,
-#      after a separator, Copy (mitcad#3651). Add
+#   1. The list's context menu: Save Format to Template, Apply Template
+#      Format (disabled: the sheet's template keeps no format, mitcad#5676),
+#      Add Missing Balloons, Hide, Delete and, after a separator, Copy
+#      (mitcad#3651). Add
 #      Missing Balloons puts one balloon on Component3's row (item 3) in one
 #      undo step; the two balloons there keep their numbers; the status bar
 #      says how many were added.
@@ -41,7 +43,7 @@ sleep 300
 capture-undo-depth start
 mark
 context-menu-logged '^Drawing annotation 1 at ' 'Add Missing Balloons'
-wait-log '^Context menu: Add Missing Balloons [|] Hide [|] Delete [|] Copy$'
+wait-log '^Context menu: Save Format to Template [|] Apply Template Format [(]disabled[)] [|] Add Missing Balloons [|] Hide [|] Delete [|] Copy$'
 wait-log '^Drawing command: .*"add_missing_balloons":true'
 wait-log '^Drawing missing balloons of 1: added 4; unfilled none; said: Added 1 balloon'
 wait-log '^Drawing annotations drawn: 1 = 1 Component1 x2; 2 Component2 x1; 3 Component3 x1 [|] 2 = [12] [|] 3 = [12] [|] 4 = 3$'

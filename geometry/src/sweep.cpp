@@ -888,7 +888,7 @@ std::vector<SweepFace> region_faces(const std::string& feature, const Frame& fra
   return pinched ? merged(faces) : faces;
 }
 
-std::vector<SweepFace> merged(const std::vector<SweepFace>& faces) {
+std::vector<SweepFace> merged(const std::vector<SweepFace>& faces, bool join_edges) {
   if (faces.size() < 2) {
     return faces;
   }
@@ -906,7 +906,7 @@ std::vector<SweepFace> merged(const std::vector<SweepFace>& faces) {
   if (!fuse.IsDone() || fuse.HasErrors()) {
     throw std::runtime_error("the profiles could not be merged");
   }
-  fuse.SimplifyResult();
+  fuse.SimplifyResult(join_edges, true);
   const auto images = [&fuse](const TopoDS_Shape& shape) {
     NCollection_List<TopoDS_Shape> result = fuse.Modified(shape);
     if (result.IsEmpty() && !fuse.IsDeleted(shape)) {

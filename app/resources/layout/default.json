@@ -26,6 +26,7 @@
             "-",
             "solid.box",
             "solid.cylinder",
+            "solid.tube",
             "solid.cone",
             "solid.sphere",
             "solid.torus",
@@ -164,6 +165,7 @@
             "construct.axis_two_planes",
             "construct.axis_two_points",
             "construct.axis_edge",
+            "construct.axis_parallel_point",
             "construct.axis_normal_face",
             "-",
             "construct.point_vertex",
@@ -317,6 +319,7 @@
             "construct.axis_two_planes",
             "construct.axis_two_points",
             "construct.axis_edge",
+            "construct.axis_parallel_point",
             "construct.axis_normal_face",
             "-",
             "construct.point_vertex",
@@ -399,6 +402,7 @@
             "construct.axis_two_planes",
             "construct.axis_two_points",
             "construct.axis_edge",
+            "construct.axis_parallel_point",
             "construct.axis_normal_face",
             "-",
             "construct.point_vertex",
@@ -508,6 +512,7 @@
             "construct.axis_two_planes",
             "construct.axis_two_points",
             "construct.axis_edge",
+            "construct.axis_parallel_point",
             "construct.axis_normal_face",
             "-",
             "construct.point_vertex",
@@ -625,6 +630,7 @@
             {"command": "build.rotate", "button": true},
             {"command": "build.spacing", "button": true},
             {"command": "build.frame", "button": true},
+            "build.line_frame",
             "build.placement"
           ]
         },
@@ -994,6 +1000,7 @@
             {"command": "sketch.fillet", "button": true},
             "sketch.blend_curve",
             "sketch.convert_to_curve",
+            "sketch.simplify_spline",
             "sketch.chamfer",
             {"command": "sketch.trim", "button": true},
             "sketch.extend",
@@ -1097,7 +1104,8 @@
             {"command": "drawing.section_view", "button": true},
             "drawing.detail_view",
             "drawing.break",
-            "drawing.insert_view"
+            "drawing.insert_view",
+            "drawing.model_space_view"
           ]
         },
         {
@@ -1148,7 +1156,8 @@
             "drawing.hole_table",
             {"command": "drawing.parts_list", "button": true},
             "drawing.bend_table",
-            "drawing.balloon"
+            "drawing.balloon",
+            "drawing.custom_table"
           ]
         },
         {
@@ -1158,6 +1167,8 @@
             "drawing.export_svg",
             "drawing.export_dxf",
             "drawing.export_dwg",
+            "drawing.export_drafting_dxf",
+            "drawing.write_block",
             "drawing.include_view_warnings",
             "-",
             {"command": "file.print", "button": true}
@@ -1192,6 +1203,107 @@
           "group": "EXPORT",
           "entries": [
             {"extra": "cut_sheet.export"}
+          ]
+        }
+      ]
+    },
+    {
+      "tab": "DRAFTING",
+      "groups": [
+        {
+          "group": "CLOSE DRAWING",
+          "entries": [
+            {"command": "drawing.close", "button": true, "repeat": true}
+          ]
+        },
+        {
+          "group": "DRAW",
+          "entries": [
+            {"command": "drafting.line", "button": true},
+            {"command": "drafting.polyline", "button": true},
+            {"command": "drafting.rectangle", "button": true},
+            {"command": "drafting.circle", "button": true},
+            {"command": "drafting.arc", "button": true},
+            "drafting.spline",
+            "-",
+            "drafting.hatch",
+            "-",
+            "drafting.text",
+            "drafting.mtext"
+          ]
+        },
+        {
+          "group": "MODIFY",
+          "entries": [
+            {"command": "drafting.move", "button": true},
+            {"command": "drafting.copy", "button": true},
+            "drafting.rotate",
+            "drafting.scale",
+            "drafting.mirror",
+            "-",
+            {"command": "drafting.trim", "button": true},
+            "drafting.extend",
+            {"command": "drafting.offset", "button": true},
+            "drafting.fillet",
+            "-",
+            "drafting.erase"
+          ]
+        },
+        {
+          "group": "ANNOTATE",
+          "entries": [
+            {
+              "submenu": "Dimensions",
+              "entries": [
+                {"command": "drafting.dim_linear", "button": true},
+                "drafting.dim_aligned",
+                "drafting.dim_angular",
+                "drafting.dim_radius",
+                "drafting.dim_diameter",
+                "drafting.dim_arc",
+                "drafting.dim_ordinate",
+                "drafting.dim_baseline",
+                "drafting.dim_continue"
+              ]
+            },
+            "-",
+            {"command": "drafting.leader", "button": true},
+            "drafting.mleader",
+            "-",
+            "drafting.table"
+          ]
+        },
+        {
+          "group": "LAYERS",
+          "entries": [
+            {"extra": "drafting.layers"},
+            {"command": "drafting.layer", "button": true},
+            "-",
+            "drafting.layoff",
+            "drafting.layfrz",
+            "drafting.laylck",
+            "drafting.layulk",
+            "-",
+            "drafting.laycur",
+            "drafting.laymrg",
+            "drafting.laydel",
+            "-",
+            "drafting.laythw",
+            "drafting.layon"
+          ]
+        },
+        {
+          "group": "BLOCKS",
+          "entries": [
+            {"command": "drafting.insert", "button": true},
+            {"command": "drafting.block", "button": true},
+            {"command": "drawing.write_block", "repeat": true}
+          ]
+        },
+        {
+          "group": "OUTPUT",
+          "entries": [
+            {"command": "drafting.plot_to_sheet", "button": true}
           ]
         }
       ]
@@ -1337,7 +1449,25 @@
         {
           "submenu": "SHOW",
           "icon": "eye",
-          "entries": ["view.show_origins", "view.show_construction", "view.show_sketches"]
+          "entries": [
+            "view.show_origins",
+            "view.show_construction",
+            "view.show_sketches",
+            "-",
+            "view.show_planes",
+            "view.show_axes",
+            "view.show_points",
+            "view.show_curves",
+            "-",
+            "view.show_planar_sketches",
+            "view.show_sketches_3d",
+            "-",
+            "view.show_surface_bodies",
+            "view.show_mesh_bodies",
+            "-",
+            "view.show_joints",
+            "view.show_annotations"
+          ]
         },
         {
           "submenu": "BODY CYCLE",
@@ -1353,7 +1483,18 @@
         },
         "view.sketches_through",
         "view.selection_through",
-        "view.component_colors",
+        {
+          "submenu": "COMPONENT COLORS",
+          "icon": "visual-style",
+          "entries": [
+            "view.component_colors",
+            "-",
+            "view.component_colors_by_component",
+            "view.component_colors_by_occurrence",
+            "view.component_colors_by_top_level_component",
+            "view.component_colors_by_top_level_occurrence"
+          ]
+        },
         "view.build_volume",
         {
           "submenu": "GRID AND SNAPS",
@@ -1580,7 +1721,8 @@
     "assemble.mode_joints",
     "assemble.mode_full",
     "assemble.mode_cycle",
-    "view.edit_named_view"
+    "view.edit_named_view",
+    "insert.svg_place"
   ],
   "optional": [
     "file.render_image",

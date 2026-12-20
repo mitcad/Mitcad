@@ -4,7 +4,9 @@
 #include "chain_jogs.hpp"
 
 #include <cstddef>
+#include <cstdio>
 #include <optional>
+#include <string>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRep_Tool.hxx>
@@ -55,6 +57,25 @@ std::optional<gp_Vec> away_from(const TopoDS_Edge& edge, const TopoDS_Vertex& ve
   return at_first ? d.Reversed() : d;
 }
 
+// The face's first name, or its index, for the trace.
+std::string face_label(const Shape& body, int face) {
+  const auto& names = body.face_names(face);
+  return names.empty() ? "face " + std::to_string(face) : names.front();
+}
+
+// With MITCAD_DRESSUP_TRACE, a line about the short edge `m`: whether it is
+// a jog, and why not (mitcad#5169: the reporter's model was not rounded
+// over its jog, and nothing said why).
+void trace_jog(const Shape& body, int m, const std::string& what) {
+  if (!chamfer_trace_on()) {
+    return;
+  }
+  const gp_Pnt p = BRep_Tool::Pnt(TopExp::FirstVertex(body.edge(m)));
+  char at[96];
+  std::snprintf(at, sizeof at, "(%.4f, %.4f, %.4f)", p.X(), p.Y(), p.Z());
+  trace_line("chain jogs: the short edge " + body.edge_name(m) + " at " + at + ": " + what);
+}
+
 } // namespace
 
 ShapeMap chain_jog_faces(const Shape& body, const std::vector<int>& chain, const std::vector<char>& runs_on) {
@@ -86,12 +107,22 @@ ShapeMap chain_jog_faces(const Shape& body, const std::vector<int>& chain, const
       }
       const std::vector<int> beside = edge_faces.at(m);
       if (beside.size() != 2) {
+        trace_jog(body, m, "on " + std::to_string(beside.size()) + " faces, not two");
         continue;
       }
+      // (Why neither face beside it is a jog's band, for the trace.)
+      std::string why;
+      bool taken = false;
       for (std::size_t k = 0; k < 2; ++k) {
         const int band = beside[k];
         const int across = beside[1 - k];
-        if (jogs.Contains(body.face(band)) || !band_width(body.face(band), kChainJog)) {
+        const std::string as_band = "with " + face_label(body, band) + " as the band: ";
+        if (jogs.Contains(body.face(band))) {
+          taken = true;
+          continue;
+        }
+        if (!band_width(body.face(band), kChainJog)) {
+          why += as_band + "wider than the jog; ";
           continue;
         }
         // At each end, the one sharp edge along the other face, off the
@@ -128,6 +159,8 @@ ShapeMap chain_jog_faces(const Shape& body, const std::vector<int>& chain, const
           one_each = one_each && along[i] >= 0;
         }
         if (!one_each || along[0] == along[1]) {
+          why += as_band + (along[0] >= 0 && along[0] == along[1] ? "one sharp edge at both ends; "
+                                                                  : "not one sharp edge along the other face at each end; ");
           continue;
         }
         // One of them in a chain, the other in the same set's chain or, where
@@ -135,21 +168,34 @@ ShapeMap chain_jog_faces(const Shape& body, const std::vector<int>& chain, const
         const int sets[2] = {set_of(along[0]), set_of(along[1])};
         const int set = sets[0] >= 0 ? sets[0] : sets[1];
         if (set < 0) {
+          why += as_band + "neither edge beside it in a chain; ";
           continue;
         }
         const int other = sets[0] >= 0 ? sets[1] : sets[0];
         if (other != set && !(other < 0 && runs(set))) {
+          why += as_band + "the edges beside it in the chains of sets " + std::to_string(set) + " and " +
+                 std::to_string(other) + "; ";
           continue;
         }
         // The two continue each other's direction across the jog.
         const std::optional<gp_Vec> first = away_from(body.edge(along[0]), ends[0]);
         const std::optional<gp_Vec> second = away_from(body.edge(along[1]), ends[1]);
         if (!first || !second || first->Angle(second->Reversed()) > kTangentChainAngle) {
+          why += as_band + (first && second ? "the edges beside it turn by " +
+                                                  std::to_string(first->Angle(second->Reversed())) + " rad; "
+                                            : "no direction of an edge beside it at the jog; ");
           continue;
         }
         jogs.Add(body.face(band));
+        taken = true;
+        trace_jog(body, m, "a jog, " + face_label(body, band) + " taken out");
       }
-    } catch (const Standard_Failure&) {
+      if (!taken && !why.empty()) {
+        trace_jog(body, m, "no jog: " + why);
+      }
+    } catch (const Standard_Failure& failure) {
+      const char* text = failure.what();
+      trace_jog(body, m, std::string("no jog: the geometry kernel failed (") + (text ? text : "") + ")");
       continue;
     }
   }

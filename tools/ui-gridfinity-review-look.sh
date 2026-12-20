@@ -5,21 +5,35 @@
 # name is not ui-*-test.sh, so no check picks it up). The Gridfinity designs
 # of tools/libraries/gridfinity are built into a library of the look's own
 # (tools/libraries/script_designs.py, once: kept in <dir>/library for the
-# next run), tagged and fetched, and the windows and panels that mitcad#2691
-# and mitcad#2778 added or changed are captured in the Floating and the
-# Docked layout, in a narrow and a wide main window (and dialog), on the
-# light and the dark theme (Qt's GTK platform theme,
-# MITCAD_TEST_COLOR_SCHEME), each as
+# next run), with an author and a web address (mitcad#5612), tagged and
+# fetched, and the windows and panels that mitcad#2691 and mitcad#2778 added
+# or changed are captured in the Floating and the Docked layout, in a narrow
+# and a wide main window (and dialog), on the light and the dark theme (Qt's
+# GTK platform theme, MITCAD_TEST_COLOR_SCHEME), each as
 #   <dir>/<window>-<layout>-<width>-<theme>.png
 # with <layout> floating or docked, <width> narrow or wide, <theme> light or
 # dark, and <window> one of
 #   insert-from-library   Insert from Library on the Gridfinity Bin: its form
-#                         in place of the size (the form's place 2)
+#                         in place of the size (the form's place 2); the
+#                         tiles of the bin, the baseplate and the drawer
+#                         baseplate with their thumbnails, the carry case's
+#                         with the placeholder of a design without one
+#   insert-from-library-middle  the same scrolled to the Walls heading: the
+#                         Size and Base sections (mitcad#5612)
+#   insert-from-library-lower  the same scrolled to the form's end: the
+#                         Walls and Interior sections' rows, check boxes
+#                         and choices
 #   placing-card          Place Component's card with the bin's options
 #                         (mitcad#2778), the whole main window
+#   placing-card-walls    the same, the card scrolled to the end of the
+#                         Walls section (the Base and Walls rows)
+#   placing-card-interior  the same, scrolled to the end of the Interior
+#                         section
 #   edit-options-card     Edit Options as a tool card, opened by the
 #                         Browser's gear on the bin dropped in at the origin
 #                         (the form's place 3), the whole main window
+#   edit-options-card-walls, edit-options-card-interior  the same, scrolled
+#                         as Place Component's
 #   configuration-panel   the Baseplate design opened: the Configuration
 #                         panel with its form (the form's place 4), the whole
 #                         main window
@@ -27,10 +41,42 @@
 #                         Baseplate: the groups and the parameters' new
 #                         fields
 #   edit-parameters-form  its Form tab (the form's place 1)
-#   form-properties       Form Properties of the parameter Width
+#   form-properties       Form Properties of the parameter Width, in the
+#                         narrow variants only: the dialog has a size of its
+#                         own, the same in both (mitcad#5612)
 # (tools/ui-scripts/gridfinity-review-library.mitcad-ui and
 # gridfinity-review-design.mitcad-ui drive the app; their logs as
-# <dir>/<library|design>-<layout>-<width>-<theme>.log.)
+# <dir>/<library|design>-<layout>-<width>-<theme>.log.) The dialogs'
+# pictures (insert-from-library, edit-parameters, form-properties) are of
+# the dialog's widgets: the hidden display has no window manager to draw
+# title bars, so <dir>/dialog-titles.txt names each picture's window by its
+# title ("form-properties-docked-narrow-dark.png: Form Properties of
+# Width"), from the test driver's log of each picture (mitcad#5577).
+#
+# The widths (mitcad#5612): the narrow main window is 900 x 700, the wide
+# one 1800 x 1100; the Docked layout's Command panel is as wide as it opens
+# (300 px) in the narrow window and 480 px in the wide one (its remembered
+# width, commandPanel/dockWidth), so that the wide Docked variant shows a
+# wide Docked card. The dialogs are asked for 560 x 600 (narrow: they keep
+# their least size where it is larger) and 1600 x 1000 (wide).
+#
+# A picture taken after a scroll that did not change it (the form was in
+# sight whole: a wide window's card) is moved to <dir>/same/ and named in
+# <dir>/same-pictures.txt with the picture it repeats, so that the review
+# has no copies (mitcad#5612); the wide variants' Form Properties pictures
+# go there too.
+#
+# The thumbnails (mitcad#5577, mitcad#5612): the look has no render worker
+# for the library's studio pictures, so each design but the carry case is
+# opened once (tools/ui-scripts/gridfinity-review-thumbnail.mitcad-ui) and
+# Publish to Library's preview of it saved (the bodies alone, fitted, on a
+# transparent background, without the view's cube, grid, origin and
+# construction planes) and made the library's picture
+# (tools/libraries/view_preview.py, over the tiles' background); the carry
+# case is left without one, so that Insert from Library shows a design
+# without a thumbnail beside those with one. A library an earlier run left
+# with other thumbnails, or without an author, gets them as its next
+# version (v1.<n>.0).
 #
 # What to look for: a fresh reviewer who did not build the windows judges
 # each picture against docs/ui-conventions.md (does it look good and
@@ -57,30 +103,18 @@ unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
 export MITCAD_LIBRARIES_DIR=$DIR/cache
 export GIT_CONFIG_NOSYSTEM=1 PYTHONDONTWRITEBYTECODE=1
 lib=$DIR/library
+# The review library's author and web address (mitcad#5612: without them
+# Insert from Library's attribution read "by unknown authors").
+author="MitCad developers"
+homepage=https://mitcad.org/
+CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 g() { git -C "$1" -c user.name=T -c user.email=t@example.invalid "${@:2}" > /dev/null; }
-
-# The library: the three Gridfinity designs with every row, built once.
-if [ ! -f "$lib/gridfinity/gridfinity-baseplate.mitcad" ]; then
-  "$cli" library init "$lib" --id review-gridfinity --name "Gridfinity review" --license MIT > /dev/null ||
-    ui_fail 'library init'
-  python3 "$here/libraries/script_designs.py" --cli "$cli" --out "$lib" --designs "$here/libraries/gridfinity" \
-    --work "$DIR/designs-work" --no-render > "$DIR/designs.log" 2>&1 ||
-    { cat "$DIR/designs.log"; ui_fail 'script_designs.py failed'; }
-  [ -d "$lib/.git" ] || g "$lib" init -q
-  g "$lib" add -A
-  g "$lib" commit -q -m 'Gridfinity designs'
-  g "$lib" tag v1.0.0
-fi
-"$cli" library fetch "$lib" --libraries "$MITCAD_LIBRARIES_DIR" > "$DIR/fetch.log" 2>&1 ||
-  { cat "$DIR/fetch.log"; ui_fail 'library fetch'; }
-# The design the bin goes into: empty but for a parameter.
-"$cli" run "$here/ui-scripts/library-form.json" --save "$DIR/empty.mitcad" > "$DIR/empty.log" 2>&1 ||
-  { cat "$DIR/empty.log"; ui_fail 'mitcad-cli: the empty design'; }
-
 export MITCAD_TEST_STEP_MS=100 MITCAD_TEST_WORK=$DIR REVIEW_SHOTS=$DIR
+mkdir -p "$DIR/same"
 
-# run_script <library|design> <layout> <file>: the app on the file in the
-# layout, driven by gridfinity-review-<script>.mitcad-ui to its end.
+# run_script <library|design|thumbnail> <layout> <file>: the app on the
+# file in the layout, driven by gridfinity-review-<script>.mitcad-ui to its
+# end.
 run_script() {
   export MITCAD_TEST_INPUT=$here/ui-scripts/gridfinity-review-$1.mitcad-ui
   ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome="$2" --open "$3"
@@ -95,26 +129,165 @@ run_script() {
   ui_expect_log 'TestDriver: done' "$1, $REVIEW_VARIANT: captured"
 }
 
+# command_width [<px>]: the Docked layout's Command panel opens <px> wide at
+# the next start (its remembered width), or as wide as it opens by default
+# without one. The docks' kept arrangement goes, which would give it the
+# width it had at the last quit instead (mitcad#2070).
+command_width() {
+  mkdir -p "$(dirname "$CONF")"
+  touch "$CONF"
+  sed -i -e '/^\[dockState\]/,/^\[/{/^\[dockState\]/d;/^\[/!d}' -e '/^\[commandPanel\]/,/^\[/{/^dockWidth=/d}' "$CONF"
+  [ -n "${1:-}" ] || return 0
+  if grep -q '^\[commandPanel\]' "$CONF"; then
+    sed -i "/^\[commandPanel\]/a dockWidth=$1" "$CONF"
+  else
+    printf '\n[commandPanel]\ndockWidth=%s\n' "$1" >> "$CONF"
+  fi
+}
+
+# dialog_titles <log>: each dialog picture the log tells of, by its file's
+# name, with its window's title, added to <dir>/dialog-titles.txt.
+dialog_titles() {
+  sed -n "s|.*TestDriver: screenshot-dialog of [^ ]* '\(.*\)', [0-9]* x [0-9]* at .*, saved as .*/\([^/]*\)\$|\2: \1|p" \
+    "$1" >> "$DIR/dialog-titles.txt"
+}
+
+# set_aside_same <window>...: each picture of the variant after the first,
+# when the same as the one before it (a scroll that changed nothing), moved
+# to <dir>/same/ and named in <dir>/same-pictures.txt.
+set_aside_same() {
+  local before="" window
+  local -a same=()
+  for window in "$@"; do
+    if [ -n "$before" ] && cmp -s "$DIR/$before-$REVIEW_VARIANT.png" "$DIR/$window-$REVIEW_VARIANT.png"; then
+      same+=("$window:$before")
+    fi
+    before=$window
+  done
+  for window in "${same[@]}"; do
+    mv -f "$DIR/${window%%:*}-$REVIEW_VARIANT.png" "$DIR/same/"
+    echo "${window%%:*}-$REVIEW_VARIANT.png: the same as ${window#*:}-$REVIEW_VARIANT.png" >> "$DIR/same-pictures.txt"
+    echo "     ${window%%:*}-$REVIEW_VARIANT.png is the same as ${window#*:}-$REVIEW_VARIANT.png: set aside"
+  done
+}
+
 ui_start_display
+
+# The library: the four Gridfinity designs with every row, built once.
+if [ ! -f "$lib/gridfinity/gridfinity-baseplate.mitcad" ]; then
+  "$cli" library init "$lib" --id review-gridfinity --name "Gridfinity review" --license MIT --author "$author" \
+    --homepage "$homepage" > /dev/null || ui_fail 'library init'
+  python3 "$here/libraries/script_designs.py" --cli "$cli" --out "$lib" --designs "$here/libraries/gridfinity" \
+    --work "$DIR/designs-work" --no-render > "$DIR/designs.log" 2>&1 ||
+    { cat "$DIR/designs.log"; ui_fail 'script_designs.py failed'; }
+fi
+# A library an earlier run made without an author or a web address gets
+# them (mitcad#5612).
+python3 -I - "$lib/mitcad-library.json" "$author" "$homepage" << 'EOF' || ui_fail "the library's author"
+import json
+import sys
+
+path, author, homepage = sys.argv[1:]
+with open(path, encoding="utf-8") as f:
+    manifest = json.load(f)
+if not manifest.get("authors") or not manifest.get("homepage"):
+    manifest["authors"] = manifest.get("authors") or [author]
+    manifest["homepage"] = manifest.get("homepage") or homepage
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+EOF
+# Their thumbnails, made once: Publish to Library's preview of each design
+# (mitcad#5612; an earlier run's were the raw view), but the carry case's,
+# which keeps the placeholder of a design without one.
+if [ ! -f "$DIR/thumbnail-gridfinity-bin-preview.png" ]; then
+  for id in gridfinity-bin gridfinity-baseplate gridfinity-drawer; do
+    cp -f "$lib/gridfinity/$id.mitcad" "$DIR/thumbnail-$id.mitcad"
+    export MITCAD_TEST_COLOR_SCHEME=light REVIEW_VARIANT=$id REVIEW_THUMBNAIL=$DIR/thumbnail-$id-preview.png
+    echo "--- the thumbnail of $id"
+    command_width
+    run_script thumbnail docked "$DIR/thumbnail-$id.mitcad"
+    grep -E '^Library preview 512 x 512: the bodies at ' "$DIR/thumbnail-$id.log" | tail -1 | sed 's/^/     /'
+    python3 "$here/libraries/view_preview.py" "$REVIEW_THUMBNAIL" "$lib" "$id" ||
+      ui_fail "view_preview.py: the thumbnail of $id"
+  done
+fi
+# Recorded as a version: v1.0.0, or the next v1.<n>.0 on a library an
+# earlier run tagged (without these thumbnails or without an author).
+[ -d "$lib/.git" ] || g "$lib" init -q
+if [ -n "$(git -C "$lib" status --porcelain)" ]; then
+  g "$lib" add -A
+  g "$lib" commit -q -m 'Gridfinity designs'
+  g "$lib" tag "v1.$(git -C "$lib" tag -l 'v1.*' | wc -l | tr -d ' ').0"
+fi
+"$cli" library fetch "$lib" --libraries "$MITCAD_LIBRARIES_DIR" > "$DIR/fetch.log" 2>&1 ||
+  { cat "$DIR/fetch.log"; ui_fail 'library fetch'; }
+# The design the bin goes into: empty but for a parameter.
+"$cli" run "$here/ui-scripts/library-form.json" --save "$DIR/empty.mitcad" > "$DIR/empty.log" 2>&1 ||
+  { cat "$DIR/empty.log"; ui_fail 'mitcad-cli: the empty design'; }
+
+: > "$DIR/dialog-titles.txt"
+: > "$DIR/same-pictures.txt"
 for layout in floating docked; do
   for width in narrow wide; do
     if [ "$width" = narrow ]; then
       export REVIEW_MAIN_W=900 REVIEW_MAIN_H=700 REVIEW_DIALOG_W=560 REVIEW_DIALOG_H=600
+      panel=""
     else
-      export REVIEW_MAIN_W=1800 REVIEW_MAIN_H=1100 REVIEW_DIALOG_W=1100 REVIEW_DIALOG_H=820
+      export REVIEW_MAIN_W=1800 REVIEW_MAIN_H=1100 REVIEW_DIALOG_W=1600 REVIEW_DIALOG_H=1000
+      panel=480
     fi
+    # The Floating layout has no Command dock.
+    [ "$layout" = docked ] || panel=""
     for theme in light dark; do
       export MITCAD_TEST_COLOR_SCHEME=$theme REVIEW_VARIANT=$layout-$width-$theme
+      if [ "$width" = narrow ]; then
+        export REVIEW_FORM_PROPERTIES=$DIR/form-properties-$REVIEW_VARIANT.png
+      else
+        export REVIEW_FORM_PROPERTIES=$DIR/same/form-properties-$REVIEW_VARIANT.png
+      fi
       echo "--- $REVIEW_VARIANT"
+      command_width "$panel"
       run_script library "$layout" "$DIR/empty.mitcad"
+      if [ "$layout" = docked ]; then
+        opened=$(grep -oE '^Command panel width [0-9]+' "$DIR/library-$REVIEW_VARIANT.log" | tail -1 | cut -d' ' -f4)
+        expected=${panel:-300}
+        [ -n "$opened" ] && [ "$opened" -ge $((expected - 10)) ] && [ "$opened" -le $((expected + 10)) ] ||
+          ui_fail "$REVIEW_VARIANT: the Command panel is ${opened:-?} px wide, not $expected"
+        echo "ok   the Command panel is $opened px wide"
+      fi
       cp -f "$lib/gridfinity/gridfinity-baseplate.mitcad" "$DIR/baseplate.mitcad"
+      command_width "$panel"
       run_script design "$layout" "$DIR/baseplate.mitcad"
-      for window in insert-from-library placing-card edit-options-card configuration-panel edit-parameters \
-        edit-parameters-form form-properties; do
+      windows=(insert-from-library insert-from-library-middle insert-from-library-lower placing-card
+        placing-card-walls placing-card-interior edit-options-card edit-options-card-walls
+        edit-options-card-interior configuration-panel edit-parameters edit-parameters-form)
+      dialogs=(insert-from-library insert-from-library-middle insert-from-library-lower edit-parameters
+        edit-parameters-form)
+      if [ "$width" = narrow ]; then
+        windows+=(form-properties)
+        dialogs+=(form-properties)
+      fi
+      for window in "${windows[@]}"; do
         [ -s "$DIR/$window-$REVIEW_VARIANT.png" ] || ui_fail "no picture $window-$REVIEW_VARIANT.png"
       done
-      echo "ok   7 pictures of $REVIEW_VARIANT"
+      [ -s "$REVIEW_FORM_PROPERTIES" ] || ui_fail "no picture of Form Properties ($REVIEW_FORM_PROPERTIES)"
+      dialog_titles "$DIR/library-$REVIEW_VARIANT.log"
+      dialog_titles "$DIR/design-$REVIEW_VARIANT.log"
+      for window in "${dialogs[@]}"; do
+        grep -q "^$window-$REVIEW_VARIANT[.]png: " "$DIR/dialog-titles.txt" ||
+          ui_fail "no title of the window in $window-$REVIEW_VARIANT.png"
+      done
+      set_aside_same insert-from-library insert-from-library-middle insert-from-library-lower
+      set_aside_same placing-card placing-card-walls placing-card-interior
+      set_aside_same edit-options-card edit-options-card-walls edit-options-card-interior
+      kept=0
+      for window in "${windows[@]}"; do
+        [ -f "$DIR/$window-$REVIEW_VARIANT.png" ] && kept=$((kept + 1))
+      done
+      echo "ok   $kept pictures of $REVIEW_VARIANT"
     done
   done
 done
-ui_finish "Gridfinity review pictures in $DIR"
+command_width
+ui_finish "Gridfinity review pictures in $DIR (the dialogs' titles in $DIR/dialog-titles.txt, pictures that repeat another in $DIR/same-pictures.txt)"

@@ -118,6 +118,62 @@ void FormCageOverlay::setPicked(const forms::Picked& picked, forms::Kind kind, b
   logPlaces();
 }
 
+void FormCageOverlay::setBoxLook(bool box) {
+  if (box == m_boxLook) {
+    return;
+  }
+  m_boxLook = box;
+  qDebug().noquote() << (box ? QStringLiteral("Form cage look: shaded faces") : QStringLiteral("Form cage look: lines"));
+  update();
+}
+
+void FormCageOverlay::paintShadedFaces(QPainter& painter) const {
+  struct Shaded {
+    double depth = 0.0;
+    QPolygonF polygon;
+    QColor color;
+  };
+  const gp_Dir towards = m_viewer.viewDirection();
+  const QColor body = viewColor(ColorRole::Body, false);
+  std::vector<Shaded> shaded;
+  shaded.reserve(m_cage.faces.size());
+  for (const forms::Face& face : m_cage.faces) {
+    if (!facesViewer(face)) {
+      continue;
+    }
+    Shaded item;
+    bool whole = true;
+    for (const qint64 v : face.vertices) {
+      const QPointF at = viewPoint(v);
+      whole = whole && finite(at);
+      item.polygon << at;
+    }
+    if (!whole || item.polygon.size() < 3) {
+      continue;
+    }
+    // Lighter the more squarely the face looks at the viewer (both sides of
+    // an open cage's).
+    double facingViewer = 0.6;
+    const gp_Vec normal(face.normal[0], face.normal[1], face.normal[2]);
+    if (normal.Magnitude() > 1e-12) {
+      facingViewer = std::abs(gp_Dir(normal).Transformed(m_placement).Dot(towards));
+    }
+    const double light = 0.55 + 0.45 * facingViewer;
+    item.color = QColor::fromRgbF(static_cast<float>(body.redF() * light), static_cast<float>(body.greenF() * light),
+                                  static_cast<float>(body.blueF() * light));
+    item.depth = gp_Vec(designPoint(face.center).XYZ()).Dot(gp_Vec(towards));
+    shaded.push_back(std::move(item));
+  }
+  // The far faces first, the near ones over them.
+  std::sort(shaded.begin(), shaded.end(), [](const Shaded& a, const Shaded& b) { return a.depth > b.depth; });
+  for (const Shaded& item : shaded) {
+    // A hairline of the face's own shade closes the seams between faces.
+    painter.setPen(QPen(item.color, 1.0));
+    painter.setBrush(item.color);
+    painter.drawPolygon(item.polygon);
+  }
+}
+
 gp_Pnt FormCageOverlay::designPoint(const forms::Point& point) const {
   return gp_Pnt(point[0], point[1], point[2]).Transformed(m_placement);
 }
@@ -387,6 +443,12 @@ void FormCageOverlay::paintEvent(QPaintEvent*) {
   const QColor picked = viewColor(ColorRole::Select, false);
   const QColor hover = viewColor(ColorRole::Hover, false);
 
+  // Display Box (mitcad#5525): the cage's faces shaded in place of the
+  // body, which is left out of the view meanwhile.
+  if (m_boxLook) {
+    paintShadedFaces(painter);
+  }
+
   // The faces picked or under the pointer, filled see-through.
   if (m_kind == forms::Kind::Faces) {
     for (const forms::Face& face : m_cage.faces) {
@@ -414,6 +476,9 @@ void FormCageOverlay::paintEvent(QPaintEvent*) {
       continue;
     }
     const bool seen = edgeSeen(edge.vertices);
+    if (m_boxLook && !seen) {
+      continue; // behind the shaded faces
+    }
     const bool mirrored = edge.vertices[0] < 0 || edge.vertices[1] < 0;
     const double width = !edge.creased ? 1.4 : edge.sharpness ? 2.1 : 2.8;
     QPen pen(withAlpha(cage, !seen ? 90 : mirrored ? 150 : 235), width,
@@ -436,6 +501,9 @@ void FormCageOverlay::paintEvent(QPaintEvent*) {
       continue;
     }
     const bool seen = vertexSeen(v.id);
+    if (m_boxLook && !seen) {
+      continue; // behind the shaded faces
+    }
     double radius = m_kind == forms::Kind::Vertices ? 3.5 : 2.2;
     QColor color = withAlpha(cage, seen ? 235 : 90);
     if (m_kind == forms::Kind::Vertices) {

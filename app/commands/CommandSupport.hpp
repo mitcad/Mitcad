@@ -392,6 +392,12 @@ inline QString spatialRouteWords(const Selection& items, bool chain, bool revers
   spatialRouteListing(items, chain, reversed, context, id, &words);
   return words;
 }
+// The curves Chain Selection adds to a 3D sketch's picked curves (mitcad#5639):
+// those of the route the model finds (the `sketch3d` query's `route` with
+// `chain`) that are not picked, as picks of the same sketch, which the view
+// draws beside the picks (InputDef::addedPicks). Empty without `chain`, for
+// other picks and for picks that make no route.
+Selection spatialRouteAdded(const Selection& items, bool chain, const CommandContext& context);
 // The names of the items (a 3D sketch's curves, in their order).
 QStringList itemNames(const Selection& items);
 // A whole 3D sketch picked into input `id` (an input's onPick): its one
@@ -592,5 +598,21 @@ QString surfaceProfileEdges(const Selection& picked, QJsonObject& profileEdges);
 // profiles; `surfaceCommand` (translated, "Surface Extrude") makes a
 // surface of the curve.
 QString solidCurveFeatureHint(const QString& surfaceCommand);
+
+// --- Paths along curves of another component (mitcad#5438, mitcad#5456,
+// mitcad#5487; SweepCommands.cpp, PathLinks.hpp)
+
+// The links of a path's curves of another component than the active one: a
+// curve feature, or a sketch's or a 3D sketch's curves, picked in an
+// occurrence of that component, linked from that occurrence to where the
+// active component is seen (its first occurrence; none in the root), into
+// `datumLinks` (the model's `datum_links` of a Pipe, a Sweep, a Loft, a
+// Surface Sweep or a Surface Loft). Edges, faces and the active
+// component's own curves add none.
+void addPathLinks(const Selection& items, const CommandContext& context, QJsonObject& datumLinks);
+// The picks of input `id` back in the occurrences their links (an edited
+// feature's `datum_links`) were made from, so that the feature shows them
+// there and links them again as they were.
+void unlinkPath(CommandState& state, const QString& id, const QJsonObject& datumLinks);
 
 } // namespace mitcad::cmd

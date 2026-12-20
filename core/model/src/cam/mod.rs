@@ -2149,10 +2149,17 @@ pub enum Entry {
     },
 }
 
-/// Holding tabs left on an outside contour.
+/// Holding tabs left on an outside contour, laid out along each outline
+/// by their `count` (Tab Count) or by their `spacing` (Tab Spacing, a tab
+/// about every so many mm, at least one; GitHub #1770): one of the two.
+/// A file of before the spacing, `{count, width, height}`, reads and
+/// writes as it was.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tabs {
-    pub count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<CamValue>,
     pub width: CamValue,
     pub height: CamValue,
 }
@@ -3162,6 +3169,9 @@ impl CamOperation {
         if let Some(tabs) = &self.tabs {
             out.push((&tabs.width, Length));
             out.push((&tabs.height, Length));
+            if let Some(spacing) = &tabs.spacing {
+                out.push((spacing, Length));
+            }
         }
         if let Some(lead) = &self.lead {
             out.push((&lead.radius, Length));
@@ -3351,6 +3361,9 @@ impl CamOperation {
         if let Some(tabs) = &mut self.tabs {
             out.push((&mut tabs.width, Length));
             out.push((&mut tabs.height, Length));
+            if let Some(spacing) = &mut tabs.spacing {
+                out.push((spacing, Length));
+            }
         }
         if let Some(lead) = &mut self.lead {
             out.push((&mut lead.radius, Length));
@@ -4009,10 +4022,29 @@ pub fn check_operation(op: &CamOperation) -> Result<(), String> {
     if !(1..=999).contains(&op.tool) {
         return Err("An operation's tool number must be from 1 to 999.".to_owned());
     }
-    if let Some(tabs) = &op.tabs
-        && !(1..=64).contains(&tabs.count)
-    {
-        return Err("An outline has 1 to 64 holding tabs.".to_owned());
+    if let Some(tabs) = &op.tabs {
+        // By their count or by their spacing (GitHub #1770), not both.
+        match (tabs.count, &tabs.spacing) {
+            (Some(count), None) if !(1..=64).contains(&count) => {
+                return Err("An outline has 1 to 64 holding tabs.".to_owned());
+            }
+            (Some(_), None) => {}
+            // A spacing that is an expression is checked when it is
+            // evaluated, by the engine with the same words.
+            (None, Some(CamValue::Number(spacing))) if *spacing <= 0.0 || !spacing.is_finite() => {
+                return Err("The spacing of the tabs must be more than zero.".to_owned());
+            }
+            (None, Some(_)) => {}
+            (Some(_), Some(_)) => {
+                return Err(
+                    "Holding tabs are laid out by their count or by their spacing, not both."
+                        .to_owned(),
+                );
+            }
+            (None, None) => {
+                return Err("Holding tabs need their count or their spacing.".to_owned());
+            }
+        }
     }
     if op.tangential_extension.is_some()
         && !matches!(
@@ -5181,7 +5213,7 @@ mod tests {
             "cutting": {"spindle_rpm": v, "feed": v, "plunge_feed": v},
             "stepover": v, "stock_to_leave": v,
             "entry": {"kind": "helix", "radius": v, "angle": v},
-            "tabs": {"count": 2, "width": v, "height": v},
+            "tabs": {"spacing": v, "width": v, "height": v},
             "lead": {"radius": v},
             "finishing_passes": {"count": 2, "stepover": v},
             "finish_feedrate": v, "finishing_overlap": v,
@@ -5195,7 +5227,7 @@ mod tests {
         let mut op = every_value();
         let kinds: Vec<ValueKind> = op.values().into_iter().map(|(_, k)| k).collect();
         let kinds_mut: Vec<ValueKind> = op.values_mut().into_iter().map(|(_, k)| k).collect();
-        assert_eq!(kinds.len(), 23);
+        assert_eq!(kinds.len(), 24);
         assert_eq!(kinds, kinds_mut);
         let mut setup: CamSetup = serde_json::from_value(json!({
             "id": 1, "name": "Setup 1", "safe_height": "gap + 1",

@@ -28,9 +28,14 @@ unhandled GL error, a window without an EGL surface, a missing font) are
 never chosen. A FAIL line of a crashed app gains the crash ("(MitCad
 crashed: SIGSEGV)").
 
-Prints the line for the check's own output ("   ui-NAME (FAIL): ...") and
-each crash report's place and first frames, and appends a row to the TSV
-file (name, result, line, crash reports, first frames joined by " | ").
+Prints the line for the check's own output ("   ui-NAME (FAIL): ..."), the
+place of each picture of the screen at the failure the run left
+(ui-NAME.fail-<line>.png, mitcad#5742: "   the screen at the failure:
+check-logs/..."), the place of each backtrace of every thread at a crash
+(ui-NAME.crash-<n>.txt, read by gdb from a core dump: "   the backtrace of
+every thread at a crash: check-logs/..."), each crash report's place and
+first frames, and appends a row to the TSV file (name, result, line, crash
+reports, first frames joined by " | ", pictures, backtraces).
 """
 
 import argparse
@@ -56,9 +61,15 @@ CRASH = re.compile(r"MitCad crashed: SIG[A-Z]+|terminate called\b.*|Segmentation
 NO_WINDOW = re.compile(r"window did not appear|no window", re.I)
 OTHER = re.compile(r"check failed|panicked at|\bexpected\b.*\bgot\b|\berror\b|\bfailed\b", re.I)
 # Lines that are the test library's own bookkeeping, not what happened.
-BOOKKEEPING = re.compile(r"^(the application's log: |the crash report|note: |ok |ok-again |Sync \d+$)")
+BOOKKEEPING = re.compile(r"^(the application's log: |the crash report|the screen at the failure: |"
+                         r"the backtrace of every thread at a crash: |note: |ok |ok-again |Sync \d+$)")
 # Lines never the last line of output named in a line of the last resort.
-LAST_SKIP = re.compile(r"^(the application's log: |the crash report|Sync \d+$)")
+LAST_SKIP = re.compile(r"^(the application's log: |the crash report|the screen at the failure: |"
+                       r"the backtrace of every thread at a crash: |Sync \d+$)")
+# A step's time over 1 s (mitcad#5740): what the test library prints at the
+# test's end and the driver's own line. Never a failure, also when the step's
+# text holds "TestDriver: FAIL" or "failed".
+SLOW_STEP = re.compile(r"^(TestDriver: )?slow step ")
 # The crash handler's own frames and the signal trampoline above the crash.
 HANDLER_FRAME = re.compile(r"writeReport|onSignal|onTerminate|__restore_rt|"
                            r"\(raise\+|\(abort\+|pthread_kill|\(gsignal\+|CrashHandler")
@@ -114,6 +125,37 @@ def run_files(logs, name, seconds):
     return test_log, fresh(app_logs, since), fresh(crashes, since)
 
 
+def run_kept(logs, name, seconds, pattern):
+    """Files the run left beside its log, ui-<name><pattern>; an earlier
+    run's left out as run_files leaves out its logs."""
+    files = glob.glob(os.path.join(glob.escape(logs), f"ui-{name}{pattern}"))
+    since = 0.0
+    if seconds is not None:
+        times = []
+        for p in [os.path.join(logs, f"ui-{name}.log")] + files:
+            try:
+                times.append(os.path.getmtime(p))
+            except OSError:
+                pass
+        if times:
+            since = max(times) - seconds - 60
+    return fresh(files, since)
+
+
+def run_pictures(logs, name, seconds):
+    """The pictures of the screen at the failure the run left (mitcad#5742):
+    ui-<name>.fail-<line>.png, by the app's test driver or the test's
+    ui_fail (tools/ui-test-lib.sh ui_capture)."""
+    return run_kept(logs, name, seconds, ".fail-*.png")
+
+
+def run_backtraces(logs, name, seconds):
+    """The backtraces of every thread at a crash the run left (mitcad#5742):
+    ui-<name>.crash-<n>.txt, read by gdb from a core dump (the test runner's
+    --on-node side, or tools/ui-test-lib.sh ui_keep_backtraces)."""
+    return run_kept(logs, name, seconds, ".crash-*.txt")
+
+
 def first(lines, pattern):
     for ln in lines:
         if ln and pattern.search(ln) and not NOTICE.search(ln):
@@ -130,6 +172,8 @@ def crash_text(line):
 
 def choose(test_lines, app_lines, result, status, limit=None):
     """The failure line (see the module's text)."""
+    test_lines = [ln for ln in test_lines if not SLOW_STEP.match(ln)]
+    app_lines = [ln for ln in app_lines if not SLOW_STEP.match(ln)]
     crash = first(test_lines + app_lines, CRASH)
     line = first(test_lines, TEST_DRIVER_FAIL) or first(app_lines, TEST_DRIVER_FAIL)
     if line is None:
@@ -202,6 +246,12 @@ def main(argv=None):
     app_lines = [ln for p in app_logs for ln in read_lines(p)]
     line = choose(read_lines(test_log), app_lines, a.result, a.status, a.limit)
     print(f"   ui-{name} ({a.result}): {line}")
+    pictures = [os.path.basename(p) for p in run_pictures(a.logs, name, a.seconds)]
+    for p in pictures:
+        print(f"   the screen at the failure: check-logs/{p}")
+    backtraces = [os.path.basename(p) for p in run_backtraces(a.logs, name, a.seconds)]
+    for p in backtraces:
+        print(f"   the backtrace of every thread at a crash: check-logs/{p}")
     kept, all_frames = [], []
     for p in crashes:
         signal, frames = crash_report(p)
@@ -215,8 +265,9 @@ def main(argv=None):
         new = not os.path.exists(a.tsv) or os.path.getsize(a.tsv) == 0
         with open(a.tsv, "a") as f:
             if new:
-                f.write("name\tresult\tline\tcrash\tframes\n")
-            f.write(f"ui-{name}\t{a.result}\t{line}\t{','.join(kept)}\t{' | '.join(all_frames[:FRAMES])}\n")
+                f.write("name\tresult\tline\tcrash\tframes\tpictures\tbacktraces\n")
+            f.write(f"ui-{name}\t{a.result}\t{line}\t{','.join(kept)}\t{' | '.join(all_frames[:FRAMES])}"
+                    f"\t{','.join(pictures)}\t{','.join(backtraces)}\n")
     return 0
 
 

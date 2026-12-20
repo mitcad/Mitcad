@@ -28,7 +28,7 @@ void check(bool condition, const char* expression, int line) {
 using namespace mitcad;
 
 // The input's hover as CommandSession::activateInput sets it.
-QColor inputHover(int index) { return commandInputColor(index).lighter(130); }
+QColor inputHover(int index, bool dark = false) { return commandInputColor(index, dark).lighter(130); }
 
 void datumOrangeTests() {
   const QColor hover = viewColor(ColorRole::Hover, false);
@@ -71,16 +71,17 @@ void everyInputTests() {
     const QColor hover = viewColor(ColorRole::Hover, dark);
     for (const ColorRole object : objects) {
       const QColor resting = viewColor(object, dark);
-      for (int input = 0; input < 4; ++input) {
-        const QColor shown = readableHoverColor(inputHover(input), resting, hover);
+      for (int input = 0; input < kCommandInputPaletteSize; ++input) {
+        const QColor wanted = inputHover(input, dark);
+        const QColor shown = readableHoverColor(wanted, resting, hover);
         if (contrastRatio(shown, resting) < kHoverContrast) {
           std::fprintf(stderr, "hover_contrast.cpp: input %d over %s (%s): %.2f:1\n", input + 1,
                        qPrintable(colorRoleName(object)), dark ? "dark" : "light", contrastRatio(shown, resting));
           ++failures;
         }
         // The input's colour where it is readable.
-        if (contrastRatio(inputHover(input), resting) >= kHoverContrast) {
-          CHECK(shown.rgb() == inputHover(input).rgb());
+        if (contrastRatio(wanted, resting) >= kHoverContrast) {
+          CHECK(shown.rgb() == wanted.rgb());
         }
       }
     }

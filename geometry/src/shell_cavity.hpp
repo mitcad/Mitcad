@@ -15,6 +15,7 @@
 
 #include <GeomAbs_JoinType.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Shape.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Pnt.hxx>
 
@@ -272,6 +273,10 @@ bool offset_meets_body(const TopoDS_Shape& body, const TopoDS_Shape& offset);
 struct CavityStop {
   std::set<std::string> left_solid;
   std::string offset;
+  // (mitcad#5367) The first inward offset the kernel built but the checker
+  // refuses, null where none was: the shell's refusal places its finding
+  // (the offsets of the faces near it do not close up there).
+  TopoDS_Shape invalid_offset;
 };
 void clear_cavity_stop();
 const CavityStop& cavity_stop();
@@ -355,5 +360,14 @@ struct NarrowParts {
   std::vector<int> parts;
 };
 NarrowParts without_narrow_parts(const Shape& body, const std::set<int>& removed, double thickness);
+
+// (mitcad#5367) The kept faces of `body` (by index) whose offset inward by
+// the wall `thickness` vanishes: narrower than the wall (every point within
+// half of it of the face's boundary) or curving away from the outside more
+// tightly than the wall somewhere (a convex rounding of a smaller radius).
+// The geometry kernel's offset keeps every face, so where one vanishes its
+// offset faces do not close up; a Rounded wall refused so without a place
+// paints them. Empty where there are none, or every kept face is so.
+std::vector<int> vanishing_in_wall(const Shape& body, const std::set<int>& removed, double thickness);
 
 } // namespace mitcad::geometry::detail

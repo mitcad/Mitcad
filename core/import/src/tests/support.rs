@@ -186,6 +186,10 @@ pub(super) struct TestKernel {
     /// tapped hole's widening is below the measures' noise relative to the
     /// body (mitcad#4898).
     pub(super) bores_block: Option<(f64, f64)>,
+    /// Whether the kernel lays out sketch texts as the mock kernel does
+    /// (`Kernel::font_glyphs`), so that a text's letters bound regions
+    /// (mitcad#5404: a text embossed); without it texts have no outlines.
+    pub(super) fonts: bool,
 }
 
 /// The volume (mm³) and area (mm²) of every solid of a [`TestKernel`]
@@ -990,6 +994,7 @@ impl Kernel for TestKernel {
             bores: self.bores,
             slow_fails: self.slow_fails,
             bores_block: self.bores_block,
+            fonts: self.fonts,
         })
     }
 
@@ -1011,6 +1016,17 @@ impl Kernel for TestKernel {
         roles: &[&str],
     ) -> Result<MockShape, KernelError> {
         self.mock.open_faces(shape, feature, roles)
+    }
+
+    // Sketch texts, with `fonts` (mitcad#5404).
+    fn font_glyphs(
+        &self,
+        request: &mitcad_model::FontRequest<'_>,
+    ) -> Result<mitcad_model::FontGlyphs, KernelError> {
+        if !self.fonts {
+            return Err(KernelError::Unsupported("sketch text"));
+        }
+        self.mock.font_glyphs(request)
     }
 }
 

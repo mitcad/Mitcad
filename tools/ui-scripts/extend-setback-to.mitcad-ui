@@ -82,7 +82,7 @@ mark
 qt-choice input_extent 'To Object'
 wait-log '^Extend: Extent = To Object$' 10
 # The empty Object input is taken at once and asked for.
-wait-log '^Message band: hint Extend: select object[.]' 30
+wait-log '^Message band: hint Extend: select Object[.]' 30
 wait-idle 60
 expect-ever '^Panel Extend input to at (?!.*[(]hidden[)])' 20
 expect-widget-property commandOk enabled false
@@ -116,7 +116,7 @@ click-logged '^Panel Extend input to at '
 expect-ever '^Sketch entity F3/c1 at ' 20
 click-logged '^Sketch entity F3/c1 at '
 wait-log '^Extend Object: nothing$' 20
-wait-log '^Message band: hint Extend: select object[.]' 30
+wait-log '^Message band: hint Extend: select Object[.]' 30
 wait-idle 60
 expect-widget-property commandOk enabled false
 mark

@@ -17,11 +17,10 @@ expect-ever '^Ribbon tab shown: START$'
 expect-never '^Start page at launch: off'
 expect-ever '^Ribbon tab START at ' 10
 # Over the page the toolbar panel with the workspace tabs is hidden (the
-# Start page has no workspace, mitcad#2082): the page is left as a user
-# leaves it, by the design's tab in the title row (or SOLID where the tab
-# row stays), and the Solid tab is there.
+# Start page has no workspace, mitcad#2082). A view command brings the
+# underlying untitled design into view and shows the Solid tab.
 mark
-leave-start-page
+command view.fit
 wait-log '^Ribbon tab shown: SOLID$' 10
 wait-log '^Start page hidden$' 10
 expect-ever '^Ribbon tab SOLID at ' 10

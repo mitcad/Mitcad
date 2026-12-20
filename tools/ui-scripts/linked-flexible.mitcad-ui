@@ -48,7 +48,7 @@ expect-no-log '^Body F3[.]b0 in O1/O3 at ${key:re}$'
 
 # Show just this occurrence by its envelope, then recover its linked tree.
 mark
-context-menu-logged '^Browser Root/Slider:1 at ' 'Show as Envelope'
+context-menu-logged '^Browser Root/Slider:1 at ' 'Link/Show as Envelope'
 focus-dialog '^Show as Envelope$' 20
 key ctrl+a
 type 5
@@ -59,7 +59,7 @@ wait-log '^Body F[0-9]+[.]b0 in O1 at ' 30
 expect-no-log '^Body F3[.]b0 in O1/O3 at '
 screenshot '${MITCAD_TEST_WORK}/linked-envelope.png'
 mark
-context-menu-logged '^Browser Root/Slider:1 at ' 'Show in Full'
+context-menu-logged '^Browser Root/Slider:1 at ' 'Link/Show in Full'
 wait-log '^Shown Slider:1 in full: 2 body' 60
 wait-idle
 wait-log '^Body F3[.]b0 in O1/O3 at ' 30
@@ -69,7 +69,7 @@ screenshot '${MITCAD_TEST_WORK}/linked-full.png'
 
 # Keep the Key alone. The design's slider no longer has both endpoints.
 mark
-context-menu-logged '^Browser Root/Slider:1 at ' 'Choose Linked Parts'
+context-menu-logged '^Browser Root/Slider:1 at ' 'Link/Choose Linked Parts'
 wait-log '^Choose Parts opened: linked-flexible-source[.]mitcad, 2 rows$' 30
 focus-dialog '^Choose Linked Parts$' 20
 key Down

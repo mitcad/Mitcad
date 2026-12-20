@@ -228,11 +228,15 @@ ItemOrigin face_origin(const Shape& before, const Shape* after, const std::strin
 // one of their names (mitcad#3827: a plate's end face flush with a side of
 // the body it was joined to), so its edges are named between other faces
 // than on the body before.
-int edge_lying_on(const Shape& before, const std::vector<int>& faces, const TopoDS_Edge& edge) {
+// With `every_face`, every edge of the body before is a candidate
+// (edge_origin, mitcad#5463).
+int edge_lying_on(const Shape& before, const std::vector<int>& faces, const TopoDS_Edge& edge,
+                  const bool every_face = false) {
   std::vector<std::pair<int, TopoDS_Shape>> candidates;
   for (int e = 0; e < before.edge_count(); ++e) {
     const std::array<int, 2> sides = before.edge_faces(e);
-    if (std::any_of(faces.begin(), faces.end(), [&sides](int f) { return f == sides[0] || f == sides[1]; })) {
+    if (every_face ||
+        std::any_of(faces.begin(), faces.end(), [&sides](int f) { return f == sides[0] || f == sides[1]; })) {
       candidates.emplace_back(e, before.edge(e));
     }
   }
@@ -273,6 +277,22 @@ ItemOrigin edge_origin(const Shape& before, const Shape* after, const std::strin
   const FaceBefore a = face_before(before, parsed->faces[0]);
   const FaceBefore b = face_before(before, parsed->faces[1]);
   if (a.narrow.empty() || b.narrow.empty()) {
+    // A face beside it the body before does not have by name: the feature
+    // made it, or it named the body's faces anew. A sheet body's result
+    // names its walls by the sheet's curves (`F3:sheet_side0(F67:sheet_curve(0))`)
+    // where the body before has the cut's own names (`F67:side(c9[c12,c10])`),
+    // so over a Chamfer's preview every edge of the walls was taken as the
+    // preview's own and the next item the input takes, a face, was picked
+    // (mitcad#5463). An edge lying on an edge of the body before, at its
+    // ends, quarters and middle (edge_lying_on), is that edge, left in place
+    // or cut short; one the feature made (a chamfer's or a rounding's edge)
+    // lies on none.
+    if (mine.size() == 1) {
+      const int found = edge_lying_on(before, {}, after->edge(mine.front()), true);
+      if (found >= 0) {
+        return found_as(name, before.edge_name(found));
+      }
+    }
     return origin_of(Kind::Made);
   }
   // (Which edges, not their order: matching_edges.)

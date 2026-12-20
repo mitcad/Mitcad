@@ -28,6 +28,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QHelpEvent>
 #include <QHideEvent>
 #include <QKeyEvent>
 #include <QLabel>
@@ -54,6 +55,7 @@
 #include <QTabBar>
 #include <QTimer>
 #include <QToolButton>
+#include <QToolTip>
 #include <QVBoxLayout>
 #include <QtLogging>
 
@@ -85,6 +87,9 @@ const QString kBuild = QStringLiteral("BUILD");
 // BUILD; a cut sheet's (mitcad#853) has a page of its own.
 const QString kDrawing = QStringLiteral("DRAWING");
 const QString kCutSheet = QStringLiteral("CUT SHEET");
+// A drawing's tab while its Model tab shows the model space (mitcad#5348):
+// the 2D drafting commands in place of the sheet's tools.
+const QString kDrafting = QStringLiteral("DRAFTING");
 // Making a design (mitcad#1049): the Make workspace's tabs, one per
 // manufacturing method (the owner, 18.11.2026): 3D Print, Laser and CNC,
 // each with the materials, annotations and inspection a made part needs.
@@ -130,10 +135,12 @@ constexpr int kMakeLaserPage = 11;
 constexpr int kMakeCncPage = 12;
 constexpr int kAssemblyPage = 13;
 constexpr int kMeshPage = 14;
+constexpr int kDraftingPage = 15;
 // The tabs of a mode (a sketch, a drawing, the Render workspace): their
 // names in the accent colour.
 bool isModeTab(int page) {
-  return page == kSketchPage || page == kDrawingPage || page == kCutSheetPage || page == kRenderPage;
+  return page == kSketchPage || page == kDrawingPage || page == kCutSheetPage || page == kRenderPage ||
+         page == kDraftingPage;
 }
 // The toolbar panel's workspaces (Ribbon::setPanel, mitcad#1990).
 const QString kDesignWorkspace = QStringLiteral("DESIGN");
@@ -158,6 +165,8 @@ const QString& tabName(int page) {
     return kDrawing;
   case kCutSheetPage:
     return kCutSheet;
+  case kDraftingPage:
+    return kDrafting;
   case kMakePrintPage:
     return kMakePrint;
   case kMakeLaserPage:
@@ -410,10 +419,18 @@ private:
   QString m_widest;
 };
 
+// The labels' font and a command button's shown label (defined with the
+// command buttons below).
+QFont ribbonLabelFont(const QFont& base);
+QString shownButtonLabel(const QToolButton* button, const QFont& font, int iconPixels);
+
 // A group of the toolbar panel collapsed (Ribbon::setPanel, mitcad#1990):
 // one button with its first command's icon, as large as the row's buttons'
 // and where theirs are, over the group's caption; a click opens the group's
 // menu. As high as the row it stands for, so that the captions line up.
+// With the toolbar's labels shown it has the first command's label under
+// its icon, as the row's buttons have theirs (mitcad#5503: the Manage tab's
+// collapsed Design group stood as the one button without a label).
 class CollapsedGroupButton : public QToolButton {
 public:
   explicit CollapsedGroupButton(int iconSize) : m_iconSize(iconSize) {
@@ -423,17 +440,42 @@ public:
     setPopupMode(QToolButton::InstantPopup);
   }
 
-  // The command whose icon it shows (the group's first button's).
-  void setCommand(QAction* command) {
-    if (m_command != command) {
-      m_command = command;
+  // The group's first button, whose command's icon and label it shows.
+  void setFirstButton(QToolButton* first) {
+    if (m_first != first) {
+      m_first = first;
+      updateGeometry();
       update();
     }
   }
 
+  // The label under the icon, as Ribbon::setButtonLabels shows the row's.
+  void setLabelShown(bool shown) {
+    if (m_labelShown != shown) {
+      m_labelShown = shown;
+      updateGeometry();
+      update();
+    }
+  }
+
+  // The label it shows under its icon; empty without the labels.
+  QString shownLabel() const {
+    if (!m_labelShown || m_first.isNull()) {
+      return QString();
+    }
+    return shownButtonLabel(m_first, ribbonLabelFont(font()), m_iconSize);
+  }
+
   QSize sizeHint() const override {
     const int room = m_iconSize + 2 * kToolbarIconMargin;
-    return QSize(room, room);
+    const QString label = shownLabel();
+    if (label.isEmpty()) {
+      return QSize(room, room);
+    }
+    // As a row button's (RibbonButton::sizeHint): the label with 4 pixels
+    // at either side, at least the icon's room.
+    const QFontMetrics metrics(ribbonLabelFont(font()));
+    return QSize(std::max(room, metrics.horizontalAdvance(label) + 8), room + metrics.height());
   }
 
 protected:
@@ -442,7 +484,11 @@ protected:
     painter.setRenderHint(QPainter::Antialiasing);
     const QPalette pal = palette();
     const int room = m_iconSize + 2 * kToolbarIconMargin;
-    const QRectF box = QRectF((width() - room) / 2.0, 0, room, room).adjusted(1, 1, -1, -1);
+    const QString label = shownLabel();
+    // The hover and press fill: the icon's room, or the whole button with
+    // its label (as a row button's).
+    const QRectF box = label.isEmpty() ? QRectF((width() - room) / 2.0, 0, room, room).adjusted(1, 1, -1, -1)
+                                       : QRectF(rect()).adjusted(1, 1, -1, -1);
     painter.setPen(Qt::NoPen);
     if (isDown()) {
       painter.setBrush(textTint(pal, 36));
@@ -451,21 +497,42 @@ protected:
       painter.setBrush(textTint(pal, 20));
       painter.drawRoundedRect(box, kControlRadius, kControlRadius);
     }
-    if (m_command.isNull()) {
+    const QAction* command = m_first.isNull() ? nullptr : m_first->defaultAction();
+    if (command == nullptr) {
       return;
     }
     // With the thin outline, as the row's buttons (mitcad#2092).
-    const QPixmap pixmap = withOutlineWeight(m_command->icon(), kThinOutlineWeight)
+    const QPixmap pixmap = withOutlineWeight(command->icon(), kThinOutlineWeight)
                                .pixmap(QSize(m_iconSize, m_iconSize), devicePixelRatioF(),
                                        isEnabled() ? QIcon::Normal : QIcon::Disabled);
     const QSizeF size = pixmap.deviceIndependentSize();
     painter.drawPixmap(QPointF((width() - size.width()) / 2, (room - size.height()) / 2), pixmap);
+    if (!label.isEmpty()) {
+      const QFont font = ribbonLabelFont(this->font());
+      painter.setFont(font);
+      painter.setPen(textTint(pal, isEnabled() ? 230 : 90));
+      // 2 pixels under the icon, as RibbonButton's.
+      const QRect under(0, kToolbarIconMargin + m_iconSize + 2, width(), QFontMetrics(font).height());
+      painter.drawText(under, Qt::AlignHCenter | Qt::AlignTop | Qt::TextSingleLine, label);
+    }
   }
 
 private:
   int m_iconSize;
-  QPointer<QAction> m_command;
+  QPointer<QToolButton> m_first;
+  bool m_labelShown = false;
 };
+
+// The first button of a group's row, whose command a collapsed group shows.
+QToolButton* firstRowButton(const QWidget* row) {
+  QLayout* layout = row != nullptr ? row->layout() : nullptr;
+  for (int item = 0; layout != nullptr && item < layout->count(); ++item) {
+    if (auto* button = qobject_cast<QToolButton*>(layout->itemAt(item)->widget())) {
+      return button;
+    }
+  }
+  return nullptr;
+}
 
 // The toolbar panel's » (Ribbon::setPanel, mitcad#1990): the groups that do
 // not fit even collapsed, in its menu. Its glyph where the row's icons are.
@@ -1813,6 +1880,14 @@ public:
     setProperty(kGroupMenuPathProperty, path); // Ribbon::openRowMenu
     setContentsMargins(0, 0, kRowDotsWidth, 0);
     setMouseTracking(true);
+    // A command row shows its command's tooltip when the pointer rests on
+    // it (mitcad#5524): the action's own, the one its toolbar button shows,
+    // with the shortcut, or the reason while the command's own condition
+    // holds it back. Rows that are not commands (submenus, the Select
+    // group's filters) carry no tooltip of their own and show none. This
+    // also covers a split button's arrow menu and the » menu's groups,
+    // which are these menus too.
+    setToolTipsVisible(true);
     // The ⋮ follows the active row; QMenu repaints only the rows.
     connect(this, &QMenu::hovered, this, [this] { update(); });
     // Sort menus (mitcad#3260): its entries from A to Z
@@ -1822,6 +1897,13 @@ public:
   }
 
 protected:
+  bool event(QEvent* event) override {
+    const bool handled = QMenu::event(event);
+    if (event->type() == QEvent::ToolTip) {
+      logToolTip(static_cast<QHelpEvent*>(event)->pos());
+    }
+    return handled;
+  }
   void showEvent(QShowEvent* event) override {
     QMenu::showEvent(event);
     TestSync::singleShot(0, this, [this] { logDots(); });
@@ -1991,6 +2073,19 @@ private:
       qDebug().noquote() << QStringLiteral("Ribbon menu dots %1 %2 at %3,%4").arg(m_path, id).arg(at.x()).arg(at.y());
     }
   }
+  // The tooltip shown for the command row the pointer rests on
+  // (mitcad#5524): "Ribbon menu tooltip SOLID/MODIFY solid.fillet: Fillet:
+  // Rounds edges, … (F)", "none" when none shows. Not for the ⋮ column
+  // or a row that is no command.
+  void logToolTip(const QPoint& pos) const {
+    const QString id = commandOfRow(actionAt(pos));
+    if (id.isEmpty()) {
+      return;
+    }
+    const QString shown = QToolTip::isVisible() ? QToolTip::text() : QString();
+    qDebug().noquote() << QStringLiteral("Ribbon menu tooltip %1 %2: %3")
+                              .arg(m_path, id, shown.isEmpty() ? QStringLiteral("none") : shown);
+  }
 
   QString m_path;
   QPointer<QWidget> m_anchor;
@@ -1998,6 +2093,75 @@ private:
   QPointer<QMenu> m_open;
   QPointer<QAction> m_hovered; // the command row under the mouse
   bool m_onDots = false;
+};
+
+// The log of a content group's menu (Ribbon::createContentGroup,
+// mitcad#5582), a plain QMenu of the caller's (the Render workspace's
+// groups), as a group's menu logs (GroupMenu): its rows' places as it
+// shows, "Ribbon menu row renderOutput render-check at x,y" in the main
+// window's coordinates, and the tooltip shown for the row the pointer
+// rests on, "Ribbon menu tooltip renderOutput render-check: Finds hidden
+// bodies, …" ("none" when none shows). A row is named by its action's
+// object name, else by its text; separators are no rows.
+class ContentMenuLog : public QObject {
+public:
+  ContentMenuLog(QMenu* menu, const QString& path, QWidget* anchor)
+      : QObject(menu), m_menu(menu), m_path(path), m_anchor(anchor) {
+    menu->installEventFilter(this);
+  }
+
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (watched == m_menu) {
+      if (event->type() == QEvent::Show) {
+        TestSync::singleShot(0, this, [this] { logRows(); });
+      } else if (event->type() == QEvent::ToolTip) {
+        // The menu shows the tooltip after this filter: logged once it has.
+        const QPoint pos = static_cast<QHelpEvent*>(event)->pos();
+        TestSync::singleShot(0, this, [this, pos] { logToolTip(pos); });
+      }
+    }
+    return QObject::eventFilter(watched, event);
+  }
+
+private:
+  static QString rowName(const QAction* action) {
+    if (action == nullptr || action->isSeparator()) {
+      return QString();
+    }
+    return !action->objectName().isEmpty() ? action->objectName() : action->text().remove(QLatin1Char('&'));
+  }
+
+  void logRows() const {
+    if (m_menu == nullptr || !m_menu->isVisible() || m_anchor == nullptr) {
+      return;
+    }
+    const QWidget* mainWindow = m_anchor->window();
+    for (QAction* action : m_menu->actions()) {
+      const QString name = rowName(action);
+      if (name.isEmpty() || !action->isVisible()) {
+        continue;
+      }
+      const QPoint at = mainWindow->mapFromGlobal(m_menu->mapToGlobal(m_menu->actionGeometry(action).center()));
+      qDebug().noquote() << QStringLiteral("Ribbon menu row %1 %2 at %3,%4").arg(m_path, name).arg(at.x()).arg(at.y());
+    }
+  }
+
+  void logToolTip(const QPoint& pos) const {
+    if (m_menu == nullptr || !m_menu->isVisible()) {
+      return;
+    }
+    const QString name = rowName(m_menu->actionAt(pos));
+    if (name.isEmpty()) {
+      return;
+    }
+    const QString shown = QToolTip::isVisible() ? QToolTip::text() : QString();
+    qDebug().noquote() << QStringLiteral("Ribbon menu tooltip %1 %2: %3")
+                              .arg(m_path, name, shown.isEmpty() ? QStringLiteral("none") : shown);
+  }
+
+  QPointer<QMenu> m_menu;
+  QString m_path;
+  QPointer<QWidget> m_anchor;
 };
 
 } // namespace
@@ -2076,7 +2240,10 @@ namespace {
     // Manage's Libraries, the design's side of the libraries (mitcad#2774).
     QT_TRANSLATE_NOOP("RibbonName", "Libraries"),
     // Manage's Share, publishing the open design (mitcad#2777).
-    QT_TRANSLATE_NOOP("RibbonName", "Share")};
+    QT_TRANSLATE_NOOP("RibbonName", "Share"),
+    // The drawing's Model tab's own tab and its groups (mitcad#5348).
+    QT_TRANSLATE_NOOP("RibbonName", "Drafting"), QT_TRANSLATE_NOOP("RibbonName", "Draw"),
+    QT_TRANSLATE_NOOP("RibbonName", "Layers")};
 
 // Subgroups shown by another name than their key, which stays in the
 // layout and the user's layer (a "/" would split a place's path): the
@@ -2569,6 +2736,8 @@ void Ribbon::createPages() {
   m_pages->addWidget(createPage(kAssembly));
   // MESH (mitcad#5250), after SURFACE in the bar.
   m_pages->addWidget(createPage(kMesh));
+  // DRAFTING (mitcad#5348): a drawing's tab while its Model tab is shown.
+  m_pages->addWidget(createPage(kDrafting));
 }
 
 void Ribbon::rebuild() {
@@ -2772,6 +2941,18 @@ QWidget* Ribbon::createContentGroup(const QString& name, const QString& caption,
   captionButton->setFocusPolicy(Qt::NoFocus);
   if (menu != nullptr) {
     mac::showMenuImages(menu);
+    // Its rows show their actions' tooltips when the pointer rests on them
+    // (mitcad#5582), as a group's menu does (GroupMenu, mitcad#5524): the
+    // same tooltip as the row's toolbar button, which shows the same
+    // action. Its submenus' rows likewise (Light's Add Light kinds). A row
+    // without a tooltip of its own shows none.
+    menu->setToolTipsVisible(true);
+    for (const QAction* action : menu->actions()) {
+      if (action->menu() != nullptr) {
+        action->menu()->setToolTipsVisible(true);
+      }
+    }
+    new ContentMenuLog(menu, name, captionButton);
     captionButton->setMenu(menu);
   }
   column->addStretch();
@@ -2989,7 +3170,7 @@ int Ribbon::fallbackTab() const {
 }
 
 void Ribbon::updateModelTabs() {
-  if (m_tabs == nullptr || tabOfPage(kDrawingPage) >= 0 || tabOfPage(kCutSheetPage) >= 0 || renderTabShown()) {
+  if (m_tabs == nullptr || drawingTabShown() || renderTabShown()) {
     return;
   }
   const auto names = [this] {
@@ -3697,6 +3878,18 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
         const QString shortLabel = command.isEmpty() ? action->property(kRibbonActionShortLabel).toString()
                                                      : shortLabelOf(m_registry.find(command), command);
         QToolButton* button = commandButton(action, mac, m_labels, shortLabel);
+        // Named after a named action, for the UI tests (mitcad#5348: the
+        // Model tab's Current Layer, "ribbonExtra_draftingCurrentLayer").
+        if (!action->objectName().isEmpty()) {
+          button->setObjectName(QStringLiteral("ribbonExtra_") + action->objectName());
+        }
+        // A choice's button (the action's menu lists the choices) with its
+        // ˅ (docs/ui-conventions.md: no drop-down list on the ribbon), where
+        // the action asks for it ("ribbonMenuArrow"; mitcad#5348).
+        if (auto* ribbonButton = qobject_cast<RibbonButton*>(button);
+            ribbonButton != nullptr && action->menu() != nullptr && action->property("ribbonMenuArrow").toBool()) {
+          ribbonButton->setMenuArrow(true);
+        }
         // Its place in the group's button order (mitcad#3396), by the
         // extra's key and its place among the extra's buttons.
         keyButton(button, QStringLiteral("extra:%1#%2").arg(entry.id).arg(extra++));
@@ -5011,8 +5204,15 @@ void Ribbon::fitGroups() {
       const QMargins around = info.capsule->layout()->contentsMargins();
       const int width = keepWholeCaption(caption) + around.left() + around.right();
       info.capsule->setMinimumWidth(info.collapsible ? width : width + 8);
-      if (width + 8 != info.collapsedWidth) {
-        info.collapsedWidth = width + 8;
+      // Collapsed, the group is as wide as its caption or its button with
+      // the label under it (mitcad#5503), whichever is wider.
+      int collapsedWide = width;
+      if (auto* button = static_cast<CollapsedGroupButton*>(info.collapsedButton.data())) {
+        button->setFirstButton(firstRowButton(info.buttons));
+        collapsedWide = std::max(width, button->sizeHint().width() + around.left() + around.right());
+      }
+      if (collapsedWide + 8 != info.collapsedWidth || width != info.minWidth) {
+        info.collapsedWidth = collapsedWide + 8;
         info.minWidth = width;
         info.fullWidth = groupWidth(info, static_cast<int>(info.pinButtons.size()));
       }
@@ -5099,17 +5299,22 @@ int Ribbon::fitPage(QList<GroupInfo>& infos, int fixed, int available, std::vect
     }
     info.buttons->setVisible(!collapsed[i]);
     // The toolbar panel's collapsed group: its first command's icon over
-    // its caption (mitcad#1990).
+    // its caption (mitcad#1990), with its label while the labels show
+    // (mitcad#5503), logged as it changes: "Ribbon collapsed group
+    // MANAGE/DESIGN label: Recompute".
     if (!info.collapsedButton.isNull()) {
+      QString label;
       if (collapsed[i]) {
-        QAction* first = nullptr;
-        QLayout* row = info.buttons->layout();
-        for (int item = 0; row != nullptr && item < row->count() && first == nullptr; ++item) {
-          if (const auto* button = qobject_cast<QToolButton*>(row->itemAt(item)->widget())) {
-            first = button->defaultAction();
-          }
+        auto* button = static_cast<CollapsedGroupButton*>(info.collapsedButton.data());
+        button->setFirstButton(firstRowButton(info.buttons));
+        label = button->shownLabel();
+      }
+      if (label != info.collapsedLabel) {
+        info.collapsedLabel = label;
+        if (!label.isEmpty()) {
+          qDebug().noquote() << QStringLiteral("Ribbon collapsed group %1 label: %2")
+                                    .arg(key(info.tab, info.group), label);
         }
-        static_cast<CollapsedGroupButton*>(info.collapsedButton.data())->setCommand(first);
       }
       info.collapsedButton->setVisible(collapsed[i]);
     }
@@ -5210,6 +5415,10 @@ void Ribbon::setButtonLabels(bool labels) {
     for (const GroupInfo& info : std::as_const(page.value())) {
       for (QToolButton* button : info.buttons->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly)) {
         setButtonLabelShown(button, labels);
+      }
+      // A collapsed group's button too (mitcad#5503).
+      if (!info.collapsedButton.isNull()) {
+        static_cast<CollapsedGroupButton*>(info.collapsedButton.data())->setLabelShown(labels);
       }
     }
   }
@@ -5544,7 +5753,7 @@ QString Ribbon::workspaceOfTab(const QString& tab) {
   if (tab == kRender) {
     return kRenderWorkspace;
   }
-  if (tab == kDrawing || tab == kCutSheet) {
+  if (tab == kDrawing || tab == kCutSheet || tab == kDrafting) {
     return kDrawingWorkspace;
   }
   // Make is a workspace of its own again (the owner, 18.11.2026):
@@ -5579,7 +5788,9 @@ QString Ribbon::workspace() const {
   return renderTabShown() ? kRenderWorkspace : m_workspace;
 }
 
-bool Ribbon::drawingTabShown() const { return tabOfPage(kDrawingPage) >= 0 || tabOfPage(kCutSheetPage) >= 0; }
+bool Ribbon::drawingTabShown() const {
+  return tabOfPage(kDrawingPage) >= 0 || tabOfPage(kCutSheetPage) >= 0 || tabOfPage(kDraftingPage) >= 0;
+}
 
 bool Ribbon::renderTabShown() const { return tabOfPage(kRenderPage) >= 0; }
 
@@ -5843,6 +6054,8 @@ void Ribbon::stylePanelPages() {
         collapsed->setObjectName(QStringLiteral("ribbonCollapsed_") + key(info.tab, info.group));
         collapsed->setMenu(caption->menu());
         collapsed->setToolTip(tr("%1 commands").arg(displayName(info.group)));
+        collapsed->setFirstButton(firstRowButton(info.buttons));
+        collapsed->setLabelShown(m_labels);
         collapsed->setFixedHeight(info.buttons->minimumHeight());
         collapsed->hide();
         column->insertWidget(column->indexOf(info.buttons) + 1, collapsed, 0, Qt::AlignHCenter);
@@ -5878,6 +6091,9 @@ void Ribbon::openOverflowMenu(QWidget* page) {
   auto* menu = new QMenu(more);
   menu->setObjectName(QStringLiteral("ribbonMoreMenu"));
   connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+  // Its rows are the groups' submenus, which carry no tooltip of their
+  // own; the commands' tooltips show in the groups' menus (GroupMenu,
+  // mitcad#5524).
   QStringList logged;
   for (const GroupInfo& info : *infos) {
     if (!info.overflowed) {
@@ -6284,11 +6500,14 @@ void Ribbon::setSketchMode(bool sketching) {
   }
 }
 
-void Ribbon::setDrawingMode(bool open, bool cutSheet) {
-  const int page = cutSheet ? kCutSheetPage : kDrawingPage;
-  int shown = tabOfPage(kDrawingPage);
-  if (shown < 0) {
-    shown = tabOfPage(kCutSheetPage);
+void Ribbon::setDrawingMode(bool open, bool cutSheet, bool modelSpace) {
+  // A cut sheet's tab, the Model tab's (mitcad#5348) or the sheet's.
+  const int page = cutSheet ? kCutSheetPage : modelSpace ? kDraftingPage : kDrawingPage;
+  int shown = -1;
+  for (const int drawingPage : {kDrawingPage, kCutSheetPage, kDraftingPage}) {
+    if (shown < 0) {
+      shown = tabOfPage(drawingPage);
+    }
   }
   if (open) {
     if (shown >= 0 && m_tabs->tabData(shown).toInt() == page) {
@@ -6310,8 +6529,9 @@ void Ribbon::setDrawingMode(bool open, bool cutSheet) {
     const int index = m_tabs->addTab(displayName(tabName(page)));
     m_tabs->setTabData(index, page);
     m_tabs->setTabTextColor(index, accentColor(palette()));
-    m_tabs->setTabToolTip(index, cutSheet ? tr("Cut Sheet: the tools of the cut sheet open")
-                                          : tr("Drawing: the tools of the drawing open"));
+    m_tabs->setTabToolTip(index, cutSheet     ? tr("Cut Sheet: the tools of the cut sheet open")
+                                 : modelSpace ? tr("Drafting: the 2D drafting commands of the drawing's model space")
+                                              : tr("Drawing: the tools of the drawing open"));
     {
       // The model's workspace stays the one to come back to (mitcad#1990).
       const QScopedValueRollback<bool> applying(m_applyingWorkspace, true);
@@ -6766,8 +6986,8 @@ QString Ribbon::workspaceOfName(const QString& name) {
 }
 
 QStringList Ribbon::guideTabs() {
-  return {kStart,     kSolid,   kSurface, kMesh,   kSheetParts, kAssembly, kBuild,   kMakePrint,
-          kMakeLaser, kMakeCnc, kManage,  kSketch, kDrawing,    kCutSheet, kRender};
+  return {kStart,     kSolid,   kSurface, kMesh,   kSheetParts, kAssembly, kBuild,    kMakePrint,
+          kMakeLaser, kMakeCnc, kManage,  kSketch, kDrawing,    kCutSheet, kDrafting, kRender};
 }
 
 QString Ribbon::tabOfName(const QString& name) {

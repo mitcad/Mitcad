@@ -80,19 +80,21 @@ pub fn read_within(bytes: &[u8], limit: u64) -> Result<Drawing, Error> {
 
 /// One group: a code and its value.
 #[derive(Debug)]
-struct Pair {
-    code: i32,
-    value: String,
+pub struct Pair {
+    pub code: i32,
+    pub value: String,
     /// 1-based line of the group code.
-    line: usize,
+    pub line: usize,
 }
 
 impl Pair {
-    fn is(&self, code: i32, value: &str) -> bool {
+    /// Whether this is the group `code` with this value (in any case).
+    pub fn is(&self, code: i32, value: &str) -> bool {
         self.code == code && self.value.trim().eq_ignore_ascii_case(value)
     }
 
-    fn f64(&self) -> Result<f64, Error> {
+    /// The value as a finite number.
+    pub fn f64(&self) -> Result<f64, Error> {
         let value = self.value.trim();
         value
             .parse::<f64>()
@@ -106,7 +108,8 @@ impl Pair {
             })
     }
 
-    fn int(&self) -> Result<i64, Error> {
+    /// The value as a whole number.
+    pub fn int(&self) -> Result<i64, Error> {
         let value = self.value.trim();
         value
             .parse::<i64>()
@@ -133,7 +136,9 @@ fn is_binary(bytes: &[u8]) -> bool {
     bytes.get(7..22) == Some(b" Binary DXF\r\n\x1a\x00".as_slice())
 }
 
-fn tokenize(bytes: &[u8]) -> Result<Vec<Pair>, Error> {
+/// The groups of an ASCII DXF file in order (UTF-8 or Windows-1252
+/// text); binary DXF is refused.
+pub fn tokenize(bytes: &[u8]) -> Result<Vec<Pair>, Error> {
     if is_binary(bytes) {
         return Err(Error::new(
             "binary DXF is not supported; save the file as ASCII DXF",
@@ -174,12 +179,14 @@ fn tokenize(bytes: &[u8]) -> Result<Vec<Pair>, Error> {
     Ok(pairs)
 }
 
-struct Section<'a> {
-    name: String,
-    pairs: &'a [Pair],
+/// A section: its name and its groups.
+pub struct Section<'a> {
+    pub name: String,
+    pub pairs: &'a [Pair],
 }
 
-fn sections(pairs: &[Pair]) -> Vec<Section<'_>> {
+/// The sections of a file's groups.
+pub fn sections(pairs: &[Pair]) -> Vec<Section<'_>> {
     let mut result = Vec::new();
     let mut i = 0;
     while i < pairs.len() {
@@ -206,13 +213,16 @@ fn sections(pairs: &[Pair]) -> Vec<Section<'_>> {
 }
 
 /// A record: a code-0 group (entity type, table entry, ...) with its groups.
-struct Record<'a> {
-    kind: String,
-    pairs: &'a [Pair],
-    line: usize,
+pub struct Record<'a> {
+    /// The code-0 value in upper case.
+    pub kind: String,
+    pub pairs: &'a [Pair],
+    /// The line of its code-0 group.
+    pub line: usize,
 }
 
-fn records(pairs: &[Pair]) -> Vec<Record<'_>> {
+/// The records of a section's groups.
+pub fn records(pairs: &[Pair]) -> Vec<Record<'_>> {
     let mut result = Vec::new();
     let mut i = 0;
     while i < pairs.len() {
@@ -236,23 +246,25 @@ fn records(pairs: &[Pair]) -> Vec<Record<'_>> {
 }
 
 impl Record<'_> {
-    fn first(&self, code: i32) -> Option<&Pair> {
+    /// Its first group of this code.
+    pub fn first(&self, code: i32) -> Option<&Pair> {
         self.pairs.iter().find(|p| p.code == code)
     }
 
-    fn string(&self, code: i32) -> Option<&str> {
+    pub fn string(&self, code: i32) -> Option<&str> {
         self.first(code).map(|p| p.value.as_str())
     }
 
-    fn f64_or(&self, code: i32, default: f64) -> Result<f64, Error> {
+    pub fn f64_or(&self, code: i32, default: f64) -> Result<f64, Error> {
         self.first(code).map_or(Ok(default), Pair::f64)
     }
 
-    fn int_or(&self, code: i32, default: i64) -> Result<i64, Error> {
+    pub fn int_or(&self, code: i32, default: i64) -> Result<i64, Error> {
         self.first(code).map_or(Ok(default), Pair::int)
     }
 
-    fn point(&self, code: i32) -> Result<[f64; 3], Error> {
+    /// The point of the groups `code`, `code + 10` and `code + 20`.
+    pub fn point(&self, code: i32) -> Result<[f64; 3], Error> {
         Ok([
             self.f64_or(code, 0.0)?,
             self.f64_or(code + 10, 0.0)?,

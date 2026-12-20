@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-layers.mitcad-ui (mitcad#4743): Drawing1 (D1) with one A3 sheet; a line in the drawing's model space, shown by two model space viewports (views 1 and 2); and a line drawn on the sheet itself, in its paper space, on layer 0."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [{"type": "LINE", "start": [0, 0], "end": [100, 0]}]},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "at": [100, 100],
+   "subject": {"type": "model_space", "window": {"min": [-5, -5], "max": [105, 25]}, "scale": 0.5}},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "at": [100, 200],
+   "subject": {"type": "model_space", "window": {"min": [-5, -5], "max": [105, 25]}, "scale": 0.5}},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0, "entities": [{"type": "LINE", "start": [250, 40], "end": [350, 40]}]}
+]

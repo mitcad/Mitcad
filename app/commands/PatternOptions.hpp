@@ -13,7 +13,8 @@
 
 namespace mitcad {
 class CommandState;
-}
+struct InputDef;
+} // namespace mitcad
 
 namespace mitcad::cmd {
 
@@ -67,14 +68,14 @@ QString patternOptionsText(const QJsonObject& def);
 // is never chosen from the selection.
 void choosePreselectedPatternType(CommandState& state);
 
-// The Operation of Mirror and Circular Pattern (choice `operation`,
+// The Operation of Mirror and the patterns of bodies (choice `operation`,
 // mitcad#539, mitcad#2617): New Body keeps the copies of bodies as bodies
 // of their own, Join joins each copy to its original where they touch (the
 // definition's `combine`).
 QString newBodyOperation(); // "new_body"
 QString joinOperation();    // "join"
 
-// The Operation a mirror's or circular pattern's definition holds: Join
+// The Operation a mirror's or pattern's definition holds: Join
 // when its `combine` is true, else New Body.
 QString patternOperationOf(const QJsonObject& def);
 
@@ -82,6 +83,14 @@ QString patternOperationOf(const QJsonObject& def);
 // true for Join of bodies, left out otherwise (Join applies to bodies only;
 // the choice is hidden for features and faces).
 void setPatternOperation(QJsonObject& def, const QString& objectType, const QString& operation);
+
+// The Operation row (choice `operation`, New Body by default, or Join) of
+// Mirror and of Rectangular Pattern, Circular Pattern, Pattern on Path,
+// Pattern at Points and Table Pattern (mitcad#5483), with the given
+// tooltip: shown for the Pattern Type Bodies only (choice `object_type`),
+// hidden for Features, Faces and Components. Its value goes to the
+// definition by setPatternOperation and back by patternOperationOf.
+InputDef patternOperationInput(const QString& tooltip);
 
 // Copies named by their cells (mitcad#2815; reference/solid-features.md "Patterns",
 // `cell_names`): a pattern of features or faces that Rectangular Pattern,
@@ -151,5 +160,15 @@ QJsonArray cellOf(const QString& text);
 // The Suppressed text ("2, 5") with `element` turned off or on again, the
 // numbers in order: what a click on a copy's dot does.
 QString toggledNumbers(const QString& text, int element);
+
+// Scale Across the Pattern Only of Rectangular Pattern (mitcad#5710;
+// reference/solid-features.md "Pattern increments, boundary and
+// overrides"): the Size per Step scales the copies only in the plane of
+// Directions 1 and 2 (the definition's `size_step_mode: "in_plane"`).
+// scalesAcrossPatternOnly reads it from a definition; setSizeStepMode
+// writes it where `inPlane`, and leaves the key out otherwise (the
+// default, every pattern made before).
+bool scalesAcrossPatternOnly(const QJsonObject& def);
+void setSizeStepMode(QJsonObject& def, bool inPlane);
 
 } // namespace mitcad::cmd

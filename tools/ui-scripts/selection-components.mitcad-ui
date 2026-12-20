@@ -6,7 +6,8 @@
 # in the root, which is active):
 #   1. Base:1 and Lid:1 selected in the Browser: the card shows the
 #      Component row with its five buttons (Copy, Move/Copy, Material,
-#      Ground, Selectable checked) and no Create row.
+#      Ground, Selectable checked) and no Create row, every label whole
+#      (mitcad#5574).
 #   2. Each button for both: Ground grounds both (one undo step) and the
 #      button reads Unground, which ungrounds them; Selectable turns both
 #      off and on again; Material opens Material ▸ of both components'
@@ -34,6 +35,9 @@ mark
 click-logged '^Browser Root/Lid:1 at ' left ctrl
 wait-log '^Selected: 2 components'
 wait-log '^Selection card component Selectable at '
+# Every tile's label whole at the card's width (mitcad#5574: "Mo…py",
+# "Ma…al" and "Sel…ble" before): the tiles wrap onto a second row instead.
+wait-log '^Selection card component labels: whole [(][1-5] columns[)]$'
 expect-no-log '^Selection card component: '
 wait-log '^Selection card section Component: '
 expect-no-log '^Selection card create: [^n]'

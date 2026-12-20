@@ -7,8 +7,9 @@
 // for a path, a rail or a centre line picked in an occurrence of another
 // component, the picks put back where they were picked when a saved feature
 // is edited, and the link of an edited feature's auxiliary curve, which the
-// panels keep without showing. Plain Qt Core: read by SweepCommands.cpp and
-// the unit test path_links_edit.
+// panels keep without showing; the Surface Sweep and Surface Loft panels
+// alike (mitcad#5487). Plain Qt Core: read by SweepCommands.cpp,
+// SurfaceCommands.cpp and the unit test path_links_edit.
 
 #include <functional>
 
@@ -44,5 +45,13 @@ bool relinkPicks(Selection& items, const QJsonObject& datumLinks);
 // it is an auxiliary curve (`{"type": "auxiliary", "curve": <path>}`) of
 // another component: the panels keep such a frame without showing it.
 void addFrameLink(const QJsonObject& frame, const QJsonObject& keptLinks, QJsonObject& datumLinks);
+
+// The frame an edited Surface Sweep writes again (mitcad#5487): its saved
+// `frame` (made through the API, not shown in the panel) while the sweep
+// stays `perpendicular`, its auxiliary curve's link added to `datumLinks`
+// from `keptLinks` (addFrameLink); empty when it turns parallel or had
+// none, which adds no link.
+QJsonObject keptFrame(const QJsonObject& frame, bool perpendicular, const QJsonObject& keptLinks,
+                      QJsonObject& datumLinks);
 
 } // namespace mitcad::cmd

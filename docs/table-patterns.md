@@ -35,6 +35,7 @@ tables otherwise only feed lookups in parameter expressions.
 | `placement.anchor` | The point of the originals that is put on each row's place, as Pattern at Points' anchor. Omitted: the frame's origin, so the original stands at the row (0, 0). |
 | `variables` | Column → parameter. Each copy is built with these parameters set to its row's cells (a cell in the column's unit; a plain number in the parameter's unit; a text cell sets a text parameter; a boolean parameter takes 0 and 1, or the texts true and false), every other parameter as in the design. |
 | `suppressed_elements` | Rows left out, by number (from 1). |
+| `combine`, `combine_any` | Of bodies (mitcad#5483): each row's copy joined to its original where they touch, as a rectangular pattern's; the panel's Operation Join. A row added to the table is joined too. |
 
 Element k is row k (from 1); element 0 is the original, which stays where
 it is. The copies' faces are named `<pattern>:inst<k>(<face>)`, so a later

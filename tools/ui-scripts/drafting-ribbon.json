@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-ribbon.mitcad-ui (mitcad#5348): Drawing1 (D1) with one A3 sheet and an empty model space."},
+  {"cmd": "add_drawing", "size": "A3"}
+]

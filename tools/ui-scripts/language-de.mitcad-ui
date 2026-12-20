@@ -97,7 +97,9 @@ focus-main
 wait-log '^Ribbon group SOLID/CREATE labels: Skizze, '
 wait-idle
 expect-log '^Ribbon group MANAGE/MATERIALS labels: Materialien, Darstellungen$'
-expect-log '^Ribbon group SOLID/SELECT labels: Auswahlfilter$'
+# The Select group's short label (mitcad#5574: Filters, before Selection
+# Filters), whole in the catalogue's word or in English until translated.
+expect-log '^Ribbon group SOLID/SELECT labels: (Auswahlfilter|Filter|Filters)$'
 expect-log '^Ribbon group SOLID/MODIFY labels: Drück./Zieh., '
 expect-log '^Ribbon group CUT SHEET/CLOSE DRAWING labels: Schließen$'
 # The Assembly tab's wide Assemble group and its Insert group (mitcad#2859):

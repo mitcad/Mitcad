@@ -74,3 +74,6 @@ mod curve_on_faces_carried_4725_tests;
 // Projected Curve: sketch curves projected onto faces or bodies along the
 // sketch's normal or a picked direction, one way or both (mitcad#4962).
 mod projected_curve_4962_tests;
+// Straight curve features as lines, points and sketch circles for
+// Coordinate System, and its Y Axis (mitcad#5478).
+mod frame_picks_5478_tests;

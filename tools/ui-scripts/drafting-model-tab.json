@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-model-tab.mitcad-ui (mitcad#4737): Drawing1 (D1) with one empty A3 sheet; the script reads the wrapper's DXF file of 100 000 lines into the drawing Plan (D2)."},
+  {"cmd": "add_drawing", "size": "A3"}
+]

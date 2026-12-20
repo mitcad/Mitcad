@@ -118,6 +118,11 @@ QVector<InputDef> pathInputs(const QString& id, const QString& name, const Comma
           .withItemsWords([id, chain](const Selection& items, const CommandState& state, const CommandContext& model) {
             return spatialRouteWords(items, !chain.isEmpty() && state.checked(chain), pathReversed(state, id), model, id);
           })
+          // The curves of a 3D sketch Chain Selection joins to the picked
+          // ones, drawn beside them: the whole path (mitcad#5639).
+          .withAddedPicks([chain](const Selection& items, const CommandState& state, const CommandContext& model) {
+            return spatialRouteAdded(items, !chain.isEmpty() && state.checked(chain), model);
+          })
           .withOnChange([id](CommandState& state, const CommandContext& model) {
             // Pipe's Reverse is offered for a 3D sketch's path.
             state.setChecked(id + QStringLiteral("_spatial"), !spatialOwner(state.items(id), model).isEmpty());
@@ -270,12 +275,15 @@ QJsonValue pathOfInput(const CommandState& state, const QString& id, bool chain,
   return pathOf(state.items(id), chain, result, id, context, pathReversed(state, id));
 }
 
+// An edited Sweep's or Loft's `datum_links` as saved (mitcad#5456): the
+// links of what the panel keeps without showing it, an auxiliary curve.
+const QString kKeptPathLinks = QStringLiteral("kept_path_links");
+
+} // namespace
+
 // The links of a path's curves of another component than the active one
-// (mitcad#5438): a curve feature, or a sketch's or a 3D sketch's curves,
-// picked in an occurrence of that component, linked from that occurrence
-// to where the active component is seen (its first occurrence; none in the
-// root), into `datumLinks` (the model's `datum_links` of a Pipe, a Sweep or
-// a Loft). Edges, faces and the active component's own curves add none.
+// (mitcad#5438; CommandSupport.hpp, shared with the Surface Sweep and
+// Surface Loft panels since mitcad#5487).
 void addPathLinks(const Selection& items, const CommandContext& context, QJsonObject& datumLinks) {
   QString active = QStringLiteral("C0");
   try {
@@ -298,13 +306,8 @@ void addPathLinks(const Selection& items, const CommandContext& context, QJsonOb
       datumLinks);
 }
 
-// An edited Sweep's or Loft's `datum_links` as saved (mitcad#5456): the
-// links of what the panel keeps without showing it, an auxiliary curve.
-const QString kKeptPathLinks = QStringLiteral("kept_path_links");
-
 // The picks of input `id` back in the occurrences their links were made
-// from (mitcad#5438), so that an edited feature shows them there and links
-// them again as they were.
+// from (mitcad#5438; CommandSupport.hpp).
 void unlinkPath(CommandState& state, const QString& id, const QJsonObject& datumLinks) {
   if (datumLinks.isEmpty()) {
     return;
@@ -314,8 +317,6 @@ void unlinkPath(CommandState& state, const QString& id, const QJsonObject& datum
     state.setItems(id, items);
   }
 }
-
-} // namespace
 
 // ---------------------------------------------------------------------------
 // Sweep

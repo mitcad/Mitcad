@@ -51,3 +51,6 @@ mod thread_library_tests;
 mod hole_placement_sketch_4777_tests;
 // A hole's number of holes in the `feature` query (mitcad#4873).
 mod hole_count_4873_tests;
+// The mirrored and patterned copies of a partial cosmetic taper pipe
+// thread keep its span on its cone (mitcad#5546).
+mod taper_thread_copies_5546_tests;

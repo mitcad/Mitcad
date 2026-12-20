@@ -219,6 +219,7 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/free_loops.hpp
   src/surface_offsets.cpp
+  src/offset_checks.hpp
   include/mitcad/geometry/surface_offsets.hpp)
 # Surface modelling: Trim, Untrim, Unstitch and Reverse Normal (mitcad#455).
 target_sources(mitcad_geometry PRIVATE
@@ -992,3 +993,35 @@ target_sources(mitcad_geometry PRIVATE
   src/chain_jogs.cpp
   src/chain_jogs.hpp
   src/narrow_faces.hpp)
+
+if(BUILD_TESTING)
+  # Where the import trace's cuts of two nearly coincident final bodies
+  # spend their time (mitcad#5505): the kernel's own cut of each less the
+  # other, and OCCT's cut alone exact and with fuzzy values, on bodies
+  # written as the kernel's B-rep data; with --expect-positive it fails on
+  # a solid turned inside out (mitcad#5583). Not registered as a test of
+  # its own: cli.f3d_trace_cut_probe runs OCCT's exact cuts on a design's
+  # final bodies.
+  add_executable(test_probe_trace_cut tests/probe_trace_cut.cpp)
+  target_link_libraries(test_probe_trace_cut PRIVATE mitcad_geometry TKBO TKTopAlgo mitcad_warnings)
+endif()
+
+# The corner past a concave rounding's end: whether it holds only the body's
+# material just past the end, told by the faces near it and one point
+# instead of a boolean through the body (mitcad#5617).
+target_sources(mitcad_geometry PRIVATE
+  src/corner_past_end.cpp
+  src/corner_past_end.hpp)
+
+# Whether an edge is one point to OCCT, for the dressup's short edges that
+# make a fillet try the tighter tolerances (defined in dressup.cpp,
+# mitcad#5650).
+target_sources(mitcad_geometry PRIVATE
+  src/one_point_edge.hpp)
+
+# A fillet larger than the face beside its edge allows (a pocket shallower
+# than the radius, a neighbouring pocket or the body's side nearer than it
+# reaches), refused in words with the radius that fits (mitcad#5723).
+target_sources(mitcad_geometry PRIVATE
+  src/dressup_wall.cpp
+  src/dressup_wall.hpp)

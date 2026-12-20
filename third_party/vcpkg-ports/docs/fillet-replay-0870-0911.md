@@ -114,6 +114,59 @@ is a strip 2 wide in front of and behind a hole with a rounded rim, its
 top's outer rim rounded with 3, the chain started from either side of a
 run (before: tolerances of 4.33 and 174 mm, the second solid not valid).
 
+### 5541-chfi3d-run-across-a-tangent-edge-not-walked-past-the-end-of-the-narrow-face-s-surface
+
+From mitcad#5541 (a follow-up of mitcad#5536): a reported handle whose six
+grooves' outlines (42 edges) are rounded with 0.8 spent 51.6 s before the
+rounding failed at its corners. On each groove's floor side the
+rounding's contact runs from the floor rounding's middle face (a B-spline
+of 3 x 29 poles) onto the piece past the lip (4895's rolled cut) across
+their tangent edge and back, and 0870's `KeepFacesAcrossTangentEdges` walks
+that run again on the middle face's surface "unbounded", twice per groove,
+each run then left as it was.
+
+The ticket took the surface for one whose domain ends at the tangent
+edge. Traced in the OCCT lab, it does not: the surface is degree 2 x 10,
+its v knots 0.248, 0.504 (multiplicity 9), 5.901 (multiplicity 9) and
+6.157, and the face covers v 0.504 to 5.901. Past each of the face's ends
+the surface goes on only C1, the tangent extension StoreData gives every
+rounding's surface (`GeomLib::ExtendSurfByLength`, continuity 1). The run's
+contact on the face beyond projects onto that extension (v 5.94 to 5.97,
+0.6 to 1.6 µm off it). The walk on it reaches its end. It nearly stands
+still at v 5.935 (some 140 sections within 0.06 of the guide), and a
+section there jumps back across the knot. The approximation of that line
+does not converge: 5001 knots, 65 005 poles and 26.6 mm off in 2.2 s for
+one run, 570 knots and 0.031 mm off in 1.0 s for the other. Then the walk
+fails ("Failed approximation", or the data is not stored), so nothing is
+kept.
+
+`KeepFaceAcrossTangentEdge` now first projects the run's contact on the
+face beyond (a quarter, the middle and three quarters of each piece there)
+onto the narrow face's surface (`ChFi3d_ContactBeyondSurface`). Where that
+surface is a B-spline or Bezier surface, the run is not walked again and
+stays as the failing walk left it if a point projects
+- past the narrow face's own bound in a non-periodic direction, across the
+  first knot at or past that bound at which the B-spline goes on only C1
+  or less (its extension, not the face's geometry), or
+- onto a bound of the domain in a non-periodic direction, more than ten
+  times the 3d approximation tolerance off (a domain that ends before the
+  contact, where the walk would stop at the bound).
+
+Analytic surfaces, periodic directions, and contacts within the face's own
+part of the surface are walked as before.
+
+Tests: `geometry.port.5541` uses 0870's block with its top's flat part a
+planar B-spline face ruled between the front edge and the rim's tangent
+arc, its front edge rounded with 3. With the face's domain ending at the
+arc, the fillet walk's trace says the contact lies past the end of the
+surface. With the surface extended 3 past the arc by
+`GeomLib::ExtendSurfByLength` and the face still ending at the arc, the
+trace says the contact lies on a tangent extension. Both give a valid
+rounding and say the run is not walked again. On 0870's own block (a plane
+top) the trace says nothing of the kind. The same bodies built in DRAW in
+the lab give those trace lines and valid roundings, with volumes equal to
+the block's.
+
 ## 0880: a start across a strip the ball cannot touch
 
 The patch 0880 starts a rounding along an edge of a strip the ball cannot

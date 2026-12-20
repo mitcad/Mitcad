@@ -228,6 +228,65 @@ public:
       m_bound << text;
     }
   }
+  // An entry of addGroup's submenu: a plain one (add's), or a checkable one
+  // (addCheckable's, without an icon).
+  struct GroupEntry {
+    GroupEntry(QString icon_, QString text_, std::function<void()> call_, bool checkable_ = false,
+               bool checked_ = false)
+        : icon(std::move(icon_)), text(std::move(text_)), call(std::move(call_)), checkable(checkable_),
+          checked(checked_) {}
+    QString icon;
+    QString text;
+    std::function<void()> call;
+    bool checkable;
+    bool checked;
+  };
+  // Rarer entries of a long menu as one submenu (mitcad#5601: Pose ▸,
+  // Sketches ▸; mitcad#5640: a linked component's Link ▸; so that a
+  // component's row menu fits on a 1080 px screen;
+  // docs/ui-conventions.md, "Context menus"), made with widget() as its
+  // parent and logged as one entry `text`; its entries run as add()'s do,
+  // and are logged as "Context menu <text>: A | B" (a checked one also as
+  // "Context menu checked: <entry>") as the menu opens. One entry alone is
+  // an entry of the menu itself, as add() or addCheckable() adds it.
+  void addGroup(const QString& text, const std::vector<GroupEntry>& entries) {
+    std::vector<GroupEntry> shown;
+    for (const GroupEntry& entry : entries) {
+      if (entry.checkable || !m_leftOut.contains(entry.icon)) {
+        shown.push_back(entry);
+      }
+    }
+    if (shown.size() == 1) {
+      const GroupEntry& entry = shown.front();
+      if (entry.checkable) {
+        addCheckable(entry.text, entry.checked, entry.call);
+      } else {
+        add(entry.icon, entry.text, entry.call);
+      }
+      return;
+    }
+    if (shown.empty()) {
+      return;
+    }
+    auto* submenu = new QMenu(text, &m_menu);
+    QStringList names;
+    for (const GroupEntry& entry : shown) {
+      QAction* action =
+          entry.checkable ? submenu->addAction(entry.text) : submenu->addAction(themeIcon(entry.icon), entry.text);
+      if (entry.checkable) {
+        action->setCheckable(true);
+        action->setChecked(entry.checked);
+        if (entry.checked) {
+          m_checked << entry.text;
+        }
+      }
+      QObject::connect(action, &QAction::triggered, submenu, waiting(entry.text, entry.call));
+      names << entry.text;
+    }
+    m_menu.addMenu(submenu);
+    m_entries << text;
+    m_groups << QStringLiteral("Context menu %1: %2").arg(text, names.join(QStringLiteral(" | ")));
+  }
   QWidget* widget() { return &m_menu; }
   // Called when the menu closes (mitcad#3262), dismissed or with an entry
   // chosen, before the entry runs.
@@ -248,6 +307,10 @@ public:
     // choose an entry by its place count them out (Ui-MenuSkipped).
     if (!m_disabled.isEmpty()) {
       qDebug().noquote() << QStringLiteral("Context menu disabled: %1").arg(m_disabled.join(QStringLiteral(" | ")));
+    }
+    // addGroup's submenus, before the menu's own line, which the tests wait for.
+    for (const QString& group : std::as_const(m_groups)) {
+      qDebug().noquote() << group;
     }
     qDebug().noquote() << QStringLiteral("Context menu: %1").arg(m_entries.join(QStringLiteral(" | ")));
     execMenu(&m_menu, at);
@@ -279,6 +342,7 @@ private:
   QStringList m_bound;
   QStringList m_checked;
   QStringList m_disabled;
+  QStringList m_groups; // addGroup's log lines
 };
 
 // Show Warning History at the end of a Browser or Timeline context menu
@@ -547,6 +611,7 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   follow(m_browser, &BrowserPanel::renamed, &BrowserController::rename);
   follow(m_browser, &BrowserPanel::nameFormulaRequested, &BrowserController::editNameFormula); // mitcad#3861
   follow(m_browser, &BrowserPanel::doubleClicked, &BrowserController::browserDoubleClicked);
+  follow(m_browser, &BrowserPanel::namedViewClicked, &BrowserController::namedViewClicked); // mitcad#5677
   follow(m_browser, &BrowserPanel::deleteRequested, &BrowserController::deleteKeyed);
   follow(m_browser, &BrowserPanel::camClipboardRequested, &BrowserController::camClipboardKeyed);
   follow(m_browser, &BrowserPanel::contextMenuRequested, &BrowserController::browserMenu, true);
@@ -2015,6 +2080,9 @@ void BrowserController::rename(const BrowserNode& node, const QString& name) {
     command = cmd("rename_assembly_position",
                   {{QStringLiteral("position"), node.name}, {QStringLiteral("new_name"), name}});
     break;
+  case BrowserNode::Type::DisplayState: // mitcad#5530: the named views that bring it follow
+    command = cmd("rename_display_state", {{QStringLiteral("name"), node.uid}, {QStringLiteral("new_name"), name}});
+    break;
   case BrowserNode::Type::Drawing: // mitcad#707
     command = cmd("edit_drawing", {{QStringLiteral("drawing"), node.uid}, {QStringLiteral("name"), name}});
     break;
@@ -2209,6 +2277,9 @@ void BrowserController::browserDoubleClicked(const BrowserNode& node) {
   case BrowserNode::Type::Position: // mitcad#3705: the design shown there
     showPosition(node);
     break;
+  case BrowserNode::Type::DisplayState: // mitcad#5530: the display as saved
+    applyDisplayState(node.uid);
+    break;
   case BrowserNode::Type::Drawing: // mitcad#707: its sheet over the view
     m_host.openDrawing(node.uid);
     break;
@@ -2252,6 +2323,13 @@ void BrowserController::browserDoubleClicked(const BrowserNode& node) {
     break;
   default:
     break;
+  }
+}
+
+void BrowserController::namedViewClicked(const BrowserNode& node) {
+  // The view, as the row's Show View and its double-click show it.
+  if (node.type == BrowserNode::Type::NamedView) {
+    m_host.showNamedView(node.uid);
   }
 }
 
@@ -2435,6 +2513,10 @@ void BrowserController::deleteNodes(const QVector<BrowserNode>& allNodes) {
     case BrowserNode::Type::Position: // mitcad#3705: its projections stay where they are shown
       command = cmd("delete_assembly_position", {{QStringLiteral("position"), node.name}});
       name = tr("position %1").arg(node.name);
+      break;
+    case BrowserNode::Type::DisplayState: // mitcad#5530: the named views keep their cameras
+      command = cmd("delete_display_state", {{QStringLiteral("name"), node.uid}});
+      name = tr("display state %1").arg(node.name);
       break;
     case BrowserNode::Type::PurchasedItem: // mitcad#5005: its row of the Bill of Materials goes
       command = cmd("remove_purchased_item", {{QStringLiteral("designation"), node.uid}});
@@ -4556,19 +4638,19 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     // that Save as Mesh… stays the last entry before Collapse All.
     if (own.kind == SelectKind::Body && meshItems.size() == 1 && !own.owner.isEmpty()) {
       const QString body = own.owner;
-      menu.add(QStringLiteral("export"), tr("Save as Holder…"), [this, body] { m_host.saveBodyAsHolder(body); });
+      menu.add(QStringLiteral("save-holder"), tr("Save as Holder…"), [this, body] { m_host.saveBodyAsHolder(body); });
     }
     // Save as Fixture… (FX2): the rows' bodies and placed components (not
     // the root) into the user's fixture library.
     if (std::all_of(meshItems.begin(), meshItems.end(), [](const SelectionItem& shown) {
           return shown.kind == SelectKind::Body ? !shown.owner.isEmpty() : !shown.occurrence.isEmpty();
         })) {
-      menu.add(QStringLiteral("export"), tr("Save as Fixture…"),
+      menu.add(QStringLiteral("save-fixture"), tr("Save as Fixture…"),
                [this, meshItems] { m_host.saveAsFixture(meshItems); });
     }
     menu.add(QStringLiteral("export"), tr("Export…"), [this, meshItems] { m_host.exportItems(meshItems); },
              exportReason);
-    menu.add(QStringLiteral("export"), tr("Save as Mesh…"), [this, meshItems] { m_host.saveAsMesh(meshItems); },
+    menu.add(QStringLiteral("save-mesh"), tr("Save as Mesh…"), [this, meshItems] { m_host.saveAsMesh(meshItems); },
              blocked);
   };
 
@@ -4598,7 +4680,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     } else if (m_snapshot.activeComponent != node.uid) {
       menu.add(QStringLiteral("radio-on"), tr("Activate Component"), [this, node] { activate(node); });
     }
-    menu.add(QStringLiteral("component"), tr("New Component"), [this, node] { newComponent(node); });
+    menu.add(QStringLiteral("new-component"), tr("New Component"), [this, node] { newComponent(node); });
     // A construction set of the component, made the active one: the new
     // sketches, construction geometry and surface bodies of the component
     // go into it (mitcad#2514).
@@ -4613,7 +4695,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       if (!root && c.uid == node.uid && !c.linked && !c.library) {
         const QString component = c.uid;
         const QString name = c.name.isEmpty() ? node.name : c.name;
-        menu.add(QStringLiteral("export"), tr("Save Component as Design…"),
+        menu.add(QStringLiteral("save-component-design"), tr("Save Component as Design…"),
                  [this, component, name] { m_host.saveComponentAsDesign(component, name); });
       }
     }
@@ -4623,14 +4705,14 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     {
       const QString occurrence = node.occurrence;
       const QString name = node.name;
-      menu.add(QStringLiteral("export"), tr("Save as Single Body…"),
+      menu.add(QStringLiteral("save-single-body"), tr("Save as Single Body…"),
                [this, occurrence, name] { m_host.saveAsSingleBody(occurrence, name); });
     }
     // Its modelled bodies with their features into a component of their
     // own (mitcad#171).
     for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
       if (c.uid == node.uid && !c.linked && !c.bodies.isEmpty()) {
-        menu.add(QStringLiteral("component"), tr("Move Features into a Component"), [this, node] {
+        menu.add(QStringLiteral("move-features-to-component"), tr("Move Features into a Component"), [this, node] {
           moveToComponent({{QStringLiteral("component"), node.uid},
                            {QStringLiteral("source_occurrence"), node.occurrence}});
         });
@@ -4667,7 +4749,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     // named as the body's structure move so that it is not taken for
     // Move/Copy (mitcad#735).
     if (!root) {
-      menu.add(QStringLiteral("component"), tr("Move to Component…"), [this, node] { moveOccurrence(node); });
+      menu.add(QStringLiteral("move-to-component"), tr("Move to Component…"), [this, node] { moveOccurrence(node); });
       // Organization only (mitcad#2103): the selected component rows of
       // the same parent into one of its folders, or out of them.
       const QVector<browser_order::Sibling> siblings =
@@ -4817,11 +4899,13 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     }
     isolate();
     // Every sketch's light bulb in the design or the component (mitcad#1931,
-    // GitHub mitcad/Mitcad#355), one undo step each.
-    menu.add(QStringLiteral("eye"), tr("Show All Sketches"),
-             [this, node] { setAllSketches(node.occurrence, true); });
-    menu.add(QStringLiteral("eye-off"), tr("Hide All Sketches"),
-             [this, node] { setAllSketches(node.occurrence, false); });
+    // GitHub mitcad/Mitcad#355), one undo step each; in Sketches ▸
+    // (mitcad#5601), so that the menu fits on a 1080 px screen.
+    menu.addGroup(tr("Sketches", "a component's context menu: its sketches shown or hidden"),
+                  {{QStringLiteral("eye"), tr("Show All Sketches"),
+                    [this, node] { setAllSketches(node.occurrence, true); }},
+                   {QStringLiteral("eye-off"), tr("Hide All Sketches"),
+                    [this, node] { setAllSketches(node.occurrence, false); }}});
     // The root's top level: its bodies and the occurrences placed in it
     // (mitcad#3090, GitHub mitcad/Mitcad#1063), one undo step each; the
     // root row has no light bulb of its own.
@@ -4871,73 +4955,71 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
                  [this, component, name, occurrence] { editOptions(component, name, occurrence); });
       }
     }
-    // A linked design shown by its envelope (mitcad#1271): one light body
-    // instead of the design's, in this occurrence (mitcad#1276) or, by
-    // Show All as Envelope…, in every occurrence of the component.
+    // A linked design's own entries in Link ▸ (mitcad#5640), so that its
+    // menu, with up to 7 of them, fits on a 1080 px screen as a plain
+    // component's does (docs/ui-conventions.md, "Context menus"); one entry
+    // alone (a file the user cannot read, shown in full, placed once) is an
+    // entry of the menu itself. Edit in Place and Open Linked Design
+    // (mitcad#1416, mitcad#2321) are at the menu's top, where Activate
+    // Component is on other rows (mitcad#3617); a component inside a design
+    // linked with its components, a sub-assembly of it (mitcad#3657), has
+    // its Edit in Place there too, once (mitcad#3894).
     for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
-      if (!root && c.uid == node.uid && c.linked && !c.library) {
-        const QString path = node.occurrence;
-        const QString name = node.name;
-        const DocumentSnapshot::Occurrence* placed = occurrence(path);
-        const double detail = c.linkTree && placed != nullptr ? placed->envelope : c.envelope;
-        menu.add(
-            QStringLiteral("component"), tr("Show as Envelope…"),
-            [this, path, name, detail] { showAsEnvelope(path, name, detail, false); });
-        if (occurrencesOf(m_snapshot.occurrences, c.uid) > 1) {
-          menu.add(
-              QStringLiteral("component"), tr("Show All as Envelope…"),
-              [this, path, name, detail] { showAsEnvelope(path, name, detail, true); });
-        }
-        if (detail > 0) {
-          menu.add(QStringLiteral("component"), tr("Show in Full"),
-                   [this, path, name] { showInFull(path, name); });
-        }
+      if (root || c.uid != node.uid || !c.linked || c.library) {
+        continue;
       }
-    }
-    // A component inside a design linked with its components, a
-    // sub-assembly of it (mitcad#3657): its Edit in Place, that design
-    // edited in place with this component active, is at the menu's top with
-    // Open Linked Design, once (mitcad#3894).
-    // A linked design (mitcad#1416): opened in a tab of its own, and its
-    // file read again now, this one's or every linked design's.
-    for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
-      // A MitCad Cloud file the user cannot read: shown as saved, not
-      // opened or updated (mitcad#1957).
-      if (!root && c.uid == node.uid && c.linked && !c.library && !m_host.linkWithoutAccess(c.link)) {
+      std::vector<Menu::GroupEntry> link;
+      // Shown by its envelope (mitcad#1271): one light body instead of the
+      // design's, in this occurrence (mitcad#1276) or, by Show All as
+      // Envelope…, in every occurrence of the component. Both draw the
+      // Envelope's light skin (`envelope`), Show in Full beside them the
+      // component's box, so that the two read apart (mitcad#5620).
+      const QString path = node.occurrence;
+      const QString name = node.name;
+      const DocumentSnapshot::Occurrence* placed = occurrence(path);
+      const double detail = c.linkTree && placed != nullptr ? placed->envelope : c.envelope;
+      link.push_back({QStringLiteral("envelope"), tr("Show as Envelope…"),
+                      [this, path, name, detail] { showAsEnvelope(path, name, detail, false); }});
+      if (occurrencesOf(m_snapshot.occurrences, c.uid) > 1) {
+        link.push_back({QStringLiteral("envelope"), tr("Show All as Envelope…"),
+                        [this, path, name, detail] { showAsEnvelope(path, name, detail, true); }});
+      }
+      if (detail > 0) {
+        link.push_back({QStringLiteral("component"), tr("Show in Full"), [this, path, name] { showInFull(path, name); }});
+      }
+      // Its file read again now, this one's or every linked design's
+      // (mitcad#1416); not for a MitCad Cloud file the user cannot read:
+      // shown as saved, not opened or updated (mitcad#1957).
+      if (!m_host.linkWithoutAccess(c.link)) {
         const QString component = c.uid;
-        menu.separator();
-        // Open Linked Design and Edit in Place (mitcad#1416, mitcad#2321)
-        // are at the menu's top, where Activate Component is on other rows
-        // (mitcad#3617).
-        menu.add(QStringLiteral("update"), tr("Update Link"), [this, component] {
-          if (canChange()) {
-            m_host.updateLink(component);
-          }
-        });
-        menu.add(QStringLiteral("update"), tr("Update All Links"), [this] {
-          if (canChange()) {
-            m_host.updateLink(QString());
-          }
-        });
+        link.push_back({QStringLiteral("update"), tr("Update Link"), [this, component] {
+                          if (canChange()) {
+                            m_host.updateLink(component);
+                          }
+                        }});
+        link.push_back({QStringLiteral("update"), tr("Update All Links"), [this] {
+                          if (canChange()) {
+                            m_host.updateLink(QString());
+                          }
+                        }});
         // The parts of the linked design (mitcad#2130, mitcad#2252).
-        menu.add(
-            QStringLiteral("component"), tr("Choose Linked Parts…"),
-            [this, component] {
-              if (canChange()) {
-                m_host.chooseLinkedParts(component);
-              }
-            });
+        link.push_back({QStringLiteral("component"), tr("Choose Linked Parts…"), [this, component] {
+                          if (canChange()) {
+                            m_host.chooseLinkedParts(component);
+                          }
+                        }});
         // A circuit board linked from its .kicad_pcb file (mitcad#2847):
         // the options it is read with.
         if (c.board) {
-          const QString name = c.name.isEmpty() ? node.name : c.name;
-          menu.add(QStringLiteral("parameters"), tr("Board Options…"), [this, component, name] {
-            if (canChange()) {
-              m_host.editBoardOptions(component, name);
-            }
-          });
+          const QString boardName = c.name.isEmpty() ? node.name : c.name;
+          link.push_back({QStringLiteral("parameters"), tr("Board Options…"), [this, component, boardName] {
+                            if (canChange()) {
+                              m_host.editBoardOptions(component, boardName);
+                            }
+                          }});
         }
       }
+      menu.addGroup(tr("Link", "a linked design's context menu: its file, its parts and its envelope"), link);
     }
     // Locate Missing File… (mitcad#2658): the empty component an .iam
     // import made for a file it did not find, filled from a file chosen now.
@@ -4981,14 +5063,17 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     // Assembly Pose (mitcad#3494), for this session: turned on or off;
     // Pose Component… (Move/Copy's handles, no timeline feature) for one
     // that joints do not hold; Reset Pose while it is posed. After the
-    // entries above, which keep their places.
+    // entries above, which keep their places. In Pose ▸ (mitcad#5601), so
+    // that the menu fits on a 1080 px screen.
     if (const DocumentSnapshot::Occurrence* placed = root ? nullptr : occurrence(node.occurrence)) {
-      menu.addCheckable(tr("Assembly Pose", "assembly: a component shown where it is posed or joined, or as built"),
-                        placed->assemblyPoseOn, [this, node] { toggleAssemblyPose(node); });
+      std::vector<Menu::GroupEntry> pose;
+      pose.emplace_back(QString(),
+                        tr("Assembly Pose", "assembly: a component shown where it is posed or joined, or as built"),
+                        [this, node] { toggleAssemblyPose(node); }, true, placed->assemblyPoseOn);
       const Selection posed{node.item()};
       if (!placed->joined && !placed->grounded && m_host.offersCommand(QStringLiteral("assemble.pose"), posed)) {
-        menu.add(QStringLiteral("move"), tr("Pose Component…"),
-                 [this, posed] { m_host.startCommand(QStringLiteral("assemble.pose"), posed, nullptr); });
+        pose.push_back({QStringLiteral("pose-component"), tr("Pose Component…"),
+                        [this, posed] { m_host.startCommand(QStringLiteral("assemble.pose"), posed, nullptr); }});
       }
       // In a read-only window and in Play too (mitcad#5279): a pose keeps
       // nothing. Play's components shown moved along their joints go back
@@ -4997,17 +5082,19 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       if (placed->posed || playMoved) {
         const QString path = node.occurrence;
         const QString name = placed->name;
-        const bool posed = placed->posed;
-        menu.add(QString(), tr("Reset Pose"), [this, path, name, posed, playMoved] {
-          if (playMoved) {
-            m_host.resetPlayMotion();
-          }
-          if (posed && canChange(true) &&
-              m_host.runModelCommand(cmd("reset_assembly_pose", {{QStringLiteral("occurrence"), path}}))) {
-            qDebug().noquote() << QStringLiteral("Reset pose of %1").arg(name);
-          }
-        });
+        const bool posedNow = placed->posed;
+        pose.push_back({QString(), tr("Reset Pose"), [this, path, name, posedNow, playMoved] {
+                          if (playMoved) {
+                            m_host.resetPlayMotion();
+                          }
+                          if (posedNow && canChange(true) &&
+                              m_host.runModelCommand(
+                                  cmd("reset_assembly_pose", {{QStringLiteral("occurrence"), path}}))) {
+                            qDebug().noquote() << QStringLiteral("Reset pose of %1").arg(name);
+                          }
+                        }});
       }
+      menu.addGroup(tr("Pose", "a component's context menu: its assembly pose"), pose);
     }
     // A placed library part to its library design's own features
     // (mitcad#1815), before Export… and Save as Mesh… too (mitcad#3373).
@@ -5031,6 +5118,16 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         menu.add(QStringLiteral("base-feature"), discardHistoryText(),
                  [this, component] { discardHistory(m_host, m_window, component); });
       }
+    }
+    // View › Show's kinds in this occurrence and below it, or the whole
+    // design's on the root (mitcad#5530); the root saves the display as a
+    // Display State. After the entries above, which keep their places.
+    if (root || occurrence(node.occurrence) != nullptr) {
+      menu.addSubmenu(viewKindsMenu(menu.widget(), node.occurrence),
+                      root ? tr("Show in Whole Design") : tr("Show in Subassembly"));
+    }
+    if (root) {
+      menu.add(QStringLiteral("eye-half"), tr("Save Display State"), [this] { saveDisplayState(QString(), false); });
     }
     saveAsMeshEntry();
     break;
@@ -5075,7 +5172,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       const Selection copied = rowTargets();
       menu.add(QStringLiteral("copy"), tr("Copy"), [this, copied] { copyItems(copied); });
     }
-    menu.add(QStringLiteral("component"), tr("Create Components from Bodies"),
+    menu.add(QStringLiteral("components-from-bodies"), tr("Create Components from Bodies"),
              [this, node] { componentsFromBodies(node); });
     // The copies among an imported base feature's bodies as occurrences of
     // one component each (mitcad#1277).
@@ -5086,7 +5183,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     // The body with the features that made it (mitcad#171); with the
     // selected bodies of its component in its occurrence when the row is
     // one of them, all into one destination (mitcad#3824).
-    menu.add(QStringLiteral("component"), tr("Move to Component…"), [this, node] {
+    menu.add(QStringLiteral("move-to-component"), tr("Move to Component…"), [this, node] {
       const QStringList moved = menuMoveBodies(node);
       if (moved.size() > 1) {
         qDebug().noquote() << QStringLiteral("Move to Component on %1 selected bodies").arg(moved.size());
@@ -5233,7 +5330,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     }
     // The timeline's Move to Component (mitcad#218): the sketch from the
     // occurrence of the row, with what goes with it.
-    menu.add(QStringLiteral("component"), tr("Move to Component…"), [this, node] {
+    menu.add(QStringLiteral("move-to-component"), tr("Move to Component…"), [this, node] {
       moveToComponent({{QStringLiteral("component"), node.component},
                        {QStringLiteral("features"), QJsonArray{node.uid}},
                        {QStringLiteral("source_occurrence"), node.occurrence}});
@@ -5265,7 +5362,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     // (mitcad#3413, GitHub mitcad/Mitcad#1141): the feature from the
     // occurrence of the row, with what goes with it, as a sketch's row.
     if (node.featureType != QStringLiteral("joint_origin")) {
-      menu.add(QStringLiteral("component"), tr("Move to Component…"), [this, node] {
+      menu.add(QStringLiteral("move-to-component"), tr("Move to Component…"), [this, node] {
         moveToComponent({{QStringLiteral("component"), node.component},
                          {QStringLiteral("features"), QJsonArray{node.uid}},
                          {QStringLiteral("source_occurrence"), node.occurrence}});
@@ -5374,6 +5471,11 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
           m_host.editNamedView(node.uid.mid(6));
         }
       });
+      // The Display State it brings with its camera (mitcad#5530), while
+      // the design has any.
+      if (!m_snapshot.displayStates.isEmpty()) {
+        menu.addSubmenu(namedViewStateMenu(menu.widget(), node.uid.mid(6)), tr("Display State"));
+      }
       menu.separator();
       renameEntry();
       menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
@@ -5604,6 +5706,20 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     renameEntry();
     menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
     break;
+  // Display States (mitcad#5530).
+  case BrowserNode::Type::DisplayStates:
+    menu.add(QStringLiteral("eye-half"), tr("Save Display State"), [this] { saveDisplayState(QString(), false); });
+    break;
+  case BrowserNode::Type::DisplayState: {
+    const QString state = node.uid;
+    menu.add(QStringLiteral("eye-half"), tr("Apply Display State"), [this, state] { applyDisplayState(state); });
+    menu.add(QStringLiteral("eye-half"), tr("Update with Current Display"),
+             [this, state] { saveDisplayState(state, true); });
+    menu.separator();
+    renameEntry();
+    menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
+    break;
+  }
   // The design's purchased items (mitcad#5005).
   case BrowserNode::Type::PurchasedItems:
     menu.add(QStringLiteral("parts-list"), tr("Add Purchased Item…"),
@@ -6965,13 +7081,13 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
   // Moving features into components (mitcad#171): a modelled feature with
   // what goes with it, or the history of a component made from bodies.
   if (feature->type == QStringLiteral("component_from_bodies")) {
-    menu.add(QStringLiteral("component"), tr("Move the Features That Made It into the Component"),
+    menu.add(QStringLiteral("move-features-to-component"), tr("Move the Features That Made It into the Component"),
              [this, uid] { moveHistory(uid); });
   } else if (!feature->isJoint() && feature->type != QStringLiteral("move_occurrence") &&
              feature->type != QStringLiteral("capture_position") &&
              feature->type != QStringLiteral("constraint_set")) {
     const QString component = feature->component;
-    menu.add(QStringLiteral("component"), tr("Move to Component…"), [this, uid, component, row] {
+    menu.add(QStringLiteral("move-to-component"), tr("Move to Component…"), [this, uid, component, row] {
       QJsonObject selection{{QStringLiteral("component"), component},
                             {QStringLiteral("features"), QJsonArray{uid}}};
       // A browser row identifies an occurrence. A timeline-only selection
@@ -7139,6 +7255,31 @@ void BrowserController::groupMenu(const QString& name, const QPoint& at) {
       qDebug().noquote() << QStringLiteral("Ungrouped %1").arg(name);
     }
   });
+  // A frame along sketch lines' group (mitcad#5579: folded by the model):
+  // Edit Frame opens Profile Frame on its first profile.
+  for (const DocumentSnapshot::Group& group : std::as_const(m_snapshot.groups)) {
+    if (group.name != name || !group.folded) {
+      continue;
+    }
+    for (const QString& uid : group.features) {
+      const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
+      if (feature == nullptr || feature->type != QStringLiteral("derived_part")) {
+        continue;
+      }
+      const QString path = m_snapshot.firstOccurrence(feature->component);
+      if (path.isEmpty()) {
+        continue;
+      }
+      const SelectionItem profile{SelectKind::Body, uid + QStringLiteral(".b0"), QString(), QString(), path};
+      menu.add(QStringLiteral("edit"), tr("Edit Frame"), [this, profile, name] {
+        if (canChange()) {
+          qDebug().noquote() << QStringLiteral("Edit Frame of group %1").arg(name);
+          m_host.startCommand(QStringLiteral("build.line_frame"), {profile}, nullptr);
+        }
+      });
+      break;
+    }
+  }
   // Auto Fix of the group's features (mitcad#1223): one undo step named
   // after the group.
   for (const DocumentSnapshot::Group& group : std::as_const(m_snapshot.groups)) {

@@ -5,12 +5,13 @@
 # A dense DXF drawing in the window, each stage timed (mitcad#4966, a
 # follow-up of mitcad#4885): the generated drawing of
 # tools/cli/dense-dxf-timing-test.py (R12, closed POLYLINEs of lines and
-# bulge arcs: a wavy frame round 202 wavy rings, 22571 vertices) opened
-# with --open, as File > Import inserts a drawing into a new sketch, with
+# bulge arcs: a wavy frame round 202 wavy rings, 22571 vertices) inserted
+# into a new sketch of an empty design with File > Import (its path typed
+# into the Import dialog, the Insert DXF dialog's defaults: XY, mm; --open
+# opens a DXF file as a drawing since mitcad#4736, mitcad#5618), with
 # MITCAD_LOG_TIMING=1:
 #   - the insert logged with exactly its 22571 curves, 27621 points (the
-#     vertices and the 5050 arc centers) and 203 profiles, within
-#     LIMIT_INSERT_MS of the window being shown;
+#     vertices and the 5050 arc centers) and 203 profiles;
 #   - the window then answers at once (the sync key within LIMIT_SYNC_MS);
 #   - the sketch edited from the timeline (a double-click): each reload of
 #     the sketch within LIMIT_RELOAD_MS, and a refresh that kept every
@@ -20,22 +21,33 @@
 #     at most LIMIT_BATCH_OBJECTS batch objects ("View sketch batches:",
 #     mitcad#5257), each entity still its own pickable object: one view
 #     object per entity and per copy before;
-#   - the whole open within LIMIT_OPEN_MS, from the application's logged
-#     start of the open ("Open of dense-drawing.dxf started at <ms> ms since
-#     the epoch") to the drawing inserted ("Open of dense-drawing.dxf ended
-#     at <ms> ms since the epoch"; --open inserts it before the window is
-#     shown), the scene's sketch entities built within
+#   - the whole insert within LIMIT_OPEN_MS, from the application's logged
+#     start of its work once the Insert DXF dialog is answered ("Insert of
+#     dense-drawing.dxf started at <ms> ms since the epoch") to the drawing
+#     inserted and the scene refreshed ("Insert of dense-drawing.dxf ended
+#     at <ms> ms since the epoch"), the scene's sketch entities built within
 #     LIMIT_SCENE_MS each time ("Timing display sketch entities"), sketch
 #     mode shown and answering within LIMIT_EDIT_MS, each pointer move over
-#     the drawing in sketch mode answered within LIMIT_SYNC_MS.
+#     the drawing in sketch mode answered within LIMIT_SYNC_MS;
+#   - the drawing's step in sketch mode's steps list counting its 50192
+#     items, and its hover list listing a row for each (mitcad#5495: the
+#     rows of so large a step are made only when the list shows them).
 # Every wall-clock limit is times MITCAD_TEST_TIME_SCALE; the whole stages'
 # limits are a margin over what the bundle checks' loaded machines
 # measured; the tickets' goals for them (10 s, 3 s, 1 s, times the scale)
-# are printed ("goal: ...") and fail the test only in a diagnosis run with
-# UI_DENSE_DXF_GOALS_FAIL=1 (mitcad#5335). They stay advisory by default
-# (mitcad#5392): bundle-dev-1022 measured the open's build of the scene's
-# sketch entities at 1093 ms against its 1 s goal on a loaded machine, a
-# timing target that load moves, not a step back.
+# are printed ("goal: ...") and fail the test (mitcad#5495;
+# UI_DENSE_DXF_GOALS_FAIL=0 prints them only). A goal is met by the stage's
+# time less the time the application's UI thread waited for a processor
+# meanwhile, ready to run while a loaded machine ran other work: the
+# second field of its /proc schedstat, which the test reads before and
+# after sketch mode and the application logs at the insert's start and end
+# ("Insert of <file> started: the UI thread had waited <ms> ms for a
+# processor") and with the scene's sketch entities ("...; waited for a
+# processor <ms> ms"). The full times are printed beside them. A loaded
+# check node (check-b, 17.12.2026: sketch mode 18478 ms, its refresh of
+# the actions 25 times as long as on a quiet one) no longer fails a goal
+# that the work itself meets; a step back in the work still does. Where
+# the system does not tell the wait, nothing is taken off.
 # Every time is printed ("Times: ...") with the application's Timing lines
 # of 100 ms or more (frames from 1 s) and every line of the parts of sketch
 # mode's reloads and of the view's sketch entities ("Timing sketch reload
@@ -51,7 +63,8 @@
 #
 # Runs headless on Xvfb (see ui-test-lib.sh). The drawing is written to
 # UI_DENSE_DXF_WORK (build/ui-dense-dxf by default).
-# Usage: tools/ui-dense-dxf-test.sh (UI_DENSE_DXF_GOALS_FAIL=1: the goals failed too)
+# Usage: tools/ui-dense-dxf-test.sh (UI_DENSE_DXF_GOALS_FAIL=0: the goals
+# printed only, not failed)
 
 source "$(dirname "$0")/ui-test-lib.sh"
 here=$(cd "$(dirname "$0")" && pwd)
@@ -61,24 +74,26 @@ test_time_scale_read || exit 2
 
 # Every wall-clock limit is times the check's time scale
 # (MITCAD_TEST_TIME_SCALE, tools/test-time-scale.sh).
-LIMIT_INSERT_MS=$((5000 * TIME_SCALE))
 LIMIT_SYNC_MS=$((1000 * TIME_SCALE))
 # Each reload of the sketch in sketch mode (some 0.3 s; 3 s before the fix).
 LIMIT_RELOAD_MS=$((1000 * TIME_SCALE))
 # The whole stages (mitcad#5257): a margin over the most the bundle checks'
 # loaded machines measured (bundle-dev-995: the open 11.9 to 13.4 s, sketch
 # mode 4.5 to 8.4 s, the scene's sketch entities 1.4 to 3.2 s), so that
-# only a step back fails.
+# only a step back fails. The insert's limit and goal are the open's: the
+# same reading and inserting, without the new document's set-up and with
+# the scene's refresh (mitcad#5618).
 LIMIT_OPEN_MS=$((20000 * TIME_SCALE))
 LIMIT_EDIT_MS=$((12000 * TIME_SCALE))
 LIMIT_SCENE_MS=$((5000 * TIME_SCALE))
 # The tickets' goals for the same stages (mitcad#5257, mitcad#5335), times
-# the time scale: printed ("goal: ..."), failed only with
-# UI_DENSE_DXF_GOALS_FAIL=1 (advisory by default, mitcad#5392).
+# the time scale: printed ("goal: ...") and failed (mitcad#5495), each
+# stage's time less its UI thread's wait for a processor; printed only with
+# UI_DENSE_DXF_GOALS_FAIL=0.
 GOAL_OPEN_MS=$((10000 * TIME_SCALE))
 GOAL_EDIT_MS=$((3000 * TIME_SCALE))
 GOAL_SCENE_MS=$((1000 * TIME_SCALE))
-GOALS_FAIL=${UI_DENSE_DXF_GOALS_FAIL:-0}
+GOALS_FAIL=${UI_DENSE_DXF_GOALS_FAIL:-1}
 # Copies through the bodies computed again by a refresh that kept every
 # entity (none expected; all 50192 before the fix).
 LIMIT_THROUGH_AGAIN=100
@@ -94,8 +109,6 @@ export MITCAD_LOG_TIMING=1
 # As a user runs it: without the UI tests' logs of pick places and volumes,
 # which would log every curve.
 unset MITCAD_LOG_PICKS MITCAD_LOG_VOLUMES
-# The window may come only once the drawing is in.
-export UI_WINDOW_WAIT=${UI_WINDOW_WAIT:-600}
 WORK=${UI_DENSE_DXF_WORK:-$here/../build/ui-dense-dxf}
 mkdir -p "$WORK"
 DXF=$WORK/dense-drawing.dxf
@@ -120,31 +133,63 @@ wait_line() {
   done
   return 1
 }
+# ui_thread_waited_ms: how long the application's UI thread (its main
+# thread) has waited for a processor since it started, whole ms: the second
+# field of its /proc schedstat (mitcad#5495); empty where the system does
+# not tell it.
+ui_thread_waited_ms() {
+  local pid
+  pid=$(ui_app_pid)
+  awk '{ printf "%d\n", $2 / 1000000 }' "/proc/$pid/task/$pid/schedstat" 2> /dev/null
+}
+# waited_between before after: what the thread waited between two readings;
+# 0 when either is unknown.
+waited_between() {
+  if [ -n "$1" ] && [ -n "$2" ] && [ "$2" -ge "$1" ]; then
+    echo $(($2 - $1))
+  else
+    echo 0
+  fi
+}
 
 ui_start_display
 started=$(now_ms)
-ui_start_app --open "$DXF"
+ui_start_app --no-native-dialogs
 shown=$(now_ms)
 echo "ok   the window shown after $((shown - started)) ms"
+SHOWN_MS=$((shown - started))
+ui_wait_idle
+# File > Import, the drawing's path typed into the Import dialog; the
+# Insert DXF dialog, once it has read the drawing's unit and layers,
+# answered with its defaults (a new sketch on XY, in mm).
+dialogs=$(grep -c "^Insert DXF OK at " "$UI_LOG")
+ui_key alt+f
+ui_sync
+ui_key i
+ui_type_path 'Import' "$DXF"
+wait_line "Insert DXF OK at " "$dialogs" 120 || ui_fail "the Insert DXF dialog did not open within 120 s"
+ui_focus_dialog "$(ui_title_regex 'Insert DXF')"
+ui_key Return
 wait_line "Inserted dense-drawing.dxf into " 0 600 ||
   ui_fail "the drawing was not inserted within 600 s"
-inserted=$(now_ms)
-INSERT_MS=$((inserted - shown))
-SHOWN_MS=$((shown - started))
-# The open from when the application starts opening the file (its log line
-# "Open of <file> started at <ms> ms since the epoch", on the clock now_ms
-# reads), not from the application's own start, which a loaded machine
-# stretches before any of the drawing's work.
-OPEN_START=$(sed -n 's/^Open of dense-drawing\.dxf started at \([0-9]*\) ms since the epoch$/\1/p' "$UI_LOG" | head -1)
-[ -n "$OPEN_START" ] || ui_fail "the open's start was not logged (Open of dense-drawing.dxf started at …)"
-# To when the application logged the drawing inserted ("Open of <file> ended
-# at <ms> ms since the epoch", right after its "Inserted" line; mitcad#5257),
-# not to when this script saw that line: ui_start_app's sync and idle wait
-# came first, after the window's first frame (2.2 s on the software
-# renderer of a loaded node), which is not the open's.
-OPEN_END=$(sed -n 's/^Open of dense-drawing\.dxf ended at \([0-9]*\) ms since the epoch$/\1/p' "$UI_LOG" | head -1)
-[ -n "$OPEN_END" ] || ui_fail "the open's end was not logged (Open of dense-drawing.dxf ended at …)"
+ui_focus_main
+# The insert from when the application starts its work, the dialog
+# answered (its log line "Insert of <file> started at <ms> ms since the
+# epoch", on the clock now_ms reads), to when it logged the drawing
+# inserted and the scene refreshed ("Insert of <file> ended at <ms> ms
+# since the epoch", right after its "Inserted" line; mitcad#5618, as the
+# open's lines before, mitcad#5257), not to when this script saw that
+# line.
+OPEN_START=$(sed -n 's/^Insert of dense-drawing\.dxf started at \([0-9]*\) ms since the epoch$/\1/p' "$UI_LOG" | head -1)
+[ -n "$OPEN_START" ] || ui_fail "the insert's start was not logged (Insert of dense-drawing.dxf started at …)"
+wait_line "Insert of dense-drawing.dxf ended at " 0 60 ||
+  ui_fail "the insert's end was not logged (Insert of dense-drawing.dxf ended at …)"
+OPEN_END=$(sed -n 's/^Insert of dense-drawing\.dxf ended at \([0-9]*\) ms since the epoch$/\1/p' "$UI_LOG" | head -1)
 OPEN_MS=$((OPEN_END - OPEN_START))
+# What the UI thread waited for a processor between them (mitcad#5495).
+OPEN_WAITED=$(waited_between \
+  "$(sed -n 's/^Insert of dense-drawing\.dxf started: the UI thread had waited \([0-9]*\) ms for a processor$/\1/p' "$UI_LOG" | head -1)" \
+  "$(sed -n 's/^Insert of dense-drawing\.dxf ended: the UI thread had waited \([0-9]*\) ms for a processor$/\1/p' "$UI_LOG" | head -1)")
 LINE=$(grep -m 1 "^Inserted dense-drawing.dxf into " "$UI_LOG")
 echo "ok   $LINE"
 case $LINE in
@@ -163,16 +208,21 @@ ui_wait_idle
 # from here to sketch mode answering are sketch mode's (mitcad#5335).
 EDIT_FROM=$(wc -l < "$UI_LOG")
 t=$(now_ms)
+# The UI thread's wait for a processor from here to the answer
+# (mitcad#5495).
+edit_waited_from=$(ui_thread_waited_ms)
 editing=$(grep -c "^Editing sketch " "$UI_LOG")
 ui_double_click_logged "Timeline $SKETCH"
 if ! wait_line "Editing sketch " "$editing" 20; then
   ui_wait_idle
   t=$(now_ms)
+  edit_waited_from=$(ui_thread_waited_ms)
   ui_double_click_logged "Timeline $SKETCH"
   wait_line "Editing sketch " "$editing" 300 || ui_fail "the sketch was not edited"
 fi
 ui_sync
 ANSWERED=$(now_ms)
+EDIT_WAITED=$(waited_between "$edit_waited_from" "$(ui_thread_waited_ms)")
 EDIT_MS=$((ANSWERED - t))
 EDIT_CLICKED=$t
 EDIT_TO=$(wc -l < "$UI_LOG")
@@ -190,18 +240,57 @@ done
 ui_crashed && ui_fail "crashed while the pointer moved in sketch mode"
 
 SCENE=$(sed -n 's/^Timing display sketch entities: \([0-9]*\)\(\.[0-9]*\)\{0,1\} ms.*/\1/p' "$UI_LOG")
+# Each of them with what the UI thread waited for a processor meanwhile
+# ("...; waited for a processor <ms> ms", mitcad#5495; 0 where not told).
+mapfile -t SCENE_LIST <<< "$SCENE"
+mapfile -t SCENE_WAITED < <(awk '/^Timing display sketch entities: / {
+    w = 0
+    if (match($0, /waited for a processor [0-9.]+ ms/)) w = int(substr($0, RSTART + 23, RLENGTH - 26))
+    print w }' "$UI_LOG")
 # The view objects that draw the drawing (mitcad#5257): the most entities
 # and copies the batches drew, and how many objects drew them then.
 BATCHES=$(sed -n 's/^View sketch batches: \([0-9]*\) batch objects draw \([0-9]*\) entities and copies$/\2 \1/p' \
   "$UI_LOG" | sort -n | tail -1)
 BATCH_MEMBERS=${BATCHES% *}
 BATCH_OBJECTS=${BATCHES#* }
+
+# The drawing's one step in the sketch's steps list (mitcad#5495): its cell
+# counts all its items, made without their rows' words; its hover list,
+# under the pointer, lists a row for each. After the times above, which
+# the hover does not change.
+ITEMS=$((CURVES + POINTS))
+STEP_LINE=$(grep '^Sketch steps: ' "$UI_LOG" | tail -1)
+STEP=$(sed -n 's/^Sketch steps: \(s[0-9]*\) import_dxf x[0-9]*$/\1/p' <<< "$STEP_LINE")
+case $STEP_LINE in
+*" import_dxf x$ITEMS") echo "ok   $STEP_LINE" ;;
+*) FAILURES+=("the drawing's step does not count its $ITEMS items: ${STEP_LINE:-no steps logged}") ;;
+esac
+if [ -n "$STEP" ]; then
+  hovered=$(grep -c "^Sketch step $STEP hover list: " "$UI_LOG")
+  step_at=$(ui_logged_at "Sketch step $STEP") || ui_failed_within "$step_at"
+  xdotool mousemove $step_at
+  if wait_line "Sketch step $STEP hover list: " "$hovered" 120; then
+    ROWS=$(grep "^Sketch step $STEP hover list: " "$UI_LOG" | tail -1 | awk -F', ' '{ print NF }')
+    if [ "$ROWS" = "$ITEMS" ]; then
+      echo "ok   the step's hover list lists its $ITEMS items"
+    else
+      FAILURES+=("the step's hover list lists ${ROWS:-no} rows, not its $ITEMS items")
+    fi
+  else
+    FAILURES+=("no hover list for the drawing's step $STEP")
+  fi
+  xdotool mousemove $(ui_view_at 50 50)
+  ui_sync
+  ui_crashed && ui_fail "crashed while the step's hover list showed"
+fi
 echo "View sketch batches: ${BATCH_OBJECTS:-no} batch objects drew ${BATCH_MEMBERS:-no} entities and copies at most"
-echo "Times: the window shown $SHOWN_MS ms after the start, the open with the insert $OPEN_MS ms from its start" \
-  "(limit $LIMIT_OPEN_MS), insert $INSERT_MS ms after the window (limit $LIMIT_INSERT_MS)," \
+echo "Times: the window shown $SHOWN_MS ms after the start, the insert $OPEN_MS ms from its start" \
+  "(limit $LIMIT_OPEN_MS)," \
   "sync after it $SYNC_MS ms (limit $LIMIT_SYNC_MS), sketch mode $EDIT_MS ms (limit $LIMIT_EDIT_MS)," \
   "pointer moves ${MOVES[*]} ms (limit $LIMIT_SYNC_MS each)," \
   "scene's sketch entities $(echo $SCENE) ms (limit $LIMIT_SCENE_MS each)"
+echo "Waits of the UI thread for a processor (mitcad#5495): the insert $OPEN_WAITED ms, sketch mode $EDIT_WAITED ms," \
+  "scene's sketch entities ${SCENE_WAITED[*]:-none} ms"
 # Frames (some 150 ms each on the hidden display's software renderer) only
 # from 1 s, so that they do not crowd out the rest.
 echo "Timing lines of 100 ms or more (frames of 1 s or more):"
@@ -212,7 +301,7 @@ grep -E '^Timing .*: [0-9]+(\.[0-9]+)? ms' "$UI_LOG" |
 # The parts of sketch mode's reload and of the view's sketch entities, each
 # line whatever its time: where the stages over their limits go.
 echo "Parts of the sketch reloads and of the sketch entities:"
-grep -E '^Timing (sketch reload[a-z ]*|sketch item list|sketch palette refresh|sketch entity records|sketch dimensions shown|display sketch entities):' "$UI_LOG" |
+grep -E '^Timing (sketch reload[a-z ]*|sketch item list|sketch palette refresh|sketch entity records|sketch dimensions shown|display sketch entities|refresh actions[a-z ]*):' "$UI_LOG" |
   head -120 | sed 's/^/  /'
 grep -E '^Selection timing: ' "$UI_LOG" | head -10 | sed 's/^/  /'
 grep -E 'Computing .* (done in|cancelled after)' "$UI_LOG" | head -20 | sed 's/^/  /'
@@ -248,7 +337,6 @@ else
 fi
 
 # The stages fixed (mitcad#4966), checked:
-over "the insert" "$INSERT_MS" "$LIMIT_INSERT_MS"
 over "the window's answer after the insert" "$SYNC_MS" "$LIMIT_SYNC_MS"
 # Each reload of the sketch in sketch mode (3.1 s and 3.4 s while the list
 # of steps looked the origin point up once per point).
@@ -277,7 +365,7 @@ fi
 # The whole stages a person waits for (mitcad#5257): failed over their
 # limits (a step back); over their goals below only in a diagnosis run
 # (mitcad#5335).
-over "the open (from the open's start to the drawing inserted)" "$OPEN_MS" "$LIMIT_OPEN_MS"
+over "the insert (from its start to the drawing inserted)" "$OPEN_MS" "$LIMIT_OPEN_MS"
 over "sketch mode" "$EDIT_MS" "$LIMIT_EDIT_MS"
 for ms in "${MOVES[@]}"; do
   over "a pointer move in sketch mode" "$ms" "$LIMIT_SYNC_MS"
@@ -285,21 +373,31 @@ done
 for ms in $SCENE; do
   over "the scene's sketch entities" "$ms" "$LIMIT_SCENE_MS"
 done
-# The goals (mitcad#5335): failed too with UI_DENSE_DXF_GOALS_FAIL=1.
+# The goals (mitcad#5335), failed unless UI_DENSE_DXF_GOALS_FAIL=0
+# (mitcad#5495). goal "what" ms waited goal: the stage's time less what the
+# UI thread waited for a processor meanwhile, against the goal.
 goal() {
-  if [ "$2" -le "$3" ]; then
-    echo "goal: $1 $2 ms, within $3 ms"
+  local waited=${3:-0} net how
+  net=$(($2 - waited))
+  [ "$net" -ge 0 ] || net=0
+  how="$2 ms,"
+  if [ "$waited" -gt 0 ]; then
+    how="$2 ms, $net ms without the $waited ms the UI thread waited for a processor,"
+  fi
+  if [ "$net" -le "$4" ]; then
+    echo "goal: $1 $how within $4 ms"
   else
-    echo "goal: $1 $2 ms, not yet within $3 ms (time scale $TIME_SCALE)"
+    echo "goal: $1 $how not within $4 ms (time scale $TIME_SCALE)"
     if [ "$GOALS_FAIL" = 1 ]; then
-      FAILURES+=("the goal for $1: $2 ms, more than $3 ms")
+      FAILURES+=("the goal for $1: $net ms, more than $4 ms")
     fi
   fi
 }
-goal "the open" "$OPEN_MS" "$GOAL_OPEN_MS"
-goal "sketch mode" "$EDIT_MS" "$GOAL_EDIT_MS"
-for ms in $SCENE; do
-  goal "the scene's sketch entities" "$ms" "$GOAL_SCENE_MS"
+goal "the insert" "$OPEN_MS" "$OPEN_WAITED" "$GOAL_OPEN_MS"
+goal "sketch mode" "$EDIT_MS" "$EDIT_WAITED" "$GOAL_EDIT_MS"
+for i in "${!SCENE_LIST[@]}"; do
+  [ -n "${SCENE_LIST[$i]}" ] || continue
+  goal "the scene's sketch entities" "${SCENE_LIST[$i]}" "${SCENE_WAITED[$i]:-0}" "$GOAL_SCENE_MS"
 done
 if [ "${#FAILURES[@]}" -gt 0 ]; then
   printf 'over: %s\n' "${FAILURES[@]}"

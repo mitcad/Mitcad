@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters 1500 x 760 on Windows (mitcad#4658): the wide step of
+# parameter-tabs.mitcad-ui, which session 0's 1024 x 768 desktop does not
+# hold. Run by tools/ui-windows-parameter-tabs-test.ps1 at QT_SCALE_FACTOR
+# 0.5 (the same desktop 2048 x 1536 logical pixels) after
+# parameter-tabs-reopen.mitcad-ui, so the tabs are in the dragged order
+# (Tables first): the dialog at 1500 x 760 fits the screen with its
+# buttons, Search is whole and the letters are unique on every tab, each
+# shown by its Alt key.
+expect-ever 'View area'
+wait-idle
+# A small main window at the screen's top left: the dialog opens centred
+# over it, so that it stays on the screen when it grows to the right and
+# down.
+window-resize 900 600
+window-move 0 0
+wait-idle
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+wait-log '^Parameters tab order: Tables, User Parameters, Model Parameters, Form$'
+focus-dialog '^Parameters( |$)'
+wait-idle
+expect-widget-property parametersTabs currentIndex 0
+dialog-resize 1500 760
+wait-idle
+expect-dialog-fits
+expect-widget-whole parametersFilter
+expect-mnemonics-unique
+mark
+key alt+u
+wait-log '^Parameters tab shown: User Parameters$'
+wait-log '^Parameters spare name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 1
+expect-dialog-fits
+expect-widget-whole parametersFilter
+expect-mnemonics-unique
+mark
+key alt+m
+wait-log '^Parameters tab shown: Model Parameters$'
+wait-log '^Parameters d1 name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 2
+expect-dialog-fits
+expect-widget-whole parametersFilter
+expect-mnemonics-unique
+mark
+key alt+f
+wait-log '^Parameters tab shown: Form$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 3
+expect-dialog-fits
+expect-widget-whole parametersFilter
+expect-mnemonics-unique
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+expect-never 'TestDriver: FAIL'

@@ -5,21 +5,28 @@
     "face_width": 10, "operation": "new_body"}},
   {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b0", "has_face": "F1:end"}},
   {"expect": {"body": "F1.b0", "bbox": {"min": [-27, -26.930787, 0], "max": [27, 26.930787, 10]}, "tolerance": 1e-3}},
+  {"comment": "The gear's volume as the OCCT lab's case of port patch 5452 builds its outline (20266.0990): the same body that case rounds."},
+  {"expect": {"body": "F1.b0", "volume": 20266.099, "tolerance": 1e-5}},
   {"expect": {"body": "F1.b0", "keep": "gear"}},
 
-  {"comment": "Fillet1 F2: Gear1's end face (z = 10) picked whole, 1 mm."},
+  {"comment": "Fillet1 F2: Gear1's end face (z = 10) picked whole, 1 mm: 204 edges, 34 tips and 34 chains from tip to tip. Its volume is the lab case's (20199.8147). Before port patch 5452 the kernel's rounding alone took 35 to 57 s in the OCCT lab (this test gave it up at a 30 s limit), with it 12 to 18 s; the limit here is 120 s, well within the kernel's 300 s (geometry.port.5452 checks the kernel's time)."},
   {"cmd": "add_feature", "def": {"type": "fillet", "body": "F1.b0", "sets": [
     {"faces": ["F1:end"], "size": {"type": "constant", "radius": 1}}]}},
-  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet1", "status": "ok", "bodies": 1}},
   {"expect": {"body": "F1.b0", "bbox": {"min": [-27, -26.930787, 0], "max": [27, 26.930787, 10]}, "tolerance": 1e-3}},
+  {"expect": {"body": "F1.b0", "volume": 20199.8147, "tolerance": 1e-4}},
   {"expect": {"body": "F1.b0", "keep": "end_rounded"}},
+  {"expect": {"query": {"query": "properties", "bodies": ["F1.b0"]}, "at": "bodies.0.faces", "keep": "end_rounded_faces"}},
 
-  {"comment": "Gear2 F3 beside it and Fillet2 F4 on its start face (z = 0): the mirror image of Fillet1's body, its volume the same."},
+  {"comment": "Gear2 F3 beside it and Fillet2 F4 on its start face (z = 0): the mirror image of Fillet1's body, with as many faces and the same volume. The document then holds two bodies, Gear1's and Gear2's (an expectation's bodies count the document's)."},
   {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "plane": "xy", "center": [100, 0], "module": 1.5,
     "teeth": 34, "face_width": 10, "operation": "new_body"}},
   {"expect": {"feature": "Gear2", "status": "ok", "body": "F3.b0", "volume_kept": "gear"}},
   {"cmd": "add_feature", "def": {"type": "fillet", "body": "F3.b0", "sets": [
     {"faces": ["F3:start"], "size": {"type": "constant", "radius": 1}}]}},
-  {"expect": {"feature": "Fillet2", "status": "ok"}},
-  {"expect": {"body": "F3.b0", "volume_kept": "end_rounded", "tolerance": 1e-6}}
+  {"expect": {"feature": "Fillet2", "status": "ok", "bodies": 2}},
+  {"expect": {"body": "F3.b0", "bbox": {"min": [73, -26.930787, 0], "max": [127, 26.930787, 10]}, "tolerance": 1e-3}},
+  {"expect": {"query": {"query": "properties", "bodies": ["F3.b0"]}, "at": "bodies.0.faces", "value_kept": "end_rounded_faces"}},
+  {"comment": "The volumes within 1e-5 of the volume (mitcad#5515), not 1e-6: the two gears' volumes agree within 1e-6 (the step after Gear2), and the rounded bodies differ by 0.078 mm3 (3.9e-6 of 20199.8 mm3), the same on Linux (20199.7740 for Fillet1, 20199.6961 for Fillet2, before port patch 5452) and on Windows, so the difference is made by the two Fillets, not by the platform. Each rounding's blend faces are walked and approximated by the kernel within its 3D approximation tolerance, 1e-4 mm at the parameters Fillet builds with first (OCCT's defaults, geometry/src/dressup.cpp, the comment of kTight), over some 490 mm2 of rounded faces (the outline some 312 mm long, the round's section 1.571 mm): up to 0.049 mm3 for each body, 0.098 mm3 (4.9e-6) between the two. Fillet2 rounds the mirror image of the outline Fillet1 rounds, its contours taken round the start face in the mirrored sense, so its walk's sections, and where the overlapping rounds across the tips are cut, lie elsewhere. The same rounding of this gear's outline moves by up to some 1e-5 of the volume with the edges' order and the body's construction (geometry/tests/port/p5380-gear-side-face-rounding.cpp), which the tolerance takes."},
+  {"expect": {"body": "F3.b0", "volume_kept": "end_rounded", "tolerance": 1e-5}}
 ]

@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+# A graphics driver reset the 3D view cannot recover from (mitcad#5587): its
+# OCCT context cannot be made current to let go of OCCT's resources of the
+# lost device, as in the reported session. MITCAD_TEST_GL_RESET with a value
+# that starts with "lost" simulates it: the view's next frame finds a reset,
+# and OCCT's context is taken as one that cannot be made current (the
+# context itself is left working).
+# first.mitcad is gl-failure.json's box.
+#   1. The view attached; a parameter added (an unsaved change).
+#   2. The reset: found once, every open design's recovery copy written at
+#      once, OCCT's resources tried once, the save-and-restart message once
+#      (the message band and the status line), the view lost until MitCad
+#      restarts and hidden, the window drawn without it.
+#   3. MitCad answers: frames asked for by commands, a model change, a new
+#      reset value: nothing reaches the lost context again (no second
+#      attempt, no second message), the undo history works.
+#   4. Save and Save As write the design; the app quits cleanly.
+# The runners count the attempt, the failure and the message (exactly one
+# each) and check that the hang watchdog logged no hang.
+# Run by tools/ui-gl-reset-lost-test.sh (Linux) and
+# tools/ui-windows-gl-reset-lost-test.ps1 (Windows).
+wait-idle 60
+
+# 1. The view attached; an unsaved change.
+wait-log '^OpenGL renderer: ' 30
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth start
+model-command '{"cmd":"add_parameter","name":"beforeReset","unit":"mm","expression":"5 mm"}'
+wait-idle
+expect-undo-depth ${start} 1
+expect-never '^3D view: graphics reset detected'
+
+# 2. The reset the view cannot recover from; the frame a turn of the
+# camera asks for finds it.
+mark
+set-env MITCAD_TEST_GL_RESET lost-1
+command view.top
+wait-log '^3D view: graphics reset detected [(]simulated by MITCAD_TEST_GL_RESET=lost-1[)]; rebuilding the view$' 30
+wait-log '^Graphics reset: writing the recovery copy of 1 open design[(]s[)]$' 30
+wait-log '^Recovery copy of .* written: [0-9]+ bytes to ' 30
+wait-log '^3D view: letting go of OCCT.s resources of the lost device: OCCT.s context could not be made current$' 30
+wait-log '^3D view: no graphics: a graphics reset [(]simulated by MITCAD_TEST_GL_RESET=lost-1[)], and OCCT.s context could not be made current to let go of its resources$' 30
+wait-log '^Status error: The 3D view lost its connection to the graphics card[.] Save your work and restart MitCad[.]$' 30
+wait-log '^3D view: lost until MitCad restarts; its OpenGL context is left alone$' 30
+wait-log '^3D view: hidden after a graphics reset; the window is drawn without it$' 30
+wait-idle
+expect-no-log '; view rebuilt$|^3D view: letting go of OCCT.s resources of the lost device: done$'
+
+# 3. MitCad answers; nothing reaches the lost context again.
+mark
+set-env MITCAD_TEST_GL_RESET lost-2
+command view.front
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+model-command '{"cmd":"add_parameter","name":"afterReset","unit":"mm","expression":"5 mm"}'
+wait-idle
+expect-undo-depth ${start} 2
+command edit.undo
+wait-idle
+expect-undo-depth ${start} 1
+expect-no-log 'MITCAD_TEST_GL_RESET=lost-2|^3D view: letting go of OCCT|^3D view: no graphics: |^Status error: The 3D view lost|^3D view: attached'
+unset-env MITCAD_TEST_GL_RESET
+
+# 4. Save and Save As.
+mark
+command file.save
+wait-log '^Saved .*first[.]mitcad$' 30
+wait-idle
+mark
+command file.save_as
+focus-dialog '^Save As$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/saved-as.mitcad'
+sleep 300
+key Return
+focus-main
+wait-log '^Saved .*saved-as[.]mitcad$' 30
+expect-file '${MITCAD_TEST_WORK}/saved-as.mitcad'
+wait-idle
+expect-never 'TestDriver: FAIL|^OCCT view event failed|^UI not responding|^3D view: attached to the graphics card again'
+quit

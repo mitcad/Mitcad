@@ -33,7 +33,10 @@
 # missing them: its time ran out. Both sides are now measured in turns,
 # every face first (mitcad#4992), so the corner faces are measured, and a
 # body still cut short before every face fails the row as measured in
-# part.
+# part. Its comparison ends in about 1.5 s with all 1918 points of both
+# sides (bundle-dev-977; 13 s and 615 points in bundle-dev-971, before the
+# faces' questions whether points lie in them went to their polygon
+# classifiers), so each check reads the whole body (mitcad#4992).
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10
 inferred: #5
 reference folder: yes

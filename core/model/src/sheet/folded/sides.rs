@@ -78,7 +78,7 @@ fn origin<'a>(
 
 /// Whether the straight edge `b` goes on from the end of the straight edge
 /// `a` in the same direction on `a`'s line.
-fn continues(a: &MaterialEdge, b: &MaterialEdge) -> Option<([f64; 2], [f64; 2])> {
+pub(super) fn continues(a: &MaterialEdge, b: &MaterialEdge) -> Option<([f64; 2], [f64; 2])> {
     let (a0, a1) = line(a).ok()?;
     let (b0, b1) = line(b).ok()?;
     let da = g2::unit(g2::sub(a1, a0));

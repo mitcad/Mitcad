@@ -1,33 +1,50 @@
 // SPDX-License-Identifier: MIT
 // Where the boolean differences of two nearly coincident bodies spend their
 // time (mitcad#5280): the comparison of an import's final body with the
-// stored one (geometry/analysis/src/compare.cpp, `difference`) runs a - b
-// and b - a with the same options as here (non-destructive, fuzzy 1e-4 by
-// default), and on one design neither finished within its time. The bodies
-// come as the kernel's B-rep data (`.bin`, BinTools; the import writes the
-// final bodies so with MITCAD_IMPORT_DUMP and MITCAD_IMPORT_TRACE).
+// stored one (geometry/analysis/src/compare.cpp, `differences`) builds
+// a - b and b - a from one intersection of the two, with the same options
+// as here (non-destructive, fuzzy 1e-4 by default), and on one design
+// neither finished within its time. The bodies come as the kernel's B-rep
+// data (`.bin`, BinTools; the import writes the final bodies so with
+// MITCAD_IMPORT_DUMP and MITCAD_IMPORT_TRACE).
 //
 // Prints, one item per line:
 //   shape <a|b> solids <n> faces <n> volume <mm3> area <mm2> tolerance vertex <mm> edge <mm> face <mm>
-//   cut <a-b|b-a> stage <name> <s>       each stage of the intersection
+//   tolerant <a|b> <vertex|edge> <i> tolerance <mm> [<type> length <mm>] at <x> <y> <z>
+//                                        the --most vertices and edges of
+//                                        the largest tolerances over
+//                                        0.001 mm
+//   intersection stage <name> <s>        each stage of the intersection
 //                                        (init, VV, VE, VF, EE, EF, FF) and
 //                                        "rest" (the intersection's own
 //                                        work after them: split edges,
 //                                        section blocks, p-curves)
-//   cut <a-b|b-a> intersection <s> <done|stopped|failed> build <s> <done|stopped|failed|not run>
+//   intersection <s> <done|stopped|failed>
+//   cut <a-b|b-a> build <s> <done|stopped|failed|not run>
 //   cut <a-b|b-a> result solids <n> volume <mm3>
-// and with --pairs the intersection of every pair of faces whose boxes
+// with --pairs the intersection of every pair of faces whose boxes
 // meet, timed one by one as the face/face stage runs it:
 //   pair <i> <j> <s> s: a <type> <area> mm2 at <x> <y> <z> | b <type> <area> mm2 at <x> <y> <z>; curves <n> tangent <0|1> done <0|1>
 // (each pair of --report seconds or more as it finishes, then the --most
 // slowest, the index that of the face in the shape's face map, from 1),
 // and
 //   pairs <n> in <s> s
+// and with --edges the intersection of every edge of each shape with every
+// face of the other whose boxes meet, timed one by one as the edge/face
+// stage runs it (without its quick check of an edge lying on the face):
+//   edge <a|b> <i> face <j> <s> s: edge <type> tolerance <mm> length <mm> at <x> <y> <z> | face <type> <area> mm2 at <x> <y> <z>; parts <n> distance <mm|none> done <0|1>; apart <mm> to <mm> (<n> of <m> points)
+// (the edge's index in its shape's edge map, the face's in the other's
+// face map; "apart" the nearest and farthest of points along the edge
+// from the face's surface, -1 where none projects; each pair of --report
+// seconds or more, then the --most slowest), and
+//   edge pairs <n> in <s> s [stopped]
+// (stopped after --seconds).
 //
 // test_probe_compare_booleans <a.bin> <b.bin> [--fuzzy MM] [--seconds S]
-//                             [--pairs] [--most N] [--report S]
+//                             [--pairs] [--edges] [--most N] [--report S]
 //
-// --seconds (default 60) stops each cut, as the comparison's deadline does.
+// --seconds (default 60) stops the cuts, as the comparison's deadline
+// does, and the edge pairs.
 // Exits 2 when a body cannot be read, else 0: the caller reads the lines.
 
 #include <algorithm>
@@ -42,6 +59,7 @@
 #include <BOPAlgo_BOP.hxx>
 #include <BOPAlgo_Operation.hxx>
 #include <BOPAlgo_PaveFiller.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepGProp.hxx>
@@ -49,7 +67,12 @@
 #include <BinTools.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAbs_CurveType.hxx>
 #include <GeomAbs_SurfaceType.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <Geom_Surface.hxx>
+#include <IntTools_Context.hxx>
+#include <IntTools_EdgeFace.hxx>
 #include <IntTools_FaceFace.hxx>
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressRange.hxx>
@@ -215,22 +238,22 @@ void describe(const char* which, const TopoDS_Shape& shape) {
 
 const char* state(bool stopped, bool failed) { return stopped ? "stopped" : (failed ? "failed" : "done"); }
 
-// `object` - `tool` as the comparison runs it, each stage timed.
-void timed_cut(const char* name, const TopoDS_Shape& object, const TopoDS_Shape& tool, double fuzzy,
-               double seconds) {
+// a - b and b - a as the comparison runs them: one intersection, each of
+// its stages timed, and both cuts built from it.
+void timed_cuts(const TopoDS_Shape& a, const TopoDS_Shape& b, double fuzzy, double seconds) {
   const Clock::time_point deadline =
       Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));
   TimedFiller filler;
   NCollection_List<TopoDS_Shape> arguments;
-  arguments.Append(object);
-  arguments.Append(tool);
+  arguments.Append(a);
+  arguments.Append(b);
   filler.SetArguments(arguments);
   filler.SetNonDestructive(true);
   if (fuzzy > 0.0) {
     filler.SetFuzzyValue(fuzzy);
   }
   const Handle(Message_ProgressIndicator) timer = new Timer(deadline);
-  Clock::time_point start = Clock::now();
+  const Clock::time_point start = Clock::now();
   bool failed = false;
   try {
     filler.Perform(timer->Start());
@@ -242,36 +265,135 @@ void timed_cut(const char* name, const TopoDS_Shape& object, const TopoDS_Shape&
   const bool stopped = Clock::now() >= deadline;
   double staged = 0.0;
   for (const auto& [stage, spent] : filler.stages) {
-    std::printf("cut %s stage %s %.3f\n", name, stage.c_str(), spent);
+    std::printf("intersection stage %s %.3f\n", stage.c_str(), spent);
     staged += spent;
   }
-  std::printf("cut %s stage rest %.3f\n", name, std::max(0.0, intersection - staged));
-  if (failed || stopped) {
-    std::printf("cut %s intersection %.3f %s build 0 not run\n", name, intersection, state(stopped, failed));
-    std::fflush(stdout);
-    return;
+  std::printf("intersection stage rest %.3f\n", std::max(0.0, intersection - staged));
+  std::printf("intersection %.3f %s\n", intersection, state(stopped, failed));
+  const std::pair<const char*, BOPAlgo_Operation> cuts[] = {{"a-b", BOPAlgo_CUT}, {"b-a", BOPAlgo_CUT21}};
+  for (const auto& [name, operation] : cuts) {
+    if (failed || stopped) {
+      std::printf("cut %s build 0 not run\n", name);
+      continue;
+    }
+    BOPAlgo_BOP bop;
+    bop.AddArgument(a);
+    bop.AddTool(b);
+    bop.SetOperation(operation);
+    const Clock::time_point began = Clock::now();
+    bool build_failed = false;
+    try {
+      const Handle(Message_ProgressIndicator) build_timer = new Timer(deadline);
+      bop.PerformWithFiller(filler, build_timer->Start());
+    } catch (const Standard_Failure&) {
+      build_failed = true;
+    }
+    const double build = since(began);
+    build_failed = build_failed || bop.HasErrors();
+    const bool build_stopped = Clock::now() >= deadline;
+    std::printf("cut %s build %.3f %s\n", name, build, state(build_stopped, build_failed));
+    if (!build_failed && !build_stopped) {
+      std::printf("cut %s result solids %d volume %.6f\n", name, count(bop.Shape(), TopAbs_SOLID),
+                  volume_of(bop.Shape()));
+    }
   }
-  BOPAlgo_BOP bop;
-  bop.AddArgument(object);
-  bop.AddTool(tool);
-  bop.SetOperation(BOPAlgo_CUT);
-  bop.SetNonDestructive(true);
-  start = Clock::now();
-  bool build_failed = false;
-  try {
-    const Handle(Message_ProgressIndicator) build_timer = new Timer(deadline);
-    bop.PerformWithFiller(filler, build_timer->Start());
-  } catch (const Standard_Failure&) {
-    build_failed = true;
+  std::fflush(stdout);
+}
+
+const char* curve_name(GeomAbs_CurveType type) {
+  switch (type) {
+  case GeomAbs_Line:
+    return "line";
+  case GeomAbs_Circle:
+    return "circle";
+  case GeomAbs_Ellipse:
+    return "ellipse";
+  case GeomAbs_Hyperbola:
+    return "hyperbola";
+  case GeomAbs_Parabola:
+    return "parabola";
+  case GeomAbs_BezierCurve:
+    return "bezier";
+  case GeomAbs_BSplineCurve:
+    return "bspline";
+  case GeomAbs_OffsetCurve:
+    return "offset";
+  default:
+    return "other";
   }
-  const double build = since(start);
-  build_failed = build_failed || bop.HasErrors();
-  const bool build_stopped = Clock::now() >= deadline;
-  std::printf("cut %s intersection %.3f done build %.3f %s\n", name, intersection, build,
-              state(build_stopped, build_failed));
-  if (!build_failed && !build_stopped) {
-    std::printf("cut %s result solids %d volume %.6f\n", name, count(bop.Shape(), TopAbs_SOLID),
-                volume_of(bop.Shape()));
+}
+
+struct Edge {
+  TopoDS_Edge edge;
+  Bnd_Box box;
+  GeomAbs_CurveType type = GeomAbs_OtherCurve;
+  double tolerance = 0.0;
+  double length = 0.0;
+  double first = 0.0;
+  double last = 0.0;
+  gp_Pnt middle;
+};
+
+// The shape's edges but the degenerated ones, each with its index in the
+// shape's edge map (from 1).
+std::vector<std::pair<int, Edge>> edges_of(const TopoDS_Shape& shape, double fuzzy) {
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> map;
+  TopExp::MapShapes(shape, TopAbs_EDGE, map);
+  std::vector<std::pair<int, Edge>> out;
+  for (int i = 1; i <= map.Extent(); ++i) {
+    Edge item;
+    item.edge = TopoDS::Edge(map(i));
+    if (BRep_Tool::Degenerated(item.edge)) {
+      continue;
+    }
+    try {
+      BRepBndLib::Add(item.edge, item.box);
+      item.box.Enlarge(fuzzy);
+      const BRepAdaptor_Curve curve(item.edge);
+      item.type = curve.GetType();
+      item.first = curve.FirstParameter();
+      item.last = curve.LastParameter();
+      item.middle = curve.Value(0.5 * (item.first + item.last));
+      GProp_GProps props;
+      BRepGProp::LinearProperties(item.edge, props);
+      item.length = props.Mass();
+    } catch (const Standard_Failure&) {
+      continue;
+    }
+    item.tolerance = BRep_Tool::Tolerance(item.edge);
+    out.emplace_back(i, item);
+  }
+  return out;
+}
+
+// The vertices and edges of the largest tolerances over 0.001 mm, at most
+// `most` of each.
+void tolerant(const char* which, const TopoDS_Shape& shape, std::size_t most) {
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
+  TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
+  std::vector<std::pair<double, int>> order;
+  for (int i = 1; i <= vertices.Extent(); ++i) {
+    const double tolerance = BRep_Tool::Tolerance(TopoDS::Vertex(vertices(i)));
+    if (tolerance > 1.0e-3) {
+      order.emplace_back(tolerance, i);
+    }
+  }
+  std::sort(order.begin(), order.end(), [](const auto& p, const auto& q) { return p.first > q.first; });
+  for (std::size_t k = 0; k < std::min(most, order.size()); ++k) {
+    const gp_Pnt at = BRep_Tool::Pnt(TopoDS::Vertex(vertices(order[k].second)));
+    std::printf("tolerant %s vertex %d tolerance %.4f at %.4f %.4f %.4f\n", which, order[k].second,
+                order[k].first, at.X(), at.Y(), at.Z());
+  }
+  std::vector<std::pair<int, Edge>> edges = edges_of(shape, 0.0);
+  std::sort(edges.begin(), edges.end(),
+            [](const auto& p, const auto& q) { return p.second.tolerance > q.second.tolerance; });
+  for (std::size_t k = 0; k < std::min(most, edges.size()); ++k) {
+    const Edge& e = edges[k].second;
+    if (e.tolerance <= 1.0e-3) {
+      break;
+    }
+    std::printf("tolerant %s edge %d tolerance %.4f %s length %.4f at %.4f %.4f %.4f\n", which, edges[k].first,
+                e.tolerance, curve_name(e.type), e.length, e.middle.X(), e.middle.Y(), e.middle.Z());
   }
   std::fflush(stdout);
 }
@@ -368,17 +490,162 @@ void timed_pairs(const TopoDS_Shape& a, const TopoDS_Shape& b, double fuzzy, std
   std::printf("pairs %zu in %.3f s\n", pairs.size(), total);
 }
 
+struct EdgePair {
+  const char* side = "a";
+  int edge = 0;
+  std::size_t face = 0;
+  const Edge* item = nullptr;
+  const Face* on = nullptr;
+  double seconds = 0.0;
+  int parts = 0;
+  double distance = -1.0;
+  bool done = false;
+};
+
+// How far the edge lies from the face's surface: the nearest and farthest
+// of kApartPoints points along it, each projected on the surface (not
+// bounded by the face), with the number that project; -1 for both where
+// none does. Whether a slow pair is an edge running along the face at
+// about the bodies' deviation (mitcad#5280).
+struct Apart {
+  double nearest = -1.0;
+  double farthest = -1.0;
+  int projected = 0;
+};
+
+constexpr int kApartPoints = 11;
+
+Apart apart(const Edge& e, const Face& f) {
+  Apart out;
+  try {
+    const BRepAdaptor_Curve curve(e.edge);
+    const Handle(Geom_Surface) surface = BRep_Tool::Surface(f.face);
+    if (surface.IsNull()) {
+      return out;
+    }
+    for (int k = 0; k < kApartPoints; ++k) {
+      const double t = e.first + (e.last - e.first) * static_cast<double>(k) / (kApartPoints - 1);
+      GeomAPI_ProjectPointOnSurf projection(curve.Value(t), surface);
+      if (projection.NbPoints() == 0) {
+        continue;
+      }
+      const double d = projection.LowerDistance();
+      out.nearest = out.projected == 0 ? d : std::min(out.nearest, d);
+      out.farthest = std::max(out.farthest, d);
+      ++out.projected;
+    }
+  } catch (const Standard_Failure&) {
+    out.projected = 0;
+  }
+  if (out.projected == 0) {
+    out.nearest = -1.0;
+    out.farthest = -1.0;
+  }
+  return out;
+}
+
+void print_edge_pair(const EdgePair& pair) {
+  const Edge& e = *pair.item;
+  const Face& f = *pair.on;
+  // (IntTools_EdgeFace's minimal distance stays at the largest double where
+  // it measured none.)
+  char distance[32] = "none";
+  if (pair.distance >= 0.0 && pair.distance < 1.0e100) {
+    std::snprintf(distance, sizeof(distance), "%.5f", pair.distance);
+  }
+  const Apart gap = apart(e, f);
+  std::printf("edge %s %d face %zu %.3f s: edge %s tolerance %.4f length %.4f at %.4f %.4f %.4f | face %s %.4f mm2 at "
+              "%.4f %.4f %.4f; parts %d distance %s done %d; apart %.5f to %.5f (%d of %d points)\n",
+              pair.side, pair.edge, pair.face + 1, pair.seconds, curve_name(e.type), e.tolerance, e.length,
+              e.middle.X(), e.middle.Y(), e.middle.Z(), type_name(f.type), f.area, f.centre.X(), f.centre.Y(),
+              f.centre.Z(), pair.parts, distance, pair.done ? 1 : 0, gap.nearest, gap.farthest, gap.projected,
+              kApartPoints);
+  std::fflush(stdout);
+}
+
+// Every edge of each shape against every face of the other whose boxes
+// meet, intersected as the edge/face stage does it (the fuzzy value, the
+// edge's whole range), one at a time, until `seconds` have passed.
+void timed_edge_pairs(const TopoDS_Shape& a, const TopoDS_Shape& b, double fuzzy, double seconds, std::size_t most,
+                      double report) {
+  const std::vector<std::pair<int, Edge>> edges_a = edges_of(a, fuzzy);
+  const std::vector<std::pair<int, Edge>> edges_b = edges_of(b, fuzzy);
+  const std::vector<Face> faces_a = faces_of(a, fuzzy);
+  const std::vector<Face> faces_b = faces_of(b, fuzzy);
+  const Handle(IntTools_Context) context = new IntTools_Context;
+  std::vector<EdgePair> pairs;
+  const Clock::time_point start = Clock::now();
+  const Clock::time_point deadline =
+      start + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));
+  bool stopped = false;
+  const auto run = [&](const char* side, const std::vector<std::pair<int, Edge>>& edges,
+                       const std::vector<Face>& faces) {
+    for (const auto& [index, e] : edges) {
+      for (std::size_t j = 0; j < faces.size() && !stopped; ++j) {
+        if (e.box.IsOut(faces[j].box)) {
+          continue;
+        }
+        if (Clock::now() >= deadline) {
+          stopped = true;
+          break;
+        }
+        EdgePair pair;
+        pair.side = side;
+        pair.edge = index;
+        pair.face = j;
+        pair.item = &e;
+        pair.on = &faces[j];
+        const Clock::time_point began = Clock::now();
+        try {
+          IntTools_EdgeFace intersection;
+          intersection.SetEdge(e.edge);
+          intersection.SetFace(faces[j].face);
+          intersection.SetRange(e.first, e.last);
+          intersection.SetFuzzyValue(fuzzy);
+          intersection.SetContext(context);
+          intersection.UseQuickCoincidenceCheck(false);
+          intersection.Perform();
+          pair.done = intersection.IsDone();
+          if (pair.done) {
+            pair.parts = intersection.CommonParts().Length();
+            pair.distance = intersection.MinimalDistance();
+          }
+        } catch (const Standard_Failure&) {
+          pair.done = false;
+        }
+        pair.seconds = since(began);
+        if (pair.seconds >= report) {
+          print_edge_pair(pair);
+        }
+        pairs.push_back(pair);
+      }
+    }
+  };
+  run("a", edges_a, faces_b);
+  run("b", edges_b, faces_a);
+  const double total = since(start);
+  std::sort(pairs.begin(), pairs.end(), [](const EdgePair& p, const EdgePair& q) { return p.seconds > q.seconds; });
+  std::printf("slowest edge pairs\n");
+  for (std::size_t k = 0; k < std::min(most, pairs.size()); ++k) {
+    print_edge_pair(pairs[k]);
+  }
+  std::printf("edge pairs %zu in %.3f s%s\n", pairs.size(), total, stopped ? " stopped" : "");
+  std::fflush(stdout);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
   if (argc < 3) {
-    std::fprintf(stderr, "usage: %s <a.bin> <b.bin> [--fuzzy MM] [--seconds S] [--pairs] [--most N] [--report S]\n",
+    std::fprintf(stderr,
+                 "usage: %s <a.bin> <b.bin> [--fuzzy MM] [--seconds S] [--pairs] [--edges] [--most N] [--report S]\n",
                  argv[0]);
     return 2;
   }
   double fuzzy = 1.0e-4;
   double seconds = 60.0;
   bool pairs = false;
+  bool edges = false;
   std::size_t most = 25;
   double report = 0.25;
   for (int k = 3; k < argc; ++k) {
@@ -389,6 +656,8 @@ int main(int argc, char** argv) {
       seconds = std::atof(argv[++k]);
     } else if (arg == "--pairs") {
       pairs = true;
+    } else if (arg == "--edges") {
+      edges = true;
     } else if (arg == "--most" && k + 1 < argc) {
       most = static_cast<std::size_t>(std::max(0, std::atoi(argv[++k])));
     } else if (arg == "--report" && k + 1 < argc) {
@@ -403,11 +672,15 @@ int main(int argc, char** argv) {
   }
   describe("a", a);
   describe("b", b);
+  tolerant("a", a, most);
+  tolerant("b", b, most);
   std::fflush(stdout);
-  timed_cut("a-b", a, b, fuzzy, seconds);
-  timed_cut("b-a", b, a, fuzzy, seconds);
+  timed_cuts(a, b, fuzzy, seconds);
   if (pairs) {
     timed_pairs(a, b, fuzzy, most, report);
+  }
+  if (edges) {
+    timed_edge_pairs(a, b, fuzzy, seconds, most, report);
   }
   return 0;
 }

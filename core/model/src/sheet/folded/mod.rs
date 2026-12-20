@@ -152,14 +152,54 @@ fn sheet_of<K: Kernel>(
     let state = ctx.require_sheet(body)?;
     // A sheet laid flat by triangulation is not changed (mitcad#2442).
     triangulated::refuse(&state)?;
-    // A Contour Roll's sheet is made by its feature alone (mitcad#3126).
+    // A Contour Roll's sheet is made by its feature (mitcad#3126); Sheet
+    // Cut takes it on its own ([`read_rolled`], mitcad#5356).
     if roll::rolled_panel(&state).is_some() {
-        return Err(
-            "a contour roll's sheet is changed by editing the contour roll: other features do \
-             not take it as sheet metal yet"
-                .into(),
-        );
+        return Err(if state.charts.len() == 1 {
+            ROLL_REFUSAL
+        } else {
+            JOINED_ROLL_REFUSAL
+        }
+        .into());
     }
+    checked(ctx, state)
+}
+
+/// Why sheet metal features other than Sheet Cut refuse a Contour Roll's
+/// sheet (mitcad#3126, mitcad#5356).
+const ROLL_REFUSAL: &str = "a contour roll's sheet takes Sheet Cut, and holes and cuts through \
+     its thickness made by other features; other sheet metal features do not take it yet: edit \
+     the contour roll itself";
+
+/// Why every feature refuses the sheet of a Contour Roll joined to a
+/// sheet's edge (mitcad#3216).
+const JOINED_ROLL_REFUSAL: &str = "a contour roll joined to a sheet's edge is changed by editing \
+     the contour roll: other features do not take it as sheet metal yet";
+
+/// [`read_any`] of a Contour Roll's sheet (mitcad#5356: Sheet Cut takes it,
+/// as it takes a Lofted Flange's): a roll of its own, not one joined to a
+/// sheet's edge, whose sheet the roll's chart alone is.
+pub(super) fn read_rolled<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    body: BodyUid,
+) -> Result<(SheetState, SheetRulesDef<f64>), String> {
+    ctx.body(body)?;
+    let state = ctx.require_sheet(body)?;
+    triangulated::refuse(&state)?;
+    if roll::rolled_panel(&state).is_none() {
+        return sheet_of(ctx, body);
+    }
+    if state.charts.len() != 1 {
+        return Err(JOINED_ROLL_REFUSAL.into());
+    }
+    checked(ctx, state)
+}
+
+/// The sheet `state` with its rules, when its charts are current.
+fn checked<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    state: SheetState,
+) -> Result<(SheetState, SheetRulesDef<f64>), String> {
     let rules = ctx.sheet_rules(state.rules)?;
     if state.algorithm != ALGORITHM_VERSION || state.charts.is_empty() {
         return Err("sheet material charts require recomputation".into());

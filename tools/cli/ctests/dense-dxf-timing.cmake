@@ -7,7 +7,10 @@
 # sketches, a line and the top face's outline projected; with the reported
 # files under MITCAD_MITCAD_REPORTED the same on them. Every stage's time
 # is printed; each has a limit, the most a person waits for it. Timed
-# alone.
+# alone. A stage's time is the smaller of its wall and processor time,
+# and a run with a stage over its limit runs again, at most three tries
+# (mitcad#5512), so that the load of a full parallel test run beside it
+# does not fail it; each stage prints the features it evaluated.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.dense_dxf_timing

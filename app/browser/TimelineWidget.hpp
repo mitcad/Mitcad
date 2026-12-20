@@ -447,6 +447,7 @@ private:
   const CommandContext& m_model;
   DocumentSnapshot m_snapshot; // the last rebuild's
   QSet<QString> m_collapsed;   // folded groups
+  QSet<QString> m_seenGroups;  // groups shown before, by name and first feature (mitcad#5579)
   QVector<QPair<QString, QToolButton*>> m_buttons; // the playback buttons
   QVector<int> m_buttonIcons; // their QStyle::StandardPixmap
   QStringList m_buttonSymbols; // their SF Symbols in a floating card; empty: the style's

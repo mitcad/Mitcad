@@ -12,12 +12,20 @@
 //! [`DocState::value_text`], which writes every shown property value with
 //! its own decimals (a stored number's or quantity's), the design's
 //! decimals, a drawing's decimal separator and the grouping.
+//!
+//! Since mitcad#5675 the design's Decimals are also those of every stored
+//! number, length and angle whose own Decimals is Automatic, and of the
+//! numbers a stored text's `{param:Name}` references fill in
+//! ([`DocState::property_decimals`]); values worked out (a computed length,
+//! Thickness) and parameters in drawings' own texts keep their automatic
+//! texts.
 
 use super::{DocState, Document, ModelError, invalid};
 use crate::drawing::DecimalSeparator;
 use crate::kernel::Kernel;
 use crate::properties::{
-    BaseType, DisplayUnit, MAX_PHYSICAL_DECIMALS, PropertyValue, format_value_fixed, shown_decimals,
+    BaseType, DisplayUnit, MAX_PHYSICAL_DECIMALS, Property, PropertyValue, Source,
+    format_value_fixed, shown_decimals, stored_decimals,
 };
 
 /// Why a number of decimals cannot be the design's precision, if it
@@ -108,6 +116,20 @@ impl ValueStyle {
 }
 
 impl DocState {
+    /// The decimals a property of type `base` is shown with (mitcad#5675):
+    /// a stored one's own, else the design's Decimals ([`stored_decimals`]:
+    /// a number, a length or an angle on Automatic follows them as a
+    /// mass, an area or a volume does; a text's are those of the numbers
+    /// its parameter references fill in); a value worked out (a computed
+    /// length, Thickness) none of its own, as before.
+    pub(crate) fn property_decimals(&self, base: BaseType, property: &Property) -> Option<u8> {
+        if property.source == Source::Computed {
+            property.decimals
+        } else {
+            stored_decimals(base, property.decimals, self.physical_decimals)
+        }
+    }
+
     /// A property value's text as the design shows it (mitcad#4791): its
     /// own decimals over the design's decimals of physical quantities
     /// ([`shown_decimals`]), a number written with `style`'s decimal

@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-quick-select.mitcad-ui (mitcad#5216): Drawing1 (D1) whose model space has two circles on the layer Holes (centers 10,10 and 30,10), one on layer 0 (50,10), all of radius 3, and two short lines on layer 0 that the script makes the blocks Bolt (10,50 to 18,50) and Nut (30,50 to 36,50)."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add_layer", "drawing": "D1", "name": "Holes"},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "CIRCLE", "center": [10, 10], "radius": 3, "layer": "Holes"},
+    {"type": "CIRCLE", "center": [30, 10], "radius": 3, "layer": "Holes"},
+    {"type": "CIRCLE", "center": [50, 10], "radius": 3, "layer": "0"},
+    {"type": "LINE", "start": [10, 50], "end": [18, 50], "layer": "0"},
+    {"type": "LINE", "start": [30, 50], "end": [36, 50], "layer": "0"}
+  ]}
+]

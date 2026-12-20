@@ -1,0 +1,40 @@
+{
+  "about": "Tensile (ultimate) strengths of the built-in materials MitCad keeps its own entries for and of the bundled material dataset's entries (mitcad#5713), by entry id, where the entry's own file gives none. MitCad's own data (MIT licence): each value a public source's, as it gives it. An entry no public source was found to give a value for is listed as missing; none is guessed.",
+  "property": "tensile_strength",
+  "unit": "MPa",
+  "sources": {
+    "copper-development-assoc-1": "Copper Development Association - alloys.copper.org, C11000 data, https://alloys.copper.org/alloy/C11000",
+    "copper-development-assoc-2": "Copper Development Association - alloys.copper.org, C26000 data, https://alloys.copper.org/alloy/C26000",
+    "formlabs-1": "Formlabs - Grey Resin V5 store page, Material Properties table, https://formlabs.com/store/materials/grey-resin/",
+    "pilkington-north-america-1": "Pilkington North America - Technical Bulletin ATS-129 Properties of Soda-Lime Silica Float Glass (04/2025), https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf"
+  },
+  "values": {
+    "copper": {"value": 32, "unit": "ksi", "source": "copper-development-assoc-1"},
+    "brass": {"value": 47, "unit": "ksi", "source": "copper-development-assoc-2"},
+    "glass": {"value": 41, "source": "pilkington-north-america-1"},
+    "resin_standard": {"value": 62, "source": "formlabs-1"}
+  },
+  "missing": [
+    "lowalloysteel/astm_a533/class_3",
+    "lowalloysteel/hy-80/default",
+    "lowalloysteel/hy-100/default",
+    "panel/chipboard",
+    "panel/mdf_raw",
+    "panel/osb3",
+    "panel/plywood_birch",
+    "panel/plywood_eucalyptus",
+    "panel/plywood_pine",
+    "panel/plywood_spruce",
+    "wood/birch",
+    "wood/cedar",
+    "wood/cherry",
+    "wood/douglas_fir",
+    "wood/eucalyptus",
+    "wood/maple",
+    "wood/oak",
+    "wood/pine",
+    "wood/teak",
+    "wood/walnut",
+    "water"
+  ]
+}

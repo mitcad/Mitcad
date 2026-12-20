@@ -114,6 +114,11 @@ pub enum GeomRef {
         feature: FeatureUid,
         name: String,
     },
+    /// The curve of a curve feature as a line (mitcad#5478):
+    /// `{"feature": "F4"}`, taken where its curve is one straight piece (a
+    /// Curve Through Points of two points made Straight, a Composite Curve
+    /// or a Move of one line), from its start to its end.
+    FeatureCurve(FeatureUid),
 }
 
 /// A path: connected edges of one body in order (the path runs from the
@@ -501,13 +506,15 @@ pub enum Want {
     /// plane.
     Plane,
     /// An origin axis, a construction axis, a (straight) edge, a sketch
-    /// line or a fixed axis.
+    /// line, a fixed axis or a curve feature's straight curve
+    /// (mitcad#5478).
     Line,
     /// A line, or an axis of a circular edge, a circle or an arc of a
     /// sketch, or a face of revolution.
     Axis,
     /// The origin point, a construction point, a vertex, the centre or
-    /// middle of an edge, a sketch point or a fixed point.
+    /// middle of an edge, a sketch point, the centre of a sketch's circle
+    /// or arc (mitcad#5478) or a fixed point.
     Point,
     /// A face of a body.
     Face,
@@ -583,8 +590,13 @@ impl Want {
             ),
             G::Vertex { .. } | G::SketchPoint { .. } | G::FixedPoint(_) => self == Self::Point,
             G::Body(_) => matches!(self, Self::Tool | Self::Surface | Self::Bound | Self::Body),
+            // A sketch's circle or arc is a point too: its centre
+            // (mitcad#5478).
             G::SketchCurves { .. } => {
-                matches!(self, Self::Line | Self::Axis | Self::Tool | Self::Bound)
+                matches!(
+                    self,
+                    Self::Line | Self::Axis | Self::Point | Self::Tool | Self::Bound
+                )
             }
             G::FixedPlane { .. } => matches!(
                 self,
@@ -595,6 +607,7 @@ impl Want {
                 self,
                 Self::Plane | Self::Line | Self::Axis | Self::Point | Self::FaceOrPlane
             ),
+            G::FeatureCurve(_) => matches!(self, Self::Line | Self::Axis),
         }
     }
 }
@@ -655,6 +668,7 @@ impl fmt::Display for GeomRef {
             Self::FixedAxis { .. } => f.write_str("the fixed axis"),
             Self::FixedPoint(_) => f.write_str("the fixed point"),
             Self::Mount { feature, name } => write!(f, "frame {feature}:mount({name})"),
+            Self::FeatureCurve(feature) => write!(f, "the curve of {feature}"),
         }
     }
 }
@@ -684,6 +698,7 @@ impl GeomRef {
             Self::SketchCurves { .. } => "the sketch curves".to_owned(),
             Self::SketchPoint { .. } => "the sketch point".to_owned(),
             Self::Mount { .. } => "the mount frame".to_owned(),
+            Self::FeatureCurve(_) => "the curve".to_owned(),
         }
     }
 
@@ -728,7 +743,7 @@ impl GeomRef {
             Self::Datum(uid) => {
                 references.features.insert(*uid);
             }
-            Self::Mount { feature, .. } => {
+            Self::Mount { feature, .. } | Self::FeatureCurve(feature) => {
                 references.features.insert(*feature);
             }
             Self::Face { body, face } => {
@@ -844,6 +859,19 @@ impl GeomRef {
                     .ok_or_else(|| "the axis direction is zero".to_owned());
             }
             Self::FixedPoint(point) => return finite("point", point),
+            // A curve feature's curve as a line (mitcad#5478): whether it
+            // is one straight piece only evaluation can tell.
+            Self::FeatureCurve(feature) => {
+                let entry = ctx.feature(*feature)?;
+                return if entry.def.makes_curve() {
+                    Ok(())
+                } else {
+                    Err(crate::notice::said(
+                        format!("{} makes no curve", entry.name),
+                        format!("{} ({feature}) makes no curve", entry.name),
+                    ))
+                };
+            }
             Self::Mount { feature, name } => {
                 let entry = ctx.feature(*feature)?;
                 return match &entry.def {
@@ -909,6 +937,24 @@ fn check_sketch_curves(
         return check_spatial_axis(&entry.name, sketch, def, curves, want);
     }
     let (entry, def) = ctx.sketch(sketch)?;
+    // A circle or an arc as a point: its centre (mitcad#5478).
+    if want == Want::Point {
+        let round = match curves {
+            [curve] => def.entity(*curve).is_some_and(|e| {
+                matches!(
+                    e.kind,
+                    crate::sketch::EntityKind::Circle { .. }
+                        | crate::sketch::EntityKind::Arc { .. }
+                )
+            }),
+            _ => false,
+        };
+        return if round {
+            Ok(())
+        } else {
+            Err(not_a_centre(sketch, curves))
+        };
+    }
     let line = matches!(want, Want::Line | Want::Axis);
     if line && curves.len() != 1 {
         return Err(format!(
@@ -958,6 +1004,21 @@ fn check_sketch_curves(
     Ok(())
 }
 
+/// That sketch curves picked as a point are not one circle or arc, whose
+/// centre would be the point (mitcad#5478).
+fn not_a_centre(sketch: FeatureUid, curves: &[EntityUid]) -> String {
+    crate::notice::said(
+        "a sketch curve as a point is one circle or arc, its center",
+        format!(
+            "a sketch curve as a point is one circle or arc, its center, not {}",
+            GeomRef::SketchCurves {
+                sketch,
+                curves: curves.to_vec()
+            }
+        ),
+    )
+}
+
 /// [`check_sketch_curves`] for a 3D sketch (mitcad#1550): a line, or for an
 /// axis also an arc or a circle (the line through its centre along its
 /// normal). A tool's curves bound profiles in a sketch's plane: a planar
@@ -969,6 +1030,20 @@ fn check_spatial_axis(
     curves: &[EntityUid],
     want: Want,
 ) -> Result<(), String> {
+    // A circle or an arc as a point: its centre (mitcad#5478).
+    if want == Want::Point {
+        let round = match curves {
+            [curve] => def
+                .curve(*curve)
+                .is_some_and(|c| !c.is_reference() && c.is_round()),
+            _ => false,
+        };
+        return if round {
+            Ok(())
+        } else {
+            Err(not_a_centre(sketch, curves))
+        };
+    }
     if !matches!(want, Want::Line | Want::Axis) {
         // The name for a person, the uid for agents (mitcad#1644).
         return Err(crate::notice::said(
@@ -1283,6 +1358,13 @@ pub trait Resolver {
     ) -> Option<Result<crate::kernel::Curve3, String>> {
         None
     }
+
+    /// An origin plane, axis or point in the feature's coordinates: its
+    /// own component's, or another component's by the feature's
+    /// `origin_links` (a construction plane's, mitcad#5112).
+    fn origin(&mut self, origin: OriginDatum) -> Result<Datum, String> {
+        Ok(origin.datum())
+    }
 }
 
 /// That a datum is of another kind than the one wanted: one whole message
@@ -1355,7 +1437,7 @@ pub(crate) fn resolve_plane(
     reference: &GeomRef,
 ) -> Result<DatumPlane, String> {
     let datum = match reference {
-        GeomRef::Origin(origin) => origin.datum(),
+        GeomRef::Origin(origin) => r.origin(*origin)?,
         GeomRef::Datum(uid) => r.datum(*uid)?,
         GeomRef::Face { body, face } => {
             return match surface_of(r, *body, face)? {
@@ -1400,7 +1482,7 @@ pub(crate) fn resolve_axis(
     reference: &GeomRef,
 ) -> Result<DatumAxis, String> {
     let datum = match reference {
-        GeomRef::Origin(origin) => origin.datum(),
+        GeomRef::Origin(origin) => r.origin(*origin)?,
         GeomRef::Datum(uid) => r.datum(*uid)?,
         GeomRef::Edge { body, edge } => {
             return match curve_of(r, *body, edge)? {
@@ -1462,6 +1544,7 @@ pub(crate) fn resolve_axis(
             let [origin, _, _, direction] = crate::joints::frame_parts(&r.mount(*feature, name)?);
             return Ok(DatumAxis { origin, direction });
         }
+        GeomRef::FeatureCurve(feature) => return feature_line(r, *feature),
         _ => return Err(reference.error(|what| format!("{what} is not an axis"))),
     };
     match (datum, reference) {
@@ -1553,6 +1636,66 @@ pub(crate) fn resolve_section_pick(
     }
 }
 
+/// The curve of a curve feature as a line (mitcad#5478): its one piece, a
+/// straight one, from its start to its end. A curve of several pieces (a
+/// Straight Curve Through Points of three points) or a curved one is no
+/// line.
+fn feature_line(r: &mut impl Resolver, feature: FeatureUid) -> Result<DatumAxis, String> {
+    let curve = r.feature_curve(feature)?;
+    let name = r.name(feature);
+    match curve.as_slice() {
+        [piece] => match piece.curve {
+            crate::kernel::Curve3::Line { start, end } => DatumAxis::through(start, end)
+                .ok_or_else(|| {
+                    crate::notice::said(
+                        format!("{name} has no length"),
+                        format!("{name} ({feature}) has no length"),
+                    )
+                }),
+            _ => Err(crate::notice::said(
+                format!("{name} is not one straight line"),
+                format!("{name} ({feature}) is not one straight line: its curve is not straight"),
+            )),
+        },
+        pieces => Err(crate::notice::said(
+            format!("{name} is not one straight line"),
+            format!(
+                "{name} ({feature}) is not one straight line: its curve has {} pieces",
+                pieces.len()
+            ),
+        )),
+    }
+}
+
+/// The centre of a circle or an arc of a sketch, 2D or 3D (mitcad#5478).
+fn sketch_centre(
+    r: &mut impl Resolver,
+    sketch: FeatureUid,
+    curve: EntityUid,
+) -> Result<Vec3, String> {
+    let missing = |name: String| {
+        crate::notice::FeatureError::new(format!("{name} has no such circle or arc"))
+            .with_detail(format!(
+                "{name} has no circle or arc {}",
+                curve.curve_name()
+            ))
+            .text()
+    };
+    if let Some(found) = r.spatial_entity(sketch, crate::sketch::Ref::Curve(curve)) {
+        return match found? {
+            crate::kernel::Curve3::Conic { center, .. } => Ok(center),
+            _ => Err(missing(r.name(sketch))),
+        };
+    }
+    let output = r.sketch(sketch)?;
+    match output.solved.curves.get(&curve) {
+        Some(Curve2::Circle { center, .. } | Curve2::Arc { center, .. }) => {
+            Ok(output.frame.point(*center))
+        }
+        _ => Err(missing(r.name(sketch))),
+    }
+}
+
 /// A line of a sketch from its start to its end: the solved line, else
 /// the profile segment of the curve.
 fn sketch_line(
@@ -1617,7 +1760,7 @@ fn sketch_line(
 
 pub(crate) fn resolve_point(r: &mut impl Resolver, reference: &GeomRef) -> Result<Vec3, String> {
     let datum = match reference {
-        GeomRef::Origin(origin) => origin.datum(),
+        GeomRef::Origin(origin) => r.origin(*origin)?,
         GeomRef::Datum(uid) => r.datum(*uid)?,
         GeomRef::Vertex { body, vertex } => {
             let shape = r.shape(*body)?;
@@ -1664,6 +1807,10 @@ pub(crate) fn resolve_point(r: &mut impl Resolver, reference: &GeomRef) -> Resul
         }
         GeomRef::FixedPoint(point) => return Ok(*point),
         GeomRef::Mount { feature, name } => return Ok(r.mount(*feature, name)?.translation),
+        // A sketch's circle or arc: its centre (mitcad#5478).
+        GeomRef::SketchCurves { sketch, curves } if curves.len() == 1 => {
+            return sketch_centre(r, *sketch, curves[0]);
+        }
         _ => return Err(reference.error(|what| format!("{what} is not a point"))),
     };
     match (datum, reference) {
@@ -1688,6 +1835,33 @@ pub(crate) fn resolve_face_centroid(
     r.kernel()
         .face_centroid(&shape, &found)
         .map_err(|e| about(NoticePlace::face(face.to_string()), *body, &e))
+}
+
+/// A point of a move (mitcad#5474: Move/Copy's Origin Point, Target Point,
+/// Point to Position's Point and Free Move's Pivot Point): what
+/// [`resolve_point`] gives (a straight edge its middle, a circular one its
+/// centre), and a planar face its middle on its plane, the same point as a
+/// joint origin's Face center (`Kernel::face_plane`). Other callers keep
+/// [`resolve_point`], where a face is not a point.
+pub(crate) fn resolve_move_point(
+    r: &mut impl Resolver,
+    reference: &GeomRef,
+) -> Result<Vec3, String> {
+    let GeomRef::Face { body, face } = reference else {
+        return resolve_point(r, reference);
+    };
+    let shape = r.shape(*body)?;
+    let found = super::renamed::face_for(r, &shape, face)?;
+    r.kernel()
+        .face_plane(&shape, &found)
+        .map(|plane| plane.origin)
+        .map_err(|e| {
+            crate::notice::placed(
+                "the face is not planar: pick a planar face, an edge or a point",
+                NoticePlace::face(face.to_string()).in_body(&body.to_string()),
+                format!("face {face} has no middle on a plane ({e})"),
+            )
+        })
 }
 
 pub(crate) fn resolve_surface(
@@ -2471,6 +2645,21 @@ impl<K: Kernel> Resolver for EvalContext<'_, K> {
         Ok(Arc::new(placed))
     }
 
+    fn origin(&mut self, origin: OriginDatum) -> Result<Datum, String> {
+        // Another component's origin datum by its link (mitcad#5112): where
+        // the link's occurrences place it, in the feature's coordinates.
+        let Some(link) = self.origin_links.get(&origin).cloned() else {
+            return Ok(origin.datum());
+        };
+        let (_, transform) = self.linked(&link).map_err(|e| {
+            format!(
+                "the origin {} of another component: {e}",
+                origin.display_name()
+            )
+        })?;
+        Ok(placed_datum(origin.datum(), &transform))
+    }
+
     fn renamed(&mut self, what: &str, stored: &str, found: &str, maker: FeatureUid) {
         self.found_renamed(what, &stored, &found, maker);
     }
@@ -2686,6 +2875,28 @@ impl<K: Kernel> EvalContext<'_, K> {
         feature: FeatureUid,
         link: Option<&crate::links::OccurrenceLink>,
     ) -> Result<Arc<Vec<crate::sweeps::PathCurve>>, String> {
+        let home = self.component();
+        self.feature_curve_from(feature, link, home)
+    }
+
+    /// The curve of a curve feature of `component` in that component's
+    /// coordinates (mitcad#5478: a Move/Copy frame's axis picked on the
+    /// curve in an occurrence of another component, which places it).
+    pub(crate) fn feature_curve_in(
+        &mut self,
+        feature: FeatureUid,
+        component: crate::ids::ComponentUid,
+    ) -> Result<Arc<Vec<crate::sweeps::PathCurve>>, String> {
+        self.feature_curve_from(feature, None, component)
+    }
+
+    /// [`EvalContext::linked_feature_curve`], without a link one of `home`.
+    fn feature_curve_from(
+        &mut self,
+        feature: FeatureUid,
+        link: Option<&crate::links::OccurrenceLink>,
+        home: crate::ids::ComponentUid,
+    ) -> Result<Arc<Vec<crate::sweeps::PathCurve>>, String> {
         let result = self.env.result_of(feature);
         let output = result.and_then(|r| r.output.clone());
         self.reads
@@ -2697,7 +2908,7 @@ impl<K: Kernel> EvalContext<'_, K> {
                     self.linked(link).map_err(|e| format!("{name}: {e}"))?;
                 (component, Some(transform))
             }
-            None => (self.component(), None),
+            None => (home, None),
         };
         if let Some(entry) = self.env.feature(feature)
             && entry.component != component
@@ -2807,7 +3018,8 @@ impl<K: Kernel> EvalContext<'_, K> {
 const EXPECTED: &str = "an origin datum (xy, xz, yz, x, y, z, origin), a construction feature \
                         like \"F5\", {\"body\": ...} with an optional \"face\", \"edge\" or \
                         \"vertex\", {\"sketch\": ...} with \"curve\", \"curves\" or \"point\", or \
-                        a fixed plane, axis or point, or {\"mount\": \"F7:mount(end_a)\"}";
+                        a fixed plane, axis or point, {\"mount\": \"F7:mount(end_a)\"}, or a \
+                        curve feature's straight curve {\"feature\": \"F4\"}";
 
 fn vec3(v: &Vec3) -> Value {
     Value::from(v.to_vec())
@@ -2902,6 +3114,7 @@ impl GeomRef {
             Self::Mount { feature, name } => {
                 put("mount", format!("{feature}:mount({name})").into())
             }
+            Self::FeatureCurve(feature) => put("feature", feature.to_string().into()),
         }
         map.serialize(serializer)
     }
@@ -3197,6 +3410,10 @@ impl GeomRef {
         if let Some(text) = f.take::<String>("mount")? {
             let (feature, name) = parse_mount(&text)?;
             return f.done(Self::Mount { feature, name });
+        }
+        // A curve feature's curve as a line (mitcad#5478).
+        if let Some(feature) = f.take::<FeatureUid>("feature")? {
+            return f.done(Self::FeatureCurve(feature));
         }
         match f.0.keys().next() {
             Some(key) => Err(format!(

@@ -1,7 +1,7 @@
 [
   {"comment":"SPDX-License-Identifier: MIT"},
-  {"comment":"The UI saved Sketch1 after a text was drawn in a frame, its height, frame and Wrap in Frame changed and its text typed in two lines in Edit Text (mitcad#2029): one text, wrapped at the top of its frame, in two lines."},
+  {"comment":"The UI saved Sketch1 after a text was drawn in a frame, its height, frame and Wrap in Frame changed and its text typed in two lines in Edit Text (mitcad#2029): one text, wrapped at the top of its frame, in two lines. Then Edit Text's Line Spacing 20 mm, Width Scale 80 %, Frame Margin 1 mm and Fit to Frame (mitcad#5708): kept with the text (the model tests check the smaller height Fit to Frame lays it out at)."},
   {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"texts":[
-    {"text":"Two\nlines","wrap":true,"valign":"top","lines":2}
+    {"text":"Two\nlines","wrap":true,"valign":"top","lines":2,"height":3,"line_spacing":20,"width_scale":80,"frame_margin":1,"fit_frame":true}
   ]}}}
 ]

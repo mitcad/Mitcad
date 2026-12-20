@@ -224,6 +224,79 @@ bool isBendFace(const SelectionItem& item) {
          isSheetFace(item, QStringLiteral("sheet_bend_back"));
 }
 
+// A front or back face of a lofted flange (mitcad#5356): each region of
+// the transition is a face of its own, all of them its one panel's surface.
+bool isLoftedSurface(const SelectionItem& item) {
+  return isSheetFace(item, QStringLiteral("lofted_front")) || isSheetFace(item, QStringLiteral("lofted_back"));
+}
+
+// Whether `body` is a sheet-metal body at the marker.
+bool isSheetBody(const QString& body, const CommandContext& context) {
+  try {
+    for (const QJsonValue& value : context.queryArray(QStringLiteral("sheet_bodies"))) {
+      if (str(value.toObject(), "body") == body) {
+        return true;
+      }
+    }
+  } catch (const std::exception&) {
+  }
+  return false;
+}
+
+// A front or back face of a contour roll (mitcad#5356): the faces its
+// revolve names after the curves of the roll's section, which the model
+// answers as the roll's panel.
+bool isRolledSurface(const SelectionItem& item, const CommandContext& context) {
+  if (item.kind != SelectKind::Face || !item.name.contains(QStringLiteral(":side(c"))) {
+    return false;
+  }
+  try {
+    const QJsonObject answer = context.queryObject({{QStringLiteral("query"), QStringLiteral("sheet_reference")},
+                                                    {QStringLiteral("body"), item.owner},
+                                                    {QStringLiteral("face"), item.name}});
+    const QJsonObject domain = answer.value(QStringLiteral("domain")).toObject();
+    return domain.value(QStringLiteral("kind")).toString() == QStringLiteral("panel") &&
+           !answer.contains(QStringLiteral("boundary"));
+  } catch (const std::exception&) {
+    return false;
+  }
+}
+
+// A face that stands for a panel's surface: a flat face of a sheet, or a
+// front or back face of a lofted flange or a contour roll (mitcad#5356).
+bool isPanelSurface(const SelectionItem& item, const CommandContext& context) {
+  return isPanelFace(item) || isLoftedSurface(item) || isRolledSurface(item, context);
+}
+
+// Why a lofted flange's or a contour roll's face is no bend to open
+// (mitcad#5356); empty for other picks.
+QString foldsNotOpenedHint(const SelectionItem& item, const CommandContext& context) {
+  if (isLoftedSurface(item) || isRolledSurface(item, context)) {
+    return QObject::tr("A cut does not open a lofted flange's or a contour roll's bends yet: draw it on a "
+                       "flat region and leave Across Bends empty.");
+  }
+  return QString();
+}
+
+// Why an edge of a lofted flange or a contour roll is no corner to round or
+// bevel (mitcad#5356); empty for other picks.
+QString cornerNotTakenHint(const SelectionItem& item, const CommandContext& context) {
+  if (item.kind != SelectKind::Edge) {
+    return QString();
+  }
+  if (item.name.contains(QStringLiteral(":lofted_"))) {
+    return QObject::tr("Corner Round and Corner Chamfer do not take a lofted flange's corners yet: edit "
+                       "the lofted flange, or cut the corner with Sheet Cut.");
+  }
+  const bool revolved = item.name.contains(QStringLiteral(":side(c")) ||
+                        item.name.contains(QStringLiteral(":start(")) || item.name.contains(QStringLiteral(":end("));
+  if (revolved && isSheetBody(item.owner, context)) {
+    return QObject::tr("Corner Round and Corner Chamfer do not take a contour roll's corners yet: edit "
+                       "the contour roll instead.");
+  }
+  return QString();
+}
+
 // The edge between two walls of a panel: a corner.
 // An edge through the thickness between two walls of a flat face, or
 // between a wall of a flat face and the side of a bend (a corner where the
@@ -2714,7 +2787,10 @@ CommandDef cornerCommand(const CommandContext& context, bool round) {
   def.inputs = {
       selectionInput(QStringLiteral("corners"), QObject::tr("Corners"), SelectKind::Edge, 1, 0)
           .withTooltip(QObject::tr("The edges through the thickness at the corners"))
-          .withAccepts(isCorner),
+          .withAccepts(isCorner)
+          .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
+            return cornerNotTakenHint(item, context);
+          }),
   };
   if (round) {
     def.inputs << valueInput(QStringLiteral("radius"), QObject::tr("Radius"), ValueKind::Length, QStringLiteral("2 mm"))
@@ -3218,30 +3294,27 @@ CommandDef sheetCutCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Closed sketch profiles to cut through the sheet's thickness"))
           .withVisible(cutByProfiles),
       // A second face parallel to the first cuts it too (mitcad#4772).
+      // A lofted flange's or a contour roll's face stands for its one
+      // panel (mitcad#5356).
       selectionInput(QStringLiteral("stationary"), QObject::tr("Face"), SelectKind::Face, 1, 2)
           .withTooltip(QObject::tr("The flat face the sketch lies on or is parallel to; a second face is cut too"))
-          .withAccepts(isPanelFace)
+          .withAccepts([&context](const SelectionItem& item) { return isPanelSurface(item, context); })
           .withVisible(cutDeveloped),
       selectionInput(QStringLiteral("bends"), QObject::tr("Across Bends"), SelectKind::Face, 0, 0)
           .withTooltip(QObject::tr("Bends to open for the cut, so that it runs on across them"))
           .withAccepts(isBendFace)
+          .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
+            return foldsNotOpenedHint(item, context);
+          })
           .withVisible(cutDeveloped),
       // Straight (mitcad#2733).
       selectionInput(QStringLiteral("body"), QObject::tr("Body"), SelectKind::Body | SelectKind::Face, 1, 1)
           .withTooltip(QObject::tr("The sheet-metal body to cut, or one of its faces"))
           .withAccepts([&context](const SelectionItem& item) {
             if (item.kind == SelectKind::Face) {
-              return isPanelFace(item) || isBendFace(item) || isWall(item);
+              return isPanelSurface(item, context) || isBendFace(item) || isWall(item);
             }
-            try {
-              for (const QJsonValue& value : context.queryArray(QStringLiteral("sheet_bodies"))) {
-                if (str(value.toObject(), "body") == item.owner) {
-                  return true;
-                }
-              }
-            } catch (const std::exception&) {
-            }
-            return false;
+            return isSheetBody(item.owner, context);
           })
           .withConvert([](const SelectionItem& item) {
             SelectionItem body{SelectKind::Body, item.owner, QString(), QString()};
@@ -3533,7 +3606,11 @@ CommandDef sheetFlatPatternCommand(const CommandContext& context) {
   def.inputs = {
       selectionInput(QStringLiteral("face"), QObject::tr("Fixed Face"), SelectKind::Face | SelectKind::Body, 1, 1)
           .withTooltip(QObject::tr("A flat face of the sheet that the drawing is seen on, or the sheet's body"))
-          .withAccepts([](const SelectionItem& item) { return item.kind == SelectKind::Body || isPanelFace(item); }),
+          // A lofted flange's or a contour roll's face picks its one panel
+          // (mitcad#5356).
+          .withAccepts([&context](const SelectionItem& item) {
+            return item.kind == SelectKind::Body || isPanelSurface(item, context);
+          }),
       choiceInput(QStringLiteral("reference_side"), QObject::tr("Seen From"), kSides, QStringLiteral("front"))
           .withTooltip(QObject::tr("The side of the sheet the drawing shows; bends up are folded towards it")),
       checkInput(QStringLiteral("shown"), QObject::tr("Show Flat"), false)
@@ -5223,8 +5300,11 @@ const Choices kContourWidths = {{QStringLiteral("edge"), QStringLiteral("Edge")}
                                 {QStringLiteral("between"), QStringLiteral("Between")}};
 
 // The section's lines: straight sketch curves.
+// A line of the section, or an arc between two of its lines, which is the
+// bend there (mitcad#5489; the model refuses an arc on an edge in words).
 bool isSectionLine(const SelectionItem& item) {
-  return item.kind == SelectKind::SketchCurve && item.geometry == QStringLiteral("line");
+  return item.kind == SelectKind::SketchCurve &&
+         (item.geometry == QStringLiteral("line") || item.geometry == QStringLiteral("arc"));
 }
 
 // Whether the section goes on edges of a sheet (else it makes a sheet).
@@ -5333,7 +5413,7 @@ CommandDef sheetContourFlangeCommand(const CommandContext& context) {
   };
   def.inputs = {
       selectionInput(QStringLiteral("section"), QObject::tr("Section"), SelectKind::SketchCurve, 1, 0)
-          .withTooltip(QObject::tr("Lines of one sketch, in the order they run; without an edge, each chain apart makes a sheet"))
+          .withTooltip(QObject::tr("Lines of one sketch and arcs between them, in running order; without an edge, a sheet per chain"))
           .withAccepts(isSectionLine),
       selectionInput(QStringLiteral("edge"), QObject::tr("Edge"), SelectKind::Edge | SelectKind::Face, 0, 0)
           .withTooltip(QObject::tr("Straight edges of a sheet; the section starts on the first, at right angles to it"))

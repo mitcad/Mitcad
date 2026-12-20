@@ -592,6 +592,9 @@ ShapePtr named_as_wholes(const ShapePtr& piece, const std::set<std::string>& nam
     }
   }
   namer.finish();
+  // Only named otherwise: as valid as the piece was found (mitcad#5491: the
+  // pattern's copies of it are then checked only where they change).
+  namer.set_valid(piece->checked_valid().value_or(false));
   return namer.shape();
 }
 

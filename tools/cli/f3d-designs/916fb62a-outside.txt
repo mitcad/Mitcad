@@ -11,7 +11,8 @@
 # within 0.001 mm (port patch 4991; they were 0.067 mm off, mitcad#4941,
 # and a reading reaching their points found one 0.0729 mm off, which the
 # row allowed with 0.08 mm, mitcad#5355), which the final comparison now
-# measures both ways, every face first (mitcad#4992; see 916fb62a.txt).
+# measures both ways, every face first, and completely in each check
+# (mitcad#4992; see 916fb62a.txt).
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10
 inferred: #5
 check time: 36

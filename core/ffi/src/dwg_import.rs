@@ -940,7 +940,8 @@ pub(crate) fn dwg_report_passes(json: &str) -> bool {
 /// Writes the reader's test drawing in a version (`mitcad-cli import-dwg
 /// --write-test`): R13, R14, R2000, R2004, R2007, R2010, R2013 or R2018;
 /// `test_case` (empty for none) adds a case of an import test
-/// (`mitcad_dwg::testfile::test_case`).
+/// (`mitcad_dwg::testfile::test_case`); the case `2d` writes the 2D test
+/// drawing instead (`mitcad_dwg::sample2d`, mitcad#4752).
 pub(crate) fn dwg_write_test_file(
     path: &str,
     version: &str,
@@ -950,8 +951,12 @@ pub(crate) fn dwg_write_test_file(
         .into_iter()
         .find(|v| v.name().eq_ignore_ascii_case(version))
         .ok_or_else(|| ApiError(format!("unknown drawing version {version}")))?;
-    let drawing = mitcad_dwg::testfile::test_case(test_case)
-        .ok_or_else(|| ApiError(format!("unknown test case {test_case}")))?;
-    let bytes = mitcad_dwg::testfile::write(&drawing, v);
+    let bytes = if test_case == "2d" {
+        mitcad_dwg::sample2d::drawing(v)
+    } else {
+        let drawing = mitcad_dwg::testfile::test_case(test_case)
+            .ok_or_else(|| ApiError(format!("unknown test case {test_case}")))?;
+        mitcad_dwg::testfile::write(&drawing, v)
+    };
     std::fs::write(path, bytes).map_err(|e| ApiError(format!("{path}: {e}")))
 }

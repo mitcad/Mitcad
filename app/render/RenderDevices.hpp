@@ -7,6 +7,7 @@
 // builds it with its renderer, the unit tests the choice alone.
 
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <vector>
@@ -47,6 +48,24 @@ inline std::string requiredMetalError(const DeviceInfo& device, bool fellBack) {
 // The choices besides a device's id.
 constexpr const char* kDeviceAutomatic = "auto"; // the best GPU, else the CPU
 constexpr const char* kDeviceCpu = "cpu";
+
+// The automatic choice (mitcad#50): the first device of the first of these
+// GPU types that has one, in the devices' order; none: the CPU. The index
+// of that device among devices of these `types` (as listed), or -1 when
+// none is a GPU of these types. chooseDevice and Preferences' Automatic
+// item (mitcad#5527, RenderDevice.hpp automaticDevice) both use it.
+template <typename Types> int automaticGpuIndex(const Types& types) {
+  for (const char* type : {"OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"}) {
+    int index = 0;
+    for (const auto& listed : types) {
+      if (listed == type) {
+        return index;
+      }
+      ++index;
+    }
+  }
+  return -1;
+}
 
 // The device a choice means among `devices` (the CPU first, as
 // cyclesDevices lists them): "auto" the first of OptiX, CUDA, HIP, Metal

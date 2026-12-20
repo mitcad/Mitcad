@@ -71,6 +71,10 @@ use mitcad_model_drawing::annotate::{
 use mitcad_model_drawing::annotate::{EdgeBreak, EdgeDeviation};
 // Dimension arrows inside or outside by choice (mitcad#4120).
 use mitcad_model_drawing::annotate::ArrowSide;
+// One end of a dimension hidden (mitcad#5481).
+use mitcad_model_drawing::annotate::{DimensionEnd, HIDE_END_TAKEN};
+// Colors of texts, symbols and tables, texts apart from lines (mitcad#5680).
+use mitcad_model_drawing::annotate::{COLOR_TAKEN, TextColor};
 // Surface finish symbols square to their pick (mitcad#4170).
 use mitcad_model_drawing::annotate::FinishSide;
 // The ends of centre lines as a dimension's points (mitcad#4289;
@@ -78,19 +82,23 @@ use mitcad_model_drawing::annotate::FinishSide;
 use mitcad_model_drawing::annotate::is_center_end;
 use mitcad_model_drawing::annotate::is_view_line_end;
 use mitcad_model_drawing::clip::ViewMap;
+// Bold, Italic and Underline, and custom tables of the sheet (mitcad#5430).
 use mitcad_model_drawing::compose::{
     Bounds, EdgeSeen, PlacedView, SketchDimension, ViewRole, view_bounds,
 };
+use mitcad_model_drawing::custom_table_def::{CellEdit, CustomTable, TableChange};
 use mitcad_model_drawing::def::{
     BreakDirection, Drawing, DrawingDefaults, DrawingSheet, DrawingUid, Subject, ViewKind,
 };
 use mitcad_model_drawing::internal::BodyInView;
 use mitcad_model_drawing::internal::sketch_dimension;
 use mitcad_model_drawing::sheet::{Group, Item, Pen};
+use mitcad_model_drawing::tables::CellAlign;
 use mitcad_model_drawing::tables::{
     BEND_COLUMNS, HOLE_COLUMNS, Levels, PARTS_COLUMNS, TableData, TableEdges, TableSettings,
-    check_fit, header, lay_out_table, place_keeping_corner, table_edges, title_room,
+    check_fit, header, lay_out_table, place_keeping_corner, table_block_edges, title_room,
 };
+use mitcad_model_drawing::text_style::TextStyle;
 use mitcad_model_drawing::{
     CutFace, CutPlane, P2, Standard, Units, ViewCurve, ViewSpec, ViewSpline, clip,
 };
@@ -137,9 +145,22 @@ pub(crate) use auxiliary_edge::auxiliary_edge;
 // Edges that are no lines and no circles seen as the circle they lie on
 // (mitcad#5409: a bend's edge where a cut wrapped over the bend meets it).
 mod curved_edges;
+// A table docked to the sheet's frame or title block: where the sheet
+// draws it, and its drag's snap onto them (mitcad#5473).
+mod table_dock;
+pub(crate) use table_dock::{drawn_table_place, snap_table_drag};
+
+// Annotations of what is drawn on the sheet: its lines, arcs and circles
+// picked, snapped to and dimensioned (mitcad#5553).
+mod sheet_drawn;
+pub(crate) use sheet_drawn::{adds_on_sheet, snap_new_drawn};
+// A drag of one snaps as a view's (mitcad#5682).
+pub(crate) use sheet_drawn::snap_moved_drawn;
 
 /// A pick as a command gives it: model topology, or a point on the sheet
-/// (mm) where the nearest pick of the view is found.
+/// (mm) where the nearest pick of the view is found; or a line, an arc or
+/// a circle drawn on the sheet (mitcad#5553, an annotation of what is drawn
+/// there).
 // Read from a command and gone with it: one value, so a boxed pick would
 // save nothing.
 #[allow(clippy::large_enum_variant)]
@@ -148,6 +169,7 @@ mod curved_edges;
 pub(super) enum PickInput {
     Pick(ViewPick),
     Point(P2),
+    Drawn(mitcad_model_drawing::drawn_def::DrawnPick),
 }
 
 /// Linear dimensions made at once: from the first pick to each other one
@@ -195,6 +217,11 @@ const REATTACHED_ON_VIEW: &str =
 
 /// Why an item takes no rectangle's corners (mitcad#5357).
 const NOT_A_RECTANGLE: &str = "only a rectangle drawn with the Rectangle tool takes its corners";
+/// What takes a style of its own (mitcad#5430).
+const STYLED_TEXTS: &str =
+    "only a note, a text, a title block field or a table's cell has a style of its own";
+/// What a custom table's edit is for (mitcad#5430).
+const NOT_A_CUSTOM_TABLE: &str = "only a custom table has rows, columns and cells to edit";
 
 /// A rectangle's corners from two opposite ones (mitcad#4685,
 /// mitcad#5357): `a` first, `b` third, its sides along the sheet's axes.
@@ -356,11 +383,25 @@ pub(super) struct AddAnnotationCommand {
     reverse_a: Option<bool>,
     #[serde(default)]
     reverse_b: Option<bool>,
+    /// A text's or a note's Bold, Italic and Underline (mitcad#5430);
+    /// Normal when left out.
+    #[serde(default)]
+    style: Option<TextStyle>,
+    /// A custom table's rows, columns and cells (mitcad#5430, `"type":
+    /// "custom_table"`); 2 x 2 empty cells of the default sizes when left
+    /// out.
+    #[serde(default)]
+    custom_table: Option<CustomTable>,
     /// A linear dimension's reference edge (mitcad#5429), with `along`
     /// `parallel_to_edge` or `perpendicular_to_edge`: a straight edge of
     /// the same view, as a pick or a sheet point on it.
     #[serde(default)]
     reference: Option<PickInput>,
+    /// One end hidden (mitcad#5481): a linear's, a diameter's or a side-on
+    /// radius's first or second end, by its picks' order; left out: both
+    /// shown.
+    #[serde(default)]
+    hide_end: Option<DimensionEnd>,
 }
 
 impl AddAnnotationCommand {
@@ -449,10 +490,15 @@ pub(super) struct EditAnnotationCommand {
     /// on a view only.
     #[serde(default)]
     hidden: Option<bool>,
-    /// Its own color (mitcad#3188): a dimension's, a hole callout's, a
-    /// center mark's or a centerline's; `null`: Auto, the sheet's ink.
+    /// Its own color (mitcad#3188; every annotation, a text, a surface
+    /// finish symbol and a table on the sheet since mitcad#5680); `null`:
+    /// Auto, the sheet's ink.
     #[serde(default, deserialize_with = "present")]
     color: Option<Option<AnnotationColor>>,
+    /// Its texts' color apart from its lines (mitcad#5680): `auto` (the
+    /// sheet's ink) or a drafting color; `null`: Same as Color.
+    #[serde(default, deserialize_with = "present")]
+    text_color: Option<Option<TextColor>>,
     /// What a line's or an arc's points refer to, with its `points`
     /// (mitcad#3323): one per point, a pick or null.
     #[serde(default)]
@@ -500,12 +546,167 @@ pub(super) struct EditAnnotationCommand {
     /// step; with `refs` alone, one per corner.
     #[serde(default)]
     rectangle: Option<[P2; 2]>,
+    /// A text's or a note's Bold, Italic and Underline as a whole
+    /// (mitcad#5430); `null`: Normal.
+    #[serde(default, deserialize_with = "present")]
+    style: Option<Option<TextStyle>>,
+    /// A custom table's rows, columns and cells changed (mitcad#5430), in
+    /// one undo step.
+    #[serde(default)]
+    custom_table_edit: Option<CustomTableEdit>,
     /// A linear dimension's new reference edge (mitcad#5429), with
     /// Parallel to Edge or Perpendicular to Edge: a straight edge of its
     /// view, as a pick or a sheet point on it. `along` set to another
     /// direction drops the one it has.
     #[serde(default)]
     reference: Option<PickInput>,
+    /// One end hidden (mitcad#5481): a linear's, a diameter's or a side-on
+    /// radius's first or second end; `null`: both shown again.
+    #[serde(default, deserialize_with = "present")]
+    hide_end: Option<Option<DimensionEnd>>,
+    /// The undo step's name when another command edits through this one
+    /// (mitcad#5676: Apply Template Format); never read from a command.
+    #[serde(skip)]
+    step: Option<String>,
+}
+
+impl EditAnnotationCommand {
+    /// A table's settings and letters' height set as a whole (mitcad#5676,
+    /// `apply_drawing_table_format`), in one undo step of this name.
+    pub(super) fn table_format(
+        drawing: &str,
+        annotation: u32,
+        table: TableEdit,
+        height: Option<f64>,
+        step: String,
+    ) -> Result<Self, ApiError> {
+        let mut c: Self =
+            serde_json::from_value(json!({"drawing": drawing, "annotation": annotation}))
+                .map_err(|e| ApiError(e.to_string()))?;
+        c.table = Some(table);
+        c.height = Some(height);
+        c.step = Some(step);
+        Ok(c)
+    }
+}
+
+/// `custom_table_edit` of `edit_drawing_annotation` (mitcad#5430): a row
+/// or a column added before an index (the count: after the last) or
+/// removed, at most one of the four; then the columns', rows' and cells'
+/// changes by their indices after it, each changing what it gives.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CustomTableEdit {
+    #[serde(default)]
+    insert_row: Option<usize>,
+    #[serde(default)]
+    insert_column: Option<usize>,
+    #[serde(default)]
+    remove_row: Option<usize>,
+    #[serde(default)]
+    remove_column: Option<usize>,
+    #[serde(default)]
+    columns: Vec<CustomColumnEdit>,
+    #[serde(default)]
+    rows: Vec<CustomRowEdit>,
+    #[serde(default)]
+    cells: Vec<CustomCellEdit>,
+}
+
+/// A column's width (mm on the sheet) or alignment.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CustomColumnEdit {
+    index: usize,
+    #[serde(default)]
+    width: Option<f64>,
+    #[serde(default)]
+    align: Option<CellAlign>,
+}
+
+/// A row's height (mm on the sheet).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CustomRowEdit {
+    index: usize,
+    height: f64,
+}
+
+/// A cell's text, alignment (`null`: its column's) or style (`null`:
+/// Normal).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CustomCellEdit {
+    row: usize,
+    column: usize,
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    align: Option<Option<CellAlign>>,
+    #[serde(default, deserialize_with = "present")]
+    style: Option<Option<TextStyle>>,
+}
+
+impl CustomTableEdit {
+    /// Applied to a table: its one change of rows or columns first, then
+    /// the columns', rows' and cells' own; refused in words, the table
+    /// then as it was.
+    fn apply(&self, table: &mut CustomTable) -> Result<String, String> {
+        let changes: Vec<TableChange> = [
+            self.insert_row.map(TableChange::InsertRow),
+            self.insert_column.map(TableChange::InsertColumn),
+            self.remove_row.map(TableChange::RemoveRow),
+            self.remove_column.map(TableChange::RemoveColumn),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if changes.len() > 1 {
+            return Err(
+                "a table's edit adds or removes one row or one column at a time".to_owned(),
+            );
+        }
+        let mut verb = "Edit";
+        if let Some(change) = changes.first() {
+            table.apply(*change)?;
+            verb = match change {
+                TableChange::InsertRow(_) => "Add a row to",
+                TableChange::InsertColumn(_) => "Add a column to",
+                TableChange::RemoveRow(_) => "Remove a row of",
+                TableChange::RemoveColumn(_) => "Remove a column of",
+            };
+        }
+        for edit in &self.columns {
+            let column = table
+                .columns
+                .get_mut(edit.index)
+                .ok_or_else(|| format!("the table has no column {} to change", edit.index + 1))?;
+            if let Some(width) = edit.width {
+                column.width = width;
+            }
+            if let Some(align) = edit.align {
+                column.align = align;
+            }
+        }
+        for edit in &self.rows {
+            let row = table
+                .rows
+                .get_mut(edit.index)
+                .ok_or_else(|| format!("the table has no row {} to change", edit.index + 1))?;
+            row.height = edit.height;
+        }
+        for edit in &self.cells {
+            table.edit_cell(&CellEdit {
+                row: edit.row,
+                column: edit.column,
+                text: edit.text.clone(),
+                align: edit.align,
+                style: edit.style.map(Option::unwrap_or_default),
+            })?;
+        }
+        table.check()?;
+        Ok(verb.to_owned())
+    }
 }
 
 impl EditAnnotationCommand {
@@ -527,10 +728,16 @@ impl EditAnnotationCommand {
         self.refs.is_some() || self.angle.is_some() || self.spacing.is_some()
     }
 
+    /// Whether it sets the annotation's color (mitcad#3188) or its texts'
+    /// (mitcad#5680).
+    fn sets_color(&self) -> bool {
+        self.color.is_some() || self.text_color.is_some()
+    }
+
     /// Whether it hides or shows the annotation (mitcad#2620) or sets its
-    /// color (mitcad#3188) and changes nothing else.
+    /// colors (mitcad#3188, mitcad#5680) and changes nothing else.
     fn only_appearance(&self) -> bool {
-        (self.hidden.is_some() || self.color.is_some())
+        (self.hidden.is_some() || self.sets_color())
             && self.shift.is_none()
             && self.slide.is_none()
             && self.at.is_none()
@@ -558,6 +765,9 @@ impl EditAnnotationCommand {
             && self.arrows.is_none()
             && !self.sets_sector()
             && self.rectangle.is_none()
+            && self.hide_end.is_none()
+            && self.style.is_none()
+            && self.custom_table_edit.is_none()
     }
 
     /// Whether it asks for a parts list's missing balloons (mitcad#3646)
@@ -592,6 +802,9 @@ impl EditAnnotationCommand {
             && self.arrows.is_none()
             && !self.sets_sector()
             && self.rectangle.is_none()
+            && self.hide_end.is_none()
+            && self.style.is_none()
+            && self.custom_table_edit.is_none()
     }
 }
 
@@ -722,6 +935,11 @@ pub(super) struct PickQuery {
     /// not work them out. No `at`; answers how many views it prepared.
     #[serde(default)]
     prepare: bool,
+    /// With `"view": 0` (mitcad#5553): the ids of lines, arcs and circles
+    /// drawn on the sheet that are left out (the line whose end is
+    /// dragged, a dragged rectangle's sides).
+    #[serde(default)]
+    except: Vec<u32>,
 }
 
 /// The most references a held press lists (mitcad#3190).
@@ -3109,7 +3327,17 @@ fn hidden_entry(annotation: &ViewAnnotation, view: u32) -> Value {
     entry["hidden"] = json!(annotation.hidden);
     entry["shown"] = json!(false);
     entry["box"] = Value::Null;
+    color_rows(&mut entry, Some(annotation.kind));
     entry
+}
+
+/// What the Drawing panel's Color and Text Color rows offer (mitcad#5680),
+/// in a `drawing` query's entry: `takes_color` and `takes_text_color` of an
+/// annotation of `kind`, or of a text, a surface finish symbol or a table
+/// on the sheet (None), which take both.
+pub(super) fn color_rows(entry: &mut Value, kind: Option<AnnotationType>) {
+    entry["takes_color"] = json!(kind.is_none_or(AnnotationType::takes_color));
+    entry["takes_text_color"] = json!(kind.is_none_or(AnnotationType::takes_text_color));
 }
 
 fn noun(kind: AnnotationType) -> &'static str {
@@ -3775,6 +4003,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         for (i, input) in inputs.iter().enumerate() {
             match input {
                 PickInput::Pick(pick) => picks.push(pick.clone()),
+                PickInput::Drawn(_) => return Err(ApiError(sheet_drawn::NOT_ON_VIEW.to_owned())),
                 PickInput::Point(at) => {
                     let found = self.pick_at(view, *at, want).ok_or_else(|| {
                         ApiError(format!(
@@ -3807,6 +4036,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         {
             return self.add_sketch_item(old, c, first);
         }
+        // A dimension, a center mark or a centerline of what is drawn on
+        // the sheet (mitcad#5553): no view, its picks drawn there.
+        if sheet_drawn::adds_on_sheet(&c) {
+            return sheet_drawn::add_drawn_annotation(self, old, &c, first);
+        }
         if c.has_drawn_fields() {
             return Err(ApiError(
                 "only a line or an arc drawn in a view takes references, and only a hatch an \
@@ -3814,10 +4048,16 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     .to_owned(),
             ));
         }
-        // A surface finish symbol of the sheet (mitcad#4170), as a text
-        // note.
-        if c.kind == "text" || (c.kind == "finish" && c.view.is_none()) {
+        // A surface finish symbol of the sheet (mitcad#4170) and a custom
+        // table (mitcad#5430), as a text note.
+        if c.kind == "text" || c.kind == "custom_table" || (c.kind == "finish" && c.view.is_none())
+        {
             return self.add_text_note(old, c, first);
+        }
+        if c.custom_table.is_some() {
+            return Err(ApiError(
+                "only a custom table takes its rows, columns and cells".to_owned(),
+            ));
         }
         let asked = Asked::of(&c.kind).ok_or_else(|| {
             ApiError(format!(
@@ -3908,8 +4148,13 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             .unwrap_or_else(|| default_format(kind, &picks));
         template.tolerance = c.tolerance.clone();
         template.text = c.text.clone();
+        // A note's style (mitcad#5430); its check refuses one elsewhere.
+        template.style = c.style.unwrap_or_default();
         template.frame = c.frame.clone();
         template.terminator = c.terminator;
+        // One end hidden (mitcad#5481); its check refuses it where its kind
+        // takes none.
+        template.hide_end = c.hide_end;
         // A new hole callout keeps its text from its hole's centre
         // (mitcad#2212).
         template.text_from_center = kind == AnnotationType::HoleCallout;
@@ -3974,7 +4219,31 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                             .to_owned(),
                     ));
                 }
-                let mut settings = TableSettings::at(at);
+                // The format its sheet's template keeps for its kind
+                // (mitcad#5676), its rows from its own view; the settings
+                // and the letters' height given override it.
+                let format = old.sheets[si]
+                    .template
+                    .as_ref()
+                    .and_then(|t| t.table_formats.get(kind));
+                let mut settings = match format {
+                    Some(format) => {
+                        if c.height.is_none() {
+                            template.height = format.height;
+                        }
+                        format.placed(at)
+                    }
+                    None => TableSettings::at(at),
+                };
+                if format.is_some() {
+                    let scale = old.defaults.text(template.height) / DIMENSION_TEXT;
+                    check_fit(&settings, scale).map_err(|e| {
+                        ApiError(format!(
+                            "the sheet template's format for a {} does not fit its text: {e}",
+                            noun(kind)
+                        ))
+                    })?;
+                }
                 if let Some(edit) = edit {
                     edit.apply(&mut settings);
                     // Its widths and row height fit its text (mitcad#4704).
@@ -4069,6 +4338,14 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             let own: Vec<Seen> = set.iter().map(|i| shown_seen(points, &found[*i])).collect();
             // Its reference edge after its picks (mitcad#5429).
             let own = annotate::seen_with_reference(own, reference.as_ref().map(|(_, seen)| *seen));
+            // A radius of a circle seen end on has one end only
+            // (mitcad#5481).
+            if annotation.hide_end.is_some()
+                && kind == AnnotationType::Radius
+                && own.first().is_some_and(radius_end_on)
+            {
+                return Err(ApiError(HIDE_END_TAKEN.to_owned()));
+            }
             // Its place: through `at`, or after the first of a series.
             if k == 0
                 && let Some(at) = c.at
@@ -4202,6 +4479,10 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     .to_owned(),
             ));
         }
+        // An annotation of what is drawn on the sheet (mitcad#5553).
+        if let Some(si) = old.find_drawn_annotation(id) {
+            return sheet_drawn::edit_drawn_annotation(self, old, &c, si);
+        }
         // A parts list's missing balloons, added once (mitcad#3646).
         if c.add_missing_balloons {
             if !c.only_fill() {
@@ -4219,6 +4500,9 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         }
         // A line, an arc or a text drawn outside the model (mitcad#729).
         if let Some((si, view)) = old.find_sketch(id) {
+            if c.custom_table_edit.is_some() {
+                return Err(ApiError(NOT_A_CUSTOM_TABLE.to_owned()));
+            }
             // Its pattern is one of its four, and its ends are its points
             // (mitcad#3466: Auto and a reach are a center line's).
             if c.pattern == Some(None) || c.reach.is_some() {
@@ -4232,12 +4516,10 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     "only an annotation on a view is hidden or shown again".to_owned(),
                 ));
             }
-            if c.color.is_some() {
-                return Err(ApiError(
-                    "only a dimension, a hole callout, a center mark or a centerline has a \
-                     color of its own"
-                        .to_owned(),
-                ));
+            // A line, an arc, a hatch or a text drawn in a view keeps the
+            // sheet's ink (mitcad#5680).
+            if c.sets_color() {
+                return Err(ApiError(COLOR_TAKEN.to_owned()));
             }
             if c.arrows.is_some() {
                 return Err(ApiError(
@@ -4245,6 +4527,9 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                      outside by choice"
                         .to_owned(),
                 ));
+            }
+            if c.hide_end.is_some() {
+                return Err(ApiError(HIDE_END_TAKEN.to_owned()));
             }
             if c.sets_sector() {
                 return Err(ApiError(SECTOR_OF_ANGLE.to_owned()));
@@ -4263,6 +4548,9 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             .ok_or_else(|| ApiError(format!("{} has no annotation {id}", old.name)))?;
         if c.rectangle.is_some() {
             return Err(ApiError(NOT_A_RECTANGLE.to_owned()));
+        }
+        if view_id.is_some() && c.custom_table_edit.is_some() {
+            return Err(ApiError(NOT_A_CUSTOM_TABLE.to_owned()));
         }
         if c.has_drawn_fields() {
             return Err(ApiError(
@@ -4287,7 +4575,12 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 .expect("found above");
             if let Some(color) = c.color {
                 annotation.color = color;
-                // Its check refuses one on what takes none.
+            }
+            if let Some(text_color) = c.text_color {
+                annotation.text_color = text_color;
+            }
+            // Its check refuses a text color on what writes no text.
+            if c.sets_color() {
                 annotation.check().map_err(ApiError)?;
             }
             if let Some(hidden) = c.hidden {
@@ -4337,21 +4630,44 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             && c.finish.is_none()
             && c.weld.is_none()
             && c.height.is_none()
-            && c.table.is_none()
+            // A table's drag dropped on a dock is a move (mitcad#5473).
+            && c.table.as_ref().is_none_or(TableEdit::only_docks)
             && c.terminator.is_none()
             && c.hidden.is_none()
-            && c.color.is_none()
+            && !c.sets_color()
             && c.edge_break.is_none()
             && c.arrows.is_none()
-            && !c.sets_sector();
+            && c.hide_end.is_none()
+            && !c.sets_sector()
+            && c.style.is_none()
+            && c.custom_table_edit.is_none();
         let Some(view_id) = view_id else {
             // A text note, or a surface finish symbol of the sheet
-            // (mitcad#4170).
+            // (mitcad#4170), or a custom table (mitcad#5430).
             let note = changed.sheets[si]
                 .notes
                 .iter_mut()
                 .find(|n| n.id == id)
                 .expect("found above");
+            let mut table_verb: Option<String> = None;
+            if let Some(table) = &mut note.table {
+                if c.text.is_some() || c.finish.is_some() || c.style.is_some() {
+                    return Err(ApiError(
+                        "a table has its cells' texts and styles, no text or style of its own"
+                            .to_owned(),
+                    ));
+                }
+                if let Some(edit) = &c.custom_table_edit {
+                    table_verb = Some(edit.apply(table).map_err(ApiError)?);
+                }
+            } else if c.custom_table_edit.is_some() {
+                return Err(ApiError(NOT_A_CUSTOM_TABLE.to_owned()));
+            }
+            // A text note's style as a whole (mitcad#5430); its check
+            // refuses one on a surface finish symbol.
+            if let Some(style) = c.style {
+                note.style = style.unwrap_or_default();
+            }
             if note.finish.is_some() {
                 if c.text.is_some() {
                     return Err(ApiError(
@@ -4384,22 +4700,29 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 || c.hidden.is_some()
                 || c.edge_break.is_some()
                 || c.arrows.is_some()
+                || c.hide_end.is_some()
                 || c.sets_sector()
             {
                 return Err(ApiError(if note.finish.is_some() {
-                    "a surface finish symbol on the sheet has its finish, a place and a height \
-                     only"
+                    "a surface finish symbol on the sheet has its finish, a place, a height and \
+                     its colors only"
+                        .to_owned()
+                } else if note.table.is_some() {
+                    "a table on the sheet has its rows, columns and cells, a place, a text \
+                     height and its colors only"
                         .to_owned()
                 } else {
-                    "a text note has a text, a place and a height only".to_owned()
+                    "a text note has a text, a place, a height, a style and its colors only"
+                        .to_owned()
                 }));
             }
-            if c.color.is_some() {
-                return Err(ApiError(
-                    "only a dimension, a hole callout, a center mark or a centerline has a \
-                     color of its own"
-                        .to_owned(),
-                ));
+            // Its own color and its texts' (mitcad#5680): `null` back to
+            // Auto and to Same as Color.
+            if let Some(color) = c.color {
+                note.color = color;
+            }
+            if let Some(text_color) = c.text_color {
+                note.text_color = text_color;
             }
             if let Some(text) = &c.text {
                 note.text.clone_from(text);
@@ -4415,8 +4738,23 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 note.height = height;
             }
             note.check().map_err(ApiError)?;
-            let verb = if only_moved { "Move" } else { "Edit" };
-            let label = if note.finish.is_some() {
+            // Its colors alone: colored, as an annotation on a view is
+            // (mitcad#5680).
+            let verb = if only_moved {
+                "Move"
+            } else if c.only_appearance() {
+                "Color"
+            } else {
+                "Edit"
+            };
+            let label = if note.table.is_some() {
+                // One step per edit of a custom table (mitcad#5430).
+                format!(
+                    "{} table {id} of {}",
+                    table_verb.as_deref().unwrap_or(verb),
+                    old.name
+                )
+            } else if note.finish.is_some() {
                 format!(
                     "{verb} {} {id} of {}",
                     noun(AnnotationType::Finish),
@@ -4527,6 +4865,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         if let Some(color) = c.color {
             annotation.color = color;
         }
+        // Its texts' color with other changes (mitcad#5680); its check
+        // refuses one on what writes no text.
+        if let Some(text_color) = c.text_color {
+            annotation.text_color = text_color;
+        }
         if let Some(inputs) = &c.picks {
             let wants = asked.map_or_else(|| kind.wants(), Asked::wants);
             let (picks, clicked) = self.picks_of(&view, inputs, wants)?;
@@ -4609,6 +4952,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         if let Some(text) = &c.text {
             annotation.text = Some(text.clone());
         }
+        // A note's style as a whole (mitcad#5430); its check refuses one
+        // elsewhere.
+        if let Some(style) = c.style {
+            annotation.style = style.unwrap_or_default();
+        }
         // A datum's new letter: the frames referring to its old one follow
         // it, the model's and every drawing's (mitcad#745).
         let mut relettered: std::collections::BTreeMap<String, String> =
@@ -4663,6 +5011,18 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             // A datum label's (mitcad#1296; the others refuse it in their
             // check); `null`: by its pick.
             annotation.terminator = terminator;
+        }
+        // A docked table moved, docked anew or set free (mitcad#5473): from
+        // where the sheet draws it now, so that it does not jump.
+        if kind.is_table()
+            && (c.at.is_some()
+                || c.shift.is_some()
+                || c.table.as_ref().is_some_and(TableEdit::sets_dock))
+            && annotation.table.as_ref().is_some_and(|t| t.dock.is_some())
+            && let Some(place) = table_dock::drawn_table_place(self, &old, si, &evaluated, id)
+            && let Some(table) = annotation.table.as_mut()
+        {
+            table.place = place;
         }
         if let Some(edit) = &c.table {
             let letters = old.defaults.text(annotation.height) / DIMENSION_TEXT;
@@ -4723,6 +5083,12 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             }
             annotation.arrows = arrows;
         }
+        // One end hidden (mitcad#5481); `null`: both shown again. Its check
+        // refuses it on a kind that takes none; a radius seen end on below,
+        // where its pick is seen.
+        if let Some(hide_end) = c.hide_end {
+            annotation.hide_end = hide_end;
+        }
         // An angle's sector (mitcad#4500): its rays' ways as given, or Flip
         // to Supplementary Angle (with its picks as seen, below).
         if c.sets_sector() {
@@ -4744,6 +5110,17 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             }
         }
         annotation.check().map_err(ApiError)?;
+        // A radius of a circle seen end on has one end only (mitcad#5481).
+        if matches!(c.hide_end, Some(Some(_)))
+            && kind == AnnotationType::Radius
+            && annotation
+                .picks
+                .first()
+                .and_then(|p| self.resolve_found(&view, p).ok())
+                .is_some_and(|f| radius_end_on(&f.seen))
+        {
+            return Err(ApiError(HIDE_END_TAKEN.to_owned()));
+        }
         // Its ends as the sheet would draw them: refused where an arm or a
         // line would be shortened past its centre or its other end.
         if c.reach.is_some() {
@@ -4783,6 +5160,13 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             )));
         }
         if kind.is_table() {
+            // Moved without a dock of its own: free (mitcad#5473).
+            if (c.at.is_some() || c.shift.is_some())
+                && !c.table.as_ref().is_some_and(TableEdit::sets_dock)
+                && let Some(table) = annotation.table.as_mut()
+            {
+                table.dock = None;
+            }
             // A table is placed on the sheet, whatever its picks.
             if let Some(at) = c.at {
                 annotate::placed_at(annotation, &[], &view.frame(), at);
@@ -4904,12 +5288,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             (Some(letter), AnnotationType::Datum, "Move") => format!("datum {letter}"),
             _ => format!("{} {id}", noun(kind)),
         };
-        self.set_drawing_relettered(
-            old.uid,
-            format!("{verb} {what} of {}", old.name),
-            changed,
-            &relettered,
-        )?;
+        let step = c
+            .step
+            .clone()
+            .unwrap_or_else(|| format!("{verb} {what} of {}", old.name));
+        self.set_drawing_relettered(old.uid, step, changed, &relettered)?;
         let mut out = json!({"drawing": old.uid, "annotation": id});
         if let Some(warning) = slide_warning {
             out["warning"] = json!(warning);
@@ -4939,13 +5322,28 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             }
         }
         let mut changed = old.clone();
+        // The annotations of what is drawn on the sheet (mitcad#5553) that
+        // pick a line or a circle deleted go with it, in the same step.
+        let mut ids = ids;
+        for sheet in old.sheets.iter() {
+            for drawn in &sheet.drawn_annotations {
+                if !ids.contains(&drawn.id()) && drawn.drawn.iter().any(|p| ids.contains(&p.item)) {
+                    ids.push(drawn.id());
+                }
+            }
+        }
         for sheet in &mut changed.sheets {
             sheet.notes.retain(|n| !ids.contains(&n.id));
-            sheet.sketch.retain(|k| !ids.contains(&k.id()));
+            sheet.drawn_annotations.retain(|a| !ids.contains(&a.id()));
             for view in &mut sheet.views {
                 view.annotations.retain(|a| !ids.contains(&a.id));
                 view.sketch.retain(|k| !ids.contains(&k.id()));
             }
+        }
+        // What is drawn on the sheets, from their paper spaces
+        // (mitcad#4734).
+        for si in 0..changed.sheets.len() {
+            changed.remove_sheet_sketch(si, &ids).map_err(ApiError)?;
         }
         let label = match ids.as_slice() {
             [id] => format!("Delete annotation {id} of {}", old.name),
@@ -5002,9 +5400,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     "a pick is answered on its view: the view is needed".to_owned(),
                 ));
             }
-            (Some(_), _) if query.choices || query.tangent.is_some() => {
+            // With `tangent` (mitcad#5674): a round picked first, as its
+            // tangent point against the pick after it.
+            (Some(_), _) if query.choices => {
                 return Err(ApiError(
-                    "a pick asked of is answered alone: no list and no tangent side".to_owned(),
+                    "a pick asked of is answered alone: no list".to_owned(),
                 ));
             }
             (Some(_), _) => query.at.unwrap_or_default(),
@@ -5015,6 +5415,24 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 "drawing-trace: pick's views worked out in {:.1} ms",
                 started.elapsed().as_secs_f64() * 1e3
             );
+        }
+        // On what is drawn on the sheet (mitcad#5553): `"view": 0`.
+        if query.view == Some(0) {
+            if query.pick.is_some() || query.tangent.is_some() {
+                return Err(ApiError(
+                    "what is drawn on the sheet is picked by a click: no pick of a view and no \
+                     tangent side"
+                        .to_owned(),
+                ));
+            }
+            return Ok(sheet_drawn::drawn_pick_json(
+                drawing,
+                si,
+                &evaluated,
+                at,
+                (query.kind, query.want),
+                &query.except,
+            ));
         }
         // The view given, else the smallest drawn one there; a hidden view
         // is not drawn (mitcad#2620).
@@ -5077,8 +5495,26 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         // right-click menu's choice (mitcad#4285): the round there as its
         // centre or its near or far tangent point.
         let found = match (&query.pick, query.tangent) {
+            // A round picked first (mitcad#5674): its centre, or its near
+            // or far tangent point against `from_edge`, else `from`; none
+            // for a pick that is no whole round.
+            (Some(pick), Some(side)) => match self.resolve_found(&view, pick) {
+                Ok(found) => tangents::stored_tangent_pick(
+                    self,
+                    &view,
+                    Candidate {
+                        pick: pick.clone(),
+                        found,
+                        line: None,
+                    },
+                    side,
+                    from_view,
+                )
+                .map_err(ApiError)?,
+                Err(_) => None,
+            },
             // An annotation's own pick (mitcad#4574), as its view finds it.
-            (Some(pick), _) => self.resolve_found(&view, pick).ok().map(|found| Candidate {
+            (Some(pick), None) => self.resolve_found(&view, pick).ok().map(|found| Candidate {
                 pick: pick.clone(),
                 found,
                 line: None,
@@ -5280,6 +5716,10 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             // designation, which the words name it by.
             if let Some(thread) = thread_picks::designation_of(self, &view, &found.pick) {
                 answer["thread"] = json!(thread);
+                // The line across its end (mitcad#5472), named so in words.
+                if matches!(found.pick.drawn, Some(Drawn::ThreadEnd { .. })) {
+                    answer["thread_end"] = json!(true);
+                }
             }
             // Where an edge extension's lines cross (mitcad#4117), named so
             // in words.
@@ -5622,6 +6062,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 entry["view"] = json!(view.id);
                 entry["hidden"] = json!(false);
                 entry["shown"] = json!(true);
+                color_rows(&mut entry, Some(annotation.kind));
                 // A leader note is drawn with its parameters' values, the
                 // view's component's properties (mitcad#5049) and the
                 // sheet's values (mitcad#5145).
@@ -5653,8 +6094,15 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                                         .collect::<Vec<_>>()
                                         .join("; ")
                                 };
-                                let place = annotation.table.as_ref().map_or([0.0; 2], |t| t.place);
                                 let scale = defaults.text(annotation.height) / DIMENSION_TEXT;
+                                // Docked: where its dock puts it (mitcad#5473).
+                                let place = table_dock::drawn_place(
+                                    sheet,
+                                    annotation.table.as_ref(),
+                                    &data,
+                                    scale,
+                                    &mut entry,
+                                );
                                 grid_entry(&mut entry, &data, place, scale);
                                 title_entry(&mut entry, annotation.kind, &data, units);
                                 let laid =
@@ -5668,7 +6116,12 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                             });
                             let scale = defaults.text(annotation.height) / DIMENSION_TEXT;
                             self.lay_out_hole_table(
-                                annotation, v, units, threads, &mut entry, scale,
+                                annotation,
+                                v,
+                                units,
+                                threads,
+                                &mut entry,
+                                (sheet, scale),
                             )
                             .map(|(laid, label, warnings)| {
                                 out.warnings.extend(warnings);
@@ -5686,9 +6139,16 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                                     );
                                     entry["empty_columns"] =
                                         json!(empty_identity_columns(annotation, &list.data.rows));
-                                    let place =
-                                        annotation.table.as_ref().map_or([0.0; 2], |t| t.place);
                                     let scale = defaults.text(annotation.height) / DIMENSION_TEXT;
+                                    // Docked: where its dock puts it
+                                    // (mitcad#5473).
+                                    let place = table_dock::drawn_place(
+                                        sheet,
+                                        annotation.table.as_ref(),
+                                        &list.data,
+                                        scale,
+                                        &mut entry,
+                                    );
                                     grid_entry(&mut entry, &list.data, place, scale);
                                     title_entry(&mut entry, annotation.kind, &list.data, units);
                                     let laid = lay_out_table(
@@ -5785,7 +6245,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     },
                 };
                 match laid {
-                    Ok((laid, value, text, warning)) => {
+                    Ok((mut laid, value, text, warning)) => {
                         entry["broken"] = json!(false);
                         if let Some(value) = value {
                             entry["value"] = json!(value);
@@ -5809,6 +6269,14 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                             add_annotation_notice(&mut entry, &annotation.id, &warning);
                         }
                         entry["box"] = bounds_json(&laid.bounds);
+                        // A dimension's ends as the sheet shows them, what
+                        // its Ends choice names (mitcad#5481).
+                        if let Some(ends) = laid.ends {
+                            entry["end_names"] = json!(ends);
+                        }
+                        // Its colors, a table's too (mitcad#3188,
+                        // mitcad#5680).
+                        annotate::paint(&mut laid.group, annotation);
                         out.groups.push(laid.group);
                     }
                     Err(error) => {
@@ -5947,14 +6415,42 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             let mut entry = serde_json::to_value(note).unwrap_or(Value::Null);
             entry["view"] = Value::Null;
             entry["broken"] = json!(false);
-            match &note.finish {
+            color_rows(&mut entry, None);
+            match (&note.finish, &note.table) {
+                // A custom table (mitcad#5430): its first texts its label,
+                // its columns by their indices and its borders, which a
+                // drag of a column's or a row's border takes.
+                (_, Some(table)) => {
+                    entry["type"] = json!("custom_table");
+                    let texts: Vec<&str> = table
+                        .rows
+                        .iter()
+                        .flat_map(|r| &r.cells)
+                        .map(|c| c.text.trim())
+                        .filter(|t| !t.is_empty())
+                        .take(4)
+                        .collect();
+                    entry["label"] = json!(texts.join(" / ").replace('\n', " "));
+                    entry["columns"] = json!(
+                        (0..table.columns.len())
+                            .map(|i| i.to_string())
+                            .collect::<Vec<_>>()
+                    );
+                    let edges = mitcad_model_drawing::custom_table::edges(table, note.at);
+                    entry["grid"] = json!({
+                        "x": edges.x,
+                        "y": edges.y,
+                        "top": edges.y.first(),
+                        "bottom": edges.y.last(),
+                    });
+                }
                 // A surface finish symbol of the sheet (mitcad#4170): its
                 // requirement its label.
-                Some(finish) => {
+                (Some(finish), None) => {
                     entry["type"] = json!("finish");
                     entry["label"] = json!(finish.text.clone().unwrap_or_default());
                 }
-                None => {
+                (None, None) => {
                     entry["type"] = json!("text");
                     entry["label"] = json!(shown.text.replace('\n', " / "));
                 }
@@ -5971,7 +6467,10 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             out.entries.push(entry);
         }
         let on_sheet = ViewMap::new(1.0, [0.0, 0.0], [0.0, 0.0]);
-        for item in &sheet.sketch {
+        // The lines, arcs, texts and hatches of its paper space
+        // (mitcad#4734); its other entities are the drafting renderer's
+        // (mitcad#4737).
+        for item in &drawing.sheet_sketch(si) {
             let (shown, missing) = sketch_shown(self, item, &names, Some(drawing.component));
             let laid = annotate::lay_out_sketch(&shown, &on_sheet, defaults.text(None));
             let mut entry = sketch_entry(item, None, &laid);
@@ -5986,6 +6485,16 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             out.entries.push(entry);
             out.groups.push(laid.group);
         }
+        // Dimensions, center marks and centerlines of what is drawn on the
+        // sheet (mitcad#5553), from the items as they are drawn now.
+        sheet_drawn::lay_out_drawn(
+            drawing,
+            si,
+            words_units,
+            &mut out.groups,
+            &mut out.entries,
+            &mut out.warnings,
+        );
         out
     }
 
@@ -6093,6 +6602,8 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 annotate::place_sector(&mut annotation, &seen, &view.frame(), at);
             }
         }
+        // One end hidden as given (mitcad#5481), where its kind takes one.
+        annotation.hide_end = c.hide_end.filter(|_| kind.takes_hide_end());
         Ok((annotation, seen))
     }
 
@@ -6554,6 +7065,12 @@ fn along_of(
     }
 }
 
+/// Whether a radius's pick is seen as a circle end on (mitcad#5481): one
+/// end only, none to hide.
+fn radius_end_on(seen: &Seen) -> bool {
+    matches!(seen, Seen::Circle { end_on: true, .. })
+}
+
 /// A dimension re-attached with a type (mitcad#5246): its new picks, and
 /// the type `asked`, which its picks choose for [`CHOSEN`] as a new
 /// one's Auto. The same type keeps its settings, a linear one its
@@ -6621,6 +7138,12 @@ fn retyped<K: Kernel>(
     if !kind.takes_arrows() {
         annotation.arrows = None;
     }
+    // A hidden end where the new type takes one, the radius's half where it
+    // stays a radius (mitcad#5481).
+    if !kind.takes_hide_end() {
+        annotation.hide_end = None;
+    }
+    annotation.other_half = false;
     annotation.reverse_a = false;
     annotation.reverse_b = false;
     // Its direction is a new one's: no reference edge (mitcad#5429).
@@ -6967,7 +7490,7 @@ trait DrawingAnnotationsLocal<K: Kernel> {
         units: Units,
         threads: &[super::drawing::ThreadOf],
         entry: &mut Value,
-        scale: f64,
+        sheet_scale: (&DrawingSheet, f64),
     ) -> Result<(annotate::Laid, String, Vec<String>), String>;
 
     /// Why a balloon has no number: no parts list on its sheet lists what
@@ -7932,10 +8455,18 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             // model's, for a dimension's clicks.
             Want::Any => point_first()
                 .or_else(|| {
-                    either(
+                    let model = either(
                         nearest(&|c: &Candidate| whole(&c.pick), reach).map(own_edge),
                         view_line_nearest(),
-                    )
+                    );
+                    // The line across a thread's end (mitcad#5472) when
+                    // nearer, for a dimension's clicks: a straight line a
+                    // linear dimension measures from.
+                    let thread_end = view
+                        .crossings
+                        .then(|| thread_picks::nearest_end(self, view, q, reach))
+                        .flatten();
+                    either(model, thread_end)
                 })
                 .or_else(center_line),
             // The Dimension tool's Auto (mitcad#1693): as Any, a drawn line
@@ -8199,6 +8730,15 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         // tool's Auto.
         if want == Want::Dimension
             && let Some((distance, c)) = thread_picks::nearest(self, view, q, reach)
+        {
+            let foot = c.found.seen.nearest(q);
+            take(c, distance, foot);
+        }
+        // The line across a thread's end (mitcad#5472), for a linear
+        // dimension's clicks.
+        if want == Want::Any
+            && view.crossings
+            && let Some((distance, c)) = thread_picks::nearest_end(self, view, q, reach)
         {
             let foot = c.found.seen.nearest(q);
             take(c, distance, foot);
@@ -9189,6 +9729,11 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         found: Vec<Found>,
         at: Option<P2>,
     ) -> Result<Chosen, String> {
+        // The line across a thread's end alone (mitcad#5472): the thread's
+        // dimension.
+        if let Some(chosen) = thread_picks::end_alone(self, view, &picks) {
+            return chosen;
+        }
         self.chosen_as_picked(view, picks, found, at)
             .map(|chosen| thread_picks::threaded(self, view, chosen))
     }
@@ -9507,6 +10052,22 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         // A surface finish symbol of the sheet (mitcad#4170): a general
         // requirement, a legend's symbol.
         let finish = c.kind == "finish";
+        // A custom table (mitcad#5430): on the sheet, its upper left corner
+        // at `at`.
+        let table = c.kind == "custom_table";
+        if table {
+            if c.view.is_some() || !c.picks.is_empty() || !c.points.is_empty() || c.has_pen() {
+                return Err(ApiError(
+                    "a custom table is on the sheet: give its `sheet` and `at`, no view, picks, \
+                     points or pen"
+                        .to_owned(),
+                ));
+            }
+        } else if c.custom_table.is_some() {
+            return Err(ApiError(
+                "only a custom table takes its rows, columns and cells".to_owned(),
+            ));
+        }
         if finish {
             if c.view.is_some() || !c.picks.is_empty() || !c.points.is_empty() || c.has_pen() {
                 return Err(ApiError(
@@ -9534,6 +10095,8 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         }
         let label = if finish {
             format!("Add {} {id} to {}", noun(AnnotationType::Finish), old.name)
+        } else if table {
+            format!("Add table {id} to {}", old.name)
         } else {
             format!("Add note {id} to {}", old.name)
         };
@@ -9543,12 +10106,21 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             at: c.at.ok_or_else(|| {
                 ApiError(if finish {
                     "a surface finish symbol on the sheet needs its place, `at`".to_owned()
+                } else if table {
+                    "a custom table needs the place of its upper left corner, `at`".to_owned()
                 } else {
                     "a text note needs its place, `at`".to_owned()
                 })
             })?,
             height: c.height,
             finish: finish.then(|| c.finish.clone().unwrap_or_default()),
+            // Its style (mitcad#5430); the check refuses one on a symbol or
+            // a table.
+            style: c.style.unwrap_or_default(),
+            table: table.then(|| c.custom_table.clone().unwrap_or_default()),
+            // Auto, set by its edit (mitcad#5680).
+            color: None,
+            text_color: None,
         };
         note.check().map_err(ApiError)?;
         let mut changed = old.clone();
@@ -9641,6 +10213,13 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 &map,
             )?
         };
+        // A text's style (mitcad#5430).
+        if let Some(chosen) = c.style {
+            match &mut item {
+                SketchItem::Text { style, .. } => *style = chosen,
+                _ => return Err(ApiError(STYLED_TEXTS.to_owned())),
+            }
+        }
         item.check().map_err(ApiError)?;
         // What its points refer to (mitcad#3323): each checked on its view.
         if !c.refs.is_empty() {
@@ -9664,14 +10243,16 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             item.set_refs(c.refs.clone());
         }
         let mut changed = old.clone();
-        let sheet = &mut changed.sheets[si];
-        match c.view {
+        let id = match c.view {
             Some(v) => {
+                let sheet = &mut changed.sheets[si];
                 let i = sheet.view_index(v).expect("found above");
                 sheet.views[i].sketch.push(item);
+                id
             }
-            None => sheet.sketch.push(item),
-        }
+            // Into the sheet's paper space (mitcad#4734), its id its handle.
+            None => changed.push_sheet_sketch(si, [item]).map_err(ApiError)?[0],
+        };
         self.set_drawing(
             old.uid,
             format!("Add {} {id} to {}", c.kind, old.name),
@@ -9757,16 +10338,20 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 line.set_refs(refs);
             }
         }
-        let ids: Vec<u32> = lines.iter().map(SketchItem::id).collect();
         let mut changed = old.clone();
-        let sheet = &mut changed.sheets[si];
-        match c.view {
+        let ids: Vec<u32> = match c.view {
             Some(v) => {
+                let ids = lines.iter().map(SketchItem::id).collect();
+                let sheet = &mut changed.sheets[si];
                 let i = sheet.view_index(v).expect("found by the caller");
                 sheet.views[i].sketch.extend(lines);
+                ids
             }
-            None => sheet.sketch.extend(lines),
-        }
+            // Into the sheet's paper space (mitcad#4734), each id its handle.
+            None => changed.push_sheet_sketch(si, lines).map_err(ApiError)?,
+        };
+        // The first line's number as kept.
+        let id = ids.first().copied().unwrap_or(id);
         self.set_drawing(
             old.uid,
             format!("Add rectangle {id} to {}", old.name),
@@ -9812,14 +10397,12 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         };
         let stored = {
             let sheet = &old.sheets[si];
-            let list = match view.and_then(|v| sheet.view(v)) {
-                Some(v) => &v.sketch,
-                None => &sheet.sketch,
-            };
-            list.iter()
-                .find(|k| k.id() == id)
-                .expect("found above")
-                .clone()
+            match view.and_then(|v| sheet.view(v)) {
+                Some(v) => v.sketch.iter().find(|k| k.id() == id).cloned(),
+                // From the sheet's paper space (mitcad#4734), by its handle.
+                None => old.sheet_sketch_item(si, id),
+            }
+            .ok_or_else(|| ApiError(format!("{} has no annotation {id}", old.name)))?
         };
         let kind = stored.key();
         // A hatch's angle and spacing, a line's or an arc's references
@@ -9937,6 +10520,13 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 _ => return Err(ApiError(format!("a {kind} has no letters"))),
             }
         }
+        // Its style as a whole (mitcad#5430); `null`: Normal.
+        if let Some(chosen) = c.style {
+            match &mut item {
+                SketchItem::Text { style, .. } => *style = chosen.unwrap_or_default(),
+                _ => return Err(ApiError(STYLED_TEXTS.to_owned())),
+            }
+        }
         if let Some(place) = c.at {
             match &mut item {
                 SketchItem::Text { at, .. } | SketchItem::Hatch { at, .. } => {
@@ -9974,15 +10564,19 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         }
         item.check().map_err(ApiError)?;
         let mut changed = old.clone();
-        let sheet = &mut changed.sheets[si];
-        let list = match view {
+        match view {
             Some(v) => {
+                let sheet = &mut changed.sheets[si];
                 let i = sheet.view_index(v).expect("found above");
-                &mut sheet.views[i].sketch
+                let list = &mut sheet.views[i].sketch;
+                *list.iter_mut().find(|k| k.id() == id).expect("found above") = item;
             }
-            None => &mut sheet.sketch,
-        };
-        *list.iter_mut().find(|k| k.id() == id).expect("found above") = item;
+            // In the sheet's paper space (mitcad#4734), at its place in the
+            // draw order.
+            None => {
+                changed.replace_sheet_sketch(si, &item).map_err(ApiError)?;
+            }
+        }
         let moved_only = c.points.is_none()
             && !c.has_pen()
             && c.text.is_none()
@@ -10032,9 +10626,14 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             ));
         }
         let sheet = &old.sheets[si];
-        let list = match view.and_then(|v| sheet.view(v)) {
+        // A sheet's own items are in its paper space (mitcad#4734).
+        let sheet_items;
+        let list: &[SketchItem] = match view.and_then(|v| sheet.view(v)) {
             Some(v) => &v.sketch,
-            None => &sheet.sketch,
+            None => {
+                sheet_items = old.sheet_sketch(si);
+                &sheet_items
+            }
         };
         let Some(rectangle) = list
             .iter()
@@ -10121,20 +10720,24 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         }
         let ids: Vec<u32> = edited.iter().map(SketchItem::id).collect();
         let mut changed = old.clone();
-        let sheet = &mut changed.sheets[si];
-        let list = match view {
+        match view {
             Some(v) => {
+                let sheet = &mut changed.sheets[si];
                 let i = sheet.view_index(v).expect("found above");
-                &mut sheet.views[i].sketch
+                let list = &mut sheet.views[i].sketch;
+                for line in edited {
+                    let place = list
+                        .iter_mut()
+                        .find(|k| k.id() == line.id())
+                        .expect("found above");
+                    *place = line;
+                }
             }
-            None => &mut sheet.sketch,
-        };
-        for line in edited {
-            let place = list
-                .iter_mut()
-                .find(|k| k.id() == line.id())
-                .expect("found above");
-            *place = line;
+            None => {
+                for line in &edited {
+                    changed.replace_sheet_sketch(si, line).map_err(ApiError)?;
+                }
+            }
         }
         self.set_drawing(
             old.uid,
@@ -10364,7 +10967,7 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         units: Units,
         threads: &[super::drawing::ThreadOf],
         entry: &mut Value,
-        scale: f64,
+        (sheet, scale): (&DrawingSheet, f64),
     ) -> Result<(annotate::Laid, String, Vec<String>), String> {
         // Its origin pick, found again: the origin follows the model.
         let origin = annotation
@@ -10383,7 +10986,8 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 .collect::<Vec<_>>()
                 .join("; ")
         };
-        let place = annotation.table.as_ref().map_or([0.0; 2], |t| t.place);
+        // Docked: where its dock puts it (mitcad#5473).
+        let place = table_dock::drawn_place(sheet, annotation.table.as_ref(), &data, scale, entry);
         grid_entry(entry, &data, place, scale);
         title_entry(entry, annotation.kind, &data, units);
         Ok((
@@ -10712,6 +11316,8 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             Drawn::AxisCenterline { mark } => self.axis_centerline(view, pick, mark),
             // A thread's lines (mitcad#4573): the thread on the face now.
             Drawn::Thread => thread_picks::resolve(self, view, pick),
+            // The line across a thread's end (mitcad#5472).
+            Drawn::ThreadEnd { end } => thread_picks::resolve_end(self, view, pick, end),
             Drawn::PatternCircle { pattern } => {
                 let seen =
                     self.pattern_seen(view, drawn_by(pattern, AnnotationType::CenterPattern)?)?;
@@ -11329,9 +11935,11 @@ fn view_component<K: Kernel>(
         Some(last) => doc.assembly().occurrence(*last).map(|o| o.component),
     };
     match sheet.subject(view) {
-        Subject::Design => Some(drawing.component),
+        // A model space viewport shows the drawing's own 2D drafting: the
+        // drawing's component.
+        Subject::Design | Subject::ModelSpace { .. } => Some(drawing.component),
         Subject::Occurrence { occurrence } => at_path(&occurrence.0),
-        Subject::Bodies { .. } | Subject::FlatPattern { .. } => {
+        Subject::Bodies { .. } | Subject::FlatPattern { .. } | Subject::DisplayState { .. } => {
             let shown = shown?;
             let (first, rest) = shown.split_first()?;
             let mut common: &[OccurrenceUid] = &first.path;
@@ -11487,6 +12095,7 @@ fn sketch_item(
                 text: text.unwrap_or_default().to_owned(),
                 at: local(at),
                 height,
+                style: TextStyle::NORMAL,
             })
         }
     }
@@ -11528,9 +12137,19 @@ fn available_column(table: &TableSettings, column: &str) -> Value {
 /// Where a table's grid lies on the sheet, in its entry (mitcad#4704): the
 /// x of its columns' borders from left to right and the y of its top and
 /// bottom, sheet mm, so that the sheet can drag a column's border.
+/// A split table's (mitcad#5522): its first block's, and every block's in
+/// `grid.blocks` (the first block's first) when it is drawn in more than
+/// one, so that the sheet can drag a column's border in any of them.
 fn grid_entry(entry: &mut Value, data: &TableData, place: P2, scale: f64) {
-    let edges = table_edges(data, place, scale);
+    let blocks = table_block_edges(data, place, scale);
+    let edges = &blocks[0];
     entry["grid"] = json!({"x": edges.x, "top": edges.top, "bottom": edges.bottom});
+    if blocks.len() > 1 {
+        entry["grid"]["blocks"] = blocks
+            .iter()
+            .map(|b| json!({"x": b.x, "top": b.top, "bottom": b.bottom}))
+            .collect();
+    }
 }
 
 /// A table's title in its entry (mitcad#5427): the title the sheet draws
@@ -11812,6 +12431,7 @@ fn reference_pick<K: Kernel>(
 ) -> Result<(ViewPick, Seen), ApiError> {
     let pick = match input {
         PickInput::Pick(pick) => pick.clone(),
+        PickInput::Drawn(_) => return Err(ApiError(sheet_drawn::NOT_ON_VIEW.to_owned())),
         PickInput::Point(at) => {
             doc.pick_at(view, *at, Want::Line)
                 .ok_or_else(|| {
@@ -11877,6 +12497,26 @@ fn measured<K: Kernel>(
 fn written(
     annotation: &ViewAnnotation,
     view: &ViewAt<'_>,
+    seen: &[Seen],
+    value: Option<f64>,
+    number: Option<&str>,
+    units: WordUnits,
+    datums: &[&str],
+    defaults: &DrawingDefaults,
+    thread: Option<&str>,
+) -> Result<(annotate::Laid, Option<f64>, String, Option<String>), String> {
+    let frame = view.frame_with(defaults.text(annotation.height));
+    written_in(
+        annotation, &frame, seen, value, number, units, datums, defaults, thread,
+    )
+}
+
+/// [`written`] in a frame of its own (mitcad#5553: on the sheet at 1:1 for
+/// an annotation of what is drawn there), its letters' height the frame's.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn written_in(
+    annotation: &ViewAnnotation,
+    frame: &Frame<'_>,
     seen: &[Seen],
     value: Option<f64>,
     number: Option<&str>,
@@ -11955,11 +12595,10 @@ fn written(
             },
         ),
     };
-    let frame = view.frame_with(defaults.text(annotation.height));
     // A center mark's or a centerline's ends and pattern with the
     // drawing's defaults (mitcad#3466).
     let drawn = annotation.with_drawing_defaults(defaults);
-    let laid = annotate::lay_out(&drawn, seen, &frame, words.as_ref(), &cells)?;
+    let laid = annotate::lay_out(&drawn, seen, frame, words.as_ref(), &cells)?;
     Ok((laid, value, text, warning))
 }
 

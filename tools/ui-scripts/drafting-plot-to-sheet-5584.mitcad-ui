@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: MIT
+# The model space on a sheet (mitcad#5584) on drafting-plot-to-sheet-5584.json:
+# Drawing1 with one A3 sheet and an empty model space.
+#   1. On the Model tab a 200 x 100 rectangle from 0,0 is drawn; Plot to
+#      Sheet started and Esc pressed changes nothing.
+#   2. Plot to Sheet: the area 0,0 to 200,100 picked by its corners, the
+#      sheet shown (Enter), the scale 1:10 typed; the sheet's tab opens,
+#      the frame follows the pointer, and 150,150 typed places it: a model
+#      space viewport at 1:10 (scale 0.1) whose frame is 20 x 10 about
+#      150,150, one undo step.
+#   3. Model Space View on the sheet: two corners 250,100 and 350,150 fit
+#      the model into the frame at 1:2.
+#   4. Its panel's Scale set to 1:5: scale 0.2, one undo step.
+#   5. Back on the Model tab, Plot to Sheet with no area picked
+#      (mitcad#5593): Enter at the area's
+#      first corner takes the whole drawing (Esc then changes nothing);
+#      started again, its panel's Scale set to 1:20 and Sheet1's tab chosen
+#      without picking an area: the whole drawing (the extents 0,0 to
+#      200,100) is taken and placing starts there; a click on the sheet
+#      places a view of the extents at 1:20.
+#   6. Model Space View at 1:1 with a frame drawn far smaller than the
+#      model (10 x 10 from 300,200): the view holds the whole extents, its
+#      frame 200 x 100 centred between the corners, never a frame-sized
+#      crop (mitcad#5593).
+# Run by tools/ui-windows-drafting-plot-to-sheet-5584-test.ps1 (Windows),
+# tools/ui-drafting-plot-to-sheet-5584-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-plot-to-sheet-5584-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+
+# The command line takes the keys (as drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 1. The rectangle; Plot to Sheet cancelled changes nothing.
+mark
+type rec
+key Return
+wait-log '^Drafting command line: (?=.*"command":"rectangle")(?=.*"prompt":"First corner point")'
+type 0,0
+key Return
+wait-log '^Drafting command line: (?=.*"base":.0,0.)(?=.*"prompt":"Other corner point")'
+type 200,100
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Rectangle in the model space)'
+wait-idle
+mark
+command drafting.plot_to_sheet
+wait-log '^Drafting command from the toolbar: plottosheet$'
+wait-log '^Drawing plot to sheet started$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"First corner of the area")'
+focus-widget draft_command_field
+key Escape
+wait-log '^Drawing plot to sheet cancelled$'
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Rectangle in the model space'
+
+# 2. Plot to Sheet: the area, the sheet, 1:10, placed at 150,150.
+mark
+command drafting.plot_to_sheet
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"First corner of the area")'
+focus-widget draft_command_field
+type 0,0
+key Return
+wait-log '^Drawing plot to sheet first corner 0,0$'
+type 200,100
+key Return
+wait-log '^Drawing plot to sheet area 0,0 to 200,100$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Sheet to put it on")'
+key Return
+wait-log '^Drawing plot to sheet on sheet 1$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Center of the view)'
+type 1:10
+key Return
+wait-log '^Drawing plot to sheet scale 1:10$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Center of the view at 1:10")'
+wait-log '^Drawing plot panel: (?=.*sheet Sheet1)(?=.*scale 1:10)'
+drawing-sheet-move 150 150
+wait-idle
+look-picture plot-to-sheet-5584-placing
+mark
+type 150,150
+key Return
+wait-log '^Drawing plot to sheet placed: view [0-9]+ at 150,150, scale 1:10, frame 140,145 to 160,155$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Add Model Space View$'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"subject":\{[^{}]*"scale":0\.1[,}]'
+expect-model-text '{"query":"drafting_extents","drawing":"D1"}' extents '^\[\[0,0\],\[200,100\]\]$'
+expect-no-log '^Drawing command refused'
+
+# 3. Model Space View: the model fitted into a 100 x 50 frame, at 1:2.
+mark
+command drawing.model_space_view
+wait-log '^Drawing model space view started on sheet 1: extents 0,0 to 200,100$'
+wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"First corner of the view.s frame")'
+focus-widget draft_command_field
+type 250,100
+key Return
+wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"Opposite corner of the frame")'
+type 350,150
+key Return
+wait-log '^Drawing model space view placed: view [0-9]+ at 300,125, scale 1:2, frame 250,100 to 350,150$'
+wait-log '^Drawing model space view [0-9]+ panel: scale 1:2'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Add Model Space View$'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"subject":\{[^{}]*"scale":0\.5[,}]'
+look-picture plot-to-sheet-5584-model-space-view
+
+# 4. Its panel's Scale: 1:5, the frame grown about its middle.
+mark
+reveal-widget drawingViewportScale
+qt-choice drawingViewportScale 1:5
+wait-log '^Drawing model space view [0-9]+ scale chosen: 1:5$'
+wait-log '^Drawing command: (?=.*"cmd":"drafting_edit_viewport")(?=.*"scale":0\.2)'
+wait-log '^Drawing model space view [0-9]+ edited: scale 1:5, window 0,0 to 200,100, frame 280,115 to 320,135$'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Edit Model Space View$'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"subject":\{[^{}]*"scale":0\.2[,}]'
+expect-no-log '^Drawing command refused'
+
+# 5. Plot to Sheet with no area picked: Enter takes the whole drawing.
+# Plot to Sheet works on the Model tab: back to it from Sheet1.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+mark
+command drafting.plot_to_sheet
+wait-log '^Drawing plot to sheet started$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"First corner of the area")(?=.*"default":"Extents")'
+wait-log '^Drawing plot panel: (?=.*area extents)(?=.*asks "Step 1 of 4, Area: )'
+focus-widget draft_command_field
+key Return
+wait-log '^Drawing plot to sheet extents$'
+wait-log '^Drawing plot to sheet area 0,0 to 200,100$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Sheet to put it on")'
+key Escape
+wait-log '^Drawing plot to sheet cancelled$'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Edit Model Space View$'
+
+# The owner's path: the scale changed in the panel, Sheet1's tab chosen
+# without picking an area, a click on the sheet.
+mark
+command drafting.plot_to_sheet
+wait-log '^Drawing plot to sheet started$'
+wait-log '^Drawing plot panel: (?=.*area extents)(?=.*scale fit)'
+wait-idle
+mark
+reveal-widget plotScale
+qt-choice plotScale 1:20
+wait-log '^Drawing plot to sheet scale 1:20$'
+wait-log '^Drawing plot panel: (?=.*area extents)(?=.*scale 1:20)'
+wait-idle
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drawing plot to sheet: no area picked, the extents 0,0 to 200,100 taken on sheet 1$'
+wait-log '^Drawing plot to sheet on sheet 1$'
+wait-log '^Drafting command line: (?=.*"command":"plottosheet")(?=.*"prompt":"Center of the view at 1:20")'
+wait-log '^Drawing plot panel: (?=.*area extents)(?=.*sheet Sheet1)(?=.*scale 1:20)(?=.*asks "Step 4 of 4: click on the sheet to place it at 1:20)'
+wait-idle
+drawing-sheet-move 100 220
+wait-idle
+look-picture plot-to-sheet-5593-whole-drawing
+mark
+drawing-sheet-click 100 220
+wait-log '^Drawing plot to sheet placed: view [0-9]+ at [-0-9.]+,[-0-9.]+, scale 1:20, frame '
+wait-log '^Drafting command line: (?=.*"ended":"finished")'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Add Model Space View$'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"subject":\{[^{}]*"scale":0\.05,[^{}]*"window":\{"max":\[200,100\],"min":\[0,0\]\}'
+expect-no-log '^Drafting command line: .*Pick the area.s corners on the Model tab'
+
+# 6. Model Space View at 1:1, a frame far smaller than the model drawn:
+# the whole extents in a frame of their size, centred between the corners.
+mark
+command drawing.model_space_view
+wait-log '^Drawing model space view started on sheet 1: extents 0,0 to 200,100$'
+wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"First corner of the view.s frame")'
+focus-widget draft_command_field
+type 1:1
+key Return
+wait-log '^Drawing model space view scale 1:1$'
+wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"First corner of the view.s frame at 1:1")'
+type 300,200
+key Return
+wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"Opposite corner of the frame")'
+type 310,210
+key Return
+wait-log '^Drawing model space view placed: view [0-9]+ at 305,205, scale 1:1, frame 205,155 to 405,255$'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Add Model Space View$'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"subject":\{[^{}]*"scale":1,[^{}]*"window":\{"max":\[200,100\],"min":\[0,0\]\}'
+look-picture plot-to-sheet-5593-model-space-view-1-1
+expect-no-log '^Drawing command refused'
+command drawing.close

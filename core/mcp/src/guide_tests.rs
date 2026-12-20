@@ -788,3 +788,91 @@ fn the_configurable_designs_guide_inserts_an_installed_library_component() {
         assert!(library["properties"]["component"].is_object());
     }
 }
+
+#[test]
+fn the_drafting_guide_draws_through_the_command_line_and_reads_in_pages() {
+    // mitcad#4751: the 2D drafting topic's examples are commands both
+    // servers permit, valid by their schemas, and it names the window
+    // query's filters and pages with the limit MCP gives.
+    let vocabulary = permitted();
+    let text = topic_text("drafting-2d");
+    let mut commands = Vec::new();
+    for block in text.split("```json\n").skip(1) {
+        let block = block.split_once("\n```").unwrap().0;
+        match serde_json::from_str::<Value>(block) {
+            Ok(command) => commands.push(command),
+            // A command a line.
+            Err(_) => commands.extend(
+                block
+                    .lines()
+                    .map(|line| serde_json::from_str::<Value>(line).unwrap()),
+            ),
+        }
+    }
+    assert!(commands.len() >= 6, "{commands:?}");
+    for command in &commands {
+        let name = command["cmd"].as_str().unwrap();
+        for live in [true, false] {
+            let schema = command_schema(name, &vocabulary, live)
+                .unwrap_or_else(|| panic!("{name} has no schema"));
+            catalog::validate(command, &schema, "command")
+                .unwrap_or_else(|error| panic!("{command}: {error}"));
+        }
+    }
+    assert_eq!(commands[0]["cmd"], "drafting_command_line");
+    for name in [
+        "drafting_query",
+        "drafting_pick",
+        "drafting_commands",
+        "drawing",
+    ] {
+        assert!(
+            vocabulary.queries.iter().any(|known| known == name),
+            "{name}"
+        );
+        assert!(text.contains(&format!("`{name}`")), "{name}");
+    }
+    for point in [
+        "`types`",
+        "`layer`",
+        "`limit`",
+        "`total`",
+        "`offset`",
+        "in the drawing's unit, not in mm",
+    ] {
+        assert!(text.contains(point), "drafting-2d: {point}");
+    }
+    assert!(text.contains(&format!("at most {DRAFTING_QUERY_LIMIT}")));
+    // Dimensions, plotting and DXF (mitcad#4745, mitcad#4749,
+    // mitcad#4748): the commands it gives agents are theirs, the file
+    // commands it names are not.
+    for name in ["drafting_page_setup", "add_drawing_view"] {
+        assert!(
+            vocabulary.commands.iter().any(|known| known == name),
+            "{name}"
+        );
+        assert!(text.contains(&format!("`{name}`")), "{name}");
+    }
+    assert!(
+        vocabulary
+            .queries
+            .iter()
+            .any(|known| known == "drafting_plot_setup")
+    );
+    for name in ["drafting_export_dxf", "drafting_import_dxf"] {
+        assert!(
+            !vocabulary.commands.iter().any(|known| known == name),
+            "{name} is permitted"
+        );
+    }
+    // The ties' field is written `"links"`: `links` alone is a file
+    // command MCP refuses.
+    for point in [
+        "`dim_linear`",
+        "`model_export`",
+        "`measurement`",
+        "`\"links\"`",
+    ] {
+        assert!(text.contains(point), "drafting-2d: {point}");
+    }
+}

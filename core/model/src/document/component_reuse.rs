@@ -697,7 +697,7 @@ impl<K: Kernel> Document<K> {
     /// The replacement Replace Component inserts for an occurrence of
     /// `component` in other values: its library part at its version, in
     /// the row `config`, or its linked file.
-    fn remade(
+    pub(super) fn remade(
         &self,
         component: ComponentUid,
         config: Option<&str>,
@@ -1159,6 +1159,10 @@ impl<K: Kernel> Document<K> {
     /// with `component`): its source's form in its values, its bound
     /// options driven. Refused for a component without options.
     pub fn component_form(&self, component: ComponentUid) -> Result<ComponentForm, ModelError> {
+        // A library part linked as its bodies in its row (mitcad#5555).
+        if let Some(reference) = self.linked_library_options(component) {
+            return self.linked_library_form(reference, &BTreeMap::new(), None);
+        }
         let name = self.state.assembly.name(component);
         let options = self.component_options(component).ok_or_else(|| {
             invalid(format!(
@@ -1204,6 +1208,9 @@ impl<K: Kernel> Document<K> {
     ) -> Result<ComponentForm, ModelError> {
         if parameters.is_empty() && config.is_none() {
             return self.component_form(component);
+        }
+        if let Some(reference) = self.linked_library_options(component) {
+            return self.linked_library_form(reference, parameters, config);
         }
         let name = self.state.assembly.name(component);
         let options = self

@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# Profile's Custom Sketch Profile (mitcad#5762, GitHub #1807), on
+# build-sketch-section.json (Sketch1, an angle of unequal legs 50 and 30 mm
+# from the origin; Sketch2, two lines apart, 800 and 500 mm), no library:
+#   1. Profile: Custom Sketch Profile on (Component stays, off); the
+#      Section input takes a click on the angle's region; the length
+#      starts at 1000 mm.
+#   2. Enter: the angle placed at the origin, 1000 mm long, one undo step,
+#      its row naming the sketch.
+#   3. Method Along sketch lines, Sketch2 picked whole from the Browser:
+#      the same section on each line, 800 and 500 mm, one undo step.
+# Run by tools/ui-build-sketch-section-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-idle
+expect-ever '^Browser [^ ]+/Sketches/Sketch1 at '
+
+# 1. Custom Sketch Profile on; the angle's region as the section.
+mark
+command build.profile
+wait-log '^Command Profile started' 60
+wait-idle
+mark
+click-logged '^Panel Profile input sketch_section at '
+wait-log '^BUILD profile: Custom Sketch Profile on$' 30
+wait-idle
+mark
+click-logged '^Panel Profile input section_pick at '
+wait-idle
+mark
+click-pick 'profile F1/'
+wait-log '^BUILD profile section: .*F1.* picked$' 30
+wait-idle
+
+# 2. Enter: placed at the origin, 1000 mm long.
+capture-undo-depth start
+mark
+key Return
+wait-log '^Placed Custom sketch profile as .*, length typed' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number length '{"query": "build_parts"}' parts.0.length
+expect-near ${length} 1000
+
+# 3. Along sketch lines: the same section on each line of Sketch2.
+mark
+qt-choice input_profile_how 'Along sketch lines: a profile on each line'
+wait-idle
+mark
+click-logged '^Panel Profile input lines_pick at '
+wait-idle
+mark
+click-logged '^Browser [^ ]+/Sketches/Sketch2 at '
+wait-log '^BUILD profile along sketch lines: .*F2.* picked$' 30
+wait-log '^Inspect Profile: along sketch lines: 2 profile[(]s[)], lengths 800[.]0, 500[.]0 mm' 60
+wait-idle
+capture-undo-depth lines
+mark
+key Return
+wait-log '^Placed Custom sketch profile as .* length along sketch lines; 2 profile[(]s[)] along sketch lines' 60
+wait-idle 30
+expect-undo-depth ${lines} 1
+capture-model-number first '{"query": "build_parts"}' parts.1.length
+expect-near ${first} 800
+capture-model-number second '{"query": "build_parts"}' parts.2.length
+expect-near ${second} 500
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

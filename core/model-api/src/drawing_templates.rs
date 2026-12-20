@@ -62,8 +62,8 @@ use mitcad_model::{Document, SUMMARY_SET};
 use mitcad_model_drawing::compose::TitleInfo;
 use mitcad_model_drawing::def::{Drawing, DrawingSheet};
 use mitcad_model_drawing::template::{
-    self, BlockLayout, Filled, Revision, RevisionLayout, SheetTemplate, TemplateProperty,
-    next_revision_letter,
+    self, BlockLayout, Filled, Revision, RevisionLayout, SheetTemplate, TableFormats,
+    TemplateProperty, next_revision_letter,
 };
 use mitcad_model_drawing::{DecimalSeparator, Projection, Units, scale_text, today};
 
@@ -128,6 +128,10 @@ pub(super) struct TitleBlockCommand {
     /// `null` for none; as it is when left out.
     #[serde(default, deserialize_with = "present")]
     revision_table: Option<Option<RevisionLayout>>,
+    /// The template's tables' formats by kind (mitcad#5676), replacing
+    /// them (`{}`: none); as they are when left out.
+    #[serde(default)]
+    table_formats: Option<TableFormats>,
 }
 
 /// The `drawing_templates` query.
@@ -568,6 +572,9 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
         }
         if let Some(table) = c.revision_table {
             t.revision_table = table;
+        }
+        if let Some(formats) = c.table_formats {
+            t.table_formats = formats;
         }
         if let Some(properties) = c.properties {
             t.properties = properties

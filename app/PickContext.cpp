@@ -16,6 +16,7 @@
 
 #include <QDebug>
 #include <QString>
+#include <QStringList>
 #include <QtGlobal>
 
 #include <BRep_Tool.hxx>
@@ -28,6 +29,7 @@
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
+#include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
 #include <Select3D_SensitiveEntity.hxx>
 #include <SelectBasics_PickResult.hxx>
@@ -75,6 +77,47 @@ int dimensionOf(const TopoDS_Shape& shape) {
 // With two edges of a face in reach, the nearer comes first only when it is
 // at most this part of the other's distance from the cursor.
 constexpr double kNearerEdge = 0.5;
+// Two edges of a face in reach are its opposite sides around the cursor (a
+// narrow strip's two long edges, mitcad#29) only where the ways from the
+// cursor to them, across the line of sight, are more than 135 degrees
+// apart: the cosine of that angle, which theirs must stay under. An edge
+// that meets the nearest one at a corner on screen is not on the other
+// side of the cursor: at a thin sheet's thickness edge, a few pixels long
+// on screen, its side faces' long top and bottom edges end within the
+// same pixels, and the side face came first unless the cursor was within
+// a quarter of the edge's length from it (mitcad#5463).
+constexpr double kOppositeCosine = -0.7071;
+
+// A face's edge in reach of the cursor (narrowFaceFirst, edgesFirst): its
+// offset from the cursor in its pick widths, and the way from the cursor
+// to its picked point across the line of sight.
+struct EdgeReach {
+  TopoDS_Shape shape;
+  double offset = 0.0;
+  gp_Vec way;
+};
+
+// Whether the cursor lies between two opposite edges of a face, not
+// clearly nearer one of them, so that the face, narrow there, comes before
+// its edges: `edges` are the face's edges in reach, nearest first. Only an
+// edge on the other side of the cursor from the nearest one is compared
+// with it (kOppositeCosine); where the cursor is on the nearest edge, its
+// side is not told and the next edge is compared, as before mitcad#5463.
+bool betweenOpposites(const std::vector<EdgeReach>& edges) {
+  if (edges.size() < 2) {
+    return false;
+  }
+  const EdgeReach& nearest = edges.front();
+  const double nearestLength = nearest.way.Magnitude();
+  for (std::size_t i = 1; i < edges.size(); ++i) {
+    const EdgeReach& other = edges[i];
+    const double lengths = nearestLength * other.way.Magnitude();
+    if (lengths <= 0.0 || nearest.way.Dot(other.way) < kOppositeCosine * lengths) {
+      return nearest.offset > kNearerEdge * other.offset;
+    }
+  }
+  return false;
+}
 
 // How far in front of an edge's or vertex's point a face must lie on its
 // line of sight to hide it (mitcad#5209), in mm: the view's occlusion
@@ -167,19 +210,47 @@ public:
     // (With nothing picked, the indexes are left over from the last pick.)
     if (mystored.Extent() < 2 ||
         mySelectingVolumeMgr.GetActiveSelectionType() != SelectMgr_SelectionType_Point) {
+      if (mystored.Extent() == 1 &&
+          mySelectingVolumeMgr.GetActiveSelectionType() == SelectMgr_SelectionType_Point && traceOrder()) {
+        logOrder(QStringLiteral("only"));
+      }
       return;
     }
+    const bool traced = traceOrder();
+    if (traced) {
+      logOrder(QStringLiteral("OCCT"));
+    }
+    const auto after = [&](const char* rule) {
+      if (traced) {
+        logOrder(QString::fromLatin1(rule), 1);
+      }
+    };
     facesBeforeTheirBody();
+    after("facesBeforeTheirBody");
     hiddenBehindSurface();
+    after("hiddenBehindSurface");
     nearestOnRayFirst();
+    after("nearestOnRayFirst");
     coveredFirst();
+    after("coveredFirst");
     yieldingBehind();
+    after("yieldingBehind");
     narrowFaceFirst();
+    after("narrowFaceFirst");
     lastBehind();
+    after("lastBehind");
+    nearestEdgeOfFaceFirst();
+    after("nearestEdgeOfFaceFirst");
     edgesFirst();
+    after("edgesFirst");
     aheadOfAreas();
+    after("aheadOfAreas");
     editedSketchFirst();
+    after("editedSketchFirst");
     preferredFirst();
+    if (traced) {
+      logOrder(QStringLiteral("ranked"));
+    }
   }
 
   // setPickPriority(), pickPrioritized().
@@ -432,10 +503,12 @@ private:
   // Only another body's faces hide (`own` is the point's body, source()):
   // a body's own faces in front of its far side are left to the rules
   // below (a thin sheet's far side face, which the narrow-face rule picks
-  // where its edges are both in reach, mitcad#29).
-  bool hiddenFromEye(const gp_Pnt& point, const SelectMgr_SelectableObject* own) const {
+  // where its edges are both in reach, mitcad#29); with `ownHides` its own
+  // faces hide too (nearestEdgeOfFaceFirst, mitcad#5463).
+  bool hiddenFromEye(const gp_Pnt& point, const SelectMgr_SelectableObject* own, const bool ownHides = false) const {
     const std::vector<Occluder>& faces = occluders();
-    if (std::all_of(faces.begin(), faces.end(), [own](const Occluder& face) { return face.source == own; })) {
+    if (std::all_of(faces.begin(), faces.end(),
+                    [own, ownHides](const Occluder& face) { return !ownHides && face.source == own; })) {
       return false;
     }
     gp_Vec toEye = gp_Vec(mySelectingVolumeMgr.GetViewRayDirection()).Reversed();
@@ -453,7 +526,7 @@ private:
     // vector there), also in a face's own coordinates.
     std::vector<int> nodes;
     for (const Occluder& face : faces) {
-      if (face.source == own) {
+      if (!ownHides && face.source == own) {
         continue;
       }
       const gp_Trsf toLocal = face.toWorld.Inverted();
@@ -743,6 +816,61 @@ private:
     return on;
   }
 
+  // MITCAD_LOG_PICK_ORDER="x,y;x,y" (device pixels of the view, as OCCT
+  // gets the cursor): a pick within 3 pixels of one of those places logs
+  // its hits in OCCT's order, the first one after each rule, and the
+  // ranked order (mitcad#5463), so that a send-back run shows which rule
+  // put what first. Other picks (the thousands of a pick places list) are
+  // not logged.
+  bool traceOrder() const {
+    static const std::vector<gp_Pnt2d> places = [] {
+      std::vector<gp_Pnt2d> found;
+      const QString text = qEnvironmentVariable("MITCAD_LOG_PICK_ORDER");
+      for (const QString& place : text.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+        const QStringList xy = place.split(QLatin1Char(','));
+        bool okX = false;
+        bool okY = false;
+        const double x = xy.size() == 2 ? xy.at(0).toDouble(&okX) : 0.0;
+        const double y = xy.size() == 2 ? xy.at(1).toDouble(&okY) : 0.0;
+        if (okX && okY) {
+          found.emplace_back(x, y);
+        }
+      }
+      return found;
+    }();
+    if (places.empty() || !m_namer) {
+      return false;
+    }
+    const gp_Pnt2d cursor = mySelectingVolumeMgr.GetMousePosition();
+    return std::any_of(places.begin(), places.end(),
+                       [&cursor](const gp_Pnt2d& place) { return place.Distance(cursor) <= 3.0; });
+  }
+
+  // traceOrder()'s line: the first `count` hits (all with 0) in the
+  // current order, each with its layer, depth, tolerance and offset from
+  // the cursor in its pick widths.
+  void logOrder(const QString& when, const int count = 0) const {
+    QString text;
+    int shown = 0;
+    for (int rank = myIndexes.Lower(); rank <= myIndexes.Upper() && (count == 0 || shown < count); ++rank, ++shown) {
+      const int index = myIndexes(rank);
+      const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
+      text += QStringLiteral("%1%2 (layer %3, depth %4, tolerance %5, offset %6%7)")
+                  .arg(text.isEmpty() ? QString() : QStringLiteral("; "),
+                       QString::fromStdString(m_namer(mystored.FindKey(index))))
+                  .arg(hit.ZLayerPosition)
+                  .arg(hit.Depth, 0, 'g', 6)
+                  .arg(hit.Tolerance, 0, 'g', 3)
+                  .arg(cursorOffset(hit), 0, 'g', 3)
+                  .arg(surfaceHit(hit) ? QStringLiteral(", surface") : QString());
+    }
+    const gp_Pnt2d cursor = mySelectingVolumeMgr.GetMousePosition();
+    qDebug().noquote() << QStringLiteral("Pick order at %1,%2 %3: %4")
+                              .arg(cursor.X(), 0, 'f', 1)
+                              .arg(cursor.Y(), 0, 'f', 1)
+                              .arg(when, text.isEmpty() ? QStringLiteral("nothing") : text);
+  }
+
   // A hit on a surface (a triangle of a face): one with the surface's normal.
   static bool surfaceHit(const SelectMgr_SortCriterion& hit) {
     return hit.Normal.Modulus() > 0.0f && !hit.Entity.IsNull();
@@ -985,6 +1113,14 @@ private:
     return hit.Tolerance > 0.0 ? distance / hit.Tolerance : distance;
   }
 
+  // The way from the cursor's ray to the hit's point, across the line of
+  // sight (cursorOffset() measures its length).
+  gp_Vec wayTo(const SelectMgr_SortCriterion& hit) const {
+    const gp_Vec toHit(mySelectingVolumeMgr.GetNearPickedPnt(), hit.Point);
+    const gp_Vec ray(mySelectingVolumeMgr.GetViewRayDirection());
+    return toHit - ray * toHit.Dot(ray);
+  }
+
   bool edgeOn(const SelectMgr_SortCriterion& hit) const {
     const gp_Vec normal(hit.Normal.x(), hit.Normal.y(), hit.Normal.z());
     return normal.Magnitude() > 0.0 &&
@@ -1014,7 +1150,7 @@ private:
       if (!face || face->ShapeType() != TopAbs_FACE || source(faceOwner) != nearestSource ||
           faceHit.ZLayerPosition < edgeHit.ZLayerPosition || edgeOn(faceHit) ||
           (nearestEdge && (!bounds(*nearestShape, *face) || !onSurface(edgeHit, faceHit)))) { continue; }
-      std::vector<std::pair<TopoDS_Shape, double>> edges;
+      std::vector<EdgeReach> edges;
       bool sharesBoundary = nearestEdge;
       for (int rank = first; rank <= myIndexes.Upper(); ++rank) {
         const int index = myIndexes(rank);
@@ -1023,14 +1159,16 @@ private:
         const auto& hit = mystored.FindFromIndex(index);
         if (!shape || shape->ShapeType() != TopAbs_EDGE || source(owner) != nearestSource ||
             !bounds(*shape, *face) || !onSurface(hit, faceHit) ||
-            std::any_of(edges.begin(), edges.end(), [&](const auto& edge) { return edge.first.IsSame(*shape); })) {
+            std::any_of(edges.begin(), edges.end(), [&](const EdgeReach& edge) { return edge.shape.IsSame(*shape); })) {
           continue;
         }
         sharesBoundary = sharesBoundary || bounds(*shape, *nearestShape);
-        edges.emplace_back(*shape, cursorOffset(hit));
+        edges.push_back({*shape, cursorOffset(hit), wayTo(hit)});
       }
-      std::sort(edges.begin(), edges.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
-      if (!sharesBoundary || edges.size() < 2 || edges[0].second <= kNearerEdge * edges[1].second) { continue; }
+      std::sort(edges.begin(), edges.end(), [](const EdgeReach& a, const EdgeReach& b) { return a.offset < b.offset; });
+      // Only opposite edges make the face narrow here: at a corner the
+      // nearer edge keeps its place (mitcad#5463).
+      if (!sharesBoundary || !betweenOpposites(edges)) { continue; }
       // An edge-on side face may also lie within its pick tolerance.
       // Prefer the face actually under the cursor over that margin hit.
       const double offset = cursorOffset(faceHit);
@@ -1041,6 +1179,95 @@ private:
       for (int rank = bestRank; rank > first; --rank) { myIndexes(rank) = myIndexes(rank - 1); }
       myIndexes(first) = faceIndex;
     }
+  }
+
+  // Of the edges of the face in front, the one nearest the cursor first
+  // (mitcad#5463). OCCT ranks edges whose depths lie within both their
+  // tolerances by depth alone: where an edge comes first, another edge of
+  // the same face nearer the cursor came after it whenever it lay farther
+  // from the eye. A thin sheet's thickness edge a few pixels long, at a
+  // notch's back corner or anywhere its side face's long top edge ends
+  // within reach, lost to that top edge even with the cursor on it. Where
+  // the first item is a body's edge, the first face of the same body and
+  // layer that it bounds (the face in front) is looked at: its other edges
+  // found on it, in the same layer and not put last, come first where one
+  // is nearer the cursor than the first edge, the nearest of them. Only
+  // edges of that face count, so an edge behind the body (its far side's)
+  // keeps its place; a face first is left to edgesFirst(), which already
+  // ranks its edges by their distance from the cursor. An edge that meets
+  // the first edge at a vertex counts too where no surface found under the
+  // cursor hides it, the body's own faces included (hiddenFromEye() with
+  // `ownHides`): at a slot's inner corner seen from above the sheet, the
+  // thickness edge between the slot's walls came after the sheet's back
+  // face edge that ends at the same corner, nearer the eye, while its own
+  // walls are edge-on or behind; an edge on the body's far side that meets
+  // the first edge at an outline's corner stays behind it, hidden.
+  void nearestEdgeOfFaceFirst() const {
+    const int first = myIndexes.Lower();
+    const int edgeIndex = myIndexes(first);
+    const occ::handle<SelectMgr_EntityOwner>& edgeOwner = mystored.FindKey(edgeIndex);
+    const TopoDS_Shape* edge = ownedShape(edgeOwner);
+    if (edge == nullptr || edge->ShapeType() != TopAbs_EDGE) {
+      return;
+    }
+    const SelectMgr_SortCriterion& edgeHit = mystored.FindFromIndex(edgeIndex);
+    const SelectMgr_SelectableObject* edgeSource = source(edgeOwner);
+    const TopoDS_Shape* face = nullptr;
+    const SelectMgr_SortCriterion* faceHit = nullptr;
+    for (int rank = first + 1; rank <= myIndexes.Upper() && face == nullptr; ++rank) {
+      const int index = myIndexes(rank);
+      const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+      const TopoDS_Shape* shape = ownedShape(owner);
+      const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
+      if (shape == nullptr || shape->ShapeType() != TopAbs_FACE || source(owner) != edgeSource ||
+          hit.ZLayerPosition != edgeHit.ZLayerPosition) {
+        continue;
+      }
+      if (bounds(*edge, *shape) && onSurface(edgeHit, hit) && !edgeOn(hit)) {
+        face = shape;
+        faceHit = &hit;
+      } else {
+        break; // the face in front is not the first edge's
+      }
+    }
+    const auto meetsFirst = [edge](const TopoDS_Shape& other) {
+      for (TopExp_Explorer explorer(other, TopAbs_VERTEX); explorer.More(); explorer.Next()) {
+        if (bounds(explorer.Current(), *edge)) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const double edgeOffset = cursorOffset(edgeHit);
+    int bestRank = -1;
+    double bestOffset = edgeOffset;
+    for (int rank = first + 1; rank <= myIndexes.Upper(); ++rank) {
+      const int index = myIndexes(rank);
+      const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+      const TopoDS_Shape* shape = ownedShape(owner);
+      const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
+      if (shape == nullptr || shape->ShapeType() != TopAbs_EDGE || shape->IsSame(*edge) ||
+          source(owner) != edgeSource || hit.ZLayerPosition != edgeHit.ZLayerPosition ||
+          (m_last && m_last(owner))) {
+        continue;
+      }
+      const bool ofFace = face != nullptr && bounds(*shape, *face) && onSurface(hit, *faceHit);
+      const double offset = cursorOffset(hit);
+      if (offset >= bestOffset ||
+          (!ofFace && (!meetsFirst(*shape) || hiddenFromEye(hit.Point, edgeSource, true)))) {
+        continue;
+      }
+      bestOffset = offset;
+      bestRank = rank;
+    }
+    if (bestRank < 0) {
+      return;
+    }
+    const int bestIndex = myIndexes(bestRank);
+    for (int rank = bestRank; rank > first; --rank) {
+      myIndexes(rank) = myIndexes(rank - 1);
+    }
+    myIndexes(first) = bestIndex;
   }
 
   void edgesFirst() const {
@@ -1059,6 +1286,7 @@ private:
       int dimension; // vertices before edges
       double offset; // from the cursor, in the entity's pick widths
       TopoDS_Shape shape;
+      gp_Vec way; // from the cursor, across the line of sight (wayTo())
     };
     std::vector<Candidate> promoted;
     std::vector<int> rest;
@@ -1082,7 +1310,7 @@ private:
         continue;
       }
       promoted.push_back({index, dimension, cursorOffset(data),
-                          *shape});
+                          *shape, wayTo(data)});
     }
     std::stable_sort(promoted.begin(), promoted.end(), [](const Candidate& a, const Candidate& b) {
       return a.dimension != b.dimension ? a.dimension < b.dimension : a.offset < b.offset;
@@ -1090,11 +1318,16 @@ private:
     // A face narrower on screen than two edges' pick widths (a fillet's
     // strip) has an edge in reach on each side: the edges come first only
     // where the cursor is clearly nearer one of them, so that the strip's
-    // middle still picks the face.
+    // middle still picks the face. An edge meeting the nearest one at a
+    // corner is not on the other side (betweenOpposites(), mitcad#5463): a
+    // thin sheet's short thickness edge comes before its side face.
     const auto edges = std::find_if(promoted.begin(), promoted.end(),
                                     [](const Candidate& candidate) { return candidate.dimension == 1; });
-    if (nearestDimension == 2 && std::distance(edges, promoted.end()) >= 2 &&
-        edges->offset > kNearerEdge * std::next(edges)->offset) {
+    std::vector<EdgeReach> reach;
+    for (auto edge = edges; edge != promoted.end(); ++edge) {
+      reach.push_back({edge->shape, edge->offset, edge->way});
+    }
+    if (nearestDimension == 2 && betweenOpposites(reach)) {
       promoted.erase(edges, promoted.end());
       rest.clear();
       for (int rank = first + 1; rank <= myIndexes.Upper(); ++rank) {

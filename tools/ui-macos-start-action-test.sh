@@ -5,7 +5,8 @@
 # check-all sources: tools/ui-scripts/start-action-fixture.mitcad-ui tools/ui-scripts/start-action-open-last.mitcad-ui
 # check-all sources: tools/ui-scripts/start-action-missing.mitcad-ui tools/ui-scripts/start-action-no-history.mitcad-ui
 # check-all sources: tools/ui-scripts/start-action-browse.mitcad-ui tools/ui-scripts/start-action-new-design.mitcad-ui
-# check-all sources: tools/ui-scripts/start-action-explicit.mitcad-ui tools/cli
+# check-all sources: tools/ui-scripts/start-action-explicit.mitcad-ui tools/ui-scripts/start-action-show-page.mitcad-ui
+# check-all sources: app/framework/TestDriverDocuments.cpp tools/cli
 # Preferences › General › Start action (mitcad#3546, mitcad#3738) on macOS,
 # the shared scripts of tools/ui-start-action-test.sh in the Qt frontend,
 # one launch per script with the same user's settings (Preferences is the
@@ -15,7 +16,8 @@
 # an imported file on the recent list, the page; Browse for a file, Open's
 # file dialog (MitCad's own, --no-native-dialogs, as the script finds it
 # by its title), canceled: the page; New design in the Docked layout; a
-# launch that opens a file: no action.
+# launch that opens a file: no action. Show Start page gives the Start
+# title and leaves no design tab in either layout.
 # Usage: tools/ui-macos-start-action-test.sh <app> <mitcad-cli> <output directory>
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -62,5 +64,7 @@ run new-design start-action-new-design.mitcad-ui --chrome=docked
 ui_expect_log '^Start action: new_design$' 'New design: a new design at launch (Docked)'
 run explicit start-action-explicit.mitcad-ui --chrome=floating --open "$MITCAD_TEST_WORK/moved.mitcad"
 ui_expect_log '^Start page at launch: off \(a file opens\)$' 'A file given at launch: no Start page, no action'
+run show-page-floating start-action-show-page.mitcad-ui --chrome=floating
+run show-page-docked start-action-show-page.mitcad-ui --chrome=docked
 [ "$UI_FAILURES" = 0 ] || exit 1
 echo 'PASS: Qt Start action at launch (mitcad#3546)'

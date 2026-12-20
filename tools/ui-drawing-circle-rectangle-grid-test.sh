@@ -15,7 +15,9 @@
 # corner dragged onto the grid resizes it with its sides joined and along
 # the sheet, a drag on a side moves it whole, each one undo step; a
 # selected circle shows a centre grip and four quadrant grips, a quadrant
-# dragged onto the grid sets its radius, its centre moves it.
+# dragged onto the grid sets its radius, its centre moves it; the hover
+# over a side of a drawn rectangle, on the sheet or in a view, marks its
+# four sides, over a circle the circle alone (mitcad#5496).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-circle-rectangle-grid-test.sh
@@ -38,8 +40,19 @@ for _ in $(seq 1 600); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'circle and rectangle driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Drawing rectangle 3 selected, corner handles at ' 'the rectangle selected as one'
-ui_expect_log 'Drawing rectangle 3 corner 2 dragged to 90.0,80.0' 'its corner dragged onto the grid'
+# The rectangle's sides by the numbers the sheet logged for them: sheet item
+# numbers share their range with the 2D drafting's handles (mitcad#4734,
+# mitcad#5618), so they are read, not assumed.
+side() {
+  sed -n "s/^Drawing line \([0-9]*\) from $1 to $2\$/\1/p" "$UI_LOG" | head -1
+}
+r1=$(side 40.00,40.00 80.00,40.00)
+r2=$(side 80.00,40.00 80.00,70.00)
+r3=$(side 80.00,70.00 40.00,70.00)
+r4=$(side 40.00,70.00 40.00,40.00)
+ui_expect_log "Drawing rectangle $r1 selected, corner handles at " 'the rectangle selected as one'
+ui_expect_log "Drawing rectangle $r1 corner 2 dragged to 90.0,80.0" 'its corner dragged onto the grid'
 ui_expect_log 'Drawing annotation 1 end 1 dragged to 145.0,160.0' "the circle's quadrant dragged onto the grid"
+ui_expect_log "Drawing annotations hovered: $r1, $r2, $r3, $r4" 'the hover over a side marks the whole rectangle'
 ui_expect_log 'TestDriver: done' 'Circle and Rectangle snapped, the rectangle edited as one, the circle by its grips'
 ui_finish 'UI drawing Circle and Rectangle on the grid and their handles'

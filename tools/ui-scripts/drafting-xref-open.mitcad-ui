@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+# External references loaded when a DXF file opens (mitcad#5192) on the
+# file the wrapper writes (MITCAD_DRAFTING_DXF, host.dxf): two external
+# references, site (site.dxf beside it, from
+# tools/ui-scripts/drafting-xref-site.json: two lines, in millimeters) and
+# gone (gone.dxf, not there).
+#   1. host.dxf opened as the drawing host: site is loaded from its file,
+#      gone stays empty; one status line warning says that one external
+#      reference was not found.
+#   2. The drawing's blocks: site with its two lines, gone with none.
+# Run by tools/ui-windows-drafting-xref-open-test.ps1 (Windows),
+# tools/ui-drafting-xref-open-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-xref-open-test.sh (macOS).
+wait-idle
+
+# 1. The file opened, its references loaded.
+mark
+open-file '${MITCAD_DRAFTING_DXF}'
+wait-log '^Opened host[.]dxf as the drawing host: ' 120
+wait-log '^Opened host[.]dxf: 1 external references loaded, 1 not found, 0 in a loop$'
+wait-log '^Message log entry [0-9]+: warning 1 external reference.* of the drawing not found[.]$'
+wait-idle
+
+# 2. What the references hold.
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=site.xref' '^true$'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=site.entities' '^2$'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=gone.entities' '^0$'
+wait-idle
+expect-never 'TestDriver: FAIL'

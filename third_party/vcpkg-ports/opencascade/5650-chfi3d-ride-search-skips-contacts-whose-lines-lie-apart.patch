@@ -1,0 +1,152 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the search for two open stripes whose contacts on a face are one
+line (ChFi3d_Builder::Compute, mitcad#4650's rides) leaves out the pairs
+of contacts whose lines lie farther apart than its tolerance, by their
+boxes, before it projects one contact onto the other's line
+(mitcad#5650, follow-up of mitcad#5541).
+
+The search asks sameContact, both ways, of every pair of contacts of two
+open stripes on a face they share: four projections of the contacts' ends
+onto their own lines and five of one contact's points onto the other's
+line, each onto the whole line (GeomAPI_ProjectPointOnCurve). Where the
+walk's tolerances are tight (1e-6, as MitCad rounds again beside a short
+edge), a walked contact's line is a long B-spline and each projection is
+costly. A reported handle's six groove outlines (66 edges, six stripes of
+eleven, all on the handle's side, rounded with 0.8): 21 726 pairs, nearly
+all of contacts on opposite sides of the handle, 88 s of a build of 119 s
+in the OCCT lab (the build fails at its corners either way). At the
+default tolerances the same build took 1.6 to 2 s.
+
+- Each contact's box, once: its line whole where the line is bounded (a
+  walked B-spline, a trimmed curve, a circle), the part between the feet
+  of the contact's two ends with sameContact's slack where it is an
+  unbounded straight line (an analytic rounding's contact), and an
+  unbounded box (never apart) for any other unbounded line.
+- A pair whose boxes lie farther apart than the search's tolerance (ten
+  times the 3d approximation tolerance) is not the same contact: every
+  point sameContact asks of one contact lies in its box and has to lie
+  within that tolerance of a point in the other's. sameContact is not
+  asked; the pair counts as not one line, as sameContact would have said.
+- With MITCAD_TRACE_FILLET_WALK set, the standard error says how many
+  pairs were looked at and how many of them lay apart ("fillet rides: ...").
+
+What the search finds is unchanged. The handle's build at the tight
+tolerances: 119 s before, 19.7 to 20.5 s after (21 510 of the 21 726
+pairs apart), the same failure.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5650.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index e59a0053..d248aaf3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -114,6 +114,7 @@
+ #include <GeomAPI_IntCS.hxx>
+ #include <GeomAPI_ExtremaCurveCurve.hxx>
+ #include <Bnd_Box.hxx>
++#include <BndLib_Add3dCurve.hxx>
+ #include <map>
+ #include <math_Gauss.hxx>
+ #include <math_Vector.hxx>
+@@ -12934,6 +12935,77 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+       return !S->Spine().IsNull() && !S->SetOfSurfData().IsNull() && !S->Spine()->IsClosed()
+              && !S->Spine()->IsPeriodic() && !myDroppedStripes.Contains(S);
+     };
++    // (Whether the lines of two contacts lie farther apart than aTolPiece,
++    // their boxes apart: then neither lies on the other, and sameContact,
++    // whose projections onto a whole contact line cost most where the
++    // walk's tolerances are tight, is not asked. A contact's box holds
++    // what sameContact looks at on its line: a bounded line whole, an
++    // unbounded straight line from the foot of one end of the contact to
++    // the other's with sameContact's slack, any other unbounded line
++    // nowhere apart. Each contact's box once. Six grooves' outline
++    // roundings, all on a handle's side, at the tolerances 1e-6: 88 s of a
++    // build of 119 s in sameContact on pairs of contacts on opposite sides
++    // of the handle, mitcad#5650.)
++    std::map<std::pair<const ChFiDS_SurfData*, int>, Bnd_Box> aContactBoxes;
++    const auto lineBox = [&](const occ::handle<ChFiDS_SurfData>& S, const int on) {
++      const auto aKey = std::make_pair(S.get(), on);
++      const auto aKnown = aContactBoxes.find(aKey);
++      if (aKnown != aContactBoxes.end())
++      {
++        return aKnown->second;
++      }
++      Bnd_Box   aBox;
++      const int aLine = S->Interference(on).LineIndex();
++      const occ::handle<Geom_Curve> aC = aLine > 0 ? DStr.Curve(aLine).Curve() : occ::handle<Geom_Curve>();
++      if (!aC.IsNull())
++      {
++        try
++        {
++          OCC_CATCH_SIGNALS
++          const occ::handle<Geom_Line> aL = occ::down_cast<Geom_Line>(aC);
++          if (!aL.IsNull())
++          {
++            const gp_Lin aLin = aL->Lin();
++            const double u1 = ElCLib::Parameter(aLin, S->Vertex(true, on).Point());
++            const double u2 = ElCLib::Parameter(aLin, S->Vertex(false, on).Point());
++            aBox.Add(ElCLib::Value(u1, aLin));
++            aBox.Add(ElCLib::Value(u2, aLin));
++            aBox.Enlarge(1.e-6 * std::abs(u2 - u1) + 2. * Precision::PConfusion());
++          }
++          else
++          {
++            BndLib_Add3dCurve::Add(GeomAdaptor_Curve(aC), 0., aBox);
++          }
++        }
++        catch (Standard_Failure const&)
++        {
++          aBox.SetWhole();
++        }
++      }
++      aContactBoxes[aKey] = aBox;
++      return aBox;
++    };
++    // (For the trace: the pairs of contacts looked at, and those of them
++    // whose lines' boxes lie apart.)
++    int        aPairs = 0, aApart = 0;
++    const auto linesApart = [&](const occ::handle<ChFiDS_SurfData>& SA,
++                                const int                           onA,
++                                const occ::handle<ChFiDS_SurfData>& SB,
++                                const int                           onB) {
++      aPairs++;
++      // (A void box: no line, which sameContact refuses too.)
++      Bnd_Box       aBoxA = lineBox(SA, onA);
++      const Bnd_Box aBoxB = lineBox(SB, onB);
++      if (aBoxA.IsVoid() || aBoxB.IsVoid())
++      {
++        aApart++;
++        return true;
++      }
++      aBoxA.Enlarge(aTolPiece);
++      const bool anOut = aBoxA.IsOut(aBoxB);
++      aApart += anOut ? 1 : 0;
++      return anOut;
++    };
+     for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itA(myListStripe); itA.More();
+          itA.Next())
+     {
+@@ -13001,6 +13073,7 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+               {
+                 aOnC = aOnC || aSBs(ib)->IsOnCurve(aOnBs(ib));
+                 nSame += !aSAs(ia)->IsOnCurve(aOnAs(ia)) && !aSBs(ib)->IsOnCurve(aOnBs(ib))
++                             && !linesApart(aSAs(ia), aOnAs(ia), aSBs(ib), aOnBs(ib))
+                              && sameContact(DStr, aSAs(ia), aOnAs(ia), aSBs(ib), aOnBs(ib), aTolPiece)
+                              && sameContact(DStr, aSBs(ib), aOnBs(ib), aSAs(ia), aOnAs(ia), aTolPiece)
+                            ? 1
+@@ -13092,6 +13165,13 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+         }
+       }
+     }
++    if (aPairs > 0 && !OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty())
++    {
++      std::fprintf(stderr,
++                   "fillet rides: %d pairs of contacts of open stripes on a face, %d of them apart by their "
++                   "lines' boxes (not projected)\n",
++                   aPairs, aApart);
++    }
+   }
+   // The roundings of lenses' two edges, joined once the others are computed.
+   FinishLensRoundings(done);

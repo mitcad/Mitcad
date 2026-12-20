@@ -39,8 +39,9 @@ import (`core/model/src/material_exchange.rs`), converting its units.
 
 - One file in Mitcad's materials exchange format (format
   `mitcad-materials`, version 1, [material-files.md](../../docs/material-files.md)),
-  in the dataset's own units, which the file states: psi, lb/in³, °F and
-  µin/(in·°F). The model converts them when it reads the file.
+  in the dataset's own units, which the file states: psi, lb/in³, °F,
+  µin/(in·°F) and, for the elongation, a share of 1 (`fraction`). The model
+  converts them when it reads the file.
 - Each material is named after its file (Aluminum, Carbon steel, Cast iron,
   Low-alloy steel, Stainless steel, Titanium; none for the copper and nickel
   alloys and the printing materials, whose names say it), its material and
@@ -63,10 +64,40 @@ import (`core/model/src/material_exchange.rs`), converting its units.
   out because it is below the material's own yield strength, a slip of the
   source (ASTM A533 Class 3: 10000 psi against a yield strength of 83000
   psi): those three have no tensile strength, nothing guessed. The
-  elongation is left out: MitCad's materials have no such property. The
   dataset gives no stress–strain curves, and none are made up.
-- The dataset gives no thermal conductivity. The model adds MitCad's own
-  values to its entries when it reads them (mitcad#3333,
-  `core/model/data/thermal_conductivity.json`, MIT, each from a public
-  source: [material-files.md](../../docs/material-files.md), "Thermal
-  conductivities"); this file is not changed.
+- The elongation (`elongation`, a share of the gauge length without a
+  unit, `0.07` for 7 %) is the elongation at break (mitcad#5713), added to
+  the converted file from the source files above, as the source gives it:
+  the file's units name it `"strain": "fraction"`, and the model reads it
+  in %. 108 of the 119 entries have one; the source gives none for the
+  five gray irons (ASTM A159) and six of the printing materials (all but
+  PLA).
+- The dataset gives no thermal conductivity and no specific heat, and its
+  thermal expansion, maximum service temperature, Young's modulus and
+  Poisson's ratio only for some entries. The model adds MitCad's own
+  values to its entries when it reads them (mitcad#3333, mitcad#5713:
+  `core/model/data/<property>.json`, MIT, each from a public source:
+  [material-files.md](../../docs/material-files.md), "MitCad's own
+  values"); this file is not changed by them.
+
+## The source's fields
+
+Every field of the source files at the commit above (re-read for
+mitcad#5713: the files fetched again and checked against the SHA-256
+values of the table) and what became of it:
+
+| Field | Entries | Here |
+|---|---|---|
+| `den` | 119 | `density` |
+| `ult_str` | 117 | `tensile_strength`, all but ASTM A533 Class 3 (above) |
+| `moe` | 112 | `youngs_modulus` |
+| `pr` | 112 | `poissons_ratio` |
+| `elongation` | 108 | `elongation` (mitcad#5713) |
+| `yield_str` | 107 | `yield_strength` |
+| `max_service_temp` | 7 | `max_service_temperature` |
+| `coef_thermal_exp` | 7 | `thermal_expansion` |
+| `min_extrude_temp`, `max_extrude_temp` | 7 | `extruder_temperature_min`, `extruder_temperature_max`, and their midpoint the `extruder_temperature` |
+| `min_bed_temp`, `max_bed_temp` | 7 | their midpoint the `bed_temperature`; the range itself stays out: MitCad's print settings have one bed temperature and no recommended bed range (`core/print-keys/src/table.rs`), so there is no property to hold it |
+
+No other field is in the source files: each field of every entry is in
+the converted file, the bed temperature range as its midpoint.

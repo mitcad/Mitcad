@@ -131,6 +131,16 @@ QWidget* stretchRow() {
   return spacer;
 }
 
+// OK and Cancel as every dialog's: the box's standard buttons, text only
+// (the application's style gives them no icons, mitcad#5569), named for
+// the UI tests.
+QDialogButtonBox* okCancelButtons() {
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("formPropertiesOk"));
+  buttons->button(QDialogButtonBox::Cancel)->setObjectName(QStringLiteral("formPropertiesCancel"));
+  return buttons;
+}
+
 // The type Automatic gives a parameter (as the model's ParamType::derived):
 // a text parameter's choice or text, a number without a unit in steps of
 // 1 an integer, any other a number.
@@ -333,7 +343,7 @@ void FormPropertiesDialog::buildParameter(const QJsonObject& parameter) {
     form->addRow(stretchRow());
   }
 
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  auto* buttons = okCancelButtons();
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, this, &FormPropertiesDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -487,7 +497,7 @@ void FormPropertiesDialog::buildGroup(const QJsonObject& group) {
   }
   form->addRow(stretchRow());
 
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  auto* buttons = okCancelButtons();
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, this, &FormPropertiesDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

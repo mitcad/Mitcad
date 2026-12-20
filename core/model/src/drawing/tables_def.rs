@@ -100,6 +100,41 @@ pub enum HeaderRow {
     Bottom,
 }
 
+/// The side a split table's next block goes (mitcad#5522), from the block
+/// before it: to its left (the default, for a table docked at the sheet's
+/// right side) or to its right.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SplitSide {
+    #[default]
+    Left,
+    Right,
+}
+
+/// How a long table is split into blocks side by side (mitcad#5522): after
+/// `rows` body rows it continues in a new block, `gap` mm on the paper
+/// from the one before it to its `side`, each block with the header row
+/// when `repeat_header` is on (only the first when off).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TableSplit {
+    pub rows: u32,
+    pub repeat_header: bool,
+    pub side: SplitSide,
+    pub gap: f64,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
+}
+
 /// How a table's column headers are lettered (mitcad#5247), every header
 /// cell alike: bold, italic and underlined, alone or together; plain when
 /// left out.
@@ -172,7 +207,8 @@ pub struct TableSettings {
     /// Its upper left corner on the sheet, mm (its title's; its grid's
     /// when it has no title, mitcad#5427); with its header row at the
     /// bottom (mitcad#5247), its lower left corner (its header row's), so
-    /// that it grows upward from there.
+    /// that it grows upward from there. A split table's (mitcad#5522): its
+    /// first block's.
     pub place: P2,
     /// The columns shown, in order; the type's own when left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -216,6 +252,128 @@ pub struct TableSettings {
     /// out.
     #[serde(default, skip_serializing_if = "is_default")]
     pub header_style: HeaderStyle,
+    /// After how many body rows it continues in a new block beside the
+    /// one before it (mitcad#5522): not split when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split_rows: Option<u32>,
+    /// Whether each block of a split table has the header row (mitcad#5522):
+    /// on when left out; off, only the first block has it.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub repeat_header: bool,
+    /// The side a split table's next block goes (mitcad#5522): left when
+    /// left out.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub split_side: SplitSide,
+    /// The gap between a split table's blocks on the paper, mm (mitcad#5522):
+    /// none when left out, the blocks sharing their border line.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub split_gap: f64,
+    /// The outline it is docked to (mitcad#5473): its place is then worked
+    /// out from the dock and its box whenever the sheet is drawn, so that
+    /// it stays flush there as its rows and columns change; free (its
+    /// `place` as it is) when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dock: Option<TableDock>,
+}
+
+/// The outline of a sheet a table docks to (mitcad#5473): the frame (the
+/// table inside it) or the title block with its revision table's room
+/// (the table outside it, above or to its left).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DockOutline {
+    Frame,
+    TitleBlock,
+}
+
+/// The corner or side of an outline a table docks to (mitcad#5473). On the
+/// frame: the table's corner on the frame's corner, or its side on the
+/// frame's side, inside the frame. On the title block: `top` puts the
+/// table's bottom on the block's top (above the revision table's full
+/// room), `left` its right side on the block's left side; `upper_left` its
+/// lower left corner on the block's upper left corner; `upper_right` its
+/// lower right corner where the block's top meets the frame's right side,
+/// `lower_left` its lower right corner where the block's left side meets
+/// the frame's bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DockSpot {
+    UpperLeft,
+    UpperRight,
+    LowerLeft,
+    LowerRight,
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl DockSpot {
+    /// Its key as saved.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::UpperLeft => "upper_left",
+            Self::UpperRight => "upper_right",
+            Self::LowerLeft => "lower_left",
+            Self::LowerRight => "lower_right",
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+
+    /// Whether it is a corner (a side otherwise).
+    pub fn is_corner(self) -> bool {
+        matches!(
+            self,
+            Self::UpperLeft | Self::UpperRight | Self::LowerLeft | Self::LowerRight
+        )
+    }
+}
+
+/// Where a table is docked (mitcad#5473): an outline and its corner or
+/// side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TableDock {
+    pub outline: DockOutline,
+    pub at: DockSpot,
+}
+
+impl TableDock {
+    /// The corners and sides a table docks to on the frame.
+    pub const FRAME: [DockSpot; 8] = [
+        DockSpot::UpperLeft,
+        DockSpot::UpperRight,
+        DockSpot::LowerLeft,
+        DockSpot::LowerRight,
+        DockSpot::Top,
+        DockSpot::Bottom,
+        DockSpot::Left,
+        DockSpot::Right,
+    ];
+    /// The corners and sides a table docks to on the title block: its top
+    /// and left side and the corners they make with each other and with
+    /// the frame.
+    pub const TITLE_BLOCK: [DockSpot; 5] = [
+        DockSpot::UpperLeft,
+        DockSpot::UpperRight,
+        DockSpot::LowerLeft,
+        DockSpot::Top,
+        DockSpot::Left,
+    ];
+
+    /// Why it cannot be kept, if it cannot: the title block takes only its
+    /// top, its left side and their corners.
+    pub fn check(&self) -> Result<(), String> {
+        if self.outline == DockOutline::TitleBlock && !Self::TITLE_BLOCK.contains(&self.at) {
+            return Err(
+                "a table docks to the title block's top, its left side or their corners".to_owned(),
+            );
+        }
+        Ok(())
+    }
 }
 
 impl TableSettings {
@@ -235,7 +393,37 @@ impl TableSettings {
             row_height: None,
             header_row: HeaderRow::default(),
             header_style: HeaderStyle::default(),
+            split_rows: None,
+            repeat_header: true,
+            split_side: SplitSide::default(),
+            split_gap: 0.0,
+            dock: None,
         }
+    }
+
+    /// How it is split into blocks side by side (mitcad#5522): None while
+    /// Split After Rows is not set.
+    pub fn split(&self) -> Option<TableSplit> {
+        self.split_rows.map(|rows| TableSplit {
+            rows,
+            repeat_header: self.repeat_header,
+            side: self.split_side,
+            gap: self.split_gap,
+        })
+    }
+
+    /// Why its split cannot be kept, if it cannot (mitcad#5522): a block
+    /// has one body row at least, and its gap is a length on the paper.
+    fn check_split(&self) -> Result<(), String> {
+        if self.split_rows == Some(0) {
+            return Err("a table is split after one row at least".to_owned());
+        }
+        if !(self.split_gap.is_finite() && (0.0..=TABLE_LENGTH_MAX).contains(&self.split_gap)) {
+            return Err(format!(
+                "a gap between a table's blocks is up to {TABLE_LENGTH_MAX} mm on the sheet"
+            ));
+        }
+        Ok(())
     }
 
     /// A column's own formatting (mitcad#4704), its default when it has
@@ -260,7 +448,12 @@ impl TableSettings {
                 "a table's row height is a length on the sheet up to {TABLE_LENGTH_MAX} mm"
             ));
         }
-        Ok(())
+        // Its dock (mitcad#5473).
+        if let Some(dock) = &self.dock {
+            dock.check()?;
+        }
+        // Its split into blocks (mitcad#5522), every table type alike.
+        self.check_split()
     }
 
     /// The columns a hole table (`holes`) or a parts list shows.

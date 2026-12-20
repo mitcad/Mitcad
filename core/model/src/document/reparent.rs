@@ -456,7 +456,12 @@ impl Rewrite<'_> {
                 }
             }
             FeatureDef::ConstructionPlane(p) => {
-                for link in p.links.values_mut().chain(p.datum_links.values_mut()) {
+                for link in p
+                    .links
+                    .values_mut()
+                    .chain(p.datum_links.values_mut())
+                    .chain(p.origin_links.values_mut())
+                {
                     changed |= self.link(link)?;
                 }
             }

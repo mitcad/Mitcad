@@ -291,6 +291,69 @@ void previewTests(const QDir& folder) {
   qunsetenv("MITCAD_THUMBNAIL_DIR");
 }
 
+// A project design card's Rename… and Delete (mitcad#5673): offered for a
+// Local or git project's design only; the name asked starts without
+// .mitcad; the new path stays in the design's folder, and a name that
+// cannot be a design's gives none.
+void designEditTests(const QString& top) {
+  const QVector<ProjectRow> projects = fixture(top);
+  const QHash<QString, QString> keys = projectKeys(projects);
+  const ProjectRow* shop = findProject(projects, top + QStringLiteral("/Shop"));
+  const ProjectRow* team = findProject(projects, top + QStringLiteral("/Team"));
+  CHECK(shop != nullptr && team != nullptr);
+  if (shop == nullptr || team == nullptr) {
+    return;
+  }
+  const QStringList none;
+  const QVector<start::Card> partsCards =
+      start::placeCards(folderContents(*shop, keys.value(shop->root), QStringLiteral("parts")), none);
+  CHECK(partsCards.size() == 1);
+  if (partsCards.size() != 1) {
+    return;
+  }
+  const start::Card gear = partsCards.first();
+  CHECK(gear.projectRoot == top + QStringLiteral("/Shop"));
+  CHECK(gear.projectPath == QStringLiteral("parts/gear.mitcad"));
+  // Local (Shop) and git (Team) projects' designs.
+  CHECK(start::designEditable(gear, projects));
+  const QVector<start::Card> teamCards =
+      start::placeCards(folderContents(*team, keys.value(team->root), QStringLiteral("bolts")), none);
+  CHECK(!teamCards.isEmpty());
+  for (const start::Card& card : teamCards) {
+    CHECK(start::designEditable(card, projects));
+  }
+  // Not a recent design outside the projects, nor a MitCad Cloud working
+  // copy's design, nor a design of a project no longer listed.
+  RecentDesign lone;
+  lone.path = top + QStringLiteral("/elsewhere/lone.mitcad");
+  lone.name = QStringLiteral("lone.mitcad");
+  CHECK(!start::designEditable(start::recentCard(lone), projects));
+  QVector<ProjectRow> cloudCopy = projects;
+  for (ProjectRow& row : cloudCopy) {
+    if (row.folderName == QLatin1String("Shop")) {
+      row.kind = ProjectRow::Kind::MitCadCloud;
+    }
+  }
+  CHECK(!start::designEditable(gear, cloudCopy));
+  CHECK(!start::designEditable(gear, {}));
+  // The name asked, and the new paths.
+  CHECK(start::designBaseName(gear) == QStringLiteral("gear"));
+  CHECK(start::renamedDesignPath(gear, QStringLiteral("spur gear")) == QStringLiteral("parts/spur gear.mitcad"));
+  CHECK(start::renamedDesignPath(gear, QStringLiteral(" rack.mitcad ")) == QStringLiteral("parts/rack.mitcad"));
+  CHECK(start::renamedDesignPath(gear, QStringLiteral("gear")) == gear.projectPath);
+  for (const char* bad : {"", "  ", ".mitcad", ".hidden", "gear.", "a/b", "a\\b", "a:b", "a*b", "a?b", "a|b", "a\"b",
+                          "a<b", "a>b"}) {
+    CHECK(start::renamedDesignPath(gear, QString::fromUtf8(bad)).isEmpty());
+  }
+  const QVector<start::Card> shopTop = start::placeCards(folderContents(*shop, keys.value(shop->root), QString()), none);
+  CHECK(shopTop.size() == 1);
+  if (shopTop.size() == 1) {
+    CHECK(start::renamedDesignPath(shopTop.first(), QStringLiteral("base")) == QStringLiteral("base.mitcad"));
+  }
+  // A recent design's card has no project path to rename in.
+  CHECK(start::renamedDesignPath(start::recentCard(lone), QStringLiteral("other")).isEmpty());
+}
+
 } // namespace
 
 int startBrowserTests() {
@@ -312,6 +375,7 @@ int startBrowserTests() {
   viewTests(top);
   searchTests(top);
   previewTests(QDir(top));
+  designEditTests(top);
 
   QSettings().clear();
   QCoreApplication::setOrganizationName(organization);

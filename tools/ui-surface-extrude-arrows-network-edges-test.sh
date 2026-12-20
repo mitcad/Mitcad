@@ -128,6 +128,27 @@ drag_along() {
   xdotool mouseup 1
 }
 
+# arrow_left_of_card key: in the Floating layout the command card (x from
+# about 968 in the 1280 wide window; from below the orientation cube's axis
+# triad down since mitcad#5669) covered the rectangle's downward arrow
+# after the fit: zoomed out about a point of the view left of the
+# rectangle, a wheel notch at a time, until Surface Extrude's arrow `key`
+# (its places are logged again when the view comes to rest) lies well left
+# of the card, as tools/ui-measure-test.sh's body2_left_of_card does.
+arrow_left_of_card() {
+  local ax ay
+  for _ in $(seq 1 12); do
+    read -r ax _ <<< "$(ui_logged_at "Manipulator Surface Extrude $1")"
+    [ $((ax - X)) -lt $((900 * UI_SCALE)) ] && break
+    xdotool mousemove $((X + 450 * UI_SCALE)) $((Y + 450 * UI_SCALE)) click 5
+    ui_sync
+    sleep 0.3
+  done
+  read -r ax ay <<< "$(ui_logged_at "Manipulator Surface Extrude $1")"
+  [ $((ax - X)) -lt $((900 * UI_SCALE)) ] || ui_fail "the arrow $1 stays under the command card at $ax,$ay"
+  echo "ok   the arrow $1 left of the command card"
+}
+
 # DRAGGED: the value the last drag of Surface Extrude's `key` input set.
 DRAGGED=""
 dragged() {
@@ -203,6 +224,7 @@ extrude_case() {
   echo "=== Surface Extrude's arrows ($layout)"
   ui_start_app --chrome="$layout" --open "$file"
   ui_step "fit (F6)"                       ui_key F6
+  ui_sync
 
   echo "--- One Side with Flip: the rectangle's profile"
   ui_mark
@@ -216,6 +238,9 @@ extrude_case() {
   expect_knob distance -12 "$layout: a typed 12 mm moves the knob"
   ui_wait_idle
   ui_sync
+  if [ "$layout" = floating ]; then
+    arrow_left_of_card distance
+  fi
   ui_mark
   ui_step "drag Distance's arrow"          drag_along distance 40
   dragged distance "$layout: Distance dragged"

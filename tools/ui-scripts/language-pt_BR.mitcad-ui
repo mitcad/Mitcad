@@ -86,7 +86,8 @@ qt-choice ribbonLabels 'Rótulos sob os ícones'
 key Return
 focus-main
 wait-log '^Ribbon group SOLID/MODIFY labels: Arrastar, '
-expect-log '^Ribbon group SOLID/SELECT labels: Filtros$'
+# The Select group's short label (mitcad#5574), translated or in English.
+expect-log '^Ribbon group SOLID/SELECT labels: (Filtros|Filters)$'
 
 # Let the next language run use its usual toolbar-label default.
 set-setting appearance/ribbonLabels ''

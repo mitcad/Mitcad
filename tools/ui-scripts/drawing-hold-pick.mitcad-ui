@@ -40,7 +40,12 @@ wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*Center of Hole1'
 wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*(Rim|Seam) point of Hole1'
 expect-no-log '^Drawing picked [a-z ]+ [(]2[)]'
 screenshot '${MITCAD_TEST_WORK}/drawing-hold-pick-list.png'
-click-logged '^Drawing pick list row [0-9]+ Rim point of Hole1 at '
+# The list holds the nearest first: the rim point on the line from the first
+# pick comes before the hole's leftmost point, which the press's reach also
+# takes in where the sheet is fitted smaller (above the 2D drafting's command
+# line, mitcad#5618). Its row follows the centre, the circle and the seam's
+# point where that is listed: row 4, or row 3 without the seam's.
+click-logged '^Drawing pick list row [34] Rim point of Hole1 at '
 wait-log '^Drawing pick list chose [0-9]+ Rim point of Hole1: .*"extreme"'
 wait-log '^Drawing picked point [(]2[)]'
 wait-idle

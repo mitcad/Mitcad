@@ -79,6 +79,20 @@ pub fn decompress(data: &[u8], size: usize) -> Result<Vec<u8>, DwgError> {
     // Sized from the data, not from `size` (a field of the file, up to
     // 4 GiB): the output grows as the data gives it.
     let mut out: Vec<u8> = Vec::with_capacity(size.min(data.len().saturating_mul(4)));
+    decompress_into(data, size, &mut out)?;
+    Ok(out)
+}
+
+/// Decompresses `data` as far as it decodes (Recover, mitcad#5229): the
+/// output written before the first fault, and whether the data decoded
+/// to its end.
+pub fn decompress_partial(data: &[u8], size: usize) -> (Vec<u8>, bool) {
+    let mut out: Vec<u8> = Vec::with_capacity(size.min(data.len().saturating_mul(4)));
+    let whole = decompress_into(data, size, &mut out).is_ok();
+    (out, whole)
+}
+
+fn decompress_into(data: &[u8], size: usize, out: &mut Vec<u8>) -> Result<(), DwgError> {
     let mut input = Input { data, pos: 0 };
     let mut pending = None;
     let copy_literals = |out: &mut Vec<u8>, input: &mut Input, n: usize| -> Result<(), DwgError> {
@@ -95,7 +109,7 @@ pub fn decompress(data: &[u8], size: usize) -> Result<Vec<u8>, DwgError> {
         Ok(())
     };
     match input.literal_length()? {
-        Ok(n) => copy_literals(&mut out, &mut input, n)?,
+        Ok(n) => copy_literals(&mut *out, &mut input, n)?,
         Err(op) => pending = Some(op),
     }
     loop {
@@ -110,15 +124,15 @@ pub fn decompress(data: &[u8], size: usize) -> Result<Vec<u8>, DwgError> {
         };
         let (count, offset, literals) = match op1 {
             0x11 => break,
-            0x10 => {
-                let count = input.long_count()? + 9;
+            0x10 | 0x12..=0x1f => {
+                // A far copy: the count in the low three bits (a long count
+                // when they are 0), bit 3 the offset's bit 14.
+                let count = match usize::from(op1 & 7) {
+                    0 => input.long_count()? + 9,
+                    n => n + 2,
+                };
                 let (offset, lit) = input.two_byte_offset()?;
-                (count, offset + 0x3fff, lit)
-            }
-            0x12..=0x1f => {
-                let count = usize::from(op1 & 0x0f) + 2;
-                let (offset, lit) = input.two_byte_offset()?;
-                (count, offset + 0x3fff, lit)
+                (count, offset + (usize::from(op1 & 8) << 11) + 0x3fff, lit)
             }
             0x20 => {
                 let count = input.long_count()? + 0x21;
@@ -162,9 +176,9 @@ pub fn decompress(data: &[u8], size: usize) -> Result<Vec<u8>, DwgError> {
         } else {
             literals
         };
-        copy_literals(&mut out, &mut input, literals)?;
+        copy_literals(&mut *out, &mut input, literals)?;
     }
-    Ok(out)
+    Ok(())
 }
 
 fn push_literal_length(out: &mut Vec<u8>, n: usize) {
@@ -227,7 +241,7 @@ fn push_copy(out: &mut Vec<u8>, copy: &Copy, literals: usize) {
         out.push((s >> 6) as u8);
     } else {
         let s = s - 0x3fff;
-        if copy.count <= 17 {
+        if copy.count <= 9 {
             out.push((copy.count - 2) as u8 | 0x10);
         } else {
             out.push(0x10);
@@ -341,6 +355,20 @@ mod tests {
         // field; usize::MAX overflowed the capacity, mitcad#931).
         let packed = compress(b"abcdefgh");
         assert_eq!(decompress(&packed, usize::MAX).unwrap(), b"abcdefgh");
+    }
+
+    #[test]
+    fn far_copies_carry_the_offset_bit_in_the_opcode() {
+        // 0x1a: a far copy of (0x1a & 7) + 2 = 4 bytes, bit 3 adding 0x4000
+        // to the offset: 0x3fff + 0x4000 + 0 = 0x7fff, 0x8000 bytes back.
+        let data: Vec<u8> = (0..0x8000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let mut packed = Vec::new();
+        push_literal_length(&mut packed, data.len());
+        packed.extend_from_slice(&data);
+        packed.extend_from_slice(&[0x1a, 0, 0, 0x11, 0, 0]);
+        let unpacked = decompress(&packed, data.len() + 4).unwrap();
+        assert_eq!(unpacked[..data.len()], data[..]);
+        assert_eq!(unpacked[data.len()..], data[..4]);
     }
 
     #[test]

@@ -76,6 +76,13 @@ pub mod ffi {
         every_face: bool,
         /// How long the points took, s.
         seconds: f64,
+        /// The points not found within the resolution of a face, their
+        /// seconds, and the seconds of the searches on free-form faces;
+        /// the seconds of the questions whether points lie in a face.
+        searched: usize,
+        searched_seconds: f64,
+        free_form_seconds: f64,
+        classified_seconds: f64,
     }
 
     /// An edge's middle (T1d): half its length along it, with the unit
@@ -345,6 +352,10 @@ fn deviation(d: &ffi::AnalysisDeviation) -> Deviation {
         points: d.points,
         every_face: d.every_face,
         seconds: d.seconds,
+        searched: d.searched,
+        searched_seconds: d.searched_seconds,
+        free_form_seconds: d.free_form_seconds,
+        classified_seconds: d.classified_seconds,
     }
 }
 

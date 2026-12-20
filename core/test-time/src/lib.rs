@@ -24,9 +24,16 @@
 //! thread's processor time with [`ThreadClock`] (`test_thread_clock.rs`,
 //! mitcad#4671), so that a loaded machine's waits for a processor do not
 //! count; the wall time stays for work spread over threads.
+//!
+//! The process's processor time, all its threads together
+//! ([`process_cpu_time`], `test_process_clock.rs`, mitcad#5512), times the
+//! steps of `mitcad-cli run --timings` beside their wall time, so that a
+//! timing test can tell a step's own work from its waits for a processor.
 
+mod test_process_clock;
 mod test_thread_clock;
 mod test_time;
 
+pub use test_process_clock::*;
 pub use test_thread_clock::*;
 pub use test_time::*;

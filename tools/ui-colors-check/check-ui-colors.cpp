@@ -80,6 +80,9 @@ const Allowed kAllowed[] = {
     {"print/SettingField.cpp", 3, "a color swatch's checkerboard under its transparency and its frame"},
     {"browser/PropertySetsDialog.cpp", 1, "a color swatch's frame"},
     {"platform/macos/NativeTestInput.mm", 1, "a color typed by a UI test"},
+    {"drawings/DrawingWorkspaceLayers.cpp", 8,
+     "the 2D drafting index colors 1 to 8 a Color choice names, as their swatches (mitcad#4743): colors of the "
+     "drawing, as the model draws them, not UI colors"},
     // The view's own artwork and surroundings.
     {"view/ViewCube.cpp", 20,
      "the orientation cube's glass, light and sheen, its materials' black specular and emissive channels, the "
@@ -94,7 +97,7 @@ const Allowed kAllowed[] = {
     {"drawings/DrawingSheetView.cpp", 6, "the drawing sheet's surroundings, shadows around its paper, the title block editor's grid and the placing preview's label backing on the white paper, and the backing of the pills of words over the sheet (the hint, the job's note, the hover words; mitcad#1691, mitcad#1997)"},
     {"framework/Cursors.cpp", 2, "the cursors' artwork: a dark arm with a white halo"},
     {"framework/GlassCard.cpp", 4, "the glass cards' neutral grey rim and tint, their flat buttons' hover and press"},
-    {"library/PartPicker.cpp", 1, "a neutral grey tint over a thumbnail"},
+    {"library/PartGridLook.cpp", 1, "a neutral grey placeholder of a tile's picture still loading (mitcad#5613)"},
     {"materials/TextureBrowser.cpp", 1, "a neutral grey placeholder of a texture still loading"},
     {"print/PurgeVolumesDialog.cpp", 1, "a neutral shadow line"},
     {"report/ReportDialogs.cpp", 1, "the dimming around a crop"},

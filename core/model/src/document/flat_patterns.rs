@@ -607,6 +607,35 @@ impl<K: Kernel> Document<K> {
         pattern.locate(state, flat, model)
     }
 
+    /// Where a straight piece of a body (a cosmetic thread's axis, `from`
+    /// to `to`, with its face `ring` from it) lies while the body is shown
+    /// flat (mitcad#5757): None when it is not (no Flat Pattern, one not
+    /// shown, or none valid: the view shows the folded body); `Some(None)`
+    /// when the Flat Pattern has no place for it (on a bend, across a
+    /// panel's edge); else its ends on the developed solid, in the body's
+    /// coordinates ([`flat::FlatPattern::placed_axis`]).
+    pub fn flat_shown_axis(
+        &self,
+        body: BodyUid,
+        from: [f64; 3],
+        to: [f64; 3],
+        ring: f64,
+    ) -> Option<Option<([f64; 3], [f64; 3])>> {
+        if !self.state.flat_patterns.get(&body).is_some_and(|d| d.shown) {
+            return None;
+        }
+        let outcome = self.flat_pattern(body);
+        let Ok(pattern) = &*outcome else {
+            return None;
+        };
+        Some(
+            self.last_result()
+                .sheets
+                .get(&body)
+                .and_then(|state| pattern.placed_axis(&state.value, from, to, ring)),
+        )
+    }
+
     /// The sheet state of a body at the marker and its thickness.
     fn sheet_at(&self, body: BodyUid) -> Result<(&crate::sheet::SheetState, f64), String> {
         let result = self.last_result();

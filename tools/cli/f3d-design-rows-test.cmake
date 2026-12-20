@@ -4,7 +4,8 @@
 #
 # - every row file in tools/cli/f3d-designs/ reads, each a row of eleven
 #   fields under its own id (the tenth its `face difference`, mitcad#4794,
-#   the eleventh its `diagnosis`, mitcad#5112);
+#   the eleventh its `diagnosis`, mitcad#5112; a twelfth with a `surface
+#   deviation at least:`, mitcad#4992);
 # - in a folder of good and broken row files, the good rows read exactly
 #   and each broken file is one problem naming it, the others unaffected;
 #   one design's row alone reads as in the whole folder;
@@ -34,6 +35,13 @@
 #   warnings name as the next item's start is a note, an item not verified
 #   or not in the report fails, one that is not parametric is left to the
 #   parametric check, and a design not saved fails;
+# - a row's `fallback:` (mitcad#5689): read with its design's id, no item
+#   of it named parametric too, its items without spaces;
+#   f3d_design_replaced_by_fallbacks takes a "replaced" replay whose
+#   fallbacks are all among the row's that fell back, nothing else replaced
+#   but the first deviation, and not one with another fallback, stored
+#   bodies brought in at the end, a cut short import, no fallbacks or no
+#   `replaced`, nor a matching replay;
 # - a row's `body trace:` (mitcad#5255): read with its design's id, saying
 #   why; f3d_design_body_trace on a report and a trace: a line per stored
 #   body, then the trace's lines telling where the bodies leave their
@@ -61,19 +69,26 @@
 #   its run's trace and output as `<id>.failed.trace` and `.failed.txt`
 #   (mitcad#5233), with a mitcad-cli that writes them and fails; an item
 #   the row names parametric that falls back is named with its report's
-#   note on its line, and a report's low memory gets a line of its own
-#   (mitcad#5233), with a stand-in that falls back on low memory; a row's
+#   note on its line, a report's low memory gets a line of its own and
+#   the item's own part of the trace is printed (mitcad#5233), with a
+#   stand-in that falls back on low memory; a row's
 #   `deviation trace: yes` names the first item more than 0.01 mm off its
 #   history state (either way; 0.01 mm itself within) with its own part of
 #   the trace, its walked face's line among it, none of the items' before
 #   or after it, and with every item within one line says so (mitcad#5202),
 #   with a stand-in of three roundings; a row's
 #   `probe:` (mitcad#5261) reads as switches MITCAD_<NAME>=<value> (a
-#   switch of another form is a problem), counts its design twice in the
+#   switch of another form is a problem; a value may be a comma separated
+#   list, mitcad#5600), counts its design twice in the
 #   deal, and imports the design once more with them: both runs' items,
 #   threads, definitions evaluated ahead and face copy steps printed,
-#   the probe's trace kept, the test passing; with
-#   none of
+#   the probe's trace kept, the test passing;
+#   with a stand-in whose second of three items falls back and replaces
+#   the replay alone, the row that names it `fallback:` passes with
+#   `replay matches: yes` (one of its items that comes in parametric a
+#   note), and the row that names it parametric or not at all fails, as
+#   does one whose replay also took stored bodies in at the end
+#   (mitcad#5689); with none of
 #   the designs found it fails too (a broken row is not hidden by a skip),
 #   and without the corpus variables it skips as before. (Not on Windows,
 #   whose corpus variables the script does not read with drive letters.)
@@ -100,8 +115,10 @@ foreach(row IN LISTS f3d_designs)
   string(REPLACE "|" ";" fields "${row}")
   list(LENGTH fields field_count)
   list(GET fields 0 id)
-  if(NOT field_count EQUAL 11 OR NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/f3d-designs/${id}.txt")
-    list(APPEND failures "the row ${row} is not eleven fields under its own row file")
+  # (Twelve with a `surface deviation at least:`, mitcad#4992.)
+  if((NOT field_count EQUAL 11 AND NOT field_count EQUAL 12)
+     OR NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/f3d-designs/${id}.txt")
+    list(APPEND failures "the row ${row} is not eleven fields (twelve with a surface deviation at least) under its own row file")
   endif()
 endforeach()
 message("f3d design rows: ${count} designs in the repository's row files, ${out_count} out of the test")
@@ -156,6 +173,7 @@ file(WRITE "${rows}/0000000a.txt"
      "deviation trace: yes\n"
      "departure fails: Fillet2,Fillet3\n"
      "carried: #1,Extrude2\n"
+     "fallback: #3,Fillet4\n"
      "body trace: the final bodies' differences are being traced\n"
      "after the replay: 15\n"
      "reference folder: yes\n")
@@ -205,7 +223,7 @@ file(WRITE "${rows}/00000016.txt"
      "# Diagnosed.\n"
      "parametric: #0,#1\n"
      "diagnosis: the causes of two fallbacks are not known\n"
-     "probe: MITCAD_THREAD_WHOLE=0 MITCAD_THREAD_JOIN_ARCS=1\n")
+     "probe: MITCAD_THREAD_WHOLE=0 MITCAD_THREAD_JOIN_ARCS=1 MITCAD_IMPORT_DUMP_ITEMS=Chamfer2,Extrude4\n")
 file(WRITE "${rows}/00000017.txt"
      "# A diagnosis says why.\n"
      "parametric: #0\n"
@@ -245,6 +263,16 @@ file(WRITE "${rows}/0000001e.txt"
      "parametric: #0\n"
      "departure fails: Fillet2, Fillet3\n"
      "deviation trace: yes\n")
+# A fallback item is not named parametric too, and the items are written
+# without spaces (mitcad#5689).
+file(WRITE "${rows}/0000001f.txt"
+     "# A fallback item named parametric too.\n"
+     "parametric: #0,#1\n"
+     "fallback: #1,#2\n")
+file(WRITE "${rows}/00000020.txt"
+     "# Fallback items with spaces.\n"
+     "parametric: #0\n"
+     "fallback: #1, #2\n")
 
 f3d_design_rows_read("${rows}")
 if(NOT f3d_departure_fails STREQUAL "0000000a:Fillet2,Fillet3")
@@ -276,17 +304,23 @@ endif()
 if(NOT f3d_after_replay_limits STREQUAL "0000000a:15")
   list(APPEND failures "the designs' limits after the replay read as \"${f3d_after_replay_limits}\", not 0000000a:15")
 endif()
-if(NOT f3d_probes STREQUAL "00000016:MITCAD_THREAD_WHOLE=0 MITCAD_THREAD_JOIN_ARCS=1")
-  list(APPEND failures "the designs' probes read as \"${f3d_probes}\", not 00000016's two switches")
+# (A value may list items, comma separated, mitcad#5600.)
+if(NOT f3d_probes STREQUAL
+   "00000016:MITCAD_THREAD_WHOLE=0 MITCAD_THREAD_JOIN_ARCS=1 MITCAD_IMPORT_DUMP_ITEMS=Chamfer2,Extrude4")
+  list(APPEND failures "the designs' probes read as \"${f3d_probes}\", not 00000016's three switches")
+endif()
+# (The fallback items, mitcad#5689.)
+if(NOT f3d_fallbacks STREQUAL "0000000a:#3,Fillet4")
+  list(APPEND failures "the designs' fallback items read as \"${f3d_fallbacks}\", not 0000000a:#3,Fillet4")
 endif()
 list(LENGTH f3d_row_problems problem_count)
-if(NOT problem_count EQUAL 18)
-  list(APPEND failures "${problem_count} problems, not 18 (one per broken file): ${f3d_row_problems}")
+if(NOT problem_count EQUAL 20)
+  list(APPEND failures "${problem_count} problems, not 20 (one per broken file): ${f3d_row_problems}")
 endif()
 foreach(broken IN ITEMS "0000000b.txt line 3" "0000000d.txt line 2" 0000000e.txt "00000010.txt line 1" "00000011.txt line 3"
                         "00000012.txt line 3" "00000013.txt line 3" "00000014.txt line 3" "00000015.txt line 3"
                         "00000017.txt line 3" 00000018.txt 00000019.txt "0000001a.txt line 3" "0000001b.txt line 3"
-                        "0000001c.txt line 3" 0000001d.txt "0000001e.txt line 3"
+                        "0000001c.txt line 3" 0000001d.txt "0000001e.txt line 3" 0000001f.txt "00000020.txt line 3"
                         notarow.cmake)
   set(named FALSE)
   foreach(problem IN LISTS f3d_row_problems)
@@ -549,6 +583,61 @@ f3d_design_body_checks("${part_report}" d3 "" "")
 if(NOT f3d_body_problems STREQUAL "d3: the body of B1 lies up to 0.0625 mm from the stored one, more than 0.01 mm (the import's geometric tolerance, as the row gives no surface deviation)")
   list(APPEND failures "bodies measured in part without a surface deviation in the row gave \"${f3d_body_problems}\"")
 endif()
+# (The row's surface deviation at least, mitcad#4992: every stored body
+# measured completely, the largest distance reaching it, each body's
+# reading and each side's time in the notes.)
+string(CONCAT sides "\"deviation_sides\":["
+       "{\"max\":0.0625,\"measured\":600,\"points\":600,\"every_face\":true,\"seconds\":1.5,"
+       "\"searched\":12,\"searched_seconds\":0.25,\"free_form_seconds\":0.125,\"classified_seconds\":0.5},"
+       "{\"max\":0.0625,\"measured\":650,\"points\":650,\"every_face\":true,\"seconds\":0.5,"
+       "\"searched\":0,\"searched_seconds\":0,\"free_form_seconds\":0,\"classified_seconds\":0.25}]")
+string(CONCAT whole_report "{\"designs\":[{\"geometric_tolerance\":0.01,\"bodies\":["
+       "{\"file\":\"B1\",\"file_faces\":31,\"mitcad_faces\":31,\"max_deviation\":0.0625,${sides}},"
+       "{\"file\":\"B2\",\"file_faces\":59,\"mitcad_faces\":59,\"max_deviation\":0}"
+       "]}]}")
+f3d_design_body_checks("${whole_report}" d4 0.07 "" 0.05)
+# (Each body's reading, then the largest distance measured against the
+# row's surface deviation, mitcad#5252.)
+list(LENGTH f3d_body_notes note_count)
+if(f3d_body_problems OR NOT note_count EQUAL 3)
+  list(APPEND failures "bodies measured completely, 0.0625 mm, with surface deviation at least 0.05 gave \"${f3d_body_problems}\" and notes \"${f3d_body_notes}\"")
+else()
+  list(GET f3d_body_notes 0 note)
+  set(expected_note "d4: the body of B1 lies up to 0.0625 mm from the stored one: the replay's 600 of 600 points up to 0.0625 mm in 1.5 s (12 searched through every face and edge near them in 0.25 s, free-form faces' searches 0.125 s, whether points lie in faces 0.5 s), the file's 650 of 650 points up to 0.0625 mm in 0.5 s (0 searched through every face and edge near them in 0 s, free-form faces' searches 0 s, whether points lie in faces 0.25 s)")
+  if(NOT note STREQUAL expected_note)
+    list(APPEND failures "the reading of a body measured completely was noted as \"${note}\", not \"${expected_note}\"")
+  endif()
+endif()
+f3d_design_body_checks("${whole_report}" d4 0.07 "" 0.0625)
+if(f3d_body_problems)
+  list(APPEND failures "a largest distance equal to the surface deviation at least gave \"${f3d_body_problems}\"")
+endif()
+f3d_design_body_checks("${whole_report}" d4 0.07 "" 0.07)
+if(NOT f3d_body_problems STREQUAL "d4: the bodies lie up to 0.0625 mm from the stored ones (B1), less than the row's surface deviation at least (0.07 mm): the comparison missed the known difference, or it is gone (then lower the row)")
+  list(APPEND failures "a largest distance under the surface deviation at least gave \"${f3d_body_problems}\"")
+endif()
+f3d_design_body_checks("${part_report}" d3 0.07 "" 0.05)
+list(LENGTH f3d_body_problems least_count)
+if(NOT least_count EQUAL 3
+   OR NOT f3d_body_problems MATCHES "d3: the stored body B1 was measured in part \\(560 of 1350 points\\) before the comparison's time ran out: the row's surface deviation at least \\(0.05 mm\\) asks every point of both sides")
+  list(APPEND failures "bodies measured in part with surface deviation at least gave \"${f3d_body_problems}\"")
+endif()
+# The key in a row: a number, with a surface deviation it does not exceed;
+# the row's twelfth field only where given.
+set(least_rows "${WORK}/least")
+file(MAKE_DIRECTORY "${least_rows}")
+file(WRITE "${least_rows}/000000a1.txt" "parametric: #0\nsurface deviation: 0.07\nsurface deviation at least: 0.05\n")
+file(WRITE "${least_rows}/000000a2.txt" "parametric: #0\nsurface deviation at least: 0.05\n")
+file(WRITE "${least_rows}/000000a3.txt" "parametric: #0\nsurface deviation: 0.07\nsurface deviation at least: 0.08\n")
+file(WRITE "${least_rows}/000000a4.txt" "parametric: #0\nsurface deviation: 0.07\nsurface deviation at least: some\n")
+f3d_design_rows_read("${least_rows}")
+list(LENGTH f3d_row_problems least_problems)
+if(NOT f3d_designs STREQUAL "000000a1|#0||||||0.07||||0.05" OR NOT least_problems EQUAL 3
+   OR NOT f3d_row_problems MATCHES "least/000000a2.txt: \"surface deviation at least\" without a \"surface deviation\""
+   OR NOT f3d_row_problems MATCHES "least/000000a3.txt: \"surface deviation at least\" \\(0.08\\) above the \"surface deviation\" \\(0.07\\)"
+   OR NOT f3d_row_problems MATCHES "least/000000a4.txt line 3: ")
+  list(APPEND failures "the rows with surface deviation at least read as \"${f3d_designs}\" with \"${f3d_row_problems}\"")
+endif()
 # (A body of over the comparison's 300 faces left without a deviation,
 # mitcad#5252 and #5240: with the row's surface deviation a note, not a failure; a
 # small body not measured still fails; the largest distance measured is
@@ -663,6 +752,38 @@ endif()
 f3d_design_carried_checks("${carried_report}" "${WORK}/no-such.mitcad" d4 "#1")
 if(NOT f3d_carried_problems STREQUAL "d4: the import saved no design to check its carried items in")
   list(APPEND failures "carried items without a saved design gave \"${f3d_carried_problems}\"")
+endif()
+
+# A replay replaced by the row's fallback items alone (mitcad#5689): its
+# fallbacks each among them and nothing else replaced but the first
+# deviation; not with another item that fell back, stored bodies brought in
+# at the end, an import cut short, or a replay that is not "replaced".
+# (Each case: whether it is, the fallen items, comma separated, and the
+# report's `replaced`.)
+set(replaced_cases
+    "yes|#7,#8|\"replaced\": {\"fallbacks\": [7, 8], \"first_deviation\": 7}"
+    "yes|#7,#8,#9|\"replaced\": {\"fallbacks\": [8]}"
+    "no|#7|\"replaced\": {\"fallbacks\": [7, 8], \"first_deviation\": 7}"
+    "no|#7,#8|\"replaced\": {\"bodies\": [1], \"fallbacks\": [7, 8], \"first_deviation\": 7}"
+    "no|#7|\"replaced\": {\"fallbacks\": [7], \"cut_short_at\": 9}"
+    "no|#7|\"replaced\": {\"first_deviation\": 7}"
+    "no|#7|\"no replaced\": 0")
+foreach(case IN LISTS replaced_cases)
+  string(REPLACE "|" ";" parts "${case}")
+  list(GET parts 0 expected)
+  list(GET parts 1 shown_fallen)
+  list(GET parts 2 replaced)
+  string(REPLACE "," ";" fallen "${shown_fallen}")
+  f3d_design_replaced_by_fallbacks("{\"designs\": [{\"replay_result\": \"replaced\", ${replaced}}]}" "${fallen}")
+  if((expected STREQUAL "yes") AND NOT f3d_replaced_by_fallbacks)
+    list(APPEND failures "a replay replaced by its fallbacks ${shown_fallen} alone (${replaced}) was not taken so")
+  elseif((expected STREQUAL "no") AND f3d_replaced_by_fallbacks)
+    list(APPEND failures "a replay replaced beyond its fallbacks ${shown_fallen} (${replaced}) was taken as by them alone")
+  endif()
+endforeach()
+f3d_design_replaced_by_fallbacks("{\"designs\": [{\"replay_result\": \"matching\"}]}" "#7")
+if(f3d_replaced_by_fallbacks)
+  list(APPEND failures "a matching replay was taken as replaced by fallbacks")
 endif()
 
 # The time after the replay (f3d_design_after_replay, mitcad#5256), on a
@@ -1032,6 +1153,13 @@ else()
   if(NOT out MATCHES "f3d designs: ${good}: the import ran low on memory at #0 \\(5.0 GiB of 5.2 GiB \\(data limit\\)\\), 1 items took the file's bodies while it was")
     list(APPEND shown_problems "the low memory is not named")
   endif()
+  # (And the item's own part of the trace, the first item the row names
+  # parametric that is not, in the check's output.)
+  if(NOT out MATCHES "f3d designs: ${good}: the trace of #0, the first item named parametric that is not"
+     OR NOT out MATCHES "f3d designs: first item off ${good} #0 own: import: \\(0.10\\) item 1: Fillet1"
+     OR NOT out MATCHES "f3d designs: first item off ${good} #0 own: import: \\(2.12\\) Fillet1: the import ran low")
+    list(APPEND shown_problems "the item's trace is not shown")
+  endif()
   if(shown_problems)
     list(APPEND failures "a design whose item fell back on low memory was not shown as expected (${shown_problems}; exit ${status}):\n${out}")
   endif()
@@ -1065,6 +1193,11 @@ else()
        "import: Fillet2: departing: only in the state: torus of 1.0050 mm² in [[-0.7500, 89.2500, 306.7100], "
        "[0.7500, 90.0000, 307.4635]], 0.0000 mm from the farthest points: centre [0.0000, 0.0000, 306.7135], "
        "axis [0.0000, 0.0000, 1.0000], radii 89.2500 and 0.7500\n"
+       "import: Fillet2: more faces than its history state 4: 3 against 2, 1 more (0 after the item before); "
+       "faces only in the replay 2, only in the state 1, the same within the geometric tolerance 0, the same "
+       "on a surface of another kind 0; the faces nearest the farthest points first\n"
+       "import: Fillet2: more faces: only in the replay: bspline of 0.5720 mm² in [[60.0000, 60.0000, 300.0000], "
+       "[70.0000, 70.0000, 307.0000]], 0.0000 mm from the farthest points\n"
        "import: Fillet2: against its history state 4: the replay's samples 0.0090 mm off at most "
        "(at Some([0.0, 0.0, 0.0])), the state's 0.3100 mm (at Some([-0.75, 90.0, 307.5])); volumes 2.000 / 2.000\n"
        "import: [0.30] item 3: Fillet3\n"
@@ -1101,6 +1234,16 @@ else()
   if(out MATCHES "departure: [^\n]*(Fillet1|F1:a|Fillet3|F3:c)")
     list(APPEND shown_problems "another item's lines are shown as its own")
   endif()
+  # (The items with more faces than their states in a part of their own,
+  # not among the departure's lines, mitcad#5658.)
+  if(NOT out MATCHES "f3d designs: ${good}: the first item with more faces than its history state: Fillet2\n"
+     OR NOT out MATCHES "f3d designs: ${good} more faces: import: Fillet2: more faces than its history state 4: 3 against 2, 1 more "
+     OR NOT out MATCHES "f3d designs: ${good} more faces: import: Fillet2: more faces: only in the replay: bspline of 0.5720 mm² in \\(\\(60.0000, 60.0000, 300.0000\\), \\(70.0000, 70.0000, 307.0000\\)\\)")
+    list(APPEND shown_problems "the item with more faces than its state is not shown")
+  endif()
+  if(out MATCHES "departure: [^\n]*more faces")
+    list(APPEND shown_problems "the extra faces are shown among the departure's lines")
+  endif()
   if(shown_problems)
     list(APPEND failures "the first departure of a traced design was not shown as expected (${shown_problems}; exit ${status}):\n${out}")
   endif()
@@ -1116,9 +1259,84 @@ else()
             "-DROWS=${diagnosed_rows}" -P "${script}"
     RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
   if(NOT out MATCHES "f3d designs: ${good}: every one of the 1 items traced lies within 0.01 mm of its history state"
-     OR out MATCHES "first departure")
+     OR out MATCHES "first departure"
+     OR NOT out MATCHES "f3d designs: ${good}: no item's bodies have more faces than its history state")
     list(APPEND failures "a traced design with every item within 0.01 mm of its state was not shown so (exit ${status}):\n${out}")
   endif()
+
+  # A row's `fallback:` (mitcad#5689), by a stand-in of three items whose
+  # second falls back and replaces the replay by itself alone: the row that
+  # names it passes, with `replay matches: yes` too, and a fallback item
+  # that comes in parametric is a note; the row that does not name it
+  # fails, and so does one whose replay also took stored bodies in at the
+  # end.
+  set(fallback_fake "${WORK}/fake-cli-fallback")
+  file(MAKE_DIRECTORY "${fallback_fake}")
+  string(CONCAT fallback_head
+         "{\"designs\": [{\"items\": [\n"
+         "  {\"name\": \"Extrude1\", \"type\": \"ExtrudeFeature\", \"outcome\": \"parametric\", \"index\": 0,\n"
+         "   \"input_provenance\": \"read\"},\n"
+         "  {\"name\": \"Fillet1\", \"type\": \"FilletFeature\", \"outcome\": \"fallback\", \"index\": 1,\n"
+         "   \"note\": \"fillet failed\"},\n"
+         "  {\"name\": \"Fillet2\", \"type\": \"FilletFeature\", \"outcome\": \"parametric\", \"index\": 2,\n"
+         "   \"input_provenance\": \"read\"}],\n"
+         " \"replay_message\": \"Replayed, but the file's stored bodies replace results that differed: timeline "
+         "item 1 came in as stored bodies.\",\n")
+  string(CONCAT fallback_report "${fallback_head}"
+         " \"replay_result\": \"replaced\", \"replaced\": {\"fallbacks\": [1], \"first_deviation\": 1},\n"
+         " \"bodies\": [], \"warnings\": []}]}\n")
+  string(CONCAT fallback_report_end "${fallback_head}"
+         " \"replay_result\": \"replaced\", \"replaced\": {\"bodies\": [1], \"fallbacks\": [1], \"first_deviation\": 1},\n"
+         " \"bodies\": [], \"warnings\": []}]}\n")
+  file(WRITE "${fallback_fake}/report.json" "${fallback_report}")
+  file(WRITE "${fallback_fake}/trace.txt"
+       "file read: inputs found in 0.10 s\n"
+       "import: [0.10] item 1: Extrude1\n"
+       "import: [0.50] item 2: Fillet1\n"
+       "import: [1.00] item 3: Fillet2\n"
+       "import: [2.00] Fillet2: done\n")
+  file(WRITE "${fallback_fake}/mitcad-cli"
+       "#!/bin/sh\n"
+       "# A stand-in for mitcad-cli import-f3d <design> --report <report>.\n"
+       "cp \"${fallback_fake}/report.json\" \"$4\"\n"
+       "cat \"${fallback_fake}/trace.txt\" >&2\n")
+  file(CHMOD "${fallback_fake}/mitcad-cli" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE)
+  # (Each case: the row, whether the design passes, and a line its output
+  # holds; the second case's report has stored bodies brought in at the
+  # end too.)
+  set(fallback_cases
+      "parametric: #0,#2\nfallback: #1\nreplay matches: yes\n|pass|f3d designs: ${good}: [0-9]+ s in all"
+      "parametric: #0\nfallback: Fillet1,#2\nreplay matches: yes\n|pass|f3d designs: ${good}: #2 FilletFeature came in parametric \\(inputs read, no retry\\), which its row names fallback: move it to the row's parametric \\(a note, not a failure\\)"
+      "parametric: #0,#2\nreplay matches: yes\n|fail|${good}: items fall back \\(not in the lab queue\\): #1"
+      "parametric: #0,#1,#2\nreplay matches: yes\n|fail|${good}: Fillet1 fallback, not parametric \\(fillet failed\\)"
+      "parametric: #0,#2\nfallback: #1\nreplay matches: yes\n|end|${good}: the stored bodies replace the replay's beyond the row's fallback items: ")
+  set(case_number 0)
+  foreach(case IN LISTS fallback_cases)
+    math(EXPR case_number "${case_number} + 1")
+    string(REPLACE "|" ";" parts "${case}")
+    list(GET parts 0 row)
+    list(GET parts 1 expected)
+    list(GET parts 2 wanted)
+    if(expected STREQUAL "end")
+      file(WRITE "${fallback_fake}/report.json" "${fallback_report_end}")
+    else()
+      file(WRITE "${fallback_fake}/report.json" "${fallback_report}")
+    endif()
+    file(WRITE "${diagnosed_rows}/${good}.txt" "${row}")
+    execute_process(
+      COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
+              "MITCAD_F3D_CORPUS=${corpus}"
+              "${CMAKE_COMMAND}" "-DCLI=${fallback_fake}/mitcad-cli" "-DWORK=${WORK}/run-fallback-${case_number}"
+              "-DROWS=${diagnosed_rows}" -P "${script}"
+      RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
+    string(REPLACE "\n" " / " shown_row "${row}")
+    if(expected STREQUAL "pass" AND (NOT status EQUAL 0 OR NOT out MATCHES "${wanted}"))
+      list(APPEND failures "the fallback row \"${shown_row}\" did not pass with the line it asks for (exit ${status}):\n${out}")
+    elseif(NOT expected STREQUAL "pass" AND (status EQUAL 0 OR NOT out MATCHES "${wanted}"))
+      list(APPEND failures "the fallback row \"${shown_row}\" (${expected}) did not fail with its line (exit ${status}):\n${out}")
+    endif()
+  endforeach()
+  file(WRITE "${diagnosed_rows}/${good}.txt" "parametric: #0\n")
 
   # None of the designs found: the broken row still fails the test.
   file(RENAME "${run_rows}/${good}.txt" "${run_rows}/0000000a.txt")

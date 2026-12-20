@@ -359,6 +359,14 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
     if (stale) {
       viewRow->setIcon(0, noticeIcon(NoticeLevel::Warning));
     }
+    // Its Display State deleted (mitcad#5547): the warning's triangle, said
+    // in its tooltip.
+    const bool stateGone = view.value(QStringLiteral("display_state_gone")).toBool();
+    if (stateGone) {
+      viewRow->setIcon(0, noticeIcon(NoticeLevel::Warning));
+      viewRow->setToolTip(0, tr("%1: its Display State was deleted, it shows what the 3D view shows")
+                                 .arg(viewRow->toolTip(0)));
+    }
     setGray(viewRow, hidden);
     viewRows.insert(id, viewRow);
     QStringList notes;
@@ -383,6 +391,9 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
       QString line = hidden ? QStringLiteral("%1 (hidden)").arg(name) : name;
       if (stale) {
         line += QStringLiteral(" (out of date)");
+      }
+      if (stateGone) {
+        line += QStringLiteral(" (display state deleted)");
       }
       if (!notes.isEmpty()) {
         line += QStringLiteral(" [%1]").arg(notes.join(QStringLiteral(", ")));

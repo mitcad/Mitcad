@@ -1,0 +1,2213 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Extrema, IntTools, BOPTools, BOPAlgo, IntCurveSurface, IntPatch: the memory
+and time of a boolean's parallel steps on faces of modelled threads
+(mitcad#5635, mitcad#5686).
+
+Extrema_GenExtPS: a point-on-surface projector samples the surface on a
+grid and computes, for each point it projects, the distances to all the
+grid's nodes, edges and cells. It kept four arrays of the grid's size for
+them; on a modelled thread's B-spline face (a grid of up to 1001 x 44)
+that was about 11 MB a projector. It now keeps the grid's nodes alone
+(Extrema_GenExtPSGrid, not changed once built) and works through the grid
+row by row, two rows kept: the same searches in the same order, so the
+same results. SampleGrid and SetSampleGrid (also on Extrema_ExtPS and
+GeomAPI_ProjectPointOnSurf) let projectors of the same surface and range
+share one grid.
+
+IntTools_Context, BOPTools_Parallel, BOPAlgo_PaveFiller::PerformFF: a
+boolean's parallel steps give each thread a context of its own, and the
+face/face step each pair of faces; each built its own projector of every
+face it met, and its own curve/surface polyhedra of the face (patch
+1691). The contexts of a parallel step and of the face/face pairs now
+share, through the main context, the projectors' grids and the polyhedra
+of a face (ShareProjectorGrids); IntCurveSurface_HInter::Polyhedra locks
+its list. A face's grid is built once: the threads that ask for it while
+it is being built wait for it, rather than each building and keeping its
+own (mitcad#5698). On the exact cut of two bodies 0.0001 mm apart with modelled
+threads (mitcad#5583) the peak fell from 4.15 GB to 0.36 GB on twenty
+threads and from 0.52 GB to 0.21 GB on one.
+
+IntPatch_PrmPrmIntersection::PointDepart: for each voxel that the meshes
+of two parametric surfaces both pass through, the start point comes from
+the first sample of each surface in the voxel, or from the mean parameters
+of the three samples nearest to it. It scanned all the samples for each
+voxel; on two thread faces 0.0001 mm apart (150 x 200 samples each, about
+4000 such voxels) that was 0.1 to 0.25 s a pair. The samples are now
+indexed once (a map of each voxel's first sample, a k-d tree for the
+nearest), with the scan's choice and order of the nearest samples kept
+(where their distances tie, the scan runs as before): the same start
+points, 0.19 s a pair in place of 0.42.
+
+BOPAlgo_PaveFiller::MakeBlocks (mitcad#5686): before it puts vertices at
+the ends of a section curve, it checks whether the curve lies on pave
+blocks both faces have, else whether each end lies in both faces (a
+projection onto each face and a classification). On the cut above, 2470
+section curves along the helices both bodies have, all dropped there,
+went through these checks one after the other: about 2.3 s of b less a's
+MakeBlocks and 6 s of a less b's, single-threaded. In a parallel run the
+checks are now made for the curves of all pairs of faces at once before
+the loop (BOPAlgo_CurveEndsCheck), and the loop takes their results where
+their inputs are unchanged (the curve's tolerance, the pave blocks common
+to both faces, the tolerances of their original edges), checking again
+where not; PutBoundPaveOnCurve takes the ends' results. The same results;
+on twenty threads MakeBlocks took 1.3 to 2.0 s in place of 3.1 and 4.5 s.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5635.
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+index 9e1435c1..1df54a18 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+@@ -291,10 +291,13 @@ protected:
+                                          double&                     aTolVExt,
+                                          const int                   aType = 0);
+ 
++  //! theValid (mitcad#5686), when given: whether each end of the curve
++  //! lies in both faces, as checked before (1 yes, 0 no, -1 not checked).
+   Standard_EXPORT void PutBoundPaveOnCurve(const TopoDS_Face&     theF1,
+                                            const TopoDS_Face&     theF2,
+                                            BOPDS_Curve&           theNC,
+-                                           NCollection_List<int>& theLBV);
++                                           NCollection_List<int>& theLBV,
++                                           const int*             theValid = nullptr);
+ 
+   //! Checks if the given pave block (created on section curve)
+   //! coincides with any of the pave blocks of the faces
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index 1395177f..12d47ca6 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -79,6 +79,7 @@
+ #include <NCollection_Array1.hxx>
+ 
+ #include <algorithm>
++#include <vector>
+ class BOPDS_PaveBlock;
+ 
+ static double ToleranceFF(const BRepAdaptor_Surface& aBAS1, const BRepAdaptor_Surface& aBAS2);
+@@ -735,6 +736,12 @@ void BOPAlgo_PaveFiller::PerformFF(const Message_ProgressRange& theRange)
+       // The pair's own context, with the adaptors of its faces (a face moved
+       // above gets its adaptor built there, as before).
+       occ::handle<IntTools_Context> aPairContext = new IntTools_Context;
++      // The pairs' contexts share the sample grids of their point-on-surface
++      // projectors: a face of a modelled thread meets dozens of faces of the
++      // other body, and each pair's context built the face's grid again
++      // (mitcad#5635).
++      myContext->ShareProjectorGrids();
++      aPairContext->ShareProjectorGrids(*myContext);
+       for (const int nF : {nF1, nF2})
+       {
+         const TopoDS_Face& aF = (*(TopoDS_Face*)(&myDS->Shape(nF)));
+@@ -1041,6 +1048,142 @@ static bool IsLongerThanSection(const occ::handle<BOPDS_PaveBlock>&  thePB,
+   return false;
+ }
+ 
++//=======================================================================
++// mitcad#5686: the checks MakeBlocks makes of a section curve with bounds
++// before it puts vertices at its ends: whether the curve lies on pave
++// blocks both faces have (LiesOnCommonPaveBlocks), and, where it does not,
++// whether each end lies in both faces (IsValidPointForFaces, the projection
++// of the end onto each face and its classification). The ends' check
++// depends only on the curve, its tolerance and the two faces; the first
++// also on the pave blocks both faces have and the tolerances of their
++// original edges. The loop over the pairs of faces changes none of these
++// before it reaches the curve, except an edge whose tolerance it raises
++// (UpdateEdgeTolerance; never an input edge in the non-destructive mode).
++// On two bodies whose modelled threads lie 0.0001 mm apart, 2470 section
++// curves along the helices both bodies have went through these checks
++// one after the other (about 2.3 s of the 2.8 s of the body b less a in
++// MakeBlocks, 6 s of a less b, single-threaded), each end projected onto
++// a thread face of a 20-turn helicoidal surface. In a parallel run they
++// now run for all curves at once before the loop, which takes their
++// results where their inputs are unchanged and checks again where not.
++//=======================================================================
++namespace
++{
++class BOPAlgo_CurveEndsCheck
++{
++public:
++  DEFINE_STANDARD_ALLOC
++
++  BOPAlgo_CurveEndsCheck()
++      : myCurve(nullptr),
++        myCommonPBs(nullptr),
++        myDS(nullptr),
++        myTol(0.),
++        myLies(false)
++  {
++    myValid[0] = myValid[1] = -1;
++  }
++
++  void Init(const IntTools_Curve&                                theCurve,
++            const TopoDS_Face&                                   theF1,
++            const TopoDS_Face&                                   theF2,
++            const double                                         theTol,
++            const NCollection_Map<occ::handle<BOPDS_PaveBlock>>& theCommonPBs,
++            BOPDS_DS* const                                      theDS)
++  {
++    myCurve     = &theCurve;
++    myF1        = theF1;
++    myF2        = theF2;
++    myTol       = theTol;
++    myCommonPBs = &theCommonPBs;
++    myDS        = theDS;
++  }
++
++  void SetContext(const occ::handle<IntTools_Context>& theContext) { myContext = theContext; }
++
++  void Perform()
++  {
++    const BOPDS_PDS aDS = myDS;
++    myLies              = LiesOnCommonPaveBlocks(*myCurve, myTol, *myCommonPBs, aDS, myContext);
++    if (myLies)
++    {
++      return;
++    }
++    double aT[2];
++    gp_Pnt aP[2];
++    myCurve->Bounds(aT[0], aT[1], aP[0], aP[1]);
++    const bool isClosed = aP[1].IsEqual(aP[0], Precision::Confusion());
++    for (int k = 0; k < 2; ++k)
++    {
++      if (k && isClosed)
++      {
++        continue;
++      }
++      myValid[k] = myContext->IsValidPointForFaces(aP[k], myF1, myF2, myTol) ? 1 : 0;
++    }
++  }
++
++  //! The tolerance the checks were made with
++  double Tolerance() const { return myTol; }
++
++  //! Whether the curve lies on pave blocks both faces have
++  bool Lies() const { return myLies; }
++
++  //! The validity of the ends for both faces: 1 valid, 0 not, -1 not checked
++  const int* Valid() const { return myValid; }
++
++private:
++  const IntTools_Curve*                                myCurve;
++  TopoDS_Face                                          myF1;
++  TopoDS_Face                                          myF2;
++  const NCollection_Map<occ::handle<BOPDS_PaveBlock>>* myCommonPBs;
++  BOPDS_DS*                                            myDS;
++  occ::handle<IntTools_Context>                        myContext;
++  double                                               myTol;
++  bool                                                 myLies;
++  int                                                  myValid[2];
++};
++
++typedef NCollection_DynamicArray<BOPAlgo_CurveEndsCheck> BOPAlgo_VectorOfCurveEndsCheck;
++
++//! Whether two sets of pave blocks are the same
++static bool SamePaveBlocks(const NCollection_Map<occ::handle<BOPDS_PaveBlock>>& theMap1,
++                           const NCollection_Map<occ::handle<BOPDS_PaveBlock>>& theMap2)
++{
++  if (theMap1.Extent() != theMap2.Extent())
++  {
++    return false;
++  }
++  for (NCollection_Map<occ::handle<BOPDS_PaveBlock>>::Iterator aIt(theMap1); aIt.More(); aIt.Next())
++  {
++    if (!theMap2.Contains(aIt.Value()))
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//! Whether the tolerance of an edge of the pave blocks has been raised
++static bool AnEdgeRaised(const NCollection_Map<occ::handle<BOPDS_PaveBlock>>& thePBs,
++                         const NCollection_Map<int>&                          theRaised)
++{
++  if (theRaised.IsEmpty())
++  {
++    return false;
++  }
++  for (NCollection_Map<occ::handle<BOPDS_PaveBlock>>::Iterator aIt(thePBs); aIt.More(); aIt.Next())
++  {
++    // LiesOnCommonPaveBlocks reads the original edge of each pave block
++    if (theRaised.Contains(aIt.Value()->OriginalEdge()))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++} // namespace
++
+ //=================================================================================================
+ 
+ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+@@ -1121,6 +1264,60 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+   // some of Face-Face intersections to avoid missing section edges
+   // aNbFF will be increased to the number of potentially problematic Face-Face intersections
+   const int aNbFFPrev = aNbFF;
++  //
++  // mitcad#5686: the checks of the section curves' ends, for the curves of
++  // all pairs of faces at once (BOPAlgo_CurveEndsCheck above); the loop
++  // takes them where their inputs have not changed since.
++  BOPAlgo_VectorOfCurveEndsCheck                              aVCurveEnds;
++  std::vector<NCollection_Map<occ::handle<BOPDS_PaveBlock>>> aCommonPBsOf;
++  std::vector<std::vector<int>>                               aCurveEndsOf;
++  NCollection_Map<int>                                        aMERaised;
++  if (myRunParallel)
++  {
++    aCommonPBsOf.resize(aNbFF);
++    aCurveEndsOf.resize(aNbFF);
++    NCollection_Map<int>                                 aMVOnInX, aMVCommonX;
++    NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>> aMPBOnInX;
++    for (i = 0; i < aNbFF; ++i)
++    {
++      BOPDS_InterfFF&                        aFF = aFFs(i);
++      NCollection_DynamicArray<BOPDS_Curve>& aVC = aFF.ChangeCurves();
++      if (aVC.IsEmpty())
++      {
++        continue;
++      }
++      aFF.Indices(nF1, nF2);
++      aMVOnInX.Clear();
++      aMVCommonX.Clear();
++      aMPBOnInX.Clear();
++      myDS->SubShapesOnIn(nF1, nF2, aMVOnInX, aMVCommonX, aMPBOnInX, aCommonPBsOf[i]);
++      const TopoDS_Face& aF1 = (*(TopoDS_Face*)(&myDS->Shape(nF1)));
++      const TopoDS_Face& aF2 = (*(TopoDS_Face*)(&myDS->Shape(nF2)));
++      aCurveEndsOf[i].assign(aVC.Length(), -1);
++      for (j = 0; j < aVC.Length(); ++j)
++      {
++        const BOPDS_Curve&    aNC = aVC(j);
++        const IntTools_Curve& aIC = aNC.Curve();
++        if (!aIC.HasBounds())
++        {
++          continue;
++        }
++        aCurveEndsOf[i][j]              = aVCurveEnds.Length();
++        BOPAlgo_CurveEndsCheck& aCheck = aVCurveEnds.Appended();
++        aCheck.Init(aIC,
++                    aF1,
++                    aF2,
++                    std::max(aNC.Tolerance(), aNC.TangentialTolerance()),
++                    aCommonPBsOf[i],
++                    myDS);
++      }
++    }
++    if (!aVCurveEnds.IsEmpty())
++    {
++      BOPTools_Parallel::Perform(myRunParallel, aVCurveEnds, myContext);
++    }
++  }
++  //
+   for (i = 0; i < aNbFF; ++i, aPS.Next())
+   {
+     if (UserBreak(aPS))
+@@ -1212,6 +1409,13 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+     // the first curve. Detect such case if the distance to curve exceeds aTolR3D.
+     FilterPavesOnCurves(aVC, aMVTol);
+ 
++    // mitcad#5686: the checks made before hold for this pair of faces when
++    // its common pave blocks are the same and none of their edges has had
++    // its tolerance raised since
++    const bool bChecked = i < aNbFFPrev && aCurInd < (int)aCurveEndsOf.size()
++                          && !aCurveEndsOf[aCurInd].empty();
++    const bool bLiesHold = bChecked && SamePaveBlocks(aMPBCommon, aCommonPBsOf[aCurInd])
++                           && !AnEdgeRaised(aMPBCommon, aMERaised);
+     for (j = 0; j < aNbC; ++j)
+     {
+       BOPDS_Curve&          aNC = aVC.ChangeValue(j);
+@@ -1224,16 +1428,30 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+         PutEFPavesOnCurve(aVC, j, aMI, aMVEF, aMVTol, aDMVLV);
+       }
+       //
+-      if (aIC.HasBounds()
+-          && !LiesOnCommonPaveBlocks(aIC,
+-                                     std::max(aNC.Tolerance(), aNC.TangentialTolerance()),
+-                                     aMPBCommon,
+-                                     myDS,
+-                                     myContext))
++      if (!aIC.HasBounds())
++      {
++        continue;
++      }
++      const double                  aTolC  = std::max(aNC.Tolerance(), aNC.TangentialTolerance());
++      const BOPAlgo_CurveEndsCheck* pCheck = nullptr;
++      if (bChecked && j < (int)aCurveEndsOf[aCurInd].size() && aCurveEndsOf[aCurInd][j] >= 0)
++      {
++        const BOPAlgo_CurveEndsCheck& aCheck = aVCurveEnds(aCurveEndsOf[aCurInd][j]);
++        if (aCheck.Tolerance() == aTolC)
++        {
++          pCheck = &aCheck;
++        }
++      }
++      // The ends' validity depends on the curve and the faces alone; whether
++      // the curve lies on common pave blocks also on those and their edges
++      const bool bLies = pCheck != nullptr && bLiesHold
++                           ? pCheck->Lies()
++                           : LiesOnCommonPaveBlocks(aIC, aTolC, aMPBCommon, myDS, myContext);
++      if (!bLies)
+       {
+         aLBV.Clear();
+         //
+-        PutBoundPaveOnCurve(aF1, aF2, aNC, aLBV);
++        PutBoundPaveOnCurve(aF1, aF2, aNC, aLBV, pCheck != nullptr ? pCheck->Valid() : nullptr);
+         //
+         if (!aLBV.IsEmpty())
+         {
+@@ -1327,7 +1545,12 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+         if (bExist)
+         {
+           // Update edge with new tolerance
++          const double aTolWas = BRep_Tool::Tolerance(TopoDS::Edge(myDS->Shape(nEOut)));
+           UpdateEdgeTolerance(nEOut, aTolNew);
++          if (BRep_Tool::Tolerance(TopoDS::Edge(myDS->Shape(nEOut))) != aTolWas)
++          {
++            aMERaised.Add(nEOut);
++          }
+           // Update aMVTol map with new tolerances of vertices
+           UpdateSavedTolerance(myDS, nEOut, aTolNew, aMVTol);
+           continue;
+@@ -1420,7 +1643,12 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+             }
+             if (aTolNew > aTolE)
+             {
++              const double aTolWas = BRep_Tool::Tolerance(TopoDS::Edge(myDS->Shape(nE)));
+               UpdateEdgeTolerance(nE, aTolNew);
++              if (BRep_Tool::Tolerance(TopoDS::Edge(myDS->Shape(nE))) != aTolWas)
++              {
++                aMERaised.Add(nE);
++              }
+               // Update aMVTol map with new tolerances of vertices
+               UpdateSavedTolerance(myDS, nE, aTolNew, aMVTol);
+             }
+@@ -2751,7 +2979,8 @@ static void getBoundPaves(const BOPDS_DS* theDS, const BOPDS_Curve& theNC, int t
+ void BOPAlgo_PaveFiller::PutBoundPaveOnCurve(const TopoDS_Face&     aF1,
+                                              const TopoDS_Face&     aF2,
+                                              BOPDS_Curve&           aNC,
+-                                             NCollection_List<int>& aLVB)
++                                             NCollection_List<int>& aLVB,
++                                             const int*             theValid)
+ {
+   const IntTools_Curve& aIC = aNC.Curve();
+   double                aT[2];
+@@ -2780,7 +3009,9 @@ void BOPAlgo_PaveFiller::PutBoundPaveOnCurve(const TopoDS_Face&     aF1,
+         // if curve is closed, process only one bound
+         continue;
+       }
+-      bool bVF = myContext->IsValidPointForFaces(aP[j], aF1, aF2, aTolR3D);
++      const bool bVF = (theValid != nullptr && theValid[j] >= 0)
++                         ? theValid[j] == 1
++                         : myContext->IsValidPointForFaces(aP[j], aF1, aF2, aTolR3D);
+       if (!bVF)
+       {
+         continue;
+diff --git a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_Parallel.hxx b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_Parallel.hxx
+index f20d5022..a9ad2056 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_Parallel.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_Parallel.hxx
+@@ -65,6 +65,13 @@ class BOPTools_Parallel
+     void SetContext(const opencascade::handle<TypeContext>& theContext)
+     {
+       myContextMap.Bind(OSD_Thread::Current(), theContext);
++      // The threads' contexts share the sample grids of their point-on-surface
++      // projectors with the main thread's (mitcad#5635).
++      myMainContext = theContext;
++      if (!theContext.IsNull())
++      {
++        theContext->ShareProjectorGrids();
++      }
+     }
+ 
+     //! Returns current thread context
+@@ -82,7 +89,10 @@ class BOPTools_Parallel
+       // Create new context
+       opencascade::handle<TypeContext> aContext =
+         new TypeContext(NCollection_BaseAllocator::CommonBaseAllocator());
+-
++      if (!myMainContext.IsNull())
++      {
++        aContext->ShareProjectorGrids(*myMainContext);
++      }
+       std::lock_guard<std::mutex> aLock(myMutex);
+       myContextMap.Bind(aThreadID, aContext);
+       return myContextMap(aThreadID);
+@@ -106,6 +116,7 @@ class BOPTools_Parallel
+     TypeSolverVector&                                                                mySolverVector;
+     mutable NCollection_DataMap<Standard_ThreadId, opencascade::handle<TypeContext>> myContextMap;
+     mutable std::mutex                                                               myMutex;
++    opencascade::handle<TypeContext>                                                 myMainContext;
+   };
+ 
+   //! Functor storing array of algorithm contexts per thread in pool
+@@ -127,6 +138,13 @@ class BOPTools_Parallel
+       // clang-format off
+       myContextArray.ChangeLast() = theContext; // OSD_ThreadPool::Launcher::UpperThreadIndex() is reserved for a main thread
+       // clang-format on
++      // The threads' contexts share the sample grids of their point-on-surface
++      // projectors with the main thread's (mitcad#5635).
++      myMainContext = theContext;
++      if (!theContext.IsNull())
++      {
++        theContext->ShareProjectorGrids();
++      }
+     }
+ 
+     //! Defines functor interface with serialized thread index.
+@@ -136,6 +154,10 @@ class BOPTools_Parallel
+       if (aContext.IsNull())
+       {
+         aContext = new TypeContext(NCollection_BaseAllocator::CommonBaseAllocator());
++        if (!myMainContext.IsNull())
++        {
++          aContext->ShareProjectorGrids(*myMainContext);
++        }
+       }
+       typename TypeSolverVector::value_type& aSolver = mySolverVector[theIndex];
+       aSolver.SetContext(aContext);
+@@ -149,6 +171,7 @@ class BOPTools_Parallel
+   private:
+     TypeSolverVector&                                            mySolverVector;
+     mutable NCollection_Array1<opencascade::handle<TypeContext>> myContextArray;
++    opencascade::handle<TypeContext>                             myMainContext;
+   };
+ 
+ public:
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_Context.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_Context.cxx
+index 9bf0b239..743c9b48 100644
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_Context.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_Context.cxx
+@@ -44,8 +44,80 @@
+ #include <TopoDS_Solid.hxx>
+ #include <TopoDS_Vertex.hxx>
+ 
++#include <mutex>
++
+ IMPLEMENT_STANDARD_RTTIEXT(IntTools_Context, Standard_Transient)
+ 
++//=======================================================================
++// class    : IntTools_SharedGrids
++// purpose  : The sample grids of the point-on-surface projectors of the
++//            contexts that share them, by face (mitcad#5635). A grid is not
++//            changed once built, so that the projectors of several threads
++//            read it at once. A face's grid is built once: the threads that
++//            ask for it while it is being built wait for it (mitcad#5698:
++//            the threads of a parallel step meet the same faces at the same
++//            time, and each built and kept a grid of its own, more of them
++//            the more cores).
++//=======================================================================
++class IntTools_SharedGrids
++{
++public:
++  //! Gives theProjector the face's grid when another context built it,
++  //! otherwise builds the projector's own and keeps it for the others.
++  void Share(const TopoDS_Face& theFace, GeomAPI_ProjectPointOnSurf& theProjector)
++  {
++    std::shared_ptr<FaceGrid> aFaceGrid;
++    {
++      std::lock_guard<std::mutex> aLock(myMutex);
++      std::shared_ptr<FaceGrid>*  aFound = myGrids.ChangeSeek(theFace);
++      if (aFound == nullptr)
++      {
++        aFound = myGrids.Bound(theFace, std::make_shared<FaceGrid>());
++      }
++      aFaceGrid = *aFound;
++    }
++    // The face's own lock, held while its grid is built: building it
++    // evaluates the surface alone and asks no context for anything.
++    std::lock_guard<std::mutex> aBuildLock(aFaceGrid->Mutex);
++    if (!aFaceGrid->Grid.IsNull())
++    {
++      // A projector of another range or sample counts takes nothing and
++      // builds its own grid when it first projects, as before.
++      theProjector.SetSampleGrid(aFaceGrid->Grid);
++      return;
++    }
++    aFaceGrid->Grid = theProjector.SampleGrid();
++  }
++
++  //! The face's curve/surface polyhedra, one set for all the contexts
++  //! (IntCurveSurface_HInter::Polyhedra locks its own list).
++  IntCurveSurface_HInter::Polyhedra& Polyhedra(const TopoDS_Face& theFace)
++  {
++    std::lock_guard<std::mutex>                               aLock(myMutex);
++    std::shared_ptr<IntCurveSurface_HInter::Polyhedra>* aFound = myPolyhedra.ChangeSeek(theFace);
++    if (aFound == nullptr)
++    {
++      aFound = myPolyhedra.Bound(theFace, std::make_shared<IntCurveSurface_HInter::Polyhedra>());
++    }
++    return **aFound;
++  }
++
++private:
++  //! A face's grid and the lock its building holds.
++  struct FaceGrid
++  {
++    std::mutex                        Mutex;
++    occ::handle<Extrema_GenExtPSGrid> Grid;
++  };
++
++  std::mutex                                                                         myMutex;
++  NCollection_DataMap<TopoDS_Shape, std::shared_ptr<FaceGrid>, TopTools_ShapeMapHasher> myGrids;
++  NCollection_DataMap<TopoDS_Shape,
++                      std::shared_ptr<IntCurveSurface_HInter::Polyhedra>,
++                      TopTools_ShapeMapHasher>
++    myPolyhedra;
++};
++
+ //
+ //=================================================================================================
+ 
+@@ -268,6 +340,10 @@ GeomAPI_ProjectPointOnSurf& IntTools_Context::ProjPS(const TopoDS_Face& aF)
+     new (pProjPS) GeomAPI_ProjectPointOnSurf();
+     pProjPS->Init(aS, Umin, Usup, Vmin, Vsup, myPOnSTolerance);
+     pProjPS->SetExtremaFlag(Extrema_ExtFlag_MIN); ///
++    if (mySharedGrids)
++    {
++      mySharedGrids->Share(aF, *pProjPS);
++    }
+     //
+     myProjPSMap.Bind(aF, pProjPS);
+   }
+@@ -371,6 +447,12 @@ void IntTools_Context::SetSurfaceAdaptor(const TopoDS_Face&         theFace,
+ 
+ IntCurveSurface_HInter::Polyhedra& IntTools_Context::CurveSurfacePolyhedra(const TopoDS_Face& theFace)
+ {
++  // The contexts sharing their projectors' grids share the polyhedra too
++  // (mitcad#5635).
++  if (mySharedGrids)
++  {
++    return mySharedGrids->Polyhedra(theFace);
++  }
+   IntCurveSurface_HInter::Polyhedra* pPolyhedra = nullptr;
+   if (!myPolyhedraMap.Find(theFace, pPolyhedra))
+   {
+@@ -1043,6 +1125,26 @@ bool IntTools_Context::ProjectPointOnEdge(const gp_Pnt& aP, const TopoDS_Edge& a
+ 
+ //=================================================================================================
+ 
++void IntTools_Context::ShareProjectorGrids()
++{
++  if (!mySharedGrids)
++  {
++    mySharedGrids = std::make_shared<IntTools_SharedGrids>();
++  }
++}
++
++//=================================================================================================
++
++void IntTools_Context::ShareProjectorGrids(const IntTools_Context& theOther)
++{
++  if (theOther.mySharedGrids)
++  {
++    mySharedGrids = theOther.mySharedGrids;
++  }
++}
++
++//=================================================================================================
++
+ void IntTools_Context::SetPOnSProjectionTolerance(const double theValue)
+ {
+   myPOnSTolerance = theValue;
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_Context.hxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_Context.hxx
+index 71ecea09..c8298355 100644
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_Context.hxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_Context.hxx
+@@ -27,6 +27,8 @@
+ #include <Standard_Transient.hxx>
+ #include <TopAbs_State.hxx>
+ #include <BRepAdaptor_Surface.hxx>
++
++#include <memory>
+ class IntTools_FClass2d;
+ class TopoDS_Face;
+ class GeomAPI_ProjectPointOnSurf;
+@@ -43,6 +45,7 @@ class gp_Pnt2d;
+ class IntTools_Curve;
+ class Bnd_Box;
+ class Bnd_OBB;
++class IntTools_SharedGrids;
+ 
+ //! The intersection Context contains geometrical
+ //! and topological toolkit (classifiers, projectors, etc).
+@@ -251,6 +254,20 @@ public:
+   Standard_EXPORT IntCurveSurface_HInter::Polyhedra& CurveSurfacePolyhedra(
+     const TopoDS_Face& theFace);
+ 
++  //! Makes this context keep the sample grids of its point-on-surface
++  //! projectors (ProjPS) where the contexts that share them with it
++  //! (ShareProjectorGrids(theOther)) find them, and take theirs. A boolean
++  //! operation's parallel steps give each thread a context of its own; a
++  //! projector's grid of a modelled thread's B-spline face takes megabytes,
++  //! and is the same in every context (mitcad#5635). Call it before the
++  //! threads start.
++  Standard_EXPORT void ShareProjectorGrids();
++
++  //! Makes this context share the sample grids of its point-on-surface
++  //! projectors with theOther, which ShareProjectorGrids() was called on.
++  //! May be called from any thread (mitcad#5635).
++  Standard_EXPORT void ShareProjectorGrids(const IntTools_Context& theOther);
++
+   DEFINE_STANDARD_RTTIEXT(IntTools_Context, Standard_Transient)
+ 
+ protected:
+@@ -275,6 +292,8 @@ protected:
+     myPolyhedraMap;
+   int    myCreateFlag;
+   double myPOnSTolerance;
++  // The projectors' sample grids shared with other contexts (mitcad#5635).
++  std::shared_ptr<IntTools_SharedGrids> mySharedGrids;
+ 
+ private:
+   //! Clears map of already cached projectors.
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_ProjectPointOnSurf.cxx b/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_ProjectPointOnSurf.cxx
+index 191c37cd..012e65ad 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_ProjectPointOnSurf.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_ProjectPointOnSurf.cxx
+@@ -312,3 +312,17 @@ GeomAPI_ProjectPointOnSurf::operator double() const
+ {
+   return LowerDistance();
+ }
++
++//=================================================================================================
++
++occ::handle<Extrema_GenExtPSGrid> GeomAPI_ProjectPointOnSurf::SampleGrid()
++{
++  return myExtPS.SampleGrid();
++}
++
++//=================================================================================================
++
++bool GeomAPI_ProjectPointOnSurf::SetSampleGrid(const occ::handle<Extrema_GenExtPSGrid>& theGrid)
++{
++  return myExtPS.SetSampleGrid(theGrid);
++}
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_ProjectPointOnSurf.hxx b/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_ProjectPointOnSurf.hxx
+index e307c1ad..3a91e9ef 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_ProjectPointOnSurf.hxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_ProjectPointOnSurf.hxx
+@@ -186,6 +186,16 @@ public:
+   //! return the algorithmic object from Extrema
+   const Extrema_ExtPS& Extrema() const;
+ 
++  //! The sample grid this projector's general algorithm projects with
++  //! (Extrema_ExtPS::SampleGrid), built now if it is not yet; null for the
++  //! surfaces projected otherwise (mitcad#5635).
++  Standard_EXPORT occ::handle<Extrema_GenExtPSGrid> SampleGrid();
++
++  //! Takes theGrid, the sample grid of another projector initialized with the
++  //! same surface and range, in place of building its own; false when it is
++  //! not taken (mitcad#5635).
++  Standard_EXPORT bool SetSampleGrid(const occ::handle<Extrema_GenExtPSGrid>& theGrid);
++
+ private:
+   Standard_EXPORT void Init();
+ 
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.cxx
+index b7540a7f..d2582903 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.cxx
+@@ -132,6 +132,7 @@ const ThePolyhedron* IntCurveSurface_HInter::Polyhedra::Find(const double U1,
+                                                              const double U2,
+                                                              const double V2) const
+ {
++  std::lock_guard<std::mutex> aLock(myMutex);
+   for (const Entry& anEntry : myEntries)
+   {
+     if (anEntry.U1 == U1 && anEntry.V1 == V1 && anEntry.U2 == U2 && anEntry.V2 == V2)
+@@ -150,6 +151,15 @@ const ThePolyhedron& IntCurveSurface_HInter::Polyhedra::Add(const double   U1,
+                                                             const double   V2,
+                                                             ThePolyhedron* thePolyhedron)
+ {
++  std::lock_guard<std::mutex> aLock(myMutex);
++  for (const Entry& anEntry : myEntries)
++  {
++    if (anEntry.U1 == U1 && anEntry.V1 == V1 && anEntry.U2 == U2 && anEntry.V2 == V2)
++    {
++      delete thePolyhedron;
++      return *anEntry.Polyhedron;
++    }
++  }
+   myEntries.Append(Entry{U1, V1, U2, V2, thePolyhedron});
+   return *thePolyhedron;
+ }
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.hxx b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.hxx
+index cd4762f5..c2e12a46 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.hxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.hxx
+@@ -25,6 +25,8 @@
+ #include <NCollection_Array1.hxx>
+ #include <NCollection_List.hxx>
+ 
++#include <mutex>
++
+ class IntCurveSurface_TheHCurveTool;
+ class Adaptor3d_HSurfaceTool;
+ class IntCurveSurface_ThePolygonOfHInter;
+@@ -93,6 +95,9 @@ public:
+ 
+   //! The polyhedra of one surface by the parameter bounds they were made for,
+   //! kept by the caller between intersections of curves with that surface.
++  //! A polyhedron is not changed once made, and Find and Add lock the list,
++  //! so that the intersections of several threads may share them
++  //! (mitcad#5635).
+   class Polyhedra
+   {
+   public:
+@@ -110,6 +115,8 @@ public:
+                                                                       const double V2) const;
+ 
+     //! Keeps the polyhedron (made with new, now owned here) for these bounds.
++    //! When another thread kept one for these bounds meanwhile, that one is
++    //! returned and thePolyhedron deleted.
+     Standard_EXPORT const IntCurveSurface_ThePolyhedronOfHInter& Add(
+       const double                           U1,
+       const double                           V1,
+@@ -125,6 +132,7 @@ public:
+     };
+ 
+     NCollection_List<Entry> myEntries;
++    mutable std::mutex      myMutex;
+   };
+ 
+   //! Compute the Intersection between the curve and the surface, as
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+index 22606e88..ef7c740e 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+@@ -38,6 +38,11 @@
+ #include <Standard_Integer.hxx>
+ #include <NCollection_Sequence.hxx>
+ 
++#include <algorithm>
++#include <unordered_map>
++#include <utility>
++#include <vector>
++
+ static void SectionPointToParameters(const Intf_SectionPoint&   Sp,
+                                      const IntPatch_Polyhedron& Surf1,
+                                      const IntPatch_Polyhedron& Surf2,
+@@ -3489,6 +3494,230 @@ private:
+ // modified by NIZNHY-PKV Tue May 24 11:38:55 2011t
+ //=================================================================================================
+ 
++//=======================================================================
++// mitcad#5635: what PointDepart looks up in the points it samples a
++// surface at. For each voxel that the meshes of both surfaces pass
++// through, PointDepart takes a start point from the first sample (row by
++// row) in the voxel, or, when the voxel holds no sample, from the mean
++// parameters of the three samples nearest to the voxel's corner. It
++// scanned all the samples for each voxel; on two faces of modelled threads
++// 0.0001 mm apart, sampled 150 x 200 each, that was about 4000 voxels times
++// two scans of 30000 samples, 0.1 to 0.25 s a pair of faces. The samples
++// are now indexed once: the first sample of each voxel by a map, the
++// nearest ones by a k-d tree. The start points are the same: the nearest
++// samples are those the scan keeps, in the order it keeps them (where
++// their distances tie, the scan's order decides, and the scan runs as
++// before).
++//=======================================================================
++namespace
++{
++class PointDepartSamples
++{
++public:
++  //! theNbU rows of theNbV samples; theU[i] and theV[j] the parameters of
++  //! row i and column j as PointDepart's scans accumulate them.
++  PointDepartSamples(std::vector<gp_Pnt>&& thePnts,
++                     const int             theNbV,
++                     std::vector<double>&& theU,
++                     std::vector<double>&& theV)
++      : myPnts(std::move(thePnts)),
++        myNbV(theNbV),
++        myU(std::move(theU)),
++        myV(std::move(theV))
++  {
++  }
++
++  //! Keeps the first sample (row by row) of each voxel; theVoxels holds
++  //! the voxel of each sample, -1 outside the grid.
++  void SetVoxels(const std::vector<int>& theVoxels)
++  {
++    myFirstInVoxel.reserve(theVoxels.size());
++    for (int k = 0; k < static_cast<int>(theVoxels.size()); ++k)
++    {
++      if (theVoxels[k] >= 0)
++      {
++        myFirstInVoxel.emplace(theVoxels[k], k);
++      }
++    }
++  }
++
++  //! The first sample (row by row) in the voxel, or -1.
++  int FirstInVoxel(const int theVoxel) const
++  {
++    const std::unordered_map<int, int>::const_iterator anIt = myFirstInVoxel.find(theVoxel);
++    return anIt == myFirstInVoxel.end() ? -1 : anIt->second;
++  }
++
++  //! The mean parameters of the three samples nearest to theP, as the scan
++  //! of all the samples (ScanNearest3) gives them.
++  void MeanOfNearest3(const gp_Pnt& theP, double& theU, double& theV)
++  {
++    if (!FastNearest3(theP, theU, theV))
++    {
++      ScanNearest3(theP, theU, theV);
++    }
++  }
++
++private:
++  //! PointDepart's scan: the three smallest square distances kept in
++  //! Dist3, the largest moved to Dist3[0] before each sample and replaced
++  //! when the sample is nearer.
++  void ScanNearest3(const gp_Pnt& theP, double& theU, double& theV) const
++  {
++    double Dist3[3], u3[3] = {0.0, 0.0, 0.0}, v3[3] = {0.0, 0.0, 0.0};
++    Dist3[0] = Dist3[1] = Dist3[2] = RealLast();
++    for (int k = 0; k < static_cast<int>(myPnts.size()); ++k)
++    {
++      const double t = myPnts[k].SquareDistance(theP);
++      for (const int s : {0, 1, 0})
++      {
++        if (Dist3[s] < Dist3[s + 1])
++        {
++          std::swap(Dist3[s], Dist3[s + 1]);
++          std::swap(u3[s], u3[s + 1]);
++          std::swap(v3[s], v3[s + 1]);
++        }
++      }
++      if (t < Dist3[0])
++      {
++        Dist3[0] = t;
++        u3[0]    = myU[k / myNbV];
++        v3[0]    = myV[k % myNbV];
++      }
++    }
++    theU = (u3[0] + u3[1] + u3[2]) / 3.0;
++    theV = (v3[0] + v3[1] + v3[2]) / 3.0;
++  }
++
++  //! ScanNearest3 by the k-d tree. Before the last sample the scan holds
++  //! the three nearest of the others, sorted from the farthest; the last
++  //! sample then takes the farthest one's place when it is nearer. False
++  //! when the four smallest distances of the others are not all
++  //! different: which samples the scan keeps, and in what order, then
++  //! depends on its order.
++  bool FastNearest3(const gp_Pnt& theP, double& theU, double& theV)
++  {
++    const int aNb = static_cast<int>(myPnts.size()) - 1; // without the last sample
++    if (aNb < 4)
++    {
++      return false;
++    }
++    if (myIndices.empty())
++    {
++      myIndices.resize(static_cast<size_t>(aNb));
++      for (int k = 0; k < aNb; ++k)
++      {
++        myIndices[k] = k;
++      }
++      Build(0, aNb, 0);
++    }
++    for (int n = 0; n < 4; ++n)
++    {
++      myBest[n]  = RealLast();
++      myBestK[n] = -1;
++    }
++    Search(theP, 0, aNb, 0);
++    if (!(myBest[0] < myBest[1] && myBest[1] < myBest[2] && myBest[2] < myBest[3]))
++    {
++      return false;
++    }
++    int aKept[3] = {myBestK[2], myBestK[1], myBestK[0]};
++    if (myPnts[aNb].SquareDistance(theP) < myBest[2])
++    {
++      aKept[0] = aNb;
++    }
++    theU = (myU[aKept[0] / myNbV] + myU[aKept[1] / myNbV] + myU[aKept[2] / myNbV]) / 3.0;
++    theV = (myV[aKept[0] % myNbV] + myV[aKept[1] % myNbV] + myV[aKept[2] % myNbV]) / 3.0;
++    return true;
++  }
++
++  double Coord(const int theK, const int theAxis) const
++  {
++    const gp_Pnt& aP = myPnts[theK];
++    return theAxis == 0 ? aP.X() : (theAxis == 1 ? aP.Y() : aP.Z());
++  }
++
++  //! The k-d tree over myIndices[theBegin, theEnd): split at the middle
++  //! along the axis of the depth; small ranges are leaves.
++  void Build(const int theBegin, const int theEnd, const int theDepth)
++  {
++    if (theEnd - theBegin <= THE_LEAF)
++    {
++      return;
++    }
++    const int aAxis = theDepth % 3;
++    const int aMid  = (theBegin + theEnd) / 2;
++    std::nth_element(myIndices.begin() + theBegin,
++                     myIndices.begin() + aMid,
++                     myIndices.begin() + theEnd,
++                     [this, aAxis](const int theA, const int theB) {
++                       return Coord(theA, aAxis) < Coord(theB, aAxis);
++                     });
++    Build(theBegin, aMid, theDepth + 1);
++    Build(aMid, theEnd, theDepth + 1);
++  }
++
++  //! The four smallest square distances to theP in the range: a far half
++  //! is skipped when the distance to its side of the split alone is larger
++  //! than the fourth smallest found (each square distance is at least the
++  //! square of its difference along the axis, in floating point too).
++  void Search(const gp_Pnt& theP, const int theBegin, const int theEnd, const int theDepth)
++  {
++    if (theEnd - theBegin <= THE_LEAF)
++    {
++      for (int n = theBegin; n < theEnd; ++n)
++      {
++        const int    k = myIndices[n];
++        const double d = myPnts[k].SquareDistance(theP);
++        if (d < myBest[3])
++        {
++          int m = 3;
++          for (; m > 0 && d < myBest[m - 1]; --m)
++          {
++            myBest[m]  = myBest[m - 1];
++            myBestK[m] = myBestK[m - 1];
++          }
++          myBest[m]  = d;
++          myBestK[m] = k;
++        }
++      }
++      return;
++    }
++    const int    aAxis  = theDepth % 3;
++    const int    aMid   = (theBegin + theEnd) / 2;
++    const double aSplit = Coord(myIndices[aMid], aAxis);
++    const double aDiff  = (aAxis == 0 ? theP.X() : (aAxis == 1 ? theP.Y() : theP.Z())) - aSplit;
++    if (aDiff < 0.)
++    {
++      Search(theP, theBegin, aMid, theDepth + 1);
++      if (aDiff * aDiff <= myBest[3])
++      {
++        Search(theP, aMid, theEnd, theDepth + 1);
++      }
++    }
++    else
++    {
++      Search(theP, aMid, theEnd, theDepth + 1);
++      if (aDiff * aDiff <= myBest[3])
++      {
++        Search(theP, theBegin, aMid, theDepth + 1);
++      }
++    }
++  }
++
++  static constexpr int THE_LEAF = 8;
++
++  std::vector<gp_Pnt>          myPnts;
++  int                          myNbV;
++  std::vector<double>          myU;
++  std::vector<double>          myV;
++  std::unordered_map<int, int> myFirstInVoxel;
++  std::vector<int>             myIndices;
++  double                       myBest[4]  = {};
++  int                          myBestK[4] = {};
++};
++} // namespace
++
+ void IntPatch_PrmPrmIntersection::PointDepart(occ::handle<IntSurf_LineOn2S>&        LineOn2S,
+                                               const occ::handle<Adaptor3d_Surface>& S1,
+                                               const int                             SU_1,
+@@ -3725,6 +3954,52 @@ void IntPatch_PrmPrmIntersection::PointDepart(occ::handle<IntSurf_LineOn2S>&
+     }
+   }
+   //
++  // The samples of both surfaces with their voxels and the parameters the
++  // scans below accumulate, indexed once (mitcad#5635).
++  std::vector<gp_Pnt> aPnts1, aPnts2;
++  std::vector<int>    aVoxels1, aVoxels2;
++  std::vector<double> aU1, aV1, aU2, aV2;
++  aPnts1.reserve(static_cast<size_t>(SU1) * SV1);
++  aVoxels1.reserve(static_cast<size_t>(SU1) * SV1);
++  aPnts2.reserve(static_cast<size_t>(SU2) * SV2);
++  aVoxels2.reserve(static_cast<size_t>(SU2) * SV2);
++  for (i = 0; i < SU1; i++)
++  {
++    for (j = 0; j < SV1; j++)
++    {
++      aPnts1.push_back(aIPD.xP1(i, j));
++      aVoxels1.push_back(aIPD.xIP1(i, j));
++    }
++  }
++  for (i = 0; i < SU2; i++)
++  {
++    for (j = 0; j < SV2; j++)
++    {
++      aPnts2.push_back(aIPD.xP2(i, j));
++      aVoxels2.push_back(aIPD.xIP2(i, j));
++    }
++  }
++  for (U = resu0, i = 0; i < SU1; i++, U += du1)
++  {
++    aU1.push_back(U);
++  }
++  for (V = resv0, j = 0; j < SV1; V += dv1, j++)
++  {
++    aV1.push_back(V);
++  }
++  for (U = U0, i = 0; i < SU2; i++, U += du2)
++  {
++    aU2.push_back(U);
++  }
++  for (V = V0, j = 0; j < SV2; V += dv2, j++)
++  {
++    aV2.push_back(V);
++  }
++  PointDepartSamples aSamples1(std::move(aPnts1), SV1, std::move(aU1), std::move(aV1));
++  PointDepartSamples aSamples2(std::move(aPnts2), SV2, std::move(aU2), std::move(aV2));
++  aSamples1.SetVoxels(aVoxels1);
++  aSamples2.SetVoxels(aVoxels2);
++  //
+   for (i = 0; i < SU1 - 1; i += 1)
+   {
+     for (j = 0; j < SV1 - 1; j += 1)
+@@ -3765,7 +4040,7 @@ void IntPatch_PrmPrmIntersection::PointDepart(occ::handle<IntSurf_LineOn2S>&
+   int newind            = 0;
+   int ok                = 0;
+   int indicepointtraite = 0;
+-  int k, nu, nv;
++  int k;
+   //
+   do
+   {
+@@ -3815,33 +4090,22 @@ void IntPatch_PrmPrmIntersection::PointDepart(occ::handle<IntSurf_LineOn2S>&
+       //
+       gp_Pnt P(dx * i + x0, dy * j + y0, dz * k + z0);
+       //
++      // The first sample (row by row) of each surface in the voxel; each
++      // voxel comes up once (M1.And clears it).
+       int nu1 = -1, nu2 = -1;
+       int nv1 = 0, nv2 = 0;
+-      for (nu = 0; nu1 < 0 && nu < SU1; nu++)
++      const int aFirst1 = aSamples1.FirstInVoxel(newind);
++      if (aFirst1 >= 0)
+       {
+-        for (nv = 0; nu1 < 0 && nv < SV1; nv++)
++        nu1                 = aFirst1 / SV1;
++        nv1                 = aFirst1 % SV1;
++        aIPD.xIP1(nu1, nv1) = indicepointtraite;
++        const int aFirst2   = aSamples2.FirstInVoxel(newind);
++        if (aFirst2 >= 0)
+         {
+-          if (aIPD.xIP1(nu, nv) == (int)newind)
+-          {
+-            aIPD.xIP1(nu, nv) = indicepointtraite;
+-            nu1               = nu;
+-            nv1               = nv;
+-          }
+-        }
+-      }
+-      if (nu1 >= 0)
+-      {
+-        for (nu = 0; nu2 < 0 && nu < SU2; nu++)
+-        {
+-          for (nv = 0; nu2 < 0 && nv < SV2; nv++)
+-          {
+-            if (aIPD.xIP2(nu, nv) == (int)newind)
+-            {
+-              aIPD.xIP2(nu, nv) = indicepointtraite;
+-              nu2               = nu;
+-              nv2               = nv;
+-            }
+-          }
++          nu2                 = aFirst2 / SV2;
++          nv2                 = aFirst2 % SV2;
++          aIPD.xIP2(nu2, nv2) = indicepointtraite;
+         }
+       }
+       if (nu1 >= 0 && nu2 >= 0)
+@@ -3859,126 +4123,9 @@ void IntPatch_PrmPrmIntersection::PointDepart(occ::handle<IntSurf_LineOn2S>&
+         //-- aucun point du triangle n a ete trouve assez proche
+         //-- on recherche les 3 points les plus proches de P
+         //-- dans chacun des tableaux
+-        double Dist3[3], u3[3] = {0.0, 0.0, 0.0}, v3[3] = {0.0, 0.0, 0.0};
+-        Dist3[0] = Dist3[1] = Dist3[2] = RealLast();
+-        for (U = resu0, i = 0; i < SU1; i++, U += du1)
+-        {
+-          for (V = resv0, j = 0; j < SV1; V += dv1, j++)
+-          {
+-            //-- On place les 3 meilleures valeurs dans Dist1,Dist2,Dist3
+-            double t = aIPD.xP1(i, j).SquareDistance(P);
+-            //-- On remplace la plus grande valeur ds Dist[.] par la val courante
+-            if (Dist3[0] < Dist3[1])
+-            {
+-              double z;
+-              z        = Dist3[0];
+-              Dist3[0] = Dist3[1];
+-              Dist3[1] = z;
+-              z        = u3[0];
+-              u3[0]    = u3[1];
+-              u3[1]    = z;
+-              z        = v3[0];
+-              v3[0]    = v3[1];
+-              v3[1]    = z;
+-            }
+-            if (Dist3[1] < Dist3[2])
+-            {
+-              double z;
+-              z        = Dist3[1];
+-              Dist3[1] = Dist3[2];
+-              Dist3[2] = z;
+-              z        = u3[1];
+-              u3[1]    = u3[2];
+-              u3[2]    = z;
+-              z        = v3[1];
+-              v3[1]    = v3[2];
+-              v3[2]    = z;
+-            }
+-            if (Dist3[0] < Dist3[1])
+-            {
+-              double z;
+-              z        = Dist3[0];
+-              Dist3[0] = Dist3[1];
+-              Dist3[1] = z;
+-              z        = u3[0];
+-              u3[0]    = u3[1];
+-              u3[1]    = z;
+-              z        = v3[0];
+-              v3[0]    = v3[1];
+-              v3[1]    = z;
+-            }
+-            //-- la plus grande valeur est dans Dist3[0]
+-            if (t < Dist3[0])
+-            {
+-              Dist3[0] = t;
+-              u3[0]    = U;
+-              v3[0]    = V;
+-            }
+-          }
+-        }
+-        //
+-        double U1_3 = (u3[0] + u3[1] + u3[2]) / 3.0;
+-        double V1_3 = (v3[0] + v3[1] + v3[2]) / 3.0;
+-
+-        Dist3[0] = Dist3[1] = Dist3[2] = RealLast();
+-        for (U = U0, i = 0; i < SU2; i++, U += du2)
+-        {
+-          for (V = V0, j = 0; j < SV2; V += dv2, j++)
+-          {
+-            //-- On place les 3 meilleures valeurs dans Dist1,Dist2,Dist3
+-            double t = aIPD.xP2(i, j).SquareDistance(P);
+-            //-- On remplace la plus grande valeur ds Dist3[.] par la val courante
+-            if (Dist3[0] < Dist3[1])
+-            {
+-              double z;
+-              z        = Dist3[0];
+-              Dist3[0] = Dist3[1];
+-              Dist3[1] = z;
+-              z        = u3[0];
+-              u3[0]    = u3[1];
+-              u3[1]    = z;
+-              z        = v3[0];
+-              v3[0]    = v3[1];
+-              v3[1]    = z;
+-            }
+-            if (Dist3[1] < Dist3[2])
+-            {
+-              double z;
+-              z        = Dist3[1];
+-              Dist3[1] = Dist3[2];
+-              Dist3[2] = z;
+-              z        = u3[1];
+-              u3[1]    = u3[2];
+-              u3[2]    = z;
+-              z        = v3[1];
+-              v3[1]    = v3[2];
+-              v3[2]    = z;
+-            }
+-            if (Dist3[0] < Dist3[1])
+-            {
+-              double z;
+-              z        = Dist3[0];
+-              Dist3[0] = Dist3[1];
+-              Dist3[1] = z;
+-              z        = u3[0];
+-              u3[0]    = u3[1];
+-              u3[1]    = z;
+-              z        = v3[0];
+-              v3[0]    = v3[1];
+-              v3[1]    = z;
+-            }
+-            //-- la plus grande valeur est dans Dist3[0]
+-            if (t < Dist3[0])
+-            {
+-              Dist3[0] = t;
+-              u3[0]    = U;
+-              v3[0]    = V;
+-            }
+-          }
+-        }
+-        //
+-        double U2_3 = (u3[0] + u3[1] + u3[2]) / 3.0;
+-        double V2_3 = (v3[0] + v3[1] + v3[2]) / 3.0;
++        double U1_3 = 0., V1_3 = 0., U2_3 = 0., V2_3 = 0.;
++        aSamples1.MeanOfNearest3(P, U1_3, V1_3);
++        aSamples2.MeanOfNearest3(P, U2_3, V2_3);
+         //
+         IntSurf_PntOn2S POn2S;
+         POn2S.SetValue(P, U1_3, V1_3, U2_3, V2_3);
+diff --git a/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtPS.cxx b/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtPS.cxx
+index fcea42c8..42b43abe 100644
+--- a/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtPS.cxx
++++ b/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtPS.cxx
+@@ -426,3 +426,46 @@ void Extrema_ExtPS::SetAlgo(const Extrema_ExtAlgo A)
+ {
+   myExtPS.SetAlgo(A);
+ }
++
++//=======================================================================
++// mitcad#5635: whether Perform projects onto the surface by the general
++// algorithm, whose sample grid can be shared.
++//=======================================================================
++static bool UsesGeneralAlgorithm(const Adaptor3d_Surface* theS)
++{
++  if (theS == nullptr)
++  {
++    return false;
++  }
++  switch (theS->GetType())
++  {
++    case GeomAbs_Cylinder:
++    case GeomAbs_Plane:
++    case GeomAbs_Cone:
++    case GeomAbs_Sphere:
++    case GeomAbs_Torus:
++    case GeomAbs_SurfaceOfExtrusion:
++    case GeomAbs_SurfaceOfRevolution:
++      return false;
++    default:
++      return true;
++  }
++}
++
++//=================================================================================================
++
++occ::handle<Extrema_GenExtPSGrid> Extrema_ExtPS::SampleGrid()
++{
++  if (!UsesGeneralAlgorithm(myS))
++  {
++    return occ::handle<Extrema_GenExtPSGrid>();
++  }
++  return myExtPS.SampleGrid();
++}
++
++//=================================================================================================
++
++bool Extrema_ExtPS::SetSampleGrid(const occ::handle<Extrema_GenExtPSGrid>& theGrid)
++{
++  return UsesGeneralAlgorithm(myS) && myExtPS.SetSampleGrid(theGrid);
++}
+diff --git a/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtPS.hxx b/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtPS.hxx
+index 4509fb7a..290390cf 100644
+--- a/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtPS.hxx
++++ b/src/ModelingData/TKGeomBase/Extrema/Extrema_ExtPS.hxx
+@@ -127,6 +127,17 @@ public:
+ 
+   Standard_EXPORT void SetAlgo(const Extrema_ExtAlgo A);
+ 
++  //! The sample grid of the general algorithm (Extrema_GenExtPS::SampleGrid)
++  //! that projects onto this surface: null for the surfaces projected
++  //! otherwise (planes, quadrics, surfaces of extrusion and of revolution)
++  //! (mitcad#5635).
++  Standard_EXPORT occ::handle<Extrema_GenExtPSGrid> SampleGrid();
++
++  //! Takes theGrid, the sample grid of another Extrema_ExtPS initialized with
++  //! the same surface and range (Extrema_GenExtPS::SetSampleGrid); false when
++  //! it is not taken (mitcad#5635).
++  Standard_EXPORT bool SetSampleGrid(const occ::handle<Extrema_GenExtPSGrid>& theGrid);
++
+ private:
+   Standard_EXPORT void TreatSolution(const Extrema_POnSurf& PS, const double Val);
+ 
+diff --git a/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.cxx b/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.cxx
+index 7cc7eb70..156d3156 100644
+--- a/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.cxx
++++ b/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.cxx
+@@ -313,6 +313,7 @@ void Extrema_GenExtPS::Initialize(const Adaptor3d_Surface& S,
+ 
+   myF.Initialize(S);
+ 
++  myGrid.Nullify();
+   mySphereUBTree.Nullify();
+   myUParams.Nullify();
+   myVParams.Nullify();
+@@ -543,233 +544,446 @@ const Extrema_POnSurfParams& Extrema_GenExtPS::ComputeEdgeParameters(
+   }
+ }
+ 
+-void Extrema_GenExtPS::BuildGrid(const gp_Pnt& thePoint)
++void Extrema_GenExtPS::BuildGrid()
+ {
+   // if grid was already built skip its creation
+-  if (!myInit)
++  if (myInit)
+   {
+-    // build parametric grid in case of a complex surface geometry (BSpline and Bezier surfaces)
+-    GetGridPoints(*myS);
++    return;
++  }
++  const int aNbUInit = myusample;
++  const int aNbVInit = myvsample;
++
++  // build parametric grid in case of a complex surface geometry (BSpline and Bezier surfaces)
++  GetGridPoints(*myS);
+ 
+-    // build grid in other cases
+-    if (myUParams.IsNull())
++  // build grid in other cases
++  if (myUParams.IsNull())
++  {
++    double PasU = myusup - myumin;
++    double U0   = PasU / myusample / 100.;
++    PasU        = (PasU - U0) / (myusample - 1);
++    U0          = U0 / 2. + myumin;
++    myUParams   = new NCollection_HArray1<double>(1, myusample);
++    double U    = U0;
++    for (int NoU = 1; NoU <= myusample; NoU++, U += PasU)
+     {
+-      double PasU = myusup - myumin;
+-      double U0   = PasU / myusample / 100.;
+-      PasU        = (PasU - U0) / (myusample - 1);
+-      U0          = U0 / 2. + myumin;
+-      myUParams   = new NCollection_HArray1<double>(1, myusample);
+-      double U    = U0;
+-      for (int NoU = 1; NoU <= myusample; NoU++, U += PasU)
+-      {
+-        myUParams->SetValue(NoU, U);
+-      }
++      myUParams->SetValue(NoU, U);
+     }
++  }
+ 
+-    if (myVParams.IsNull())
++  if (myVParams.IsNull())
++  {
++    double PasV = myvsup - myvmin;
++    double V0   = PasV / myvsample / 100.;
++    PasV        = (PasV - V0) / (myvsample - 1);
++    V0          = V0 / 2. + myvmin;
++
++    myVParams = new NCollection_HArray1<double>(1, myvsample);
++    double V  = V0;
++    for (int NoV = 1; NoV <= myvsample; NoV++, V += PasV)
+     {
+-      double PasV = myvsup - myvmin;
+-      double V0   = PasV / myvsample / 100.;
+-      PasV        = (PasV - V0) / (myvsample - 1);
+-      V0          = V0 / 2. + myvmin;
+-
+-      myVParams = new NCollection_HArray1<double>(1, myvsample);
+-      double V  = V0;
+-      for (int NoV = 1; NoV <= myvsample; NoV++, V += PasV)
+-      {
+-        myVParams->SetValue(NoV, V);
+-      }
++      myVParams->SetValue(NoV, V);
+     }
++  }
+ 
+-    // If flag was changed and extrema not reinitialized Extrema would fail
+-    myPoints.Resize(0, myusample + 1, 0, myvsample + 1, false);
++  myGrid.Nullify();
++  GeomGridEval_Surface aGridEval(*myS);
+ 
+-    GeomGridEval_Surface aGridEval(*myS);
++  NCollection_Array2<gp_Pnt> aGridPoints =
++    aGridEval.EvaluateGrid(myUParams->Array1(), myVParams->Array1());
+ 
+-    NCollection_Array2<gp_Pnt> aGridPoints =
+-      aGridEval.EvaluateGrid(myUParams->Array1(), myVParams->Array1());
++  if (aGridPoints.IsEmpty())
++  {
++    return;
++  }
+ 
+-    if (aGridPoints.IsEmpty())
+-    {
+-      return;
+-    }
++  // The grid alone is kept: the distances of a projection are computed
++  // row by row (PerformMinOnGrid, PerformMaxOnGrid), so that a projector
++  // keeps no grid-sized arrays of its own and the grid can be shared
++  // (mitcad#5635).
++  occ::handle<Extrema_GenExtPSGrid> aGrid = new Extrema_GenExtPSGrid();
++  aGrid->UMin    = myumin;
++  aGrid->USup    = myusup;
++  aGrid->VMin    = myvmin;
++  aGrid->VSup    = myvsup;
++  aGrid->NbUInit = aNbUInit;
++  aGrid->NbVInit = aNbVInit;
++  aGrid->UParams = myUParams;
++  aGrid->VParams = myVParams;
++  aGrid->Points.Move(std::move(aGridPoints));
++  myGrid = aGrid;
++
++  myInit = true;
++}
+ 
+-    for (int NoU = 1; NoU <= myusample; NoU++)
+-    {
+-      for (int NoV = 1; NoV <= myvsample; NoV++)
+-      {
+-        const gp_Pnt&         aP1 = aGridPoints.Value(NoU, NoV);
+-        Extrema_POnSurfParams aParam(myUParams->Value(NoU), myVParams->Value(NoV), aP1);
+-        aParam.SetElementType(Extrema_Node);
+-        aParam.SetIndices(NoU, NoV);
+-        myPoints.SetValue(NoU, NoV, aParam);
+-      }
+-    }
++//=================================================================================================
+ 
+-    myFacePntParams.Resize(0, myusample, 0, myvsample, false);
+-    myUEdgePntParams.Resize(1, myusample - 1, 1, myvsample, false);
+-    myVEdgePntParams.Resize(1, myusample, 1, myvsample - 1, false);
++Extrema_POnSurfParams Extrema_GenExtPS::GridNode(const int     theU,
++                                                 const int     theV,
++                                                 const gp_Pnt& thePoint) const
++{
++  const gp_Pnt&         aP1 = myGrid->Points.Value(theU, theV);
++  Extrema_POnSurfParams aParam(myGrid->UParams->Value(theU), myGrid->VParams->Value(theV), aP1);
++  aParam.SetElementType(Extrema_Node);
++  aParam.SetIndices(theU, theV);
++  aParam.SetSqrDistance(thePoint.SquareDistance(aParam.Value()));
++  return aParam;
++}
+ 
+-    // Fill boundary with negative square distance.
+-    // It is used for computation of Maximum.
+-    for (int NoV = 0; NoV <= myvsample + 1; NoV++)
+-    {
+-      myPoints.ChangeValue(0, NoV).SetSqrDistance(-1.);
+-      myPoints.ChangeValue(myusample + 1, NoV).SetSqrDistance(-1.);
+-    }
++//=======================================================================
++// function : PerformMinOnGrid
++// purpose  : The distances to the grid's nodes, edges and cells, and the
++//            minima among them, from which the extrema are searched.
++//            Cell (i, j) lies between nodes (i, j) and (i + 1, j + 1),
++//            UEdge(i, j) between nodes (i, j) and (i + 1, j), VEdge(i, j)
++//            between nodes (i, j) and (i, j + 1). Whether a cell holds a
++//            minimum depends on its own row and the row before, so the rows
++//            are computed and searched one after another, in the order of
++//            the cells (the same searches in the same order as when the
++//            whole grid's distances were computed first), and only two rows
++//            are kept (mitcad#5635).
++//=======================================================================
++
++void Extrema_GenExtPS::PerformMinOnGrid(const gp_Pnt& thePoint)
++{
++  // This is the tolerance of difference of squared values.
++  // No need to set it too small.
++  const double aDiffTol = mytolu + mytolv;
++  // A cell beyond the grid: an element of no type of its own, never a minimum.
++  const Extrema_POnSurfParams anOutside;
+ 
+-    for (int NoU = 1; NoU <= myusample; NoU++)
+-    {
+-      myPoints.ChangeValue(NoU, 0).SetSqrDistance(-1.);
+-      myPoints.ChangeValue(NoU, myvsample + 1).SetSqrDistance(-1.);
+-    }
++  for (int k = 0; k < 2; ++k)
++  {
++    myNodeRows[k].Resize(1, myvsample, false);
++    myVEdgeRows[k].Resize(1, myvsample - 1, false);
++    myFaceRows[k].Resize(0, myvsample, false);
++  }
++  myUEdgeRow.Resize(1, myvsample, false);
+ 
+-    myInit = true;
++  // The rows of node i and i + 1, of their V edges, of the cells of i - 1
++  // and of i.
++  int iNodeA = 0;
++  int iFacePrev = 0;
++  for (int NoV = 1; NoV <= myvsample; NoV++)
++  {
++    myNodeRows[iNodeA].SetValue(NoV, GridNode(1, NoV, thePoint));
++  }
++  for (int NoV = 1; NoV < myvsample; NoV++)
++  {
++    myVEdgeRows[iNodeA].SetValue(NoV,
++                                 ComputeEdgeParameters(false,
++                                                       myNodeRows[iNodeA].Value(NoV),
++                                                       myNodeRows[iNodeA].Value(NoV + 1),
++                                                       thePoint,
++                                                       aDiffTol));
++  }
++  for (int NoV = 0; NoV <= myvsample; NoV++)
++  {
++    myFaceRows[iFacePrev].SetValue(NoV, anOutside);
+   }
+ 
+-  // Compute distances to mesh.
+-  // Step 1. Compute distances to nodes.
+-  for (int NoU = 1; NoU <= myusample; NoU++)
++  double aSqrDist01;
++  double aDiffDist;
++  bool   isOut;
++
++  for (int NoU = 1; NoU < myusample; NoU++)
+   {
++    const int iNodeB = 1 - iNodeA;
++    const int iFace  = 1 - iFacePrev;
++    const NCollection_Array1<Extrema_POnSurfParams>& aNodesA = myNodeRows[iNodeA];
++    NCollection_Array1<Extrema_POnSurfParams>&       aNodesB = myNodeRows[iNodeB];
++    const NCollection_Array1<Extrema_POnSurfParams>& aVEdgesA = myVEdgeRows[iNodeA];
++    NCollection_Array1<Extrema_POnSurfParams>&       aVEdgesB = myVEdgeRows[iNodeB];
++    const NCollection_Array1<Extrema_POnSurfParams>& aFacesPrev = myFaceRows[iFacePrev];
++    NCollection_Array1<Extrema_POnSurfParams>&       aFaces     = myFaceRows[iFace];
++
++    // Step 1. Compute distances to nodes (the next row).
+     for (int NoV = 1; NoV <= myvsample; NoV++)
+     {
+-      Extrema_POnSurfParams& aParam = myPoints.ChangeValue(NoU, NoV);
+-
+-      aParam.SetSqrDistance(thePoint.SquareDistance(aParam.Value()));
++      aNodesB.SetValue(NoV, GridNode(NoU + 1, NoV, thePoint));
+     }
+-  }
+ 
+-  // For search of minimum compute distances to mesh.
+-  if (myFlag == Extrema_ExtFlag_MIN || myFlag == Extrema_ExtFlag_MINMAX)
+-  {
+-    // This is the tolerance of difference of squared values.
+-    // No need to set it too small.
+-    const double aDiffTol = mytolu + mytolv;
+-
+-    // Step 2. Compute distances to edges.
+-    // Assume UEdge(i, j) = { Point(i, j); Point(i + 1, j    ) }
+-    // Assume VEdge(i, j) = { Point(i, j); Point(i,     j + 1) }
+-    for (int NoU = 1; NoU <= myusample; NoU++)
++    // Step 2. Compute distances to edges: the U edges between the two rows,
++    // the V edges along the next row.
++    for (int NoV = 1; NoV <= myvsample; NoV++)
+     {
+-      for (int NoV = 1; NoV <= myvsample; NoV++)
++      myUEdgeRow.SetValue(
++        NoV,
++        ComputeEdgeParameters(true, aNodesA.Value(NoV), aNodesB.Value(NoV), thePoint, aDiffTol));
++      if (NoV < myvsample)
+       {
+-        const Extrema_POnSurfParams& aParam0 = myPoints.Value(NoU, NoV);
+-
+-        if (NoU < myusample)
+-        {
+-          // Compute parameters to UEdge.
+-          const Extrema_POnSurfParams& aParam1 = myPoints.Value(NoU + 1, NoV);
+-          const Extrema_POnSurfParams& anEdgeParam =
+-            ComputeEdgeParameters(true, aParam0, aParam1, thePoint, aDiffTol);
+-
+-          myUEdgePntParams.SetValue(NoU, NoV, anEdgeParam);
+-        }
+-
+-        if (NoV < myvsample)
+-        {
+-          // Compute parameters to VEdge.
+-          const Extrema_POnSurfParams& aParam1 = myPoints.Value(NoU, NoV + 1);
+-          const Extrema_POnSurfParams& anEdgeParam =
+-            ComputeEdgeParameters(false, aParam0, aParam1, thePoint, aDiffTol);
+-
+-          myVEdgePntParams.SetValue(NoU, NoV, anEdgeParam);
+-        }
++        aVEdgesB.SetValue(NoV,
++                          ComputeEdgeParameters(false,
++                                                aNodesB.Value(NoV),
++                                                aNodesB.Value(NoV + 1),
++                                                thePoint,
++                                                aDiffTol));
+       }
+     }
+ 
+     // Step 3. Compute distances to faces.
+-    // Assume myFacePntParams(i, j) =
++    // Assume Face(i, j) =
+     // { Point(i, j); Point(i + 1, j); Point(i + 1, j + 1); Point(i, j + 1) }
+     //   Or
+     // { UEdge(i, j); VEdge(i + 1, j); UEdge(i, j + 1); VEdge(i, j) }
+-    double aSqrDist01;
+-    double aDiffDist;
+-    bool   isOut;
+-
+-    for (int NoU = 1; NoU < myusample; NoU++)
++    aFaces.SetValue(0, anOutside);
++    aFaces.SetValue(myvsample, anOutside);
++    for (int NoV = 1; NoV < myvsample; NoV++)
+     {
+-      for (int NoV = 1; NoV < myvsample; NoV++)
+-      {
+-        const Extrema_POnSurfParams& aUE0 = myUEdgePntParams.Value(NoU, NoV);
+-        const Extrema_POnSurfParams& aUE1 = myUEdgePntParams.Value(NoU, NoV + 1);
+-        const Extrema_POnSurfParams& aVE0 = myVEdgePntParams.Value(NoU, NoV);
+-        const Extrema_POnSurfParams& aVE1 = myVEdgePntParams.Value(NoU + 1, NoV);
++      const Extrema_POnSurfParams& aUE0 = myUEdgeRow.Value(NoV);
++      const Extrema_POnSurfParams& aUE1 = myUEdgeRow.Value(NoV + 1);
++      const Extrema_POnSurfParams& aVE0 = aVEdgesA.Value(NoV);
++      const Extrema_POnSurfParams& aVE1 = aVEdgesB.Value(NoV);
++
++      aSqrDist01 = aUE0.Value().SquareDistance(aUE1.Value());
++      aDiffDist  = std::abs(aUE0.GetSqrDistance() - aUE1.GetSqrDistance());
++      isOut      = false;
+ 
+-        aSqrDist01 = aUE0.Value().SquareDistance(aUE1.Value());
+-        aDiffDist  = std::abs(aUE0.GetSqrDistance() - aUE1.GetSqrDistance());
+-        isOut      = false;
++      if (aDiffDist >= aSqrDist01 - aDiffTol)
++      {
++        // The projection is outside the face.
++        isOut = true;
++      }
++      else
++      {
++        aSqrDist01 = aVE0.Value().SquareDistance(aVE1.Value());
++        aDiffDist  = std::abs(aVE0.GetSqrDistance() - aVE1.GetSqrDistance());
+ 
+         if (aDiffDist >= aSqrDist01 - aDiffTol)
+         {
+           // The projection is outside the face.
+           isOut = true;
+         }
+-        else
+-        {
+-          aSqrDist01 = aVE0.Value().SquareDistance(aVE1.Value());
+-          aDiffDist  = std::abs(aVE0.GetSqrDistance() - aVE1.GetSqrDistance());
++      }
+ 
+-          if (aDiffDist >= aSqrDist01 - aDiffTol)
+-          {
+-            // The projection is outside the face.
+-            isOut = true;
+-          }
+-        }
++      if (isOut)
++      {
++        // Get the closest point on an edge.
++        const Extrema_POnSurfParams& aUEMin =
++          aUE0.GetSqrDistance() < aUE1.GetSqrDistance() ? aUE0 : aUE1;
++        const Extrema_POnSurfParams& aVEMin =
++          aVE0.GetSqrDistance() < aVE1.GetSqrDistance() ? aVE0 : aVE1;
++        const Extrema_POnSurfParams& aEMin =
++          aUEMin.GetSqrDistance() < aVEMin.GetSqrDistance() ? aUEMin : aVEMin;
++
++        aFaces.SetValue(NoV, aEMin);
++      }
++      else
++      {
++        // Find closest point inside the face.
++        double aU[2];
++        double aV[2];
++        double aUPar;
++        double aVPar;
++
++        // Compute U parameter.
++        aUE0.Parameter(aU[0], aV[0]);
++        aUE1.Parameter(aU[1], aV[1]);
++        aUPar = 0.5 * (aU[0] + aU[1]);
++        // Compute V parameter.
++        aVE0.Parameter(aU[0], aV[0]);
++        aVE1.Parameter(aU[1], aV[1]);
++        aVPar = 0.5 * (aV[0] + aV[1]);
++
++        Extrema_POnSurfParams aParam(aUPar, aVPar, myS->Value(aUPar, aVPar));
++
++        aParam.SetElementType(Extrema_Face);
++        aParam.SetSqrDistance(thePoint.SquareDistance(aParam.Value()));
++        aParam.SetIndices(NoU, NoV);
++        aFaces.SetValue(NoV, aParam);
++      }
++    }
++
++    // The minima among the cells of this row.
++    Extrema_ElementType anElemType;
++    int                 iU;
++    int                 iV;
++    int                 iU2;
++    int                 iV2;
++    bool                isMin;
++    int                 i;
++
++    for (int NoV = 1; NoV < myvsample; NoV++)
++    {
++      const Extrema_POnSurfParams& aParam = aFaces.Value(NoV);
++
++      isMin      = false;
++      anElemType = aParam.GetElementType();
++
++      if (anElemType == Extrema_Face)
++      {
++        isMin = true;
++      }
++      else
++      {
++        // Check if it is a boundary edge or corner vertex.
++        aParam.GetIndices(iU, iV);
+ 
+-        if (isOut)
++        if (anElemType == Extrema_UIsoEdge)
+         {
+-          // Get the closest point on an edge.
+-          const Extrema_POnSurfParams& aUEMin =
+-            aUE0.GetSqrDistance() < aUE1.GetSqrDistance() ? aUE0 : aUE1;
+-          const Extrema_POnSurfParams& aVEMin =
+-            aVE0.GetSqrDistance() < aVE1.GetSqrDistance() ? aVE0 : aVE1;
+-          const Extrema_POnSurfParams& aEMin =
+-            aUEMin.GetSqrDistance() < aVEMin.GetSqrDistance() ? aUEMin : aVEMin;
+-
+-          myFacePntParams.SetValue(NoU, NoV, aEMin);
++          isMin = (iV == 1 || iV == myvsample);
+         }
+-        else
++        else if (anElemType == Extrema_VIsoEdge)
+         {
+-          // Find closest point inside the face.
+-          double aU[2];
+-          double aV[2];
+-          double aUPar;
+-          double aVPar;
+-
+-          // Compute U parameter.
+-          aUE0.Parameter(aU[0], aV[0]);
+-          aUE1.Parameter(aU[1], aV[1]);
+-          aUPar = 0.5 * (aU[0] + aU[1]);
+-          // Compute V parameter.
+-          aVE0.Parameter(aU[0], aV[0]);
+-          aVE1.Parameter(aU[1], aV[1]);
+-          aVPar = 0.5 * (aV[0] + aV[1]);
+-
+-          Extrema_POnSurfParams aParam(aUPar, aVPar, myS->Value(aUPar, aVPar));
+-
+-          aParam.SetElementType(Extrema_Face);
+-          aParam.SetSqrDistance(thePoint.SquareDistance(aParam.Value()));
+-          aParam.SetIndices(NoU, NoV);
+-          myFacePntParams.SetValue(NoU, NoV, aParam);
++          isMin = (iU == 1 || iU == myusample);
+         }
++        else if (anElemType == Extrema_Node)
++        {
++          isMin = (iU == 1 || iU == myusample) && (iV == 1 || iV == myvsample);
++        }
++
++        if (!isMin)
++        {
++          // This is a middle element.
++          if (anElemType == Extrema_UIsoEdge
++              || (anElemType == Extrema_Node && (iU == 1 || iU == myusample)))
++          {
++            // Check the down face.
++            const Extrema_POnSurfParams& aDownParam = aFaces.Value(NoV - 1);
++
++            if (aDownParam.GetElementType() == anElemType)
++            {
++              aDownParam.GetIndices(iU2, iV2);
++              isMin = (iU == iU2 && iV == iV2);
++            }
++          }
++          else if (anElemType == Extrema_VIsoEdge
++                   || (anElemType == Extrema_Node && (iV == 1 || iV == myvsample)))
++          {
++            // Check the right face.
++            const Extrema_POnSurfParams& aRightParam = aFacesPrev.Value(NoV);
++
++            if (aRightParam.GetElementType() == anElemType)
++            {
++              aRightParam.GetIndices(iU2, iV2);
++              isMin = (iU == iU2 && iV == iV2);
++            }
++          }
++          else if (iU == NoU && iV == NoV)
++          {
++            // Check the lower-left node. For this purpose it is necessary
++            // to check lower-left, lower and left faces.
++            isMin = true;
++
++            const Extrema_POnSurfParams* anOtherParam[3] = {
++              &aFaces.Value(NoV - 1),     // Down
++              &aFacesPrev.Value(NoV - 1), // Lower-left
++              &aFacesPrev.Value(NoV)};    // Left
++
++            for (i = 0; i < 3 && isMin; i++)
++            {
++              if (anOtherParam[i]->GetElementType() == Extrema_Node)
++              {
++                anOtherParam[i]->GetIndices(iU2, iV2);
++                isMin = (iU == iU2 && iV == iV2);
++              }
++              else
++              {
++                isMin = false;
++              }
++            }
++          }
++        }
++      }
++
++      if (isMin)
++      {
++        FindSolution(thePoint, aParam);
+       }
+     }
+ 
+-    // Fill boundary with RealLast square distance.
+-    for (int NoV = 0; NoV <= myvsample; NoV++)
++    iNodeA    = iNodeB;
++    iFacePrev = iFace;
++  }
++}
++
++//=======================================================================
++// function : PerformMaxOnGrid
++// purpose  : The nodes of the grid farther than their eight neighbours
++//            (beyond the grid: -1), from which the maxima are searched,
++//            row by row with three rows of distances kept (mitcad#5635).
++//=======================================================================
++
++void Extrema_GenExtPS::PerformMaxOnGrid(const gp_Pnt& thePoint)
++{
++  for (int k = 0; k < 3; ++k)
++  {
++    myDistRows[k].Resize(0, myvsample + 1, false);
++  }
++  // Rows i - 1, i and i + 1 of the distances, by i modulo 3.
++  const auto fillRow = [&](const int theU) {
++    NCollection_Array1<double>& aRow = myDistRows[theU % 3];
++    aRow.Init(-1.);
++    if (theU >= 1 && theU <= myusample)
+     {
+-      myFacePntParams.ChangeValue(0, NoV).SetSqrDistance(RealLast());
+-      myFacePntParams.ChangeValue(myusample, NoV).SetSqrDistance(RealLast());
++      for (int NoV = 1; NoV <= myvsample; NoV++)
++      {
++        aRow.SetValue(NoV, thePoint.SquareDistance(myGrid->Points.Value(theU, NoV)));
++      }
+     }
+-
+-    for (int NoU = 1; NoU < myusample; NoU++)
++  };
++  fillRow(0);
++  fillRow(1);
++  double Dist;
++  for (int NoU = 1; NoU <= myusample; NoU++)
++  {
++    fillRow(NoU + 1);
++    const NCollection_Array1<double>& aRow0 = myDistRows[(NoU - 1) % 3];
++    const NCollection_Array1<double>& aRow1 = myDistRows[NoU % 3];
++    const NCollection_Array1<double>& aRow2 = myDistRows[(NoU + 1) % 3];
++    for (int NoV = 1; NoV <= myvsample; NoV++)
+     {
+-      myFacePntParams.ChangeValue(NoU, 0).SetSqrDistance(RealLast());
+-      myFacePntParams.ChangeValue(NoU, myvsample).SetSqrDistance(RealLast());
++      Dist = aRow1.Value(NoV);
++
++      if ((aRow0.Value(NoV - 1) <= Dist) && (aRow0.Value(NoV) <= Dist)
++          && (aRow0.Value(NoV + 1) <= Dist) && (aRow1.Value(NoV - 1) <= Dist)
++          && (aRow1.Value(NoV + 1) <= Dist) && (aRow2.Value(NoV - 1) <= Dist)
++          && (aRow2.Value(NoV) <= Dist) && (aRow2.Value(NoV + 1) <= Dist))
++      {
++        // Find maximum.
++        FindSolution(thePoint, GridNode(NoU, NoV, thePoint));
++      }
+     }
+   }
+ }
+ 
++//=================================================================================================
++
++occ::handle<Extrema_GenExtPSGrid> Extrema_GenExtPS::SampleGrid()
++{
++  if (myAlgo != Extrema_ExtAlgo_Grad || myS == nullptr)
++  {
++    return occ::handle<Extrema_GenExtPSGrid>();
++  }
++  BuildGrid();
++  return myGrid;
++}
++
++//=================================================================================================
++
++bool Extrema_GenExtPS::SetSampleGrid(const occ::handle<Extrema_GenExtPSGrid>& theGrid)
++{
++  if (theGrid.IsNull() || myInit || myAlgo != Extrema_ExtAlgo_Grad || myS == nullptr)
++  {
++    return false;
++  }
++  if (theGrid->UMin != myumin || theGrid->USup != myusup || theGrid->VMin != myvmin
++      || theGrid->VSup != myvsup || theGrid->NbUInit != myusample
++      || theGrid->NbVInit != myvsample)
++  {
++    return false;
++  }
++  myGrid    = theGrid;
++  myUParams = theGrid->UParams;
++  myVParams = theGrid->VParams;
++  myusample = myUParams->Length();
++  myvsample = myVParams->Length();
++  myInit    = true;
++  return true;
++}
++
++//=================================================================================================
+ static double LengthOfIso(const Adaptor3d_Surface& theS,
+                           const GeomAbs_IsoType    theIso,
+                           const double             thePar1,
+@@ -998,142 +1212,18 @@ void Extrema_GenExtPS::Perform(const gp_Pnt& P)
+ 
+   if (myAlgo == Extrema_ExtAlgo_Grad)
+   {
+-    BuildGrid(P);
+-    int NoU, NoV;
+-
++    BuildGrid();
++    if (myGrid.IsNull())
++    {
++      return;
++    }
+     if (myFlag == Extrema_ExtFlag_MIN || myFlag == Extrema_ExtFlag_MINMAX)
+     {
+-      Extrema_ElementType anElemType;
+-      int                 iU;
+-      int                 iV;
+-      int                 iU2;
+-      int                 iV2;
+-      bool                isMin;
+-      int                 i;
+-
+-      for (NoU = 1; NoU < myusample; NoU++)
+-      {
+-        for (NoV = 1; NoV < myvsample; NoV++)
+-        {
+-          const Extrema_POnSurfParams& aParam = myFacePntParams.Value(NoU, NoV);
+-
+-          isMin      = false;
+-          anElemType = aParam.GetElementType();
+-
+-          if (anElemType == Extrema_Face)
+-          {
+-            isMin = true;
+-          }
+-          else
+-          {
+-            // Check if it is a boundary edge or corner vertex.
+-            aParam.GetIndices(iU, iV);
+-
+-            if (anElemType == Extrema_UIsoEdge)
+-            {
+-              isMin = (iV == 1 || iV == myvsample);
+-            }
+-            else if (anElemType == Extrema_VIsoEdge)
+-            {
+-              isMin = (iU == 1 || iU == myusample);
+-            }
+-            else if (anElemType == Extrema_Node)
+-            {
+-              isMin = (iU == 1 || iU == myusample) && (iV == 1 || iV == myvsample);
+-            }
+-
+-            if (!isMin)
+-            {
+-              // This is a middle element.
+-              if (anElemType == Extrema_UIsoEdge
+-                  || (anElemType == Extrema_Node && (iU == 1 || iU == myusample)))
+-              {
+-                // Check the down face.
+-                const Extrema_POnSurfParams& aDownParam = myFacePntParams.Value(NoU, NoV - 1);
+-
+-                if (aDownParam.GetElementType() == anElemType)
+-                {
+-                  aDownParam.GetIndices(iU2, iV2);
+-                  isMin = (iU == iU2 && iV == iV2);
+-                }
+-              }
+-              else if (anElemType == Extrema_VIsoEdge
+-                       || (anElemType == Extrema_Node && (iV == 1 || iV == myvsample)))
+-              {
+-                // Check the right face.
+-                const Extrema_POnSurfParams& aRightParam = myFacePntParams.Value(NoU - 1, NoV);
+-
+-                if (aRightParam.GetElementType() == anElemType)
+-                {
+-                  aRightParam.GetIndices(iU2, iV2);
+-                  isMin = (iU == iU2 && iV == iV2);
+-                }
+-              }
+-              else if (iU == NoU && iV == NoV)
+-              {
+-                // Check the lower-left node. For this purpose it is necessary
+-                // to check lower-left, lower and left faces.
+-                isMin = true;
+-
+-                const Extrema_POnSurfParams* anOtherParam[3] = {
+-                  &myFacePntParams.Value(NoU, NoV - 1),     // Down
+-                  &myFacePntParams.Value(NoU - 1, NoV - 1), // Lower-left
+-                  &myFacePntParams.Value(NoU - 1, NoV)};    // Left
+-
+-                for (i = 0; i < 3 && isMin; i++)
+-                {
+-                  if (anOtherParam[i]->GetElementType() == Extrema_Node)
+-                  {
+-                    anOtherParam[i]->GetIndices(iU2, iV2);
+-                    isMin = (iU == iU2 && iV == iV2);
+-                  }
+-                  else
+-                  {
+-                    isMin = false;
+-                  }
+-                }
+-              }
+-            }
+-          }
+-
+-          if (isMin)
+-          {
+-            FindSolution(P, aParam);
+-          }
+-        }
+-      }
++      PerformMinOnGrid(P);
+     }
+-
+     if (myFlag == Extrema_ExtFlag_MAX || myFlag == Extrema_ExtFlag_MINMAX)
+     {
+-      double Dist;
+-
+-      for (NoU = 1; NoU <= myusample; NoU++)
+-      {
+-        for (NoV = 1; NoV <= myvsample; NoV++)
+-        {
+-          const Extrema_POnSurfParams& aParamMain = myPoints.Value(NoU, NoV);
+-          const Extrema_POnSurfParams& aParam1    = myPoints.Value(NoU - 1, NoV - 1);
+-          const Extrema_POnSurfParams& aParam2    = myPoints.Value(NoU - 1, NoV);
+-          const Extrema_POnSurfParams& aParam3    = myPoints.Value(NoU - 1, NoV + 1);
+-          const Extrema_POnSurfParams& aParam4    = myPoints.Value(NoU, NoV - 1);
+-          const Extrema_POnSurfParams& aParam5    = myPoints.Value(NoU, NoV + 1);
+-          const Extrema_POnSurfParams& aParam6    = myPoints.Value(NoU + 1, NoV - 1);
+-          const Extrema_POnSurfParams& aParam7    = myPoints.Value(NoU + 1, NoV);
+-          const Extrema_POnSurfParams& aParam8    = myPoints.Value(NoU + 1, NoV + 1);
+-
+-          Dist = aParamMain.GetSqrDistance();
+-
+-          if ((aParam1.GetSqrDistance() <= Dist) && (aParam2.GetSqrDistance() <= Dist)
+-              && (aParam3.GetSqrDistance() <= Dist) && (aParam4.GetSqrDistance() <= Dist)
+-              && (aParam5.GetSqrDistance() <= Dist) && (aParam6.GetSqrDistance() <= Dist)
+-              && (aParam7.GetSqrDistance() <= Dist) && (aParam8.GetSqrDistance() <= Dist))
+-          {
+-            // Find maximum.
+-            FindSolution(P, myPoints.Value(NoU, NoV));
+-          }
+-        }
+-      }
++      PerformMaxOnGrid(P);
+     }
+   }
+   else
+diff --git a/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.hxx b/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.hxx
+index 0a2804ba..e4e27415 100644
+--- a/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.hxx
++++ b/src/ModelingData/TKGeomBase/Extrema/Extrema_GenExtPS.hxx
+@@ -27,9 +27,32 @@
+ #include <Extrema_FuncPSNorm.hxx>
+ #include <Extrema_ExtFlag.hxx>
+ #include <Extrema_ExtAlgo.hxx>
++#include <gp_Pnt.hxx>
++#include <Standard_Transient.hxx>
+ 
+ class Adaptor3d_Surface;
+ 
++//! The sample grid of Extrema_GenExtPS's gradient algorithm: the parameters
++//! and points of its nodes, and the range and sample counts it was built
++//! for. Every projection computes the distances to all its nodes, edges and
++//! cells; the grid alone is kept between projections and is not changed
++//! once built, so that it can be shared (mitcad#5635: a modelled thread's
++//! B-spline face samples 1001 x 44 nodes, and each of a boolean's threads
++//! kept its own projector of the face with four such arrays, 11 MB).
++class Extrema_GenExtPSGrid : public Standard_Transient
++{
++public:
++  double                                   UMin    = 0.;
++  double                                   USup    = 0.;
++  double                                   VMin    = 0.;
++  double                                   VSup    = 0.;
++  int                                      NbUInit = 0;
++  int                                      NbVInit = 0;
++  occ::handle<NCollection_HArray1<double>> UParams;
++  occ::handle<NCollection_HArray1<double>> VParams;
++  NCollection_Array2<gp_Pnt>               Points;
++};
++
+ //! It calculates all the extremum distances
+ //! between a point and a surface.
+ //! These distances can be minimum or maximum.
+@@ -127,6 +150,21 @@ public:
+   //! Returns the point of the Nth resulting distance.
+   Standard_EXPORT const Extrema_POnSurf& Point(const int N) const;
+ 
++  //! The sample grid of the gradient algorithm (Extrema_ExtAlgo_Grad),
++  //! built now if it is not yet: null for the other algorithm or when the
++  //! surface gives no grid. It is not changed after it is built, so that
++  //! another Extrema_GenExtPS initialized with the same surface, range and
++  //! sample counts may take it (SetSampleGrid), also in another thread
++  //! (mitcad#5635).
++  Standard_EXPORT occ::handle<Extrema_GenExtPSGrid> SampleGrid();
++
++  //! Takes theGrid, the sample grid of another Extrema_GenExtPS initialized
++  //! with the same surface, in place of building its own. Returns false,
++  //! taking nothing, when this one has its grid already, uses the other
++  //! algorithm, or was initialized with another range or other sample
++  //! counts (mitcad#5635).
++  Standard_EXPORT bool SetSampleGrid(const occ::handle<Extrema_GenExtPSGrid>& theGrid);
++
+ private:
+   Standard_EXPORT void BuildTree();
+ 
+@@ -136,7 +174,16 @@ private:
+   Standard_EXPORT void GetGridPoints(const Adaptor3d_Surface& theSurf);
+ 
+   //! Creation of grid of parametric points
+-  Standard_EXPORT void BuildGrid(const gp_Pnt& thePoint);
++  Standard_EXPORT void BuildGrid();
++
++  //! The node (theU, theV) of the grid with its square distance to thePoint.
++  Extrema_POnSurfParams GridNode(const int theU, const int theV, const gp_Pnt& thePoint) const;
++
++  //! The grid's minima with thePoint (Extrema_ExtFlag_MIN), row by row.
++  void PerformMinOnGrid(const gp_Pnt& thePoint);
++
++  //! The grid's maxima with thePoint (Extrema_ExtFlag_MAX), row by row.
++  void PerformMaxOnGrid(const gp_Pnt& thePoint);
+ 
+   //! Compute new edge parameters.
+   Standard_EXPORT const Extrema_POnSurfParams& ComputeEdgeParameters(
+@@ -163,7 +210,7 @@ private:
+   double mytolu;
+   double mytolv;
+ 
+-  NCollection_Array2<Extrema_POnSurfParams>               myPoints;
++  occ::handle<Extrema_GenExtPSGrid>                       myGrid;
+   NCollection_Handle<NCollection_UBTree<int, Bnd_Sphere>> mySphereUBTree;
+   occ::handle<NCollection_HArray1<Bnd_Sphere>>            mySphereArray;
+   Extrema_FuncPSNorm                                      myF;
+@@ -172,9 +219,13 @@ private:
+   Extrema_ExtAlgo                                         myAlgo;
+   occ::handle<NCollection_HArray1<double>>                myUParams;
+   occ::handle<NCollection_HArray1<double>>                myVParams;
+-  NCollection_Array2<Extrema_POnSurfParams>               myFacePntParams;
+-  NCollection_Array2<Extrema_POnSurfParams>               myUEdgePntParams;
+-  NCollection_Array2<Extrema_POnSurfParams>               myVEdgePntParams;
++  // Two rows of the grid's nodes, the edges of its cells along U between
++  // them and along V on each, and two rows of its cells (mitcad#5635).
++  NCollection_Array1<Extrema_POnSurfParams>               myNodeRows[2];
++  NCollection_Array1<Extrema_POnSurfParams>               myUEdgeRow;
++  NCollection_Array1<Extrema_POnSurfParams>               myVEdgeRows[2];
++  NCollection_Array1<Extrema_POnSurfParams>               myFaceRows[2];
++  NCollection_Array1<double>                              myDistRows[3];
+   Extrema_POnSurfParams                                   myGridParam;
+ };
+ 

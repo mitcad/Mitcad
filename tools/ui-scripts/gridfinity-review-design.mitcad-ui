@@ -9,8 +9,10 @@
 #   1. The Configuration panel with the design's form.
 #   2. Edit Parameters: the User Parameters tab (where it opens), then the
 #      Form tab.
-#   3. Form Properties of Width (its row's context menu); closed, and Edit
-#      Parameters closed.
+#   3. Form Properties of Width (its row's context menu), saved as
+#      REVIEW_FORM_PROPERTIES (the dialog has a size of its own: the look
+#      keeps one picture of it per layout and theme, mitcad#5612); closed,
+#      and Edit Parameters closed.
 expect-ever 'View area' 600
 wait-idle 600
 window-resize ${REVIEW_MAIN_W} ${REVIEW_MAIN_H}
@@ -30,7 +32,7 @@ screenshot '${REVIEW_SHOTS}/configuration-panel-${REVIEW_VARIANT}.png'
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$' 30
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-log '^Parameters tab Form at ' 30
 wait-idle
 dialog-resize ${REVIEW_DIALOG_W} ${REVIEW_DIALOG_H}
@@ -40,7 +42,8 @@ screenshot-dialog '${REVIEW_SHOTS}/edit-parameters-${REVIEW_VARIANT}.png'
 mark
 dialog-click-logged '^Parameters tab Form at '
 wait-log '^Parameters tab shown: Form$' 30
-wait-log '^Parameter form: ' 30
+# The form was made as the window opened; shown, it is laid out.
+wait-log '^Parameter form layout: ' 30
 wait-idle
 sleep 800
 screenshot-dialog '${REVIEW_SHOTS}/edit-parameters-form-${REVIEW_VARIANT}.png'
@@ -58,11 +61,11 @@ focus-dialog '^Form Properties of Width$'
 wait-log '^Form properties of Width opened$' 30
 wait-idle
 sleep 800
-screenshot-dialog '${REVIEW_SHOTS}/form-properties-${REVIEW_VARIANT}.png'
+screenshot-dialog '${REVIEW_FORM_PROPERTIES}'
 key Escape
-focus-dialog '^Parameters$'
+focus-dialog '^Parameters( |$)'
 wait-idle
 button '^OK$'
 focus-main
-expect-dialog-gone '^Parameters$'
+expect-dialog-gone '^Parameters( |$)'
 expect-never 'TestDriver: FAIL'

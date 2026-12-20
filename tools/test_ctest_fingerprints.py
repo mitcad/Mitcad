@@ -424,7 +424,7 @@ class CategoryTest(unittest.TestCase):
         write(path, text)
         script = ("set -u\n"
                   "eval \"$(sed -n '/^# BEGIN category functions/,/^# END category functions/p' \"$1\")\"\n"
-                  "declare -A UI_CATEGORY=()\nCATEGORIES=$2\ncategory_ui_load \"$3\"\nshift 3\n"
+                  "CATEGORIES=$2\ncategory_ui_load \"$3\"\nshift 3\n"
                   "for n in \"$@\"; do if ui_category_out \"$n\"; then echo \"$n\"; fi; done\n")
         out = subprocess.run(["bash", "-c", script, "bash", os.path.join(HERE, "check-all.sh"), categories, path]
                              + list(names), capture_output=True, text=True, check=True).stdout

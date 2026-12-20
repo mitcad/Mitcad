@@ -38,7 +38,7 @@ function Run-Layout([string]$Layout) {
   if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
     Ui-Fail "missing balloons driver failed ($Layout, exit code $exitCode)"
   }
-  Ui-ExpectLog 'Context menu: Add Missing Balloons | Hide | Delete' "the list's menu ($Layout)"
+  Ui-ExpectLog 'Context menu: Save Format to Template | Apply Template Format (disabled) | Add Missing Balloons | Hide | Delete' "the list's menu ($Layout)"
   Ui-ExpectLog 'Drawing missing balloons of 1: added 4; unfilled none' "one balloon for the row without one ($Layout)"
   Ui-ExpectLog 'Drawing missing balloons of 1: added none; unfilled none' "none a second time ($Layout)"
   Ui-ExpectLog 'TestDriver: done' "the script ran to its end ($Layout)"

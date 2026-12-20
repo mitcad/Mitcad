@@ -1399,7 +1399,8 @@ one.
   `finished`; a caller that writes the next job into the same files
   waits for `exited`.
 - **Command line** (`tools/cli/render.cpp`): `mitcad-cli render
-  <file> -o <image> [--view <name>] [--size WxH] [--samples N]
+  <file> -o <image> [--view <name>] [--shot <name>]
+  [--display-state <name>] [--size WxH] [--samples N]
   [--time-limit S] [--format png|png16|jpeg|exr] [--quality Q]
   [--transparent] [--no-denoise] [--worker <path>]`. The options change
   the opened document's output section (the model checks them; the file
@@ -1419,6 +1420,37 @@ one.
   prints the progress on stderr and `Rendered <path>: W x H pixels, N
   samples in S s (format, n bodies)` on stdout; exit status 1 when the
   render fails, 2 on wrong arguments.
+- **Display States** (mitcad#5538): `--shot <name>` renders through a
+  render shot's camera (its name or id; not with `--view`) and shows the
+  bodies of the shot's Display State, when it has one;
+  `--display-state <name>` shows the bodies a Display State shows
+  (`""`: the design's own, also for a shot that has a state). Either way
+  the state is not applied: the scene is made of the `instances` query
+  with `display_state` (core/model-api/src/reference/app-and-agents.md,
+  "Display States in renders, drawing views and exports"), the
+  document's display stays as it is. A state given on the command line
+  that the design does not have ends the run (exit status 1); a shot's
+  state that was deleted renders what the design shows, with a warning
+  on stderr.
+- **A shot's Display State in the application** (mitcad#5547): the
+  Render workspace's Frame stage chooses it under the chosen shot's
+  Camera (None and the design's states; `edit_render_shot` with
+  `display_state`, one undo step). Render, Render Image through the shot
+  and Render All Shots then write the scene from the model, as
+  `mitcad-cli render` does: `render::documentScene`
+  (`app/render/DocumentScene.cpp`, moved there from the command line
+  tool, which now calls it) over the `instances` query with
+  `display_state`, through `render::writeDisplayStateScene`
+  (`app/render/ShownScene.cpp`), with the view's decals on the bodies the
+  state shows; a shot without a state, and The View, keep the scene of
+  the bodies the view draws (`writeShownScene`). Render All Shots writes
+  one scene per Display State its rows name, each once. The design's
+  display and undo history stay as they are. A shot whose state was
+  deleted is marked with the warning's triangle in Frame's and Output's
+  lists and the Shots row, its Display State reads "<name> (deleted)",
+  and its render shows what the design shows, said under the image.
+  Logged: "Render image scene: display state <name>, <n> bodies", "Render
+  shots' display states: Front: Review | Side: none".
 
 Decisions and limits:
 
@@ -1446,6 +1478,48 @@ Decisions and limits:
   frames share the job file (and an animation's scene file), so each
   next frame starts once the last frame's worker has exited cleanly
   (`FinalRender::exited`, mitcad#4556).
+- **The live view rests during an output render** (mitcad#5741, GitHub
+  mitcad/Mitcad#1804): while Render Image renders, the Render workspace's
+  Output stage renders (Render, and Render All Shots between its rows too,
+  while the workspace is open), or Export Turntable renders its frames,
+  the rendered view's interactive worker is stopped
+  (`RenderMode::rest`, one holder per caller: the dialog, the workspace's
+  output panel, the turntable's job; a holder destroyed lets go). The
+  output render then has the render device, its memory and the
+  processor to itself: a paused interactive session (Cycles'
+  `set_pause`, which Pause uses) would keep its render buffers at the
+  view's size and its device memory, and a camera, size or scene change
+  would reset it and render again. The report measured the output
+  render's time growing with the view's size (on a 4 GB GPU a 3840 x 2160
+  image took fifteen times as long beside a large view as beside a small
+  one) and saw the live view start again when the output render began.
+  During the rest the view
+  keeps the last frame (until the camera moves), and camera, size, scene
+  and environment changes reach no worker. When the last holder lets go,
+  a new worker starts (with Pause on, at Resume) and gets the
+  environment, the scene and the view of then, each once; a view of the
+  same camera and size keeps the last frame until the new worker's first
+  one. The log says `Rendered view rests during an output render: worker
+  stopped (pid N)` (or `no worker running`, or `the rendered view is
+  off`) and `Rendered view rests no longer: worker started` (or `its
+  worker starts at Resume`). Pause itself is unchanged: it pauses the
+  worker it has. `mitcad-cli render` has no live view.
+  `tools/ui-render-rest-test.sh` checks it with Render Image (a view and a
+  scene change during the render reach no worker, the latest of each goes
+  to the new worker), `tools/ui-render-workspace-test.sh` with Render All
+  Shots and `tools/ui-turntable-rendered-view-test.sh` with the turntable's
+  rendered frames. `tools/ui-render-rest-timing-test.sh` measures the
+  report's case (mitcad#5768): in the Render workspace, a block seen
+  through a shot, 1920 x 1080 and 3840 x 2160 at 16 samples, each
+  rendered with a small view (a 1024 x 768 window), a large one (the
+  window as large as a 3200 x 1800 screen), the large one and the small
+  one again, each time once the live view has its first frame at that
+  size; on the CPU and on the first GPU the worker lists. The faster of
+  each view's two output times (the worker's own seconds) must lie within
+  15 % of each other, and from the rest to the render's end the live view
+  starts no worker, sends no view or scene and logs no frame or samples.
+  The times are written to `ui-render-rest-timing.txt` beside the UI
+  tests' logs.
 
 ## Devices
 
@@ -1466,6 +1540,36 @@ device renders on the CPU, as before.
   cuew, HIP through hipew), so a GPU build starts on a machine without a
   GPU or its driver and lists the CPU only. `mitcad-render
   --list-devices` prints them as JSON; `ready` lists them too.
+- **The build's GPU types** (mitcad#5527, `cyclesGpuTypes`,
+  `CyclesRenderer.cpp`): `--list-devices` also prints `gpu_types`, the GPU
+  types this build of Cycles was compiled with (its `WITH_*` device
+  definitions: the prefix's `MITCAD_CYCLES_DEVICES` without the CPU) in
+  the automatic choice's order, `[{"type":"CUDA","missing":"driver"}]`.
+  A type without a listed device says why in `missing`, from Cycles'
+  own checks (`device_cuda_init` and its kin, which `available_devices`
+  runs too): `driver` (the type's driver library did not load: CUDA's
+  and OptiX's `libcuda.so.1` through cuew, HIP's runtime through
+  hipew), `kernels` (the same check failed and the kernels' folder,
+  `<kernel folder>/lib`, is not there) or `device` (the driver loaded but
+  no device of the type was found; Metal and oneAPI always). A type
+  with a device has no `missing`; a build of the CPU only gives `[]`.
+  Preferences' Automatic item names the device the automatic choice
+  takes among the listed ones (`RenderDeviceList::automaticDevice`, the
+  order `automaticGpuIndex` of `RenderDevices.hpp`, which `chooseDevice`
+  uses too: "Automatic (CPU: …)"). With no GPU listed, a note under
+  the list and its tooltip give the reason in words
+  (`RenderDeviceList::noGpuNote`: "No GPU for rendering: this MitCad
+  renders on NVIDIA CUDA GPUs, but their driver was not found.
+  Rendering uses the CPU."; "… renders on the CPU only." for a build
+  without GPU types; the worker's error when it did not list its
+  devices). Help › Send Feedback's diagnostics line `Rendered view:`
+  gives the setting with the device it takes, the build's GPU types and
+  the reasons (`render device setting auto (CPU: …), build GPU types
+  CUDA (none found: driver not loaded), the shipped render worker`); a
+  crash report gives only what the run listed. The Render workspace's
+  **GPU where available** names the device in use once the worker is
+  ready (`RenderClient::deviceChoiceText`, updated by `ready` and a
+  `device` event).
 - **The choice** (`chooseDevice`, `RenderDevices.cpp`): `auto` (the
   default) is the first GPU of CUDA, HIP, Metal and oneAPI, else
   the CPU; `cpu` the CPU; else a device's id, or a type (`cuda`). A
@@ -3374,3 +3478,6 @@ GPU devices (mitcad#50; also in [development.md](development.md#licence-policy))
   shapes of unchanged bodies.
 - Frames are not re-composited when the background changes after the
   render finished.
+- A shot's Display State (mitcad#5547) renders the decals the 3D view
+  draws: a decal on a body that the state shows but the view hides is not
+  in the image, since the decals' meshes are the view's.

@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-region.mitcad-ui (mitcad#5218): Drawing1 (D1) with one A3 sheet; on the sheet a frame of four lines from 50,50 to 150,110 with a circle of radius 10 at 100,80 in it (an island), and two circles at 250,80 of radius 30 and 10."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0, "entities": [
+    {"type": "LINE", "start": [50, 50], "end": [150, 50]},
+    {"type": "LINE", "start": [150, 50], "end": [150, 110]},
+    {"type": "LINE", "start": [150, 110], "end": [50, 110]},
+    {"type": "LINE", "start": [50, 110], "end": [50, 50]},
+    {"type": "CIRCLE", "center": [100, 80], "radius": 10},
+    {"type": "CIRCLE", "center": [250, 80], "radius": 30},
+    {"type": "CIRCLE", "center": [250, 80], "radius": 10}
+  ]}
+]

@@ -26,7 +26,7 @@ fn windows_1252(byte: u8) -> char {
 }
 
 /// Replaces `\U+XXXX` escapes (R2000-R2004 files store non-ASCII text so).
-fn unicode_escapes(text: &str) -> String {
+pub fn unicode_escapes(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(index) = rest.find("\\U+") {

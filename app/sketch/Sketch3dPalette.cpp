@@ -27,6 +27,7 @@
 #include <QStringList>
 #include <QStyle>
 #include <QStyleOption>
+#include <QTextDocumentFragment>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -42,6 +43,7 @@
 #include "Sketch3dController.hpp"
 #include "Sketch3dEdit.hpp"
 #include "Sketch3dModel.hpp"
+#include "PaletteSections.hpp"
 #include "SketchPalette.hpp" // finishButtons (mitcad#2225)
 
 namespace mitcad::sketch {
@@ -1193,8 +1195,12 @@ void Sketch3dPalette::buildEdit() {
   m_designAxesCaption->setText(tr("Design axes"));
   m_editBox->hide();
 
-  // Every relation and dimension, and every linked reference.
-  const auto list = [](const QString& name, const QString& caption, QGridLayout** layout) {
+  // Every relation and dimension, and every linked reference. In the
+  // Floating layout each list folds under its heading (mitcad#5526), as the
+  // 2D Sketch Palette's sections do (PaletteSections); the title label then
+  // holds only a note under the heading (a failed reference's).
+  const auto list = [this](const QString& name, const QString& caption, const QString& section,
+                           QGridLayout** layout) {
     auto* box = new QWidget;
     box->setObjectName(name);
     auto* inner = new QVBoxLayout(box);
@@ -1208,11 +1214,25 @@ void Sketch3dPalette::buildEdit() {
     (*layout)->setContentsMargins(0, 0, 0, 0);
     (*layout)->setColumnStretch(3, 1);
     inner->addWidget(area);
+    if (chromeStyle() == ChromeStyle::Floating) {
+      QToolButton* heading =
+          makeFoldingHeading(QTextDocumentFragment::fromHtml(caption).toPlainText(), section, area);
+      inner->insertWidget(0, heading, 0, Qt::AlignLeft);
+      title->clear();
+      title->hide();
+      m_sectionHeadings.append(heading);
+      connect(heading, &QToolButton::toggled, this, [this] {
+        emit sectionFolded();
+        scheduleEditLayout();
+      });
+    }
     box->hide();
     return box;
   };
-  m_itemsBox = list(QStringLiteral("sketch3dItems"), tr("<b>Relations and dimensions</b>"), &m_itemsGrid);
-  m_refsBox = list(QStringLiteral("sketch3dReferences"), tr("<b>Linked references</b>"), &m_refsGrid);
+  m_itemsBox = list(QStringLiteral("sketch3dItems"), tr("<b>Relations and dimensions</b>"),
+                    QStringLiteral("sketch3dRelations"), &m_itemsGrid);
+  m_refsBox = list(QStringLiteral("sketch3dReferences"), tr("<b>Linked references</b>"),
+                   QStringLiteral("sketch3dReferences"), &m_refsGrid);
 }
 
 void Sketch3dPalette::refreshEdit() {
@@ -1509,10 +1529,20 @@ void Sketch3dPalette::buildReferences() {
   }
   m_refsShown = signature;
   if (auto* title = m_refsBox->findChild<QLabel*>(QStringLiteral("sketch3dReferencesTitle"))) {
-    title->setText(failed ? tr("<b>Linked references</b><br>A source was not found: the sketch keeps its "
-                               "definition and nothing was detached. Replace or Detach the failed reference to "
-                               "recover, or put its source back.")
-                          : tr("<b>Linked references</b>"));
+    if (!m_sectionHeadings.isEmpty()) {
+      // Under the Floating layout's folding heading (mitcad#5526): the note
+      // alone, shown also while the list is folded.
+      title->setText(failed ? tr("A source was not found: the sketch keeps its definition and nothing was "
+                                 "detached. Replace or Detach the failed reference to recover, or put its "
+                                 "source back.")
+                            : QString());
+      title->setVisible(failed);
+    } else {
+      title->setText(failed ? tr("<b>Linked references</b><br>A source was not found: the sketch keeps its "
+                                 "definition and nothing was detached. Replace or Detach the failed reference to "
+                                 "recover, or put its source back.")
+                            : tr("<b>Linked references</b>"));
+    }
   }
   clearGrid(m_refsGrid);
   for (auto it = m_editPlaces.begin(); it != m_editPlaces.end();) {
@@ -1765,6 +1795,15 @@ void Sketch3dPalette::logEditLayout() {
   // The selection's description (mitcad#1592).
   if (m_selection->isVisible()) {
     lines << QStringLiteral("3D sketch selection description %1").arg(place(m_selection));
+  }
+  // The Floating layout's folding headings of the lists (mitcad#5526):
+  // "3D sketch heading Linked references at x,y (folded)".
+  for (const QToolButton* heading : m_sectionHeadings) {
+    if (heading->isVisible()) {
+      lines << QStringLiteral("3D sketch heading %1 %2 (%3)")
+                   .arg(heading->text(), place(heading),
+                        heading->isChecked() ? QStringLiteral("shown") : QStringLiteral("folded"));
+    }
   }
   // Whether every relation and dimension button is whole across the card
   // (mitcad#1592: the third column was cut at its right edge).

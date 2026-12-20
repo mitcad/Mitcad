@@ -149,7 +149,19 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   const QJsonArray bodies =
       model.query({{QStringLiteral("query"), QStringLiteral("bodies")}, {QStringLiteral("last_features"), true}})
           .toArray();
-  const QJsonArray profiles = model.queryArray(QStringLiteral("profiles"));
+  // With each region's hash (mitcad#5649): the read the profiles shown make
+  // after the snapshot (DocumentSession::profilesRead), which the window
+  // then has already. The key leaves the hashes out, so that it changes as
+  // before, by the regions and what uses them, not by their geometry.
+  QJsonArray profiles =
+      model.query({{QStringLiteral("query"), QStringLiteral("profiles")}, {QStringLiteral("hashes"), true}}).toArray();
+  for (QJsonValueRef entry : profiles) {
+    QJsonObject region = entry.toObject();
+    if (region.contains(QStringLiteral("hash"))) {
+      region.remove(QStringLiteral("hash"));
+      entry = region;
+    }
+  }
   const QJsonObject document = model.queryObject({{QStringLiteral("query"), QStringLiteral("document")}});
   const QJsonObject units = document.value(QStringLiteral("units")).toObject();
   snapshot.lengthUnit = units.value(QStringLiteral("length")).toString(QStringLiteral("mm"));
@@ -251,6 +263,25 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   snapshot.showOrigins = show.value(QStringLiteral("origins")).toBool(true);
   snapshot.showConstruction = show.value(QStringLiteral("construction")).toBool(true);
   snapshot.showSketches = show.value(QStringLiteral("sketches")).toBool(true);
+  // Its finer kinds, and those of occurrences and below them (mitcad#5530).
+  const auto hiddenOf = [](const QJsonObject& kinds) {
+    QSet<QString> hidden;
+    for (auto kind = kinds.begin(); kind != kinds.end(); ++kind) {
+      if (!kind.value().toBool(true) && DocumentSnapshot::viewKinds(kind.key()) == QStringList{kind.key()}) {
+        hidden.insert(kind.key());
+      }
+    }
+    return hidden;
+  };
+  snapshot.hiddenKinds = hiddenOf(show);
+  const QJsonObject scoped = display.value(QStringLiteral("scoped")).toObject();
+  for (auto entry = scoped.begin(); entry != scoped.end(); ++entry) {
+    const QSet<QString> hidden = hiddenOf(entry.value().toObject());
+    if (!hidden.isEmpty()) {
+      snapshot.scopedKinds.insert(entry.key(), hidden);
+    }
+  }
+  snapshot.displayStates = model.queryArray(QStringLiteral("display_states"));
   // The folders the components' own eyes hide (mitcad#1771); the root's
   // Annotations folder among them (mitcad#2041).
   const QJsonObject folders = display.value(QStringLiteral("folders")).toObject();
@@ -364,7 +395,8 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   for (const QJsonValue& value : timeline.value(QStringLiteral("groups")).toArray()) {
     const QJsonObject group = value.toObject();
     snapshot.groups.append({group.value(QStringLiteral("name")).toString(),
-                            group.value(QStringLiteral("features")).toVariant().toStringList()});
+                            group.value(QStringLiteral("features")).toVariant().toStringList(),
+                            group.value(QStringLiteral("folded")).toBool()});
   }
   const QJsonArray features = timeline.value(QStringLiteral("features")).toArray();
   for (int i = 0; i < features.size(); ++i) {
@@ -707,13 +739,89 @@ QString DocumentSnapshot::folderKey(Folder folder) {
   return QString();
 }
 
+QStringList DocumentSnapshot::viewKinds(const QString& kind) {
+  if (kind == QStringLiteral("construction")) {
+    return {QStringLiteral("planes"), QStringLiteral("axes"), QStringLiteral("points"), QStringLiteral("curves")};
+  }
+  if (kind == QStringLiteral("sketches")) {
+    return {QStringLiteral("planar_sketches"), QStringLiteral("sketches_3d")};
+  }
+  return {kind};
+}
+
+bool DocumentSnapshot::kindShownAt(const QString& kind, const QString& occurrence) const {
+  const QStringList kinds = viewKinds(kind);
+  for (const QString& one : kinds) {
+    bool hidden = hiddenKinds.contains(one);
+    for (auto scope = scopedKinds.begin(); !hidden && scope != scopedKinds.end(); ++scope) {
+      hidden = (occurrence == scope.key() || occurrence.startsWith(scope.key() + QLatin1Char('/'))) &&
+               scope.value().contains(one);
+    }
+    if (!hidden) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool DocumentSnapshot::kindHiddenAbove(const QString& kind, const QString& occurrence) const {
+  const QStringList kinds = viewKinds(kind);
+  for (const QString& one : kinds) {
+    bool hidden = hiddenKinds.contains(one);
+    for (auto scope = scopedKinds.begin(); !hidden && scope != scopedKinds.end(); ++scope) {
+      hidden = occurrence.startsWith(scope.key() + QLatin1Char('/')) && scope.value().contains(one);
+    }
+    if (!hidden) {
+      return false;
+    }
+  }
+  return true;
+}
+
+QString DocumentSnapshot::viewKindOf(const Feature& feature) {
+  if (feature.isSketch()) {
+    return QStringLiteral("planar_sketches");
+  }
+  if (feature.isSpatialSketch()) {
+    return QStringLiteral("sketches_3d");
+  }
+  if (feature.type == QStringLiteral("construction_plane")) {
+    return QStringLiteral("planes");
+  }
+  if (feature.type == QStringLiteral("construction_axis") || feature.type == QStringLiteral("coordinate_system")) {
+    return QStringLiteral("axes");
+  }
+  if (feature.type == QStringLiteral("construction_point")) {
+    return QStringLiteral("points");
+  }
+  if (feature.makesCurve()) {
+    return QStringLiteral("curves");
+  }
+  if (feature.type == QStringLiteral("joint_origin")) {
+    return QStringLiteral("origins");
+  }
+  return QString();
+}
+
+bool DocumentSnapshot::kindHidden(const Feature& feature, const QString& occurrence) const {
+  if (kindHidden(feature)) {
+    return true;
+  }
+  const QString kind = viewKindOf(feature);
+  return !kind.isEmpty() && !occurrence.isEmpty() && !kindShownAt(kind, occurrence);
+}
+
 bool DocumentSnapshot::kindHidden(const Feature& feature) const {
-  // The component's folder hidden by its eye too (mitcad#1771).
+  // The component's folder hidden by its eye too (mitcad#1771); each kind
+  // of View › Show apart since mitcad#5530.
+  const QString kind = viewKindOf(feature);
   if (feature.isAnySketch()) {
-    return !showSketches || !folderShown(feature.component, Folder::Sketches);
+    return hiddenKinds.contains(kind) || !folderShown(feature.component, Folder::Sketches);
   }
   if (feature.isConstruction()) {
-    return !showConstruction || !folderShown(feature.component, Folder::Construction);
+    // A construction feature of another type (none yet) with Construction.
+    const bool hidden = kind.isEmpty() ? !showConstruction : hiddenKinds.contains(kind);
+    return hidden || !folderShown(feature.component, Folder::Construction);
   }
   // A component's origins hidden for it alone (mitcad#3997): its joint
   // origins (a library component's mount frames) are neither drawn nor
@@ -1248,6 +1356,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("support_regions"), QStringLiteral("support-regions")},
       // Wrap Body (mitcad#5024).
       {QStringLiteral("wrap_body"), QStringLiteral("wrap-body")},
+      // Tube (mitcad#5761).
+      {QStringLiteral("tube"), QStringLiteral("tube")},
   };
   return icons.value(type, QStringLiteral("feature"));
 }

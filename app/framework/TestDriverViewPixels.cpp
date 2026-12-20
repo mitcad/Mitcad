@@ -208,7 +208,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-view-pixel", 3, 3, TestDriver::kIdle},
     // The framebuffer's colour where a model point is (mitcad#2069).
     {"capture-view-point-pixel", 2, 2, TestDriver::kIdle},
-    {"expect-view-point-pixel", 2, 4, TestDriver::kIdle},
+    {"expect-view-point-pixel", 2, 6, TestDriver::kIdle},
     // A line's width in the view's own frame (mitcad#2063).
     {"view-line-width", 3, 4, TestDriver::kIdle},
     // A see-through preview without a pattern of its triangles (mitcad#1575).
@@ -236,6 +236,11 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // compared with a captured one (Anaglyph 3D's brightness, mitcad#5172).
     {"capture-view-luminance", 2, 2, TestDriver::kIdle},
     {"expect-view-luminance", 3, 3, TestDriver::kIdle},
+    // The pixels just beside a line on one side, in the line's colour
+    // (mitcad#5450: an edge lying on another body's face).
+    {"expect-view-line-beside", 5, 5, TestDriver::kIdle},
+    // Publish to Library's preview saved as a PNG (mitcad#5612).
+    {"save-library-preview", 1, 1, TestDriver::kIdle},
 };
 
 // A colour written #rrggbb, or a view colour role's name: its colour on a
@@ -551,7 +556,11 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
     // blue-over-red (its blue channel above its red), or nearer <a> <b>
     // (nearer colour a than colour b, each #rrggbb or a view colour role's
     // name on a light background, e.g. PreviewRemove, or with ":dark" on a
-    // dark one, e.g. Interference:dark, mitcad#5423).
+    // dark one, e.g. Interference:dark, mitcad#5423), or share <base>
+    // <toward> <least> <most> (mitcad#5486: how far the pixel lies from
+    // colour base toward colour toward, 0 at base and 1 at toward, along
+    // the line between them, within least and most: a see-through colour
+    // over base blends that far).
     const bool capture = name == QLatin1String("capture-view-point-pixel");
     const QStringList coordinates = a.at(capture ? 1 : 0).split(QLatin1Char(','));
     double xyz[3] = {0.0, 0.0, 0.0};
@@ -577,17 +586,30 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
       nearColor = colorOf(a.at(2));
       farColor = colorOf(a.at(3));
     }
+    // share: nearColor is the base, farColor the colour it goes toward.
+    double least = 0.0;
+    double most = 0.0;
+    bool shareParsed = false;
+    if (!capture && rule == QLatin1String("share") && a.size() == 6) {
+      nearColor = colorOf(a.at(2));
+      farColor = colorOf(a.at(3));
+      shareParsed = nearColor.isValid() && farColor.isValid() && nearColor != farColor &&
+                    toNumber(a.at(4), least) && toNumber(a.at(5), most) && least <= most;
+    }
     if (!parsed || (!capture && !(rule == QLatin1String("blue-over-red") && a.size() == 2) &&
-                    !(rule == QLatin1String("nearer") && nearColor.isValid() && farColor.isValid()))) {
+                    !(rule == QLatin1String("nearer") && a.size() == 4 && nearColor.isValid() &&
+                      farColor.isValid()) &&
+                    !(rule == QLatin1String("share") && shareParsed))) {
       fail(line, capture ? QStringLiteral("capture-view-point-pixel <var> <x,y,z>")
-                         : QStringLiteral("expect-view-point-pixel <x,y,z> blue-over-red | nearer <color> <color>"));
+                         : QStringLiteral("expect-view-point-pixel <x,y,z> blue-over-red | nearer <color> <color> | "
+                                          "share <base color> <toward color> <least> <most>"));
       return;
     }
     const gp_Pnt point(xyz[0], xyz[1], xyz[2]);
     const QString variable = capture ? a.at(0) : QString();
     const auto seen = std::make_shared<QColor>();
     whenReady(
-        [this, point, seen, capture, rule, nearColor, farColor] {
+        [this, point, seen, capture, rule, nearColor, farColor, least, most] {
           auto* view = qobject_cast<OcctViewer*>(viewer());
           if (view == nullptr || m_main.isNull()) {
             m_waitDetail = QStringLiteral("no 3D view");
@@ -608,6 +630,20 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
           if (rule == QLatin1String("blue-over-red")) {
             m_waitDetail += QStringLiteral(", blue %1 over red %2").arg(seen->blue()).arg(seen->red());
             return seen->blue() > seen->red();
+          }
+          if (rule == QLatin1String("share")) {
+            // The pixel projected on the line from the base to the colour
+            // it goes toward, by channels.
+            const double dr = farColor.red() - nearColor.red();
+            const double dg = farColor.green() - nearColor.green();
+            const double db = farColor.blue() - nearColor.blue();
+            const double along = (seen->red() - nearColor.red()) * dr + (seen->green() - nearColor.green()) * dg +
+                                 (seen->blue() - nearColor.blue()) * db;
+            const double share = along / (dr * dr + dg * dg + db * db);
+            m_waitDetail += QStringLiteral(", %1 of the way from %2 to %3")
+                                .arg(share, 0, 'f', 2)
+                                .arg(nearColor.name(), farColor.name());
+            return share >= least && share <= most;
           }
           const auto off = [&seen](const QColor& to) {
             return std::abs(seen->red() - to.red()) + std::abs(seen->green() - to.green()) +
@@ -1322,6 +1358,123 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
           }
           qDebug().noquote() << QStringLiteral("TestDriver: view luminance %1").arg(m_waitDetail);
         });
+  } else if (name == QLatin1String("expect-view-line-beside")) {
+    // expect-view-line-beside <x,y,z> <x,y,z> <x,y,z> <line colour> <other
+    // colour> (mitcad#5450): the line the view draws between the first two
+    // model points is drawn on the side of the third one too. In the
+    // view's own frame, the device pixels whose centres lie on that side,
+    // 0.15 to 0.35 of a pixel from the line's centre (but for 8 logical
+    // pixels at each end), are pixels the line covers with a pixel's
+    // width: without multisampling the line's own pixels (within half a
+    // pixel of its centre along both axes), with it pixels most of whose
+    // samples lie within the line. Each counts by how far its colour lies
+    // from the other colour (the side's, captured away from the line)
+    // towards the line's, 0 to 1; their mean must be at least 0.35. A line
+    // drawn over its other side only leaves them nearly the side's colour
+    // (none of a pixel's samples on that side drawn): about 0 without
+    // multisampling, about 0.1 to 0.25 with four samples, while a line
+    // drawn across its width gives 1 without multisampling and about 0.5
+    // to 0.75 with four samples.
+    gp_Pnt from;
+    gp_Pnt to;
+    gp_Pnt side;
+    const QColor lineColor = namedViewColor(a.at(3));
+    const QColor otherColor = namedViewColor(a.at(4));
+    if (!modelPoint(a.at(0), from) || !modelPoint(a.at(1), to) || !modelPoint(a.at(2), side) ||
+        !lineColor.isValid() || !otherColor.isValid() || lineColor == otherColor) {
+      fail(line, QStringLiteral("expect-view-line-beside <x,y,z> <x,y,z> <side x,y,z> <line colour> <other colour>"));
+      return;
+    }
+    whenReady(
+        [this, from, to, side, lineColor, otherColor] {
+          auto* view = qobject_cast<OcctViewer*>(viewer());
+          if (view == nullptr || m_main.isNull()) {
+            m_waitDetail = QStringLiteral("no 3D view");
+            return false;
+          }
+          view->settleCamera();
+          const QImage frame = view->grabFramebuffer();
+          const qreal ratio = view->devicePixelRatioF();
+          const QPointF start = view->toWidgetF(from) * ratio;
+          const QPointF span = view->toWidgetF(to) * ratio - start;
+          const double length = std::hypot(span.x(), span.y());
+          const double skip = 8.0 * ratio;
+          if (frame.isNull() || length < 2.0 * skip + 4.0) {
+            m_waitDetail = QStringLiteral("the segment is %1 device pixels long on the screen").arg(length, 0, 'f', 1);
+            return false;
+          }
+          const QPointF along(span.x() / length, span.y() / length);
+          QPointF across(-along.y(), along.x());
+          const QPointF towards = view->toWidgetF(side) * ratio - start;
+          const double sideDistance = towards.x() * across.x() + towards.y() * across.y();
+          if (std::abs(sideDistance) < 1.0) {
+            m_waitDetail = QStringLiteral("the side's point lies on the line on the screen");
+            return false;
+          }
+          if (sideDistance < 0.0) {
+            across = -across;
+          }
+          // The colour's place between the other colour (0) and the line's (1).
+          const double lr = lineColor.redF() - otherColor.redF();
+          const double lg = lineColor.greenF() - otherColor.greenF();
+          const double lb = lineColor.blueF() - otherColor.blueF();
+          const double scale = lr * lr + lg * lg + lb * lb;
+          const auto towardsLine = [&](const QColor& seen) {
+            const double t = ((seen.redF() - otherColor.redF()) * lr + (seen.greenF() - otherColor.greenF()) * lg +
+                              (seen.blueF() - otherColor.blueF()) * lb) /
+                             scale;
+            return std::clamp(t, 0.0, 1.0);
+          };
+          const QRectF box = QRectF(start, start + span).normalized().adjusted(-2.0, -2.0, 2.0, 2.0);
+          int pixels = 0;
+          double sum = 0.0;
+          int nearer = 0;
+          for (int y = static_cast<int>(std::floor(box.top())); y <= static_cast<int>(std::ceil(box.bottom())); ++y) {
+            for (int x = static_cast<int>(std::floor(box.left())); x <= static_cast<int>(std::ceil(box.right()));
+                 ++x) {
+              const QPointF centre(x + 0.5 - start.x(), y + 0.5 - start.y());
+              const double t = centre.x() * along.x() + centre.y() * along.y();
+              const double d = centre.x() * across.x() + centre.y() * across.y();
+              if (t < skip || t > length - skip || d < 0.15 || d > 0.35) {
+                continue;
+              }
+              if (!frame.rect().contains(x, y)) {
+                m_waitDetail = QStringLiteral("%1,%2 is outside the view's frame").arg(x).arg(y);
+                return false;
+              }
+              const double share = towardsLine(frame.pixelColor(x, y));
+              sum += share;
+              nearer += share > 0.5 ? 1 : 0;
+              ++pixels;
+            }
+          }
+          if (pixels < 10) {
+            m_waitDetail = QStringLiteral("%1 pixels beside the line").arg(pixels);
+            return false;
+          }
+          const double mean = sum / pixels;
+          m_waitDetail = QStringLiteral("%1 pixels beside the line, %2 of the way from %3 to %4 on average, %5 nearer %4")
+                             .arg(pixels)
+                             .arg(mean, 0, 'f', 2)
+                             .arg(otherColor.name(), lineColor.name())
+                             .arg(nearer);
+          return mean >= 0.35;
+        },
+        6, QStringLiteral("the line is not drawn on its side towards %1").arg(a.at(2)),
+        [this] { qDebug().noquote() << QStringLiteral("TestDriver: view line beside %1").arg(m_waitDetail); });
+  } else if (name == QLatin1String("save-library-preview")) {
+    // Publish to Library's preview of the design as it would take it now
+    // (OcctViewer::libraryPreview, mitcad#5612), saved as a PNG.
+    auto* view = qobject_cast<OcctViewer*>(viewer());
+    if (!view) { fail(line, QStringLiteral("OCCT viewport missing")); return; }
+    const QImage preview = view->libraryPreview();
+    if (preview.isNull()) { fail(line, QStringLiteral("no library preview: no body shown")); return; }
+    QDir().mkpath(QFileInfo(a.at(0)).absolutePath());
+    if (!preview.save(a.at(0))) { fail(line, QStringLiteral("cannot save the library preview")); return; }
+    qDebug().noquote() << QStringLiteral("TestDriver: library preview %1 x %2 saved as %3")
+                              .arg(preview.width())
+                              .arg(preview.height())
+                              .arg(a.at(0));
   }
 }
 

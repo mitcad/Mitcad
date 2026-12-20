@@ -2,15 +2,18 @@
 // Buttons at the end of a command panel's title row (mitcad#564: Change
 // Parameters, which opens the parameter table while the panel stays open),
 // and sections of a command's own under the result (mitcad#648,
-// mitcad#1010: Measure's actions and history).
+// mitcad#1010: Measure's actions and history), whose columns the panel's
+// rows may line up with (mitcad#5567: an options form).
 #include "CommandPanel.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <utility>
 
 #include <QAction>
 #include <QBoxLayout>
 #include <QEvent>
+#include <QFormLayout>
 #include <QLabel>
 #include <QLayout>
 #include <QLayoutItem>
@@ -18,6 +21,7 @@
 #include <QPoint>
 #include <QPointer>
 #include <QPushButton>
+#include <QRect>
 #include <QSizePolicy>
 #include <QToolButton>
 #include <QWidget>
@@ -118,6 +122,92 @@ void CommandPanel::addSection(QWidget* section, std::function<QStringList()> pla
     m_sectionPlaces.push_back(std::move(places));
   }
   scheduleLogLayout();
+}
+
+int CommandPanel::labelSpacing() {
+  // The style's spacing where it depends on the widgets (a negative
+  // spacing): the parameter form's 8 px, so that the x the fields start at
+  // is known (mitcad#5567).
+  if (m_form->horizontalSpacing() < 0) {
+    m_form->setHorizontalSpacing(8);
+  }
+  return m_form->horizontalSpacing();
+}
+
+int CommandPanel::inputControlsNeed() {
+  int widest = 0;
+  for (const auto& row : m_rows) {
+    // A label beside its field in the panel's own form (not a title over
+    // its field or a list).
+    if (row->form == m_form && row->label != nullptr && row->label != row->title && !row->label->text().isEmpty()) {
+      widest = std::max(widest, row->label->sizeHint().width());
+    }
+  }
+  return widest > 0 ? widest + labelSpacing() : 0;
+}
+
+void CommandPanel::alignInputs(const QWidget* reference, int controlsStart, int controlsEnd) {
+  m_columnsReference = reference;
+  m_columnsStart = controlsStart;
+  m_columnsEnd = controlsEnd;
+  m_columnsTries = 0;
+  if (!m_columnsQueued) {
+    m_columnsQueued = true;
+    // Once the panel's layout has placed its rows and the section.
+    TestSync::singleShot(0, this, [this] {
+      m_columnsQueued = false;
+      applyInputColumns();
+    });
+  }
+}
+
+void CommandPanel::applyInputColumns() {
+  QWidget* host = m_form->parentWidget();
+  const QRect area = m_form->geometry();
+  const QWidget* reference = m_columnsReference.data();
+  const bool wanted = reference != nullptr && m_columnsStart >= 0 && m_columnsEnd > m_columnsStart;
+  int label = 0;
+  int right = 0;
+  if (wanted) {
+    if (host == nullptr || area.width() <= 0) {
+      // No place yet: again as the event loop turns, a few times at most.
+      if (++m_columnsTries <= 10 && !m_columnsQueued) {
+        m_columnsQueued = true;
+        TestSync::singleShot(0, this, [this] {
+          m_columnsQueued = false;
+          applyInputColumns();
+        });
+      }
+      return;
+    }
+    const int start = host->mapFromGlobal(reference->mapToGlobal(QPoint(m_columnsStart, 0))).x();
+    const int end = host->mapFromGlobal(reference->mapToGlobal(QPoint(m_columnsEnd, 0))).x();
+    label = std::max(0, start - area.left() - labelSpacing());
+    right = std::clamp(area.left() + area.width() - end, 0, area.width() / 2);
+  }
+  for (const auto& row : m_rows) {
+    if (row->form == m_form && row->label != nullptr && row->label != row->title) {
+      row->label->setMinimumWidth(label);
+    }
+  }
+  int left = 0;
+  int top = 0;
+  int oldRight = 0;
+  int bottom = 0;
+  m_form->getContentsMargins(&left, &top, &oldRight, &bottom);
+  if (oldRight != right) {
+    m_form->setContentsMargins(left, top, right, bottom);
+  }
+  const QString line = wanted ? QStringLiteral("Panel %1 input columns from %2 to %3")
+                                    .arg(m_def.name)
+                                    .arg(area.left() + label + labelSpacing())
+                                    .arg(area.left() + area.width() - right)
+                              : QStringLiteral("Panel %1 input columns of its own").arg(m_def.name);
+  if (line != m_loggedColumns) {
+    m_loggedColumns = line;
+    qDebug().noquote() << line;
+    scheduleLogLayout();
+  }
 }
 
 } // namespace mitcad

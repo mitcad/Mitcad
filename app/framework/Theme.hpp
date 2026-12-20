@@ -8,6 +8,7 @@
 #include <QPalette>
 #include <QString>
 
+class QToolButton;
 class QWidget;
 
 namespace mitcad {
@@ -302,6 +303,10 @@ enum class ColorRole {
   // the lines always lie on the body's light faces, whatever the
   // background.
   HoverHiddenEdge,
+  Input5, // additional command selection inputs, with light and dark values
+  Input6,
+  Input7,
+  Input8,
   // Not a role: the number of roles, which the color roles test compares
   // with the table, so that a role added to the enum without its row is
   // found whichever branch adds it. New roles go before it.
@@ -387,9 +392,9 @@ bool componentColorsShown();
 void setComponentPalette(ComponentPalette palette, const std::vector<QColor>& custom);
 ComponentPalette componentPalette();
 std::vector<QColor> customComponentColors();
-// The command panel's selection inputs' colors in order (Input1 to Input4,
-// then again), shared by the Qt and the AppKit panel.
-QColor commandInputColor(int index);
+// The command panel's selection inputs' colors in order, for the view background.
+inline constexpr int kCommandInputPaletteSize = 8;
+QColor commandInputColor(int index, bool darkBackground = false);
 
 // How much of an object shows in a state that dims it (suppressed, rolled
 // back), on both frontends.
@@ -457,5 +462,29 @@ void setRoleStyleSheet(QWidget* widget, ColorRole role, const QString& format = 
 // The same with a second role's colour where the format says %2
 // (mitcad#2691: a bound field's BoundText on its BoundFill).
 void setRoleStyleSheet(QWidget* widget, ColorRole role, const QString& format, ColorRole second);
+
+// The accent in a palette the platform gave (mitcad#5565): `palette`'s
+// Highlight, HighlightedText and Accent, in every group, set to
+// themePalette's of the palette's own scheme (light or dark by
+// isDarkPalette): the selection, the selected text, the focus rings and a
+// slider's filled part in the accent (Action with AccentText), whatever the
+// platform's highlight is (the GTK theme's orange in its light scheme).
+// IconSizeStyle applies it to every palette Qt takes from the platform
+// (polish(QPalette&)) except on macOS, whose chrome follows the system's
+// accent (docs/ui-conventions.md, Colors rule 10).
+void setAccentHighlight(QPalette& palette);
+// Whether `palette`'s Highlight, HighlightedText and Accent of the active
+// and the inactive group are themePalette's of its scheme; else the first
+// that is not, as "Highlight (active) #e95420, not #1a6ee0" (for tests).
+QString accentHighlightProblem(const QPalette& palette);
+
+// `button`, a checkable tool button with a folding arrow, drawn as a
+// flat section heading (docs/ui-conventions.md, Typography; mitcad#5665):
+// its text beside its 9 px arrow at 0.85 of its font, DemiBold, in
+// TextSecondary (kept in step with the theme), no box or fill in any state,
+// checked (unfolded), hovered or pressed, as the command panel's section
+// headings are drawn. Its checked state, its arrow and its signals are the
+// caller's.
+void setSectionHeadingStyle(QToolButton* button);
 
 } // namespace mitcad

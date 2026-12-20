@@ -27,6 +27,7 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   // the primitives,
   registry.add(boxCommand(context));
   registry.add(cylinderCommand(context));
+  registry.add(tubeCommand(context)); // mitcad#5761
   registry.add(coneCommand(context)); // mitcad#2239
   registry.add(sphereCommand(context));
   registry.add(torusCommand(context));

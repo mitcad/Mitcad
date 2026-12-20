@@ -239,7 +239,11 @@ feature of their own, `elements.rs` references.
   scale counted over all the copies (`scale_copies`), and the model
   scales each copy relative to the inner copy it is made of. Several
   Scaled transformations: their scales on the patterns before each
-  (`scales` where one scales already), the factors multiplying.
+  (`scales` where one scales already), the factors multiplying. The
+  import writes no `scale_about` (mitcad#5630): the model's default, the
+  first original's centre of mass, is the centre FreeCAD scales about;
+  `scale_about` contact (the start of a hole or cut on its face) is for
+  scaled patterns made in MitCad.
 - What FreeCAD 1.0 and 1.1 store (mitcad#542, measured on
   `pd_scaled_general`, `pd_scaled_inner` and `pd_scaled_several`): once a
   Scaled transformation follows others, every copy but the original whose

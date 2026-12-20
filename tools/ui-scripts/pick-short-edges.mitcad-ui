@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MIT
+# Short thickness edges of a thin plate are picked one after another into
+# Chamfer's and Fillet's Edges (mitcad#5463), on pick-short-edges.json: the
+# 2 mm plate Body1 (F1.b0) from (0, 0, 0) to (200, 100, 2) with a notch
+# from x 80 to 120 and y 0 to 40. In the isometric view, orthographic,
+# zoomed to 0.2 mm per logical pixel (${MITCAD_TEST_EDGE_MM} mm per device
+# pixel, set by tools/ui-pick-short-edges-test.sh for the run's device
+# pixel ratio), a thickness edge is about 8 logical pixels long and its two
+# side faces run from it as strips about 7 pixels wide. Their long top and
+# bottom edges end at the thickness edge's ends, so they are in reach
+# beside it: the narrow-face rule (mitcad#29) put the side face first
+# unless the click was within two pixels of the edge's middle, and a click
+# 2 pixels beside the edge and 1 pixel along it took the side face. Each
+# corner is clicked so, on the side face that runs from it. Where an edge
+# came first, OCCT ranked the edges in reach by depth: the side face's top
+# edge, nearer the eye, came before the thickness edge nearer the cursor
+# (nearestEdgeOfFaceFirst now ranks a face's edges by the cursor). The
+# notch's
+# concave back corner (80, 40), whose faces run down the screen from the
+# edge, then the plate's front right corner (200, 0) and the notch's front
+# corner (80, 0), whose faces run up the screen.
+#   1. Fillet: a click in the middle of the front side face, a strip 7
+#      pixels wide, still takes the face (mitcad#29).
+#   2. Chamfer: the three thickness edges one after another into Edges,
+#      each a thickness edge (between two side faces), OK chamfers them;
+#      undone.
+#   3. Fillet: the same three into Edges over each preview, OK rounds them.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 1 36800
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+command view.iso
+wait-idle
+view-scale ${MITCAD_TEST_EDGE_MM} 100,20,1
+wait-idle
+
+# 1. The middle of a side face's strip still takes the face.
+mark
+command solid.fillet
+wait-log '^Pick places:' 30
+wait-idle
+mark
+click-view-point 40,0,1
+wait-log '^Fillet Edges: 1 face \[face F1:side0' 20
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Fillet cancelled' 30
+wait-idle
+
+# 2. Chamfer: the three thickness edges, each beside the edge on its face.
+mark
+command solid.chamfer
+wait-log '^Panel Chamfer input sets[.]0[.]distance at [0-9]+,[0-9]+$' 20
+type-in '^Panel Chamfer input sets[.]0[.]distance at ' '0.5 mm'
+wait-idle
+mark
+click-view-point-offset 80,40,1 2 1
+wait-log '^Chamfer Edges: 1 edge \[edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0\]$' 20
+wait-log '^Preview Chamfer: ok' 30
+wait-idle 30
+mark
+click-view-point-offset 200,0,1 2 -1
+wait-log '^Chamfer Edges: 2 edges \[edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0; edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0\]$' 20
+wait-log '^Preview Chamfer: ok' 30
+wait-idle 30
+mark
+click-view-point-offset 80,0,1 -2 -1
+wait-log '^Chamfer Edges: 3 edges \[edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0; edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0; edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0\]$' 20
+wait-log '^Preview Chamfer: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added chamfer [(]Equal Distance[)] on 3 edge[(]s[)]' 30
+wait-log '^Added Chamfer as F[0-9]+$' 30
+wait-idle 30
+mark
+command edit.undo
+wait-log '^Undo: Add Chamfer' 30
+wait-idle 30
+expect-model-bodies 1 36800
+
+# 3. Fillet: the same three, OK rounds them.
+mark
+command solid.fillet
+wait-log '^Pick places:' 30
+type-in '^Panel Fillet input sets[.]0[.]radius at ' '0.5 mm'
+wait-idle
+mark
+click-view-point-offset 80,40,1 2 1
+wait-log '^Fillet Edges: 1 edge \[edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0\]$' 20
+wait-log '^Preview Fillet: ok' 30
+wait-idle 30
+mark
+click-view-point-offset 200,0,1 2 -1
+wait-log '^Fillet Edges: 2 edges \[edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0; edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0\]$' 20
+wait-log '^Preview Fillet: ok' 30
+wait-idle 30
+mark
+click-view-point-offset 80,0,1 -2 -1
+wait-log '^Fillet Edges: 3 edges \[edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0; edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0; edge E\{F[12]:side[0-9][^|]*\|F[12]:side[0-9][^}]*\} of F1[.]b0\]$' 20
+wait-log '^Preview Fillet: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added fillet on 3 edge[(]s[)]$' 30
+wait-log '^Added Fillet as F[0-9]+$' 30
+wait-idle 30
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

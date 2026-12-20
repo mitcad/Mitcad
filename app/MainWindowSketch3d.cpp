@@ -187,6 +187,9 @@ void MainWindow::setUpSketch3d() {
       scroll->setAutoFillBackground(false);
       scroll->viewport()->setAutoFillBackground(false);
       m_palette3d->setAutoFillBackground(false);
+      // A folded or unfolded list (mitcad#5526): the Command card follows
+      // the palette's height at once.
+      connect(m_palette3d, &sketch::Sketch3dPalette::sectionFolded, m_floating, &FloatingLayout::requestLayout);
     }
     m_palette3dPage = scroll;
   }

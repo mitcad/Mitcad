@@ -40,6 +40,12 @@ check time: 31
 # stored radius rounded), past the 0.00001 mm a point was measured to.
 # The final comparison now measures a point to a tenth of the geometric
 # tolerance (core/import/docs/f3d-performance.md).
+# mitcad#5494: still 20.4 s in bundle-dev-1061 (10.69 s of the body's
+# comparison, a quarter of its points: each point near a thread's whole
+# face searched that face's whole grid; about 8.4 s of one trace cut,
+# the body's 4 s on the import's clock, the other cut never started).
+# The comparison now finds a point within the resolution by a quick
+# search first; the cut is mitcad#5505.
 after the replay: 15
 # Out of the test (mitcad#5073, 15.12.2026): 89-180 s in the bundle checks
 # from bundle-dev-908 on against its check time of 31 s (51-72 s before):
@@ -78,5 +84,19 @@ after the replay: 15
 # against 6.24 s. Of #20's face copy, the cut took 2.65 s in both runs,
 # the copies' union 2.14 s against 1.47 s, and finding the features'
 # changes 4.26 s against 3.94 s.
-diagnosis: item #51 falls back until mitcad#5079; the patterns' times with whole faces are measured against a face per turn (the probe) since mitcad#5261, the threads' crest check cut in mitcad#5395
+# After mitcad#5395 (bundle-dev-1060 and 1062, read in mitcad#5491):
+# Hole6 3.39 s and 3.10 s against 1.75 s and 1.83 s a face per turn, #20
+# 7.18 s and 6.61 s against 4.78 s and 4.40 s. Hole6's extra time is in
+# reading its inputs (3.49 s and 3.41 s against 1.07 s and 1.10 s). That
+# step cuts the hole on its own twice, to measure its thread's angle on
+# its walls, into the face Hole5 starts from, and each cut's check of
+# where it changed checked Hole5's whole crest again as a neighbour of
+# that face. #20's extra time goes to the same checks: in finding the
+# features' changes, in the copies' union checked whole (2.24 s and
+# 1.80 s against 0.94 s and 0.81 s), and in its cut. Since mitcad#5491 a
+# neighbour kept as it was is checked without crossing its outlines
+# again, a tool found valid gives its faces as kept, and a union of
+# valid shapes checks itself where it changed. The next bundle check
+# gives the times (core/import/docs/f3d-performance.md).
+diagnosis: item #51 falls back until mitcad#5079; the patterns' times with whole faces are measured against a face per turn (the probe) since mitcad#5261, the threads' crest check cut in mitcad#5395, its checks again after the thread in mitcad#5491
 probe: MITCAD_THREAD_WHOLE=0

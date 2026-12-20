@@ -1182,6 +1182,7 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
                     fits: None,
                     set: Vec::new(),
                     members: Vec::new(),
+                    frame: None,
                 },
             ))
         })

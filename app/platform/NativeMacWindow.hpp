@@ -122,6 +122,9 @@ struct NativeMacTreeItem {
   bool checked = false;
   QString kind; // body, component, occurrence, feature, folder, ...
   bool editable = false;
+  // A named view's row (mitcad#5677): a plain click shows the view
+  // (treeClick) and starts no rename; F2 and the menu's Rename still do.
+  bool clickShows = false;
   // The name Rename (F2, the menus) starts with when it is not `title`
   // (mitcad#2692): an occurrence row's component name as stored, `Bracket`
   // on `Bracket:2`; empty: the title.
@@ -223,6 +226,8 @@ struct NativeMacWindowCallbacks {
   std::function<void(const QString&)> action;
   std::function<void(const QStringList&)> selection;
   std::function<void(const QString&)> activate;
+  // A plain click on a row whose clickShows is set (mitcad#5677).
+  std::function<void(const QString&)> treeClick;
   std::function<void(const QString&, const QString&)> rename;
   std::function<void(const QString&)> historyActivated;
   std::function<void(const QStringList&)> treeDelete;

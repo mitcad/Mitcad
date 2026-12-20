@@ -18,3 +18,265 @@ geometry.suite.thread.*	family	2026-12-16	numbered parts of the geometry suite's
 iam.corpus_reorient.*	family	2026-12-16	shards of one corpus test
 sldprt.corpus.*	family	2026-12-16	shards of one corpus read
 sldprt.corpus_reads.*	family	2026-12-16	shards of one corpus read, every twelfth file each
+app.ui-linux-assistant-setup	twice-daily	2026-12-18	rule C: median 65 s, 935 bundle runs, no-fix 0/1546
+app.ui-linux-formula-builder	twice-daily	2026-12-18	rule C: median 32 s, 935 bundle runs, no-fix 0/1545
+app.ui-linux-selection-owners	twice-daily	2026-12-18	rule C: median 31 s, 935 bundle runs, no-fix 0/1526
+app.ui-linux-timeline-inspection	twice-daily	2026-12-18	rule C: median 34 s, 935 bundle runs, no-fix 2/1547
+app.ui-linux-tutorials	twice-daily	2026-12-18	rule C: median 87 s, 782 bundle runs, no-fix 0/967
+app.ui-linux-tutorials-placement	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
+app.ui-linux-tutorials-resume	twice-daily	2026-12-18	rule C: median 50 s, 758 bundle runs, no-fix 0/919
+app.ui-linux-tutorials-start-page	twice-daily	2026-12-18	rule C: median 137 s, 782 bundle runs, no-fix 1/966
+cli.annotations_rolled_back_reported	twice-daily	2026-12-18	rule C: median 147 s, 829 bundle runs, no-fix 0/1069
+cli.chamfer_end_wall_reported	twice-daily	2026-12-18	rule C: median 147 s, 799 bundle runs, no-fix 0/1024
+cli.chamfer_remnants_reported	twice-daily	2026-12-18	rule C: median 141 s, 776 bundle runs, no-fix 1/973
+cli.circular_pattern_crossing_coils	twice-daily	2026-12-18	rule C: median 54 s, 727 bundle runs, no-fix 0/865
+cli.drawing_railing_reported	twice-daily	2026-12-18	rule C: median 56 s, 721 bundle runs, no-fix 2/858
+cli.drawing_shaft_outlines_reported	twice-daily	2026-12-18	rule C: median 407 s, 743 bundle runs, no-fix 1/886
+cli.drawing_tube_reported	twice-daily	2026-12-18	rule C: median 127 s, 749 bundle runs, no-fix 0/898
+cli.f3d_reported_deleted_sketches	twice-daily	2026-12-18	rule C: median 32 s, 585 bundle runs, no-fix 0/705
+cli.f3d_reported_package_mirror_held_tool	twice-daily	2026-12-18	rule C: median 113 s, 685 bundle runs, no-fix 0/809
+cli.f3d_sheet_unfold_reported	twice-daily	2026-12-18	rule C: median 47 s, 775 bundle runs, no-fix 0/966
+cli.fcstd_bend_limit_reported	twice-daily	2026-12-18	rule C: median 79 s, 776 bundle runs, no-fix 0/973
+cli.fillet_nozzle_dome_reported	twice-daily	2026-12-18	rule C: median 33 s, 768 bundle runs, no-fix 2/930
+cli.gear_drive	twice-daily	2026-12-18	rule C: median 62 s, 741 bundle runs, no-fix 0/887
+cli.library-previews	twice-daily	2026-12-18	rule C: median 34 s, 933 bundle runs, no-fix 1/1535
+cli.loft_rails_four_sections	twice-daily	2026-12-18	rule C: median 109 s, 767 bundle runs, no-fix 1/925
+cli.mcp	twice-daily	2026-12-18	rule C: median 32 s, 910 bundle runs, no-fix 3/1372
+cli.script_round_trip.circular_pattern_crossing_coils	twice-daily	2026-12-18	rule C: median 70 s, 727 bundle runs, no-fix 2/865
+cli.script_round_trip.crown_drive	twice-daily	2026-12-18	rule C: median 30 s, 707 bundle runs, no-fix 0/838
+cli.script_round_trip.flex_cable_onto_wire	twice-daily	2026-12-18	rule C: median 48 s, 769 bundle runs, no-fix 0/951
+cli.script_round_trip.gear_drive	twice-daily	2026-12-18	rule C: median 66 s, 741 bundle runs, no-fix 0/887
+cli.script_round_trip.sheet_board_0421	twice-daily	2026-12-18	rule C: median 44 s, 768 bundle runs, no-fix 0/950
+cli.script_round_trip.sheet_board_0426	twice-daily	2026-12-18	rule C: median 44 s, 768 bundle runs, no-fix 0/950
+cli.script_round_trip.sheet_board_0427	twice-daily	2026-12-18	rule C: median 52 s, 768 bundle runs, no-fix 1/951
+cli.script_round_trip.sheet_board_0427_polypropylene	twice-daily	2026-12-18	rule C: median 33 s, 744 bundle runs, no-fix 0/893
+cli.script_round_trip.sheet_board_0470	twice-daily	2026-12-18	rule C: median 49 s, 768 bundle runs, no-fix 0/950
+cli.script_round_trip.sheet_board_0471	twice-daily	2026-12-18	rule C: median 66 s, 768 bundle runs, no-fix 0/950
+cli.script_round_trip.sheet_convert_mitred	twice-daily	2026-12-18	rule C: median 138 s, 743 bundle runs, no-fix 0/892
+cli.script_round_trip.sheet_convert_triangulated	twice-daily	2026-12-18	rule C: median 35 s, 739 bundle runs, no-fix 0/884
+cli.script_round_trip.split_shelled_drum_reported	twice-daily	2026-12-18	rule C: median 84 s, 677 bundle runs, no-fix 0/800
+cli.section_bounds_reported	twice-daily	2026-12-18	rule C: median 83 s, 739 bundle runs, no-fix 1/880
+cli.sheet_board_0427	twice-daily	2026-12-18	rule C: median 34 s, 769 bundle runs, no-fix 0/951
+cli.sheet_board_0470	twice-daily	2026-12-18	rule C: median 30 s, 769 bundle runs, no-fix 0/951
+cli.sheet_board_0471	twice-daily	2026-12-18	rule C: median 39 s, 769 bundle runs, no-fix 0/951
+cli.sheet_convert_mitred	twice-daily	2026-12-18	rule C: median 82 s, 743 bundle runs, no-fix 0/892
+cli.split_body_other_component_reported	twice-daily	2026-12-18	rule C: median 56 s, 773 bundle runs, no-fix 0/939
+cli.split_shelled_drum_reported	twice-daily	2026-12-18	rule C: median 41 s, 677 bundle runs, no-fix 0/800
+cli.thread_fit_reported	twice-daily	2026-12-18	rule C: median 78 s, 860 bundle runs, no-fix 0/1115
+core.board_layers.reported	twice-daily	2026-12-18	rule C: median 320 s, 635 bundle runs, no-fix 1/754
+core.board_layers.reported_board	twice-daily	2026-12-18	rule C: median 77 s, 627 bundle runs, no-fix 0/746
+core.import-rvt	twice-daily	2026-12-18	rule C: median 112 s, 836 bundle runs, no-fix 0/1180
+designs.corpus	twice-daily	2026-12-18	rule C: median 50 s, 866 bundle runs, no-fix 0/1125
+dwg.corpus	twice-daily	2026-12-18	rule C: median 62 s, 912 bundle runs, no-fix 0/1471
+geometry.chamfer_narrow_face	twice-daily	2026-12-18	rule C: median 31 s, 837 bundle runs, no-fix 0/1165
+geometry.drawing	twice-daily	2026-12-18	rule C: median 118 s, 826 bundle runs, no-fix 1/1161
+geometry.dressup_consumes_face.chains	twice-daily	2026-12-18	rule C: median 33 s, 777 bundle runs, no-fix 0/986
+geometry.fillet_boss_tangent	twice-daily	2026-12-18	rule C: median 33 s, 830 bundle runs, no-fix 0/1120
+geometry.fillet_fin_end_strips	twice-daily	2026-12-18	rule C: median 68 s, 831 bundle runs, no-fix 0/1114
+geometry.fillet_pocket_rims	twice-daily	2026-12-18	rule C: median 260 s, 726 bundle runs, no-fix 0/866
+geometry.fillet_roll_over_blend	twice-daily	2026-12-18	rule C: median 89 s, 838 bundle runs, no-fix 0/1173
+geometry.fillet_top_chains	twice-daily	2026-12-18	rule C: median 61 s, 754 bundle runs, no-fix 0/954
+geometry.join_holds_inputs	twice-daily	2026-12-18	rule C: median 108 s, 743 bundle runs, no-fix 0/916
+geometry.join_many_bodies	twice-daily	2026-12-18	rule C: median 133 s, 830 bundle runs, no-fix 0/1114
+geometry.loft_smooth_sections_shell.ellipse_rounded_rectangle_keep	twice-daily	2026-12-18	rule C: median 36 s, 738 bundle runs, no-fix 0/894
+geometry.multi_turn_faces	twice-daily	2026-12-18	rule C: median 91 s, 855 bundle runs, no-fix 0/1274
+geometry.offset_loft_circle_seam	twice-daily	2026-12-18	rule C: median 104 s, 843 bundle runs, no-fix 0/1182
+geometry.offset_loft_circle_seam_lean_in	twice-daily	2026-12-18	rule C: median 122 s, 835 bundle runs, no-fix 0/1169
+geometry.pipe_folds	twice-daily	2026-12-18	rule C: median 189 s, 797 bundle runs, no-fix 0/1022
+geometry.pipe_square_section	twice-daily	2026-12-18	rule C: median 115 s, 819 bundle runs, no-fix 0/1061
+geometry.port.2228	twice-daily	2026-12-18	rule C: median 38 s, 735 bundle runs, no-fix 0/889
+geometry.sheet_mitred_oblique	twice-daily	2026-12-18	rule C: median 70 s, 714 bundle runs, no-fix 0/852
+geometry.taper_unchanged_prism	twice-daily	2026-12-18	rule C: median 53 s, 645 bundle runs, no-fix 0/762
+geometry.thread_batches_long	twice-daily	2026-12-18	rule C: median 118 s, 652 bundle runs, no-fix 0/768
+repo.tree-indentation	twice-daily	2026-12-18	rule C: median 111 s, 891 bundle runs, no-fix 4/1269
+repo.ui-colors	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
+repo.ui-test-deps	twice-daily	2026-12-18	rule C: median 67 s, 751 bundle runs, no-fix 3/912
+rvt.corpus	twice-daily	2026-12-18	rule C: median 317 s, 912 bundle runs, no-fix 0/1471
+ui-annotations	twice-daily	2026-12-18	rule C: median 76 s, 905 bundle runs, no-fix 4/1429
+ui-auto-operation	twice-daily	2026-12-18	rule C: median 35 s, 842 bundle runs, no-fix 0/1297
+ui-autosave	twice-daily	2026-12-18	rule C: median 63 s, 449 bundle runs, no-fix 1/807
+ui-bindings	twice-daily	2026-12-18	rule C: median 32 s, 760 bundle runs, no-fix 2/1171
+ui-body-cycle	twice-daily	2026-12-18	rule C: median 31 s, 491 bundle runs, no-fix 0/592
+ui-boost-button	twice-daily	2026-12-18	rule C: median 39 s, 678 bundle runs, no-fix 3/849
+ui-browser-control-places	twice-daily	2026-12-18	rule C: median 52 s, 654 bundle runs, no-fix 0/811
+ui-browser-fold	twice-daily	2026-12-18	rule C: median 141 s, 475 bundle runs, no-fix 0/573
+ui-build-gear-drive	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
+ui-cam	twice-daily	2026-12-18	rule C: median 49 s, 681 bundle runs, no-fix 1/880
+ui-cam-default-machine	twice-daily	2026-12-18	rule C: median 31 s, 470 bundle runs, no-fix 0/568
+ui-cam-lathe-machine	twice-daily	2026-12-18	rule C: median 49 s, 524 bundle runs, no-fix 2/666
+ui-cam-mill-turn-sub	twice-daily	2026-12-18	rule C: median 62 s, 570 bundle runs, no-fix 1/692
+ui-cam-tool-library	twice-daily	2026-12-18	rule C: median 69 s, 464 bundle runs, no-fix 1/561
+ui-chamfer-handle	twice-daily	2026-12-18	rule C: median 56 s, 798 bundle runs, no-fix 4/1248
+ui-chat-sign-in-again	twice-daily	2026-12-18	rule C: median 32 s, 595 bundle runs, no-fix 0/797
+ui-chrome-layout	twice-daily	2026-12-18	rule C: median 51 s, 796 bundle runs, no-fix 4/1253
+ui-cloud	twice-daily	2026-12-18	rule C: median 36 s, 705 bundle runs, no-fix 3/1145
+ui-cloud-mitcad	twice-daily	2026-12-18	rule C: median 46 s, 484 bundle runs, no-fix 0/588
+ui-command	twice-daily	2026-12-18	rule C: median 32 s, 937 bundle runs, no-fix 4/1540
+ui-command-layout	twice-daily	2026-12-18	rule C: median 113 s, 584 bundle runs, no-fix 1/733
+ui-component-combine	twice-daily	2026-12-18	rule C: median 39 s, 901 bundle runs, no-fix 1/1411
+ui-configuration-form	twice-daily	2026-12-18	rule C: median 34 s, 499 bundle runs, no-fix 0/597
+ui-constrained-curve-look	twice-daily	2026-12-18	rule C: median 37 s, 529 bundle runs, no-fix 0/632
+ui-construct-batch	twice-daily	2026-12-18	rule C: median 48 s, 628 bundle runs, no-fix 1/743
+ui-construction-curve-hover	twice-daily	2026-12-18	rule C: median 33 s, 572 bundle runs, no-fix 1/674
+ui-cube-corner	twice-daily	2026-12-18	rule C: median 34 s, 615 bundle runs, no-fix 0/726
+ui-cube-label-height	twice-daily	2026-12-18	rule C: median 64 s, 435 bundle runs, no-fix 0/524
+ui-cube-place	twice-daily	2026-12-18	rule C: median 76 s, 495 bundle runs, no-fix 2/595
+ui-curve-tools	twice-daily	2026-12-18	rule C: median 34 s, 801 bundle runs, no-fix 0/1015
+ui-delete-feature-selection	twice-daily	2026-12-18	rule C: median 40 s, 790 bundle runs, no-fix 1/1138
+ui-dock-state	twice-daily	2026-12-18	rule C: median 53 s, 532 bundle runs, no-fix 1/677
+ui-docked-workspaces	twice-daily	2026-12-18	rule C: median 43 s, 670 bundle runs, no-fix 1/840
+ui-document-frames	twice-daily	2026-12-18	rule C: median 66 s, 620 bundle runs, no-fix 0/927
+ui-drawing-features	twice-daily	2026-12-18	rule C: median 54 s, 836 bundle runs, no-fix 6/1283
+ui-drawing-sheet-rows	twice-daily	2026-12-18	rule C: median 38 s, 555 bundle runs, no-fix 0/658
+ui-drawing-shows-place	twice-daily	2026-12-18	rule C: median 34 s, 548 bundle runs, no-fix 2/661
+ui-edit-in-place-tabs	twice-daily	2026-12-18	rule C: median 88 s, 465 bundle runs, no-fix 0/566
+ui-explode-view	twice-daily	2026-12-18	rule C: median 38 s, 685 bundle runs, no-fix 1/825
+ui-extrude-thin-curve-types	twice-daily	2026-12-18	rule C: median 85 s, 681 bundle runs, no-fix 1/802
+ui-extrude-zero-start	twice-daily	2026-12-18	rule C: median 39 s, 589 bundle runs, no-fix 1/706
+ui-favorite-parameters	twice-daily	2026-12-18	rule C: median 54 s, 636 bundle runs, no-fix 1/787
+ui-feedback-cloud	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
+ui-filament-appearance	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
+ui-filament-changes	twice-daily	2026-12-18	rule C: median 34 s, 817 bundle runs, no-fix 3/1039
+ui-fillet-boss-tangent	twice-daily	2026-12-18	rule C: median 34 s, 807 bundle runs, no-fix 0/1068
+ui-fillet-handle	twice-daily	2026-12-18	rule C: median 84 s, 699 bundle runs, no-fix 3/1119
+ui-fillet-mid-radii	twice-daily	2026-12-18	rule C: median 55 s, 302 bundle runs, no-fix 1/386
+ui-fillet-wheel-busy	twice-daily	2026-12-18	rule C: median 70 s, 770 bundle runs, no-fix 2/1044
+ui-full-screen	twice-daily	2026-12-18	rule C: median 47 s, 351 bundle runs, no-fix 0/431
+ui-gear	twice-daily	2026-12-18	rule C: median 137 s, 793 bundle runs, no-fix 5/1218
+ui-gear-panel-fit	twice-daily	2026-12-18	rule C: median 121 s, 414 bundle runs, no-fix 2/503
+ui-gl-failure	twice-daily	2026-12-18	rule C: median 37 s, 679 bundle runs, no-fix 1/849
+ui-gravity	twice-daily	2026-12-18	rule C: median 73 s, 740 bundle runs, no-fix 1/931
+ui-handle-step	twice-daily	2026-12-18	rule C: median 49 s, 699 bundle runs, no-fix 1/941
+ui-hole-entry	twice-daily	2026-12-18	rule C: median 46 s, 707 bundle runs, no-fix 2/1014
+ui-import-listing	twice-daily	2026-12-18	rule C: median 41 s, 695 bundle runs, no-fix 2/1040
+ui-isolate-component-menu	twice-daily	2026-12-18	rule C: median 48 s, 481 bundle runs, no-fix 0/584
+ui-knob-over-cube	twice-daily	2026-12-18	rule C: median 31 s, 742 bundle runs, no-fix 0/1072
+ui-large-selection	twice-daily	2026-12-18	rule C: median 64 s, 769 bundle runs, no-fix 0/986
+ui-live	twice-daily	2026-12-18	rule C: median 59 s, 702 bundle runs, no-fix 2/1141
+ui-material-tool	twice-daily	2026-12-18	rule C: median 50 s, 867 bundle runs, no-fix 3/1240
+ui-mesh-tools	twice-daily	2026-12-18	rule C: median 46 s, 506 bundle runs, no-fix 2/656
+ui-mirror-again	twice-daily	2026-12-18	rule C: median 43 s, 564 bundle runs, no-fix 0/667
+ui-modify	twice-daily	2026-12-18	rule C: median 117 s, 797 bundle runs, no-fix 5/1244
+ui-navigation-presets	twice-daily	2026-12-18	rule C: median 34 s, 344 bundle runs, no-fix 0/422
+ui-note-hit-point	twice-daily	2026-12-18	rule C: median 31 s, 402 bundle runs, no-fix 0/488
+ui-occurrence-face-sketch	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
+ui-owner-marks	twice-daily	2026-12-18	rule C: median 44 s, 821 bundle runs, no-fix 1/1044
+ui-panel-busy-waiting	twice-daily	2026-12-18	rule C: median 137 s, 606 bundle runs, no-fix 2/762
+ui-parameter-create	twice-daily	2026-12-18	rule C: median 41 s, 769 bundle runs, no-fix 1/1216
+ui-parameter-grouping	twice-daily	2026-12-18	rule C: median 59 s, 461 bundle runs, no-fix 0/562
+ui-parameters-everywhere	twice-daily	2026-12-18	rule C: median 36 s, 747 bundle runs, no-fix 1/965
+ui-parameters-in-sketch	twice-daily	2026-12-18	rule C: median 32 s, 608 bundle runs, no-fix 2/718
+ui-parameters-new-row	twice-daily	2026-12-18	rule C: median 34 s, 567 bundle runs, no-fix 1/714
+ui-pattern-options	twice-daily	2026-12-18	rule C: median 53 s, 804 bundle runs, no-fix 3/1252
+ui-pattern-quantity-steps	twice-daily	2026-12-18	rule C: median 43 s, 532 bundle runs, no-fix 0/634
+ui-pattern-two-axes	twice-daily	2026-12-18	rule C: median 34 s, 760 bundle runs, no-fix 2/974
+ui-pick-list-sketch-plane	twice-daily	2026-12-18	rule C: median 41 s, 509 bundle runs, no-fix 0/611
+ui-preference-links	twice-daily	2026-12-18	rule C: median 42 s, 477 bundle runs, no-fix 0/574
+ui-preferences-mnemonics	twice-daily	2026-12-18	rule C: median 31 s, 249 bundle runs, no-fix 0/314
+ui-print-bed	twice-daily	2026-12-18	rule C: median 52 s, 818 bundle runs, no-fix 3/1264
+ui-project	twice-daily	2026-12-18	rule C: median 128 s, 704 bundle runs, no-fix 5/1145
+ui-project-design-drop	twice-daily	2026-12-18	rule C: median 40 s, 555 bundle runs, no-fix 1/672
+ui-projects	twice-daily	2026-12-18	rule C: median 40 s, 717 bundle runs, no-fix 1/1153
+ui-projects-collapse	twice-daily	2026-12-18	rule C: median 69 s, 558 bundle runs, no-fix 2/666
+ui-projects-naming	twice-daily	2026-12-18	rule C: median 37 s, 747 bundle runs, no-fix 1/1053
+ui-quick-access	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
+ui-reference-geometry	twice-daily	2026-12-18	rule C: median 46 s, 463 bundle runs, no-fix 0/565
+ui-render-device	twice-daily	2026-12-18	rule C: median 33 s, 629 bundle runs, no-fix 1/1030
+ui-render-environment	twice-daily	2026-12-18	rule C: median 67 s, 628 bundle runs, no-fix 1/1031
+ui-render-faces	twice-daily	2026-12-18	rule C: median 40 s, 635 bundle runs, no-fix 0/1041
+ui-render-lights	twice-daily	2026-12-18	rule C: median 54 s, 629 bundle runs, no-fix 0/1031
+ui-render-section-toggle	twice-daily	2026-12-18	rule C: median 41 s, 631 bundle runs, no-fix 0/870
+ui-render-workspace	twice-daily	2026-12-18	rule C: median 32 s, 656 bundle runs, no-fix 0/824
+ui-ribbon-labels	twice-daily	2026-12-18	rule C: median 59 s, 545 bundle runs, no-fix 1/707
+ui-section-caps	twice-daily	2026-12-18	rule C: median 31 s, 889 bundle runs, no-fix 2/1376
+ui-selectable	twice-daily	2026-12-18	rule C: median 76 s, 518 bundle runs, no-fix 0/621
+ui-selection-sets	twice-daily	2026-12-18	rule C: median 63 s, 645 bundle runs, no-fix 2/805
+ui-settings-transfer-docked	twice-daily	2026-12-18	rule C: median 48 s, 373 bundle runs, no-fix 0/458
+ui-sheet-contour-options	twice-daily	2026-12-18	rule C: median 64 s, 444 bundle runs, no-fix 0/541
+ui-sheet-flange-hem	twice-daily	2026-12-18	rule C: median 32 s, 620 bundle runs, no-fix 0/870
+ui-sketch-body-picks	twice-daily	2026-12-18	rule C: median 36 s, 733 bundle runs, no-fix 2/1157
+ui-sketch-cancel	twice-daily	2026-12-18	rule C: median 36 s, 658 bundle runs, no-fix 2/816
+ui-sketch-cube	twice-daily	2026-12-18	rule C: median 34 s, 804 bundle runs, no-fix 1/1238
+ui-sketch-fit-on-edit	twice-daily	2026-12-18	rule C: median 44 s, 547 bundle runs, no-fix 1/649
+ui-sketch-hide	twice-daily	2026-12-18	rule C: median 34 s, 839 bundle runs, no-fix 0/1311
+ui-sketch-hide-bodies	twice-daily	2026-12-18	rule C: median 59 s, 534 bundle runs, no-fix 1/638
+ui-sketch-hover-reveal	twice-daily	2026-12-18	rule C: median 65 s, 460 bundle runs, no-fix 0/555
+ui-sketch-idle-memory	twice-daily	2026-12-18	rule C: median 62 s, 601 bundle runs, no-fix 0/723
+ui-sketch-idle-memory-wayland	twice-daily	2026-12-18	rule C: median 70 s, 620 bundle runs, no-fix 1/740
+ui-sketch-inch-entry	twice-daily	2026-12-18	rule C: median 32 s, 705 bundle runs, no-fix 1/944
+ui-sketch-item-list	twice-daily	2026-12-18	rule C: median 92 s, 763 bundle runs, no-fix 3/975
+ui-sketch-keep-selection	twice-daily	2026-12-18	rule C: median 41 s, 496 bundle runs, no-fix 0/592
+ui-sketch-move-text	twice-daily	2026-12-18	rule C: median 61 s, 688 bundle runs, no-fix 1/869
+ui-sketch-pick-list	twice-daily	2026-12-18	rule C: median 37 s, 572 bundle runs, no-fix 0/679
+ui-sketch-points	twice-daily	2026-12-18	rule C: median 31 s, 810 bundle runs, no-fix 0/1266
+ui-sketch-polygon-dimensions	twice-daily	2026-12-18	rule C: median 35 s, 771 bundle runs, no-fix 1/1109
+ui-sketch-remove-dimension-name	twice-daily	2026-12-18	rule C: median 45 s, 777 bundle runs, no-fix 2/1003
+ui-sketch-repeat	twice-daily	2026-12-18	rule C: median 46 s, 638 bundle runs, no-fix 1/754
+ui-sketch-signed	twice-daily	2026-12-18	rule C: median 46 s, 825 bundle runs, no-fix 2/1284
+ui-sketch-snap-hold	twice-daily	2026-12-18	rule C: median 30 s, 748 bundle runs, no-fix 2/954
+ui-sketch-tools	twice-daily	2026-12-18	rule C: median 48 s, 900 bundle runs, no-fix 3/1404
+ui-sketch-view	twice-daily	2026-12-18	rule C: median 93 s, 835 bundle runs, no-fix 2/1311
+ui-slow-remote	twice-daily	2026-12-18	rule C: median 44 s, 685 bundle runs, no-fix 1/874
+ui-start-community	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
+ui-start-page	twice-daily	2026-12-18	rule C: median 45 s, 720 bundle runs, no-fix 5/1031
+ui-status-items	twice-daily	2026-12-18	rule C: median 30 s, 607 bundle runs, no-fix 0/719
+ui-suppress-dependents	twice-daily	2026-12-18	rule C: median 38 s, 700 bundle runs, no-fix 2/836
+ui-surface	twice-daily	2026-12-18	rule C: median 48 s, 875 bundle runs, no-fix 1/1381
+ui-sync	twice-daily	2026-12-18	rule C: median 31 s, 703 bundle runs, no-fix 1/1139
+ui-timber-floor-roof	twice-daily	2026-12-18	rule C: median 45 s, 898 bundle runs, no-fix 5/1415
+ui-toolbar-panel-hide	twice-daily	2026-12-18	rule C: median 58 s, 457 bundle runs, no-fix 1/557
+ui-toolbar-tabs	twice-daily	2026-12-18	rule C: median 108 s, 433 bundle runs, no-fix 1/570
+ui-units	twice-daily	2026-12-18	rule C: median 46 s, 825 bundle runs, no-fix 1/1274
+ui-update	twice-daily	2026-12-18	rule C: median 64 s, 247 bundle runs, no-fix 0/544
+ui-update-one-row	twice-daily	2026-12-18	rule C: median 86 s, 658 bundle runs, no-fix 1/842
+ui-version	twice-daily	2026-12-18	rule C: median 116 s, 447 bundle runs, no-fix 2/807
+ui-view-face-zoom	twice-daily	2026-12-18	rule C: median 119 s, 491 bundle runs, no-fix 1/587
+ui-view-orthographic-faces	twice-daily	2026-12-18	rule C: median 43 s, 449 bundle runs, no-fix 1/545
+ui-view-resize	twice-daily	2026-12-18	rule C: median 132 s, 368 bundle runs, no-fix 0/460
+ui-view-turntable	twice-daily	2026-12-18	rule C: median 42 s, 403 bundle runs, no-fix 0/492
+ui-where-used	twice-daily	2026-12-18	rule C: median 32 s, 510 bundle runs, no-fix 1/612
+app.layout_coverage	bundle	2026-12-18	pinned: covers ui-boost-button
+app.render_devices	bundle	2026-12-18	pinned: covers geometry.dressup_consumes_face.chains, geometry.join_many_bodies
+cli.circular_pattern_emboss_seam_reported	bundle	2026-12-18	pinned: covers cli.fillet_nozzle_dome_reported, cli.section_bounds_reported
+cli.drawing_flat_pattern_view	bundle	2026-12-18	pinned: covers cli.sheet_board_0427, cli.sheet_board_0470, cli.sheet_board_0471
+cli.drawing_frame_tangent_lines	bundle	2026-12-18	pinned: covers cli.drawing_shaft_outlines_reported
+cli.drawing_round_edges_angle_reported	bundle	2026-12-18	pinned: covers cli.drawing_railing_reported
+cli.f2_fillet_chamfer	bundle	2026-12-18	pinned: covers ui-modify
+cli.f4_pattern_face_copy	bundle	2026-12-18	pinned: covers ui-pattern-two-axes
+cli.fillet_dome_pattern_reported	bundle	2026-12-18	pinned: covers cli.thread_fit_reported, geometry.dressup_consumes_face.chains
+cli.fillet_exact_reported	bundle	2026-12-18	pinned: covers app.ui-linux-timeline-inspection, ui-sketch-remove-dimension-name
+cli.import_gltf	bundle	2026-12-18	pinned: covers ui-units
+cli.plastic	bundle	2026-12-18	pinned: covers geometry.drawing
+cli.sketch_followed_steps_reported	bundle	2026-12-18	pinned: covers cli.chamfer_remnants_reported
+core.f3d	bundle	2026-12-18	pinned: covers ui-bindings
+core.model	bundle	2026-12-18	pinned: covers ui-drawing-features, ui-gear
+core.model.api	bundle	2026-12-18	pinned: covers ui-selectable
+core.model.appearance	bundle	2026-12-18	pinned: covers app.ui-linux-formula-builder
+core.model.cam	bundle	2026-12-18	pinned: covers ui-cam, ui-sketch-item-list
+core.model.drawing-views	bundle	2026-12-18	pinned: covers app.ui-linux-tutorials, cli.drawing_tube_reported, ui-command
+core.model.features-profile	bundle	2026-12-18	pinned: covers ui-drawing-shows-place
+core.model_api	bundle	2026-12-18	pinned: covers ui-fillet-handle
+freecad.corpus	bundle	2026-12-18	pinned: covers ui-cam
+geometry.fillet_g2_corners	bundle	2026-12-18	pinned: covers ui-slow-remote
+geometry.port.1523	bundle	2026-12-18	pinned: covers cli.script_round_trip.sheet_board_0427, geometry.fillet_top_chains
+geometry.suite.extrude_feature	bundle	2026-12-18	pinned: covers geometry.taper_unchanged_prism, ui-mesh-tools
+iam.corpus_reorient.c71542a1.bodies.y	bundle	2026-12-18	pinned: covers ui-sketch-tools
+ipt.corpus	bundle	2026-12-18	pinned: covers ui-sketch-points
+ui-3mf-import	bundle	2026-12-18	pinned: covers ui-mesh-tools, ui-units
+ui-annotation-colour	bundle	2026-12-18	pinned: covers ui-annotations
+ui-bindings-glance	bundle	2026-12-18	pinned: covers ui-update
+ui-browser	bundle	2026-12-18	pinned: covers ui-sketch-cancel, ui-sketch-polygon-dimensions
+ui-construct	bundle	2026-12-18	pinned: covers ui-handle-step, ui-modify, ui-sketch-view
+ui-context-menu	bundle	2026-12-18	pinned: covers ui-parameters-in-sketch
+ui-create	bundle	2026-12-18	pinned: covers ui-curve-tools, ui-extrude-thin-curve-types, ui-selectable, ui-sheet-contour-options, ui-sheet-flange-hem, ui-sketch-hide, ui-sketch-hide-bodies, ui-sketch-hover-reveal, ui-sketch-keep-selection, ui-sketch-move-text, ui-sketch-points, ui-sketch-snap-hold, ui-surface
+ui-drawing-keeps-content	bundle	2026-12-18	pinned: covers ui-drawing-shows-place
+ui-equal-spacing	bundle	2026-12-18	pinned: covers ui-sketch-remove-dimension-name
+ui-invert-selection	bundle	2026-12-18	pinned: covers ui-body-cycle, ui-command, ui-curve-tools, ui-extrude-thin-curve-types, ui-selectable, ui-sheet-contour-options, ui-sketch-hide, ui-sketch-hide-bodies, ui-sketch-hover-reveal, ui-sketch-keep-selection, ui-sketch-move-text, ui-sketch-points, ui-sketch-snap-hold, ui-surface
+ui-make-tab	bundle	2026-12-18	pinned: covers repo.tree-indentation
+ui-manage-commands	bundle	2026-12-18	pinned: covers cli.mcp
+ui-material-menu	bundle	2026-12-18	pinned: covers ui-filament-appearance
+ui-measure-points	bundle	2026-12-18	pinned: covers ui-fillet-mid-radii
+ui-parameters-edit	bundle	2026-12-18	pinned: covers ui-parameter-grouping
+ui-sketch-select	bundle	2026-12-18	pinned: covers ui-curve-tools, ui-extrude-thin-curve-types, ui-large-selection, ui-selectable, ui-sheet-contour-options, ui-sketch-hide, ui-sketch-hide-bodies, ui-sketch-hover-reveal, ui-sketch-keep-selection, ui-sketch-move-text, ui-sketch-points, ui-sketch-snap-hold, ui-surface
+ui-sketch-symmetry-center	bundle	2026-12-18	pinned: covers ui-curve-tools, ui-extrude-thin-curve-types, ui-occurrence-face-sketch, ui-selectable, ui-sheet-contour-options, ui-sketch-hide, ui-sketch-hide-bodies, ui-sketch-hover-reveal, ui-sketch-keep-selection, ui-sketch-move-text, ui-sketch-points, ui-sketch-snap-hold, ui-surface
+ui-timber-wall	bundle	2026-12-18	pinned: covers ui-timber-floor-roof

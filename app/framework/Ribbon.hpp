@@ -102,8 +102,11 @@ public:
   // the toolbar is one row; closed, they come back with the tab the
   // drawing was opened from shown. Logs "Ribbon tabs: DRAWING (shown
   // DRAWING)", "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD,
-  // MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)".
-  void setDrawingMode(bool open, bool cutSheet = false);
+  // MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)". While the
+  // drawing's Model tab shows its model space (`modelSpace`, mitcad#5348)
+  // its DRAFTING tab takes the DRAWING tab's place, "Ribbon tabs: DRAFTING
+  // (shown DRAFTING)", and the sheet's comes back with a sheet's tab.
+  void setDrawingMode(bool open, bool cutSheet = false, bool modelSpace = false);
   // The Render workspace (the selector's, mitcad#1990, mitcad#2082): its RENDER tab alone
   // in the bar while on, as a drawing's is; off, Design's tabs come back
   // with the one shown before. Logged as "Ribbon tabs: RENDER (shown
@@ -455,7 +458,11 @@ public:
   // A group named `name` (its object name "ribbonContentGroup_<name>"):
   // `buttons` in a row as high as the groups' rows, `caption` with ˅ under
   // them, which opens `menu` (the group's commands). As high as a group of
-  // the layout, so that the panel keeps its height.
+  // the layout, so that the panel keeps its height. The menu and the
+  // submenus it holds then show their rows' tooltips (mitcad#5582); it logs
+  // its rows' places and the tooltip shown ("Ribbon menu row <name> <row>
+  // at", "Ribbon menu tooltip <name> <row>: ", a row named by its action's
+  // object name, else its text).
   static QWidget* createContentGroup(const QString& name, const QString& caption, const QList<QToolButton*>& buttons,
                                      QMenu* menu);
   // A group's caption changed (a status the group shows as its name, as
@@ -538,6 +545,9 @@ private:
     // command's icon over its caption; a click opens its menu.
     QPointer<QToolButton> collapsedButton;
     bool overflowed = false;    // setPanel: in the page's » menu
+    // The collapsed button's label as last logged (mitcad#5503), empty
+    // while the group is whole or the labels are off.
+    QString collapsedLabel;
   };
   struct Extras {
     QList<QAction*> menu;

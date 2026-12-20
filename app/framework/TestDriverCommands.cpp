@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <exception>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <unordered_set>
@@ -42,6 +43,7 @@
 #include <QEvent>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QFormLayout>
 #include <QHash>
 #include <QHeaderView>
@@ -62,6 +64,7 @@
 #include <QNativeGestureEvent>
 #include <QOpenGLWidget>
 #include <QPainter>
+#include <QPalette>
 #include <QPixmap>
 #include <QPointingDevice>
 #include <QRegion>
@@ -144,6 +147,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // The tooltip of a parameter's cell in Edit Parameters (mitcad#4788: a
     // model parameter's ★ cell).
     {"expect-parameter-tooltip", 3, 3, TestDriver::kIdle},
+    // The commands' icons side by side in one picture, for the icon
+    // review's family comparison (mitcad#5503).
+    {"screenshot-command-icons", 2, -1, TestDriver::kIdle},
 };
 
 // The command search's window that is shown: Command Search (S) and Recent
@@ -649,6 +655,17 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
     }
     QRegularExpression re;
     if (!regex(a.at(2), re)) return;
+    // `@header` as the name reads the column header's tooltip (mitcad#5678);
+    // no parameter name starts with @.
+    if (a.at(0) == QLatin1String("@header")) {
+      const QString tip = table->headerItem()->toolTip(column);
+      qDebug().noquote() << QStringLiteral("TestDriver: parameter header column %1 tooltip: %2").arg(column).arg(tip);
+      if (!re.match(tip).hasMatch()) {
+        fail(line, QStringLiteral("parameter header column %1 tooltip '%2' did not match '%3'")
+                       .arg(column).arg(tip, a.at(2)));
+      }
+      return;
+    }
     for (QTreeWidgetItemIterator it(table); *it; ++it) {
       if ((*it)->data(0, Qt::UserRole).toString() != a.at(0)) continue;
       const QString tip = (*it)->toolTip(column);
@@ -660,6 +677,81 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
       return;
     }
     fail(line, QStringLiteral("no parameter %1 in the table").arg(a.at(0)));
+  } else if (name == QLatin1String("screenshot-command-icons")) {
+    // screenshot-command-icons <png> <command>... (mitcad#5503): the
+    // commands' icons side by side, for the icon review's family
+    // comparison (tools/ui-icon-review-look.sh, docs/ui-conventions.md
+    // "11. Icons"): a row per command with its name, then its icon as the
+    // menus and rows draw it (16), as the timeline and the toolbar panel
+    // draw it (24 and 30 with the thin outline) and muted (16, disabled),
+    // each enlarged four times pixel for pixel, on the window's colour of
+    // the theme shown.
+    QList<QAction*> actions;
+    for (int i = 1; i < a.size(); ++i) {
+      auto* action = m_main ? m_main->findChild<QAction*>(QStringLiteral("command_") + a.at(i)) : nullptr;
+      if (action == nullptr || action->icon().isNull()) {
+        fail(line, QStringLiteral("screenshot-command-icons needs the command '%1' with an icon").arg(a.at(i)));
+        return;
+      }
+      actions << action;
+    }
+    struct Column {
+      const char* title;
+      int size;
+      bool thin;
+      QIcon::Mode mode;
+    };
+    const Column columns[] = {{"16", 16, false, QIcon::Normal},
+                              {"24 thin", 24, true, QIcon::Normal},
+                              {"30 thin", 30, true, QIcon::Normal},
+                              {"16 muted", 16, false, QIcon::Disabled}};
+    constexpr int kZoom = 4;
+    constexpr int kCell = 30 * kZoom + 16;
+    const QPalette palette = m_main->palette();
+    const QFontMetrics metrics(m_main->font());
+    int nameWidth = 0;
+    QStringList names;
+    for (const QAction* action : std::as_const(actions)) {
+      const QString text = QString(action->text()).remove(QLatin1Char('&')); // without its mnemonic
+      names << text;
+      nameWidth = std::max(nameWidth, metrics.horizontalAdvance(text));
+    }
+    nameWidth += 24;
+    const int header = metrics.height() + 12;
+    const int columnCount = static_cast<int>(std::size(columns));
+    const int rowCount = static_cast<int>(actions.size());
+    QImage sheet(nameWidth + kCell * columnCount, header + kCell * rowCount, QImage::Format_ARGB32);
+    sheet.fill(palette.color(QPalette::Window));
+    QPainter painter(&sheet);
+    painter.setFont(m_main->font());
+    painter.setPen(palette.color(QPalette::WindowText));
+    for (int c = 0; c < columnCount; ++c) {
+      painter.drawText(QRect(nameWidth + c * kCell, 0, kCell, header), Qt::AlignCenter,
+                       QString::fromLatin1(columns[c].title));
+    }
+    for (int r = 0; r < rowCount; ++r) {
+      const int top = header + r * kCell;
+      painter.drawText(QRect(12, top, nameWidth - 12, kCell), Qt::AlignVCenter | Qt::AlignLeft, names.at(r));
+      for (int c = 0; c < columnCount; ++c) {
+        const Column& column = columns[c];
+        const QIcon icon = column.thin ? withOutlineWeight(actions.at(r)->icon(), kThinOutlineWeight)
+                                       : actions.at(r)->icon();
+        const QImage drawn = icon.pixmap(QSize(column.size, column.size), 1.0, column.mode)
+                                 .toImage()
+                                 .scaled(column.size * kZoom, column.size * kZoom, Qt::IgnoreAspectRatio,
+                                         Qt::FastTransformation);
+        const int side = column.size * kZoom;
+        painter.drawImage(QPoint(nameWidth + c * kCell + (kCell - side) / 2, top + (kCell - side) / 2), drawn);
+      }
+    }
+    painter.end();
+    QDir().mkpath(QFileInfo(a.at(0)).absolutePath());
+    if (!sheet.save(a.at(0))) {
+      fail(line, QStringLiteral("could not save the command icons %1").arg(a.at(0)));
+      return;
+    }
+    qDebug().noquote()
+        << QStringLiteral("TestDriver: command icons %1: %2").arg(a.at(0), a.mid(1).join(QStringLiteral(", ")));
   }
 }
 

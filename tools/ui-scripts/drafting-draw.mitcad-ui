@@ -1,0 +1,294 @@
+# SPDX-License-Identifier: MIT
+# The 2D drafting draw commands (mitcad#4740) on drafting-draw.json:
+# Drawing1 with one A3 sheet whose paper space has two lines crossing at
+# 70,100. Each command is typed on the command line in the sheet's paper
+# space, ends as one undo step named after it, and its entity is picked
+# back from the model.
+#   1. Circle: center and radius typed.
+#   2. Polyline: two points, Arc, a tangent arc's end, Enter; the line and
+#      the arc are one LWPOLYLINE.
+#   3. Rectangle: two corners typed.
+#   4. Ellipse: an axis's two ends and the distance to the other axis.
+#   5. Circle by a snap: the pointer near 70,100 snaps the center to the
+#      intersection; the click gives it, the radius is typed.
+#   6. to 14. Arc by three points, Polygon (Enter takes Inscribed),
+#      Spline, Point, Construction Line (Horizontal), Ray, Donut, Revision
+#      Cloud (Arc length) and Wipeout, each typed.
+# Run by tools/ui-windows-drafting-draw-test.ps1 (Windows),
+# tools/ui-drafting-draw-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-draw-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: .*, Circle, C, '
+wait-idle
+
+# 1. Circle by its center and radius.
+mark
+type c
+key Return
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Center point")'
+type 200,150
+key Return
+wait-log '^Drafting command line: (?=.*"base":.200,150.)(?=.*"prompt":"Radius")'
+type 20
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Circle in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[220,150],"tolerance":0.5}' 'entity.type' '^CIRCLE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[220,150],"tolerance":0.5}' 'entity.radius' '^20$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. Polyline: a line, then a tangent arc, one entity.
+mark
+type pl
+key Return
+wait-log '^Drafting command line: (?=.*"command":"polyline")(?=.*"prompt":"Start point")'
+type 30,200
+key Return
+wait-log '^Drafting command line: (?=.*"base":.30,200.)(?=.*"prompt":"Next point")'
+type 60,200
+key Return
+wait-log '^Drafting command line: (?=.*"base":.60,200.)(?=.*"id":"arc")'
+type a
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"End point of arc")(?=.*"id":"line")'
+type 60,230
+key Return
+wait-log '^Drafting command line: (?=.*"base":.60,230.)(?=.*"prompt":"End point of arc")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Polyline in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[45,200],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[75,215],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[75,215],"tolerance":0.5}' 'entity.vertices.1.bulge' '^(1|0\.9999+\d*)$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Rectangle by two corners.
+mark
+type rec
+key Return
+wait-log '^Drafting command line: (?=.*"command":"rectangle")(?=.*"prompt":"First corner point")'
+type 250,200
+key Return
+wait-log '^Drafting command line: (?=.*"base":.250,200.)(?=.*"prompt":"Other corner point")'
+type 300,230
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Rectangle in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[300,215],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[300,215],"tolerance":0.5}' 'entity.vertices.3.at' '^\[250,230\]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. Ellipse by an axis and the distance to the other.
+mark
+type el
+key Return
+wait-log '^Drafting command line: (?=.*"command":"ellipse")(?=.*"prompt":"Axis endpoint")'
+type 150,50
+key Return
+wait-log '^Drafting command line: (?=.*"base":.150,50.)(?=.*"prompt":"Other endpoint of axis")'
+type 190,50
+key Return
+wait-log '^Drafting command line: (?=.*"base":.170,50.)(?=.*"prompt":"Distance to other axis")'
+type 10
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Ellipse in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[170,60],"tolerance":0.5}' 'entity.type' '^ELLIPSE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[170,60],"tolerance":0.5}' 'entity.ratio' '^0.5$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 5. A circle's center snapped to the intersection.
+mark
+type c
+key Return
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Center point")'
+drawing-sheet-move 70.4 100.4
+wait-log '^Drafting snap: intersection at 70,100$'
+drawing-sheet-click 70.4 100.4
+wait-log '^Drafting snap click: intersection at 70,100$'
+wait-log '^Drafting command line: (?=.*"base":.70,100.)(?=.*"prompt":"Radius")'
+type 10
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Circle in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[77.0711,107.0711],"tolerance":0.5}' 'entity.type' '^CIRCLE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[77.0711,107.0711],"tolerance":0.5}' 'entity.center' '^\[70,100\]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 6. Arc through three points.
+mark
+type a
+key Return
+wait-log '^Drafting command line: (?=.*"command":"arc")(?=.*"prompt":"Start point")'
+type 350,50
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Second point")'
+type 370,70
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"End point")'
+type 390,50
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Arc in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[370,70],"tolerance":0.5}' 'entity.type' '^ARC$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 7. Polygon: six sides inscribed in a circle of 15, Enter taking Inscribed.
+mark
+type pol
+key Return
+wait-log '^Drafting command line: (?=.*"command":"polygon")(?=.*"prompt":"Number of sides")'
+type 6
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Center of polygon")'
+type 250,100
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Inscribed or circumscribed")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Radius of circle")'
+type 15
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Polygon in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[250,87.0096],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 8. Spline through three points, ended by Enter.
+mark
+type spl
+key Return
+wait-log '^Drafting command line: (?=.*"command":"spline")(?=.*"prompt":"First point")'
+type 300,120
+key Return
+wait-log '^Drafting command line: (?=.*"base":.300,120.)(?=.*"prompt":"Next point")'
+type 320,140
+key Return
+wait-log '^Drafting command line: (?=.*"base":.320,140.)(?=.*"prompt":"Next point")'
+type 340,120
+key Return
+wait-log '^Drafting command line: (?=.*"base":.340,120.)(?=.*"prompt":"Next point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Spline in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[300,120],"tolerance":0.5}' 'entity.type' '^SPLINE$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 9. Point.
+mark
+type po
+key Return
+wait-log '^Drafting command line: (?=.*"command":"point")(?=.*"prompt":"Point")'
+type 400,150
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Point in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[400,150],"tolerance":0.5}' 'entity.type' '^POINT$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 10. Construction Line, horizontal through a point.
+mark
+type xl
+key Return
+wait-log '^Drafting command line: (?=.*"command":"xline")(?=.*"prompt":"Point")'
+type h
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Through point")'
+type 0,270
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Through point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Construction Line in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[200,270],"tolerance":0.5}' 'entity.type' '^XLINE$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 11. Ray from a start point through another.
+mark
+type ray
+key Return
+wait-log '^Drafting command line: (?=.*"command":"ray")(?=.*"prompt":"Start point")'
+type 300,280
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Through point")'
+type 350,280
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Through point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Ray in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[330,280],"tolerance":0.5}' 'entity.type' '^RAY$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 12. Donut: inside 4, outside 10, one center.
+mark
+type do
+key Return
+wait-log '^Drafting command line: (?=.*"command":"donut")(?=.*"prompt":"Inside diameter")'
+type 4
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Outside diameter")'
+type 10
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Center of donut")'
+type 100,250
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Center of donut")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Donut in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[103.5,250],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 13. Revision Cloud round two corners in arcs of 10.
+mark
+type revcloud
+key Return
+wait-log '^Drafting command line: (?=.*"command":"revcloud")(?=.*"prompt":"First corner point")'
+type a
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Arc length")'
+type 10
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"First corner point")'
+type 150,200
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Opposite corner point")'
+type 190,220
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Revision Cloud in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[150,200],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 14. Wipeout round three points.
+mark
+type wipeout
+key Return
+wait-log '^Drafting command line: (?=.*"command":"wipeout")(?=.*"prompt":"First point")'
+type 330,170
+key Return
+wait-log '^Drafting command line: (?=.*"base":.330,170.)(?=.*"prompt":"Next point")'
+type 370,170
+key Return
+wait-log '^Drafting command line: (?=.*"base":.370,170.)(?=.*"prompt":"Next point")'
+type 370,190
+key Return
+wait-log '^Drafting command line: (?=.*"base":.370,190.)(?=.*"prompt":"Next point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Wipeout in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[350,170],"tolerance":0.5}' 'entity.type' '^WIPEOUT$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -32,6 +32,11 @@ pub const RESERVE: &str = "MITCAD_CORPUS_RESERVE";
 /// The files a corpus test imports, where its ctest ENVIRONMENT gives them
 /// (`MITCAD_CORPUS_COUNT=<n>`, the f3d.corpus_designs parts; mitcad#4837).
 pub const COUNT: &str = "MITCAD_CORPUS_COUNT";
+/// The keys of the files a dealt corpus test imports, comma-separated,
+/// where its ctest ENVIRONMENT gives them (`MITCAD_CORPUS_KEYS=<key>,…`,
+/// the f3d.corpus_designs parts' design ids; mitcad#4852): the runner
+/// plans it by exactly those files (`dealt`).
+pub const KEYS: &str = "MITCAD_CORPUS_KEYS";
 
 /// A file not run for this long leaves its test's profile (60 days).
 pub const FILE_AGE: u64 = 60 * 86_400;
@@ -143,6 +148,56 @@ pub fn declared_count(environment: &[String]) -> Option<usize> {
             .parse()
             .ok()
     })
+}
+
+/// The keys of the files a corpus test names in its ctest ENVIRONMENT
+/// (`KEYS`); None without them.
+pub fn declared_keys(environment: &[String]) -> Option<Vec<String>> {
+    environment.iter().find_map(|entry| {
+        let list = entry.strip_prefix(KEYS)?.strip_prefix('=')?;
+        let keys: Vec<String> = list
+            .split(',')
+            .map(str::trim)
+            .filter(|key| !key.is_empty())
+            .map(str::to_owned)
+            .collect();
+        (!keys.is_empty()).then_some(keys)
+    })
+}
+
+/// Each file's newest run over several tests' files (the dealt parts'
+/// profiles, `dealt`).
+pub fn newest<'a>(
+    sets: impl IntoIterator<Item = &'a BTreeMap<String, FileRun>>,
+) -> BTreeMap<String, FileRun> {
+    let mut pool: BTreeMap<String, FileRun> = BTreeMap::new();
+    for files in sets {
+        for (key, run) in files {
+            if pool.get(key).is_none_or(|kept| kept.when < run.when) {
+                pool.insert(key.clone(), *run);
+            }
+        }
+    }
+    pool
+}
+
+/// A dealt corpus test's files by the keys it names (`KEYS`, mitcad#4852):
+/// each key's newest run in `pool` (`newest` over the dealt parts'
+/// profiles, so that a design dealt to it from another part brings its
+/// run there); None unless every key has one. `current` reads a part's
+/// deal from its own newest runs, which still hold its previous deal after
+/// the rows have dealt the designs again, and from a run that recorded
+/// fewer designs than it has, the run before it, whole: in bundle-dev-992
+/// parts 3 and 6 (11 designs each) were so read with 18 and 19 files, and
+/// the rows of 16.12.2026 dealt the designs anew in several bundles that
+/// day. By its keys a part is planned by its deal of this run.
+pub fn dealt(
+    keys: &[String],
+    pool: &BTreeMap<String, FileRun>,
+) -> Option<BTreeMap<String, FileRun>> {
+    keys.iter()
+        .map(|key| pool.get(key).map(|run| (key.clone(), *run)))
+        .collect()
 }
 
 /// A corpus test's demand from its files: none without any, nor while
@@ -717,6 +772,57 @@ mod tests {
         // a count of none takes none.
         assert_eq!(current(&files, None), files);
         assert!(current(&files, Some(0)).is_empty());
+    }
+
+    #[test]
+    fn a_dealt_part_is_planned_by_the_designs_it_names() {
+        let run = |wall: f64, peak_mib: u64, when: u64| FileRun {
+            wall,
+            peak: peak_mib * MIB,
+            when,
+            ..FileRun::default()
+        };
+        let environment =
+            |entries: &[&str]| -> Vec<String> { entries.iter().map(|e| (*e).to_owned()).collect() };
+        assert_eq!(
+            declared_keys(&environment(&[
+                "MITCAD_CORPUS_COUNT=2",
+                "MITCAD_CORPUS_KEYS=0e1d, bd35,"
+            ])),
+            Some(vec!["0e1d".to_owned(), "bd35".to_owned()])
+        );
+        assert_eq!(
+            declared_keys(&environment(&["MITCAD_CORPUS_COUNT=2"])),
+            None
+        );
+        assert_eq!(declared_keys(&environment(&["MITCAD_CORPUS_KEYS="])), None);
+        // Part 1 ran "long" with "a" and "b" (when 300); the rows then
+        // dealt it "long" and "short", which part 2 ran last (when 310) and
+        // part 2 "a" and "b". Part 1's own newest run still names "a" and
+        // "b"; by its keys it is "long" and "short", "short" from part 2.
+        let mut one = BTreeMap::new();
+        one.insert("long".to_owned(), run(380.0, 3200, 300));
+        one.insert("a".to_owned(), run(120.0, 1400, 300));
+        one.insert("b".to_owned(), run(110.0, 1300, 300));
+        let mut two = BTreeMap::new();
+        two.insert("short".to_owned(), run(1.0, 180, 310));
+        two.insert("a".to_owned(), run(118.0, 1500, 310));
+        let pool = newest([&one, &two]);
+        assert_eq!(pool["a"].when, 310);
+        assert_eq!(pool["long"].when, 300);
+        let keys = vec!["long".to_owned(), "short".to_owned()];
+        let files = dealt(&keys, &pool).unwrap();
+        assert_eq!(files.keys().collect::<Vec<_>>(), ["long", "short"]);
+        // Planned at its long design, 380 s, not at the 610 s of work of
+        // its own newest run.
+        let demand = demand_of(&files, Some(2)).unwrap();
+        assert_eq!((demand.work, demand.longest), (381.0, 380.0));
+        assert_eq!(demand.wall(2), 380.0);
+        assert_eq!(current(&one, Some(2)).len(), 3);
+        // A key no part has run yet: no plan by the keys (the caller reads
+        // its newest runs instead).
+        let keys = vec!["long".to_owned(), "new".to_owned()];
+        assert_eq!(dealt(&keys, &pool), None);
     }
 
     #[test]

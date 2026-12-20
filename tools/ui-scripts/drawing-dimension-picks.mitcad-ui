@@ -1,0 +1,287 @@
+# SPDX-License-Identifier: MIT
+# The drawing Dimension tool's and Re-attach's picks (mitcad#5674, GitHub
+# mitcad/Mitcad#1771) on drawing-dimension-picks.json: a plate with rounded
+# corners in Drawing1's top view at 1:1 (the model's (x, y) on the sheet at
+# (150 + x, 120 + y)); annotation 1 a Linear Dimension 60 between its
+# bottom and top sides.
+#   1. D outside a drawing starts nothing; in the drawing it starts
+#      Dimension.
+#   2. Type Tangent Far: the bottom side, then the top right rounding's arc:
+#      its far tangent point, 60 (as the right-click menu's Tangent Far,
+#      tools/ui-drawing-tangent-menu-test.sh); the arc first and the bottom
+#      side second gives the same 60. Tangent Near: the arc's end nearest
+#      its near side, 50.
+#   3. Type Auto, the left and the right side placed; a right click offers
+#      Parallel to Edge, Perpendicular to Edge and Cancel; Perpendicular to
+#      Edge asks for the edge that sets the direction, the right side
+#      clicked, the dimension placed square to it: 100.
+#   4. Re-attach of annotation 1 lists the Dimension tool's ten Types. Auto,
+#      the arc clicked: a middle drag pans and finishes nothing, a middle
+#      click finishes it as the arc's radius alone, R10; Undo, again with a
+#      click away from the geometry: R10.
+#   5. Re-attach with Parallel to Edge: the left and the right side, a
+#      click on no straight edge refused, the bottom side: 100 along it.
+#   6. Re-attach with Tangent Far: the bottom side, then the arc: 60.
+# Run by tools/ui-drawing-dimension-picks-test.sh (Linux).
+wait-idle
+
+# 1. D outside a drawing: Dimension is disabled, nothing starts.
+mark
+key D
+wait-idle
+expect-no-log '^Drawing tool: |^Drawing opened'
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-log '^Drawing annotations drawn: 1 = 60$'
+wait-idle
+focus-widget drawingSheet
+mark
+key D
+wait-log '^Drawing tool: Dimension$'
+wait-idle
+
+# 2. Type Tangent Far: the bottom side, then the arc.
+mark
+qt-choice drawingOption_type 'Tangent Far'
+wait-log '^Drawing option type: tangent_far$'
+wait-log '^Drawing hint: Click a straight edge or a corner and a circle, an arc or a rounded face: to its far side$'
+wait-idle
+mark
+drawing-sheet-click 200 120
+wait-log '^Drawing picked line [(]1[)]'
+wait-idle
+mark
+drawing-sheet-click 247.07 177.07
+wait-log '^Drawing pick: tangent far point: Tangent far point of '
+wait-log '^Drawing picked point [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 280 150
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"dimension")'
+wait-log '^Drawing annotations drawn: (.* [|] )?2 = 60( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+# The arc first, the bottom side second: the arc takes its far tangent
+# point against the side.
+mark
+drawing-sheet-click 247.07 177.07
+wait-log '^Drawing picked circle [(]1[)]'
+wait-idle
+mark
+drawing-sheet-click 200 120
+wait-log '^Drawing picked tangent point of the first pick: Tangent far point of '
+wait-log '^Drawing picked line [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 280 150
+wait-log '^Drawing annotations drawn: (.* [|] )?3 = 60( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+# Tangent Near: the arc does not reach its near side, its end nearest it.
+mark
+qt-choice drawingOption_type 'Tangent Near'
+wait-log '^Drawing option type: tangent_near$'
+wait-idle
+mark
+drawing-sheet-click 200 120
+wait-log '^Drawing picked line [(]1[)]'
+wait-idle
+mark
+drawing-sheet-click 247.07 177.07
+wait-log '^Drawing picked point [(]2[)]'
+wait-idle
+mark
+drawing-sheet-click 280 150
+wait-log '^Drawing annotations drawn: (.* [|] )?4 = 50( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Auto: the left and the right side placed, then the right click's
+# direction menu.
+mark
+qt-choice drawingOption_type 'Auto'
+wait-log '^Drawing option type: auto$'
+wait-idle
+mark
+drawing-sheet-click 150 150
+wait-log '^Drawing picked line [(]1[)]'
+wait-idle
+mark
+drawing-sheet-click 250 150
+wait-log '^Drawing picked line [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 300 100 right
+wait-log '^Drawing right-click: the tool.s menu$'
+wait-log '^Drawing tool menu: Parallel to Edge [|] Perpendicular to Edge [|] Cancel$'
+popup 'Perpendicular to Edge'
+wait-log '^Drawing tool menu chose perpendicular_to_edge: the edge that sets the direction next$'
+wait-log '^Drawing hint: Click the edge that sets the direction [(]Esc: start again[)]$'
+expect-no-log '^Drawing tool: selection'
+wait-idle
+mark
+drawing-sheet-click 250 150
+wait-log '^Drawing picked line [(]3[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 200 200
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"along":"perpendicular_to_edge")(?=.*"reference":\{"body":"F2[.]b0")'
+wait-log '^Drawing annotations drawn: (.* [|] )?5 = 100( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+# The next dimension of the tool has its Type's direction again: two
+# sides placed, a right click and Cancel drop them (the tool's Esc).
+mark
+drawing-sheet-click 150 150
+wait-log '^Drawing picked line [(]1[)]'
+wait-idle
+mark
+drawing-sheet-click 250 150
+wait-log '^Drawing picked line [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 300 100 right
+wait-log '^Drawing tool menu: Parallel to Edge [|] Perpendicular to Edge [|] Cancel$'
+popup 'Cancel'
+wait-log '^Drawing picks dropped: Dimension$'
+expect-no-log '^Drawing command: '
+wait-idle
+mark
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+
+# 4. Re-attach of annotation 1: the ten Types; Auto on the arc alone by a
+# middle click (a middle drag pans first), then by a click away.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-log '^Drawing panel drawingAnnotationReattach at '
+wait-idle
+capture-undo-depth start
+mark
+click-logged '^Drawing panel drawingAnnotationReattach at '
+wait-log '^Drawing Re-attach types: Auto [|] Linear [|] Aligned [|] Angle [|] Radius [|] Parallel to Edge [|] Perpendicular to Edge [|] Tangent Near [|] Tangent Far [|] Diameter$'
+wait-log '^Drawing Re-attach type: auto$'
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 1: marked$'
+wait-idle
+mark
+drawing-sheet-click 247.07 177.07
+wait-log '^Drawing Re-attach: pick 1 of annotation 1 dimensions alone$'
+wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 1: marked$'
+wait-idle
+mark
+drawing-sheet-drag 300 100 320 110 middle
+wait-log '^Drawing sheet view '
+expect-no-log '^Drawing Re-attach: middle click|^Drawing command: '
+wait-idle
+mark
+drawing-sheet-click 200 150 middle
+wait-log '^Drawing Re-attach: middle click on annotation 1$'
+wait-log '^Drawing middle click: taken$'
+wait-log '^Drawing Re-attach: annotation 1 dimensions its first pick alone$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"type":"dimension")'
+wait-log '^Drawing Re-attach done: annotation 1 radius on view 1 = R10$'
+wait-log '^Drawing Re-attach ended: annotation 1$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: 1 = 60 [|]'
+wait-idle
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 1: marked$'
+wait-idle
+mark
+drawing-sheet-click 247.07 177.07
+wait-log '^Drawing Re-attach: pick 1 of annotation 1 dimensions alone$'
+wait-idle
+mark
+drawing-sheet-click 200 150
+wait-log '^Drawing Re-attach: annotation 1 dimensions its first pick alone$'
+wait-log '^Drawing Re-attach done: annotation 1 radius on view 1 = R10$'
+expect-no-log '^Drawing command refused|^Drawing Re-attach: middle click'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: 1 = 60 [|]'
+wait-idle
+
+# 5. Re-attach with Parallel to Edge: the two sides, then the edge.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach type: auto$'
+wait-idle
+mark
+qt-choice drawingReattachType 'Parallel to Edge'
+wait-log '^Drawing Re-attach type: parallel_to_edge$'
+wait-log '^Drawing Re-attach asks pick 1 of 3 of annotation 1: marked$'
+wait-idle
+mark
+drawing-sheet-click 150 150
+wait-log '^Drawing Re-attach pick 1 of annotation 1: '
+wait-log '^Drawing Re-attach asks pick 2 of 3 of annotation 1: '
+wait-idle
+mark
+drawing-sheet-click 250 150
+wait-log '^Drawing Re-attach pick 2 of annotation 1: '
+wait-log '^Drawing Re-attach asks pick 3 of 3 of annotation 1: not shown$'
+wait-log '^Drawing hint: Re-attach .+ 1: click the edge that sets the direction [(]Esc: cancel[)]$'
+wait-idle
+mark
+drawing-sheet-click 200 150
+wait-log '^Drawing Re-attach: no straight edge for the direction of annotation 1$'
+expect-no-log '^Drawing command: '
+wait-idle
+mark
+drawing-sheet-click 200 120
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"along":"parallel_to_edge")(?=.*"reference":\{"body":"F2[.]b0")'
+wait-log '^Drawing Re-attach done: annotation 1 linear on view 1 = 100$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: 1 = 60 [|]'
+wait-idle
+
+# 6. Re-attach with Tangent Far: the bottom side, then the arc.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach type: auto$'
+wait-idle
+mark
+qt-choice drawingReattachType 'Tangent Far'
+wait-log '^Drawing Re-attach type: tangent_far$'
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 1: marked$'
+wait-idle
+mark
+drawing-sheet-click 200 120
+wait-log '^Drawing Re-attach pick 1 of annotation 1: '
+wait-idle
+mark
+drawing-sheet-click 247.07 177.07
+wait-log '^Drawing Re-attach: tangent far point for pick 2 of annotation 1$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"type":"dimension")'
+wait-log '^Drawing Re-attach done: annotation 1 linear on view 1 = 60$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-idle

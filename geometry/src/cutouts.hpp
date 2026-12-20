@@ -135,6 +135,13 @@ std::optional<Cutouts> fill_cutouts(const Shape& body, const std::vector<int>& o
 // the edge, the face), each by index in `body` (mitcad#1819).
 using OverflowReach = std::function<double(const Shape&, int, int, int)>;
 
+// How far a dressup reaches along a face of an edge at one place of the
+// edge: (body, the edge's set, the edge, the face, the place's relative
+// parameter on the edge, 0 to 1), each by index in `body` (mitcad#5447: a
+// rounding reaches r tan(a / 2) along its faces where they meet at the
+// angle a between their normals, which changes along an edge).
+using OverflowReachAt = std::function<double(const Shape&, int, int, int, double)>;
+
 // With `reach`, a face counts as narrow only where its far edge is nearer
 // its edges than the dressup reaches along that face (a two-distance
 // chamfer's short leg on the face it lies on) rather than `contact`
@@ -162,6 +169,14 @@ using OverflowReach = std::function<double(const Shape&, int, int, int)>;
 // body with the same arguments found none (OverflowFound::nothing_past).
 // The walls try looks for those spaces just as the try without walls does,
 // so they would come out empty again.
+//
+// A wall is cut out of the body within the box it is looked for in. Where
+// the body goes on past that box (a base deeper than the rim under a band
+// bevelled across the strip beside the rim, mitcad#5284), the material past
+// the box's floor holds on only through the wall, and the cleared body falls
+// apart: each such piece, holding none of the selected edges and touching a
+// wall, is taken away with the walls and put back whole with them
+// (put_walls_back), the dressup built on the piece holding the edges.
 struct OverflowFound;
 std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& owner, double contact,
                                      double steepness, bool walls_too, bool at_corners = false,
@@ -198,6 +213,11 @@ struct OverflowFound {
   // edge was split or gone in the body filled (told before that body is
   // checked), else the body filled was not one valid solid.
   bool edges_split = false;
+  // Where the body filled was refused (not `edges_split`): how many solids
+  // it is, and, where it is one, that OCCT's checker rejects it; for the
+  // try's line in the trace (mitcad#5284: the try with walls of a bevel
+  // across a strip above a rim said only "not one valid solid").
+  int filled_solids = -1;
   // Of a search with walls (`walls_too`): whether the search for the walls
   // took anything, a wall taken away or a point where a wall's region
   // touched the selected edges' vertices (mitcad#5445). Where it took
@@ -221,9 +241,19 @@ struct OverflowFound {
 // the dressup cannot be built so (mitcad#1232, mitcad#1819). Empty when
 // there is none. `cause`, where given, follows in both texts: why the faces
 // beyond cannot meet it (kFreeformCause, mitcad#1849).
+//
+// With `reach_at` (a fillet's, mitcad#5447) a face counts as narrow only
+// where a far edge lies within the reach at its nearest place of the edge
+// (reach_at there, never more than `contact` or `reach`), not within the
+// largest reach of the whole selection: a rounding whose faces meet at a
+// sharp angle at one spot of its chain reaches far along them only there,
+// and the faces along the rest of the chain, wider than the rounding
+// reaches beside them, are not named. Where that reach changes along the
+// edge, the place of the edge where it reaches past the far edge is one of
+// the places too.
 std::string overflow_failure(const Shape& body, const std::vector<int>& owner, double contact,
                              const char* role = "chamfer", const OverflowReach* reach = nullptr,
-                             const char* cause = nullptr);
+                             const char* cause = nullptr, const OverflowReachAt* reach_at = nullptr);
 
 // overflow_failure's cause where a face beside the edges is a free-form
 // B-spline surface (no plane, cylinder, cone, sphere or torus within 1e-4),

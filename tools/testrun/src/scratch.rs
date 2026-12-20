@@ -97,6 +97,8 @@ impl Drop for Scratch {
 
 /// A folder only this user may enter.
 fn private_dir(path: &Path) -> io::Result<()> {
+    // Changed only on Unix (its mode); elsewhere the builder is used as made.
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {

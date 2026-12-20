@@ -84,9 +84,14 @@ impl RegionCurve {
         }
     }
 
-    /// The edge of [`RegionCurve::edges`] that starts at piece `k` (of the
-    /// pieces, modulo their count): its piece count and its curve.
-    fn edge_at(&self, k: usize) -> Option<(usize, Curve2)> {
+    /// The edge of [`RegionCurve::edges`] of several pieces that piece `k`
+    /// (of the pieces, modulo their count) is in: its first piece, its
+    /// piece count, its curve, and whether that curve's parameters run
+    /// from 0 to the piece count, piece by piece as the composite curve's
+    /// do (mitcad#5497: then a cut inside the edge is a piece of that
+    /// curve; quadratic pieces that continue each other tangentially make
+    /// a curve over other parameters). None for an edge of one piece.
+    fn edge_at(&self, k: usize) -> Option<(usize, usize, Curve2, bool)> {
         let m = self.parts.len();
         if self.edges.iter().sum::<usize>() != m || m == 0 {
             return None;
@@ -94,16 +99,15 @@ impl RegionCurve {
         let k = k % m;
         let mut first = 0;
         for &n in &self.edges {
-            if first == k {
-                return (n > 1)
-                    .then(|| super::text::edge_curve(&self.parts[k..k + n]))
-                    .flatten()
-                    .map(|c| (n, c));
+            if k < first + n {
+                let curve = (n > 1)
+                    .then(|| super::text::edge_curve(&self.parts[first..first + n]))
+                    .flatten()?;
+                let (lo, hi) = curve.domain();
+                let along = lo.abs() <= 1e-12 && (hi - n as f64).abs() <= 1e-9;
+                return Some((first, n, curve, along));
             }
             first += n;
-            if first > k {
-                return None;
-            }
         }
         None
     }
@@ -126,14 +130,23 @@ impl RegionCurve {
             if t - k > 1.0 - eps {
                 k += 1.0;
             }
-            // A whole edge of several pieces: one curve of them.
-            if (t - k).abs() <= eps
-                && let Some((n, edge)) = self.edge_at(k as usize)
-                && k + n as f64 <= t1 + eps
-            {
-                out.push(edge.whole());
-                t = k + n as f64;
-                continue;
+            // An edge of several pieces: one curve of them, whole or the
+            // part of it within [t0, t1] (mitcad#5497: a letter of the
+            // file's own outlines cut inside one of its edges by the circle
+            // it stands on is one piece there, as the file's edge is).
+            if let Some((first, n, edge, along)) = self.edge_at(k as usize) {
+                let base = k - ((k as usize) % m - first) as f64;
+                let (a, b) = ((t - base).max(0.0), (t1 - base).min(n as f64));
+                let whole = a <= eps && b >= n as f64 - eps;
+                if whole || along {
+                    if whole {
+                        out.push(edge.whole());
+                    } else if b - a > eps {
+                        out.extend(edge.piece(a, b));
+                    }
+                    t = base + b;
+                    continue;
+                }
             }
             let end = (k + 1.0).min(t1);
             let part = &self.parts[(k as usize) % m];
@@ -146,6 +159,33 @@ impl RegionCurve {
                 }
             }
             t = end;
+        }
+        // A cut a hair's breadth past a joint of the pieces (mitcad#5497: a
+        // text's letter crossed by a circle where the file's own outline
+        // has a joint) leaves a sliver of the piece beyond the joint, which
+        // the profile face's healing drops as too small and then refuses
+        // the face for its changed edges: the next piece runs on to the cut
+        // instead.
+        if out.len() > 1 && (t0 - t0.round()).abs() > eps {
+            let start = movable_ends(&out[0]).map(|(start, _)| start);
+            if let Some(start) = start
+                && piece_length(&out[0]).is_some_and(|l| l <= RESOLUTION)
+                && movable_ends(&out[1]).is_some()
+            {
+                out.remove(0);
+                move_end(&mut out[0], true, start);
+            }
+        }
+        if out.len() > 1 && (t1 - t1.round()).abs() > eps {
+            let last = out.len() - 1;
+            let end = movable_ends(&out[last]).map(|(_, end)| end);
+            if let Some(end) = end
+                && piece_length(&out[last]).is_some_and(|l| l <= RESOLUTION)
+                && movable_ends(&out[last - 1]).is_some()
+            {
+                out.pop();
+                move_end(&mut out[last - 1], false, end);
+            }
         }
         out
     }
@@ -550,6 +590,59 @@ pub(crate) fn for_near_pairs(bounds: &[(P2, P2)], reach: f64, mut each: impl FnM
                 each(i.min(j), i.max(j));
             }
         }
+    }
+}
+
+/// The start and end of a profile piece whose ends are points of its own
+/// (a line's, a clamped spline's first and last poles), which can be
+/// moved onto another point without changing the rest of it; None for a
+/// round curve, whose ends lie where its angles put them.
+fn movable_ends(g: &SegmentGeometry) -> Option<(P2, P2)> {
+    match g {
+        SegmentGeometry::Line { start, end } => Some((*start, *end)),
+        SegmentGeometry::BSpline {
+            degree,
+            poles,
+            multiplicities,
+            periodic: false,
+            ..
+        } if poles.len() >= 2
+            && multiplicities.first() == Some(&(*degree + 1))
+            && multiplicities.last() == Some(&(*degree + 1)) =>
+        {
+            Some((poles[0], poles[poles.len() - 1]))
+        }
+        _ => None,
+    }
+}
+
+/// Moves the start (or the end) of a piece of [`movable_ends`] to `p`.
+fn move_end(g: &mut SegmentGeometry, at_start: bool, p: P2) {
+    match g {
+        SegmentGeometry::Line { start, end } => {
+            if at_start {
+                *start = p;
+            } else {
+                *end = p;
+            }
+        }
+        SegmentGeometry::BSpline { poles, .. } if !poles.is_empty() => {
+            let i = if at_start { 0 } else { poles.len() - 1 };
+            poles[i] = p;
+        }
+        _ => {}
+    }
+}
+
+/// The length of a line, or of a spline's control polygon (no shorter
+/// than the spline); None for another piece.
+fn piece_length(g: &SegmentGeometry) -> Option<f64> {
+    match g {
+        SegmentGeometry::Line { start, end } => Some(dist(*start, *end)),
+        SegmentGeometry::BSpline { poles, .. } => {
+            Some(poles.windows(2).map(|w| dist(w[0], w[1])).sum())
+        }
+        _ => None,
     }
 }
 

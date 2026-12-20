@@ -32,5 +32,21 @@
   {"expect":{"feature":"F6","status":"warning","error_contains":"no longer lies on its wall"}},
   {"cmd":"edit_feature","uid":"F6","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"angle":1.7453292519943295,"length":{"mode":"outer_tangent","value":15},"position":"side_tangent","profile":"F5"}},
   {"expect":{"feature":"F6","status":"ok"}},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid"}}}
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"comment":"mitcad#5465 (MitCad Cloud report #2096): a width from the middle past the edge. A second Face F9 of the same rules, 35 x 20 at y=50..70, and on its edge x=5 the flange F10 of sheet_flange_overhang.json, 12 mm to each side of the 20 mm edge's middle: overhangs of 2 mm beside the bend, cut back by the bend relief's depth 3 up to the wall's 10 mm, 1851.3274122871834 + 2 x 2 x 7 x 2 = 1907.3274122871834, its Flat Pattern 913.0973355292325 + 2 x 2 x 7 = 941.0973355292325. Edit Profile on it (the marker before F10) makes F11 and F12, whose outline is that wall; F10 with the profile F12 unchanged (no width) has the same volume and Flat Pattern."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F8","corner":[-30,50],"width":35,"height":20},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F8","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F9.b0","boundary":{"panel":{"feature":"F9","slot":0},"curve":{"type":"sketch","sketch":"F8","segment":"c2[c1,c3]"}},"angle":1.5707963267948966,"length":{"mode":"outer_tangent","value":15},"position":"side_tangent","width":{"type":"middle","before":12,"after":12}}},
+  {"expect":{"feature":"F10","status":"ok","body":"F9.b0","volume":1907.3274122871834}},
+  {"cmd":"set_flat_pattern","body":"F9.b0"},
+  {"expect":{"query":{"query":"flat_pattern","body":"F9.b0"},"result":{"status":"valid","area":941.0973355292325}}},
+  {"cmd":"set_marker","position":9},
+  {"cmd":"sheet_flange_profile","def":{"type":"sheet_flange","body":"F9.b0","boundary":{"panel":{"feature":"F9","slot":0},"curve":{"type":"sketch","sketch":"F8","segment":"c2[c1,c3]"}},"angle":1.5707963267948966,"length":{"mode":"outer_tangent","value":15},"position":"side_tangent","width":{"type":"middle","before":12,"after":12}}},
+  {"expect":{"feature":"F12","status":"ok"}},
+  {"cmd":"set_marker","position":12},
+  {"cmd":"edit_feature","uid":"F10","def":{"type":"sheet_flange","body":"F9.b0","boundary":{"panel":{"feature":"F9","slot":0},"curve":{"type":"sketch","sketch":"F8","segment":"c2[c1,c3]"}},"angle":1.5707963267948966,"length":{"mode":"outer_tangent","value":15},"position":"side_tangent","profile":"F12"}},
+  {"expect":{"feature":"F10","status":"ok","body":"F9.b0","volume":1907.3274122871834}},
+  {"expect":{"query":{"query":"sheet_state","body":"F9.b0"},"result":{"status":"valid"}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F9.b0"},"result":{"status":"valid","area":941.0973355292325}}}
 ]

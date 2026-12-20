@@ -4,7 +4,8 @@
 //! (`SheetFlangeDef::profile`). `sheet_flange_profile` makes it from a
 //! flange's definition where the flange puts its wall: a flange-wall
 //! construction plane (hidden, mitcad#1776) and a sketch on it with the
-//! rectangle the flange's length and width give now, its side on the bend
+//! wall the flange's length and width give now (a rectangle, or with the
+//! overhangs of a width past the edge, mitcad#5465), its side on the bend
 //! line fixed there; both go in at the marker, before the flange, as one
 //! undo step. The plane follows the flange's wall at every recompute once
 //! the flange names the sketch (`PlaneDefinition::FlangeWall`). For a
@@ -57,48 +58,70 @@ fn same_frame(a: &SketchFrame, origin: [f64; 3], x_axis: [f64; 3], y_axis: [f64;
     near(a.origin, origin, 1e-7) && near(a.x_axis, x_axis, 1e-9) && near(a.y_axis, y_axis, 1e-9)
 }
 
-/// Draws the profile's first wall into a new sketch: a rectangle from
-/// `min` (on the bend line) to `max`, its two corners on the bend line
-/// fixed there, its sides vertical, its far side horizontal, and its length
-/// along the wall dimensioned (a new parameter).
+/// Draws the profile's first wall into a new sketch: the closed outline
+/// through `corners` (counter-clockwise, the first two on the bend line,
+/// `flange_profile_layout`), its two corners on the bend line fixed
+/// there, each other side vertical or horizontal as it is
+/// drawn, and its length along the wall dimensioned (a new parameter): a
+/// rectangle's side beside the bend's end, or, for a wall with overhangs
+/// past the edge (mitcad#5465), the distance from the side on the bend
+/// line to the far side.
 fn draw_wall(
     state: &mut DocState,
     sketch: FeatureUid,
-    min: [f64; 2],
-    max: [f64; 2],
+    corners: &[[f64; 2]],
 ) -> Result<(), ModelError> {
     let position = state.require(sketch)?;
     let entry = state.features[position].clone();
     let FeatureDef::Sketch(def) = &entry.def else {
         return Err(invalid(format!("{} is not a sketch", entry.name)));
     };
+    // (Never fewer than four: the layout's side on the bend line and its
+    // far side.)
+    let n = corners.len();
+    let length = corners.iter().map(|c| c[1]).fold(f64::MIN, f64::max);
     let (def, _) = {
         let mut edit = SketchEdit::new(def.clone(), &mut state.parameters, sketch, &entry.name);
-        let lines = edit.ids(4);
-        let points = edit.ids(4);
-        let corners = [min, [max[0], min[1]], max, [min[0], max[1]]];
-        for i in 0..4 {
+        let lines = edit.ids(n);
+        let points = edit.ids(n);
+        for i in 0..n {
             edit.push(Entity::new(
                 lines[i],
                 EntityKind::Line {
                     start: points[i],
-                    end: points[(i + 1) % 4],
+                    end: points[(i + 1) % n],
                     centerline: false,
                 },
             ));
         }
-        for (i, corner) in corners.into_iter().enumerate() {
-            let mut point = Entity::point(points[i], corner);
+        for (i, corner) in corners.iter().enumerate() {
+            let mut point = Entity::point(points[i], *corner);
             // The side on the bend line stays there.
             point.fixed = i < 2;
             edit.push(point);
         }
-        edit.add_constraint(ConstraintKind::Vertical { line: lines[1] });
-        edit.add_constraint(ConstraintKind::Horizontal { line: lines[2] });
-        edit.add_constraint(ConstraintKind::Vertical { line: lines[3] });
+        let mut far = None;
+        for i in 1..n {
+            let (a, b) = (corners[i], corners[(i + 1) % n]);
+            if (b[0] - a[0]).abs() <= (b[1] - a[1]).abs() {
+                edit.add_constraint(ConstraintKind::Vertical { line: lines[i] });
+            } else {
+                edit.add_constraint(ConstraintKind::Horizontal { line: lines[i] });
+                if (a[1] - length).abs() <= 1e-9 && (b[1] - length).abs() <= 1e-9 {
+                    far = Some(lines[i]);
+                }
+            }
+        }
+        let dimension = match far {
+            Some(far) if n > 4 => DimensionKind::LineDistance {
+                a: lines[0],
+                b: far,
+            },
+            _ => DimensionKind::Length { line: lines[1] },
+        };
         edit.add_dimension(
-            DimensionKind::Length { line: lines[1] },
-            Some(&ValueInput::Number(max[1] - min[1])),
+            dimension,
+            Some(&ValueInput::Number(length - corners[0][1])),
             false,
             Some("wall length"),
         )
@@ -160,7 +183,7 @@ impl<K: Kernel> Document<K> {
         if let Some(sketch) = d.profile {
             return self.move_flange_profile(sketch, frame);
         }
-        let (min, max) = (layout.min, layout.max);
+        let corners = layout.corners;
         self.apply(|state| {
             let plane = state.add_feature(&on_wall(frame), None)?;
             // The plane only carries the sketch: hidden in the view.
@@ -169,7 +192,7 @@ impl<K: Kernel> Document<K> {
                 &FeatureDef::Sketch(SketchDef::new(SketchPlane::Construction(plane.uid))),
                 None,
             )?;
-            draw_wall(state, sketch.uid, min, max)?;
+            draw_wall(state, sketch.uid, &corners)?;
             Ok((
                 format!("Add {} as a flange's profile", sketch.name),
                 FlangeProfile {

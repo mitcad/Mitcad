@@ -73,6 +73,17 @@ mod appearances;
 mod appearances_tests;
 // Profiles by curves whose loop no longer bounds one exactly (mitcad#4447).
 mod curve_loops;
+// Features on other components' bodies built in their component, and the
+// captured positions' placements along the timeline (mitcad#5520).
+mod captures;
+mod hosts;
+#[cfg(test)]
+mod hosts_tests;
+// A sketch's links to faces, edges and vertices as linked projections
+// (mitcad#5634).
+mod sketch_links;
+#[cfg(test)]
+mod sketch_links_tests;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -169,6 +180,8 @@ pub fn import_solidcraft_file<K: Kernel>(
         cross_linked: std::cell::Cell::new(false),
         cross_datums: std::cell::RefCell::new(BTreeMap::new()),
         cross_datum_linked: std::cell::Cell::new(false),
+        host: std::cell::Cell::new(None),
+        poses: captures::Poses::new(&design),
     };
     importer.run(options)?;
     let Importer {
@@ -256,6 +269,14 @@ pub(crate) struct Importer<'d, 'f, K: Kernel> {
     pub cross_datums: std::cell::RefCell<BTreeMap<String, Value>>,
     /// A feature added for the feature being mapped links such a datum.
     pub cross_datum_linked: std::cell::Cell<bool>,
+    /// The component the feature being mapped is built in when its targets
+    /// are bodies of another component ([`hosts`], mitcad#5520): the
+    /// features it adds go there, their profiles and picks linked.
+    pub host: std::cell::Cell<Option<ComponentUid>>,
+    /// Where the occurrences stand at the point of the timeline being
+    /// mapped, by the file's occurrence ids, and the joints' values there
+    /// ([`captures`], mitcad#5520).
+    pub poses: captures::Poses,
 }
 
 /// The Import Report's note on a feature that has a pick taken from
@@ -318,6 +339,13 @@ pub(crate) type MapResult = Result<Mapped, NotMapped>;
 impl<K: Kernel> Importer<'_, '_, K> {
     fn run(&mut self, options: &SolidcraftOptions) -> Result<(), String> {
         self.make_components()?;
+        // Captured positions whose placements cannot be worked out
+        // (mitcad#5520): the occurrences stand where the file saved them.
+        if let Err(why) = &self.poses.replay {
+            self.report.notes.push(format!(
+                "the occurrences stand where the file saved them all along the timeline, not where its captured positions place them before the end: {why}"
+            ));
+        }
         let active = self.design.active_len();
         let features: Vec<Feature> = self.design.features.clone();
         let mut marker = None;
@@ -413,15 +441,44 @@ impl<K: Kernel> Importer<'_, '_, K> {
         Ok(())
     }
 
-    /// One feature of the file: mapped, or a placeholder.
+    /// One feature of the file: mapped, or a placeholder. A feature whose
+    /// targets are bodies of other components is built in their component
+    /// (one feature per component, [`hosts`], mitcad#5520).
     fn feature(&mut self, f: &Feature, rolled_back: bool) {
         let component = self.component_of(f.component);
+        let hosts = self.hosts(f, component);
+        if hosts.is_empty() {
+            self.feature_in(f, rolled_back, component, None);
+            return;
+        }
+        let mut made = Vec::new();
+        for (host, g) in hosts {
+            let elsewhere = (host != component).then_some(host);
+            self.feature_in(&g, rolled_back, component, elsewhere);
+            if let Some(m) = self.made.remove(&f.id) {
+                made.extend(m.features);
+            }
+        }
+        self.made.insert(f.id, Made { features: made });
+    }
+
+    /// [`Importer::feature`] of `f` in `component`, built in `host` when
+    /// that is given.
+    fn feature_in(
+        &mut self,
+        f: &Feature,
+        rolled_back: bool,
+        component: ComponentUid,
+        host: Option<ComponentUid>,
+    ) {
         let before = self.doc.features().count();
+        self.host.set(host);
         self.cross_picks.borrow_mut().clear();
         self.cross_linked.set(false);
         self.cross_datums.borrow_mut().clear();
         self.cross_datum_linked.set(false);
         let result = features::map(self, f, component);
+        self.host.set(None);
         // Picks taken from other components' bodies, linked (mitcad#4893),
         // and other components' datums (mitcad#5088).
         self.cross_picks.borrow_mut().clear();
@@ -443,6 +500,12 @@ impl<K: Kernel> Importer<'_, '_, K> {
             Ok(mapped) => {
                 entry.outcome = mapped.outcome;
                 entry.notes = mapped.notes;
+                if let Some(host) = host {
+                    entry
+                        .notes
+                        .insert(0, self.host_note(&f.kind, component, host));
+                    entry.outcome = Outcome::Partial;
+                }
                 if cross {
                     entry.notes.push(CROSS_PICK_NOTE.to_owned());
                 }
@@ -550,6 +613,14 @@ impl<K: Kernel> Importer<'_, '_, K> {
         // uses, likewise (mitcad#5088).
         let datum_linked = self.with_datum_links(def);
         let def = datum_linked.as_ref().unwrap_or(def);
+        // Built in its targets' component, its profiles and objects linked
+        // from where they are (mitcad#5520).
+        let component = self.host.get().unwrap_or(component);
+        let host_linked = self
+            .host
+            .get()
+            .and_then(|host| self.with_host_links(def, host));
+        let def = host_linked.as_ref().unwrap_or(def);
         let typed: FeatureDef<ValueInput> =
             serde_json::from_value(def.clone()).map_err(|e| format!("definition: {e}"))?;
         let name = name.map(str::trim).filter(|n| !n.is_empty());
@@ -569,7 +640,16 @@ impl<K: Kernel> Importer<'_, '_, K> {
         }
         self.params.adopt(self.doc, &added);
         self.track_bodies(&before, added.uid);
-        if linked.is_some() {
+        // A feature built in its targets' component links what lies
+        // outside it (mitcad#5520): its own bodies there need no link.
+        let still_linked = match &host_linked {
+            Some(d) => d
+                .get("object_links")
+                .and_then(Value::as_object)
+                .is_some_and(|l| !l.is_empty()),
+            None => linked.is_some(),
+        };
+        if still_linked {
             self.cross_linked.set(true);
         }
         if datum_linked.is_some() {
@@ -873,11 +953,13 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     .cloned()
                     .collect();
                 let first = occurrences.first();
-                let transform = first.map_or(Transform::IDENTITY, |o| transform(&o.transform));
+                // Where the file builds its first feature (mitcad#5520).
+                let placed =
+                    first.map_or(Transform::IDENTITY, |o| transform(&self.poses.placement(o)));
                 let in_parent = first.map_or(parent, |o| self.component_of(o.parent));
                 let (made, occurrence) = self
                     .doc
-                    .add_component(Some(&c.name), in_parent, transform)
+                    .add_component(Some(&c.name), in_parent, placed)
                     .map_err(|e| format!("component {}: {e}", c.name))?;
                 self.components.insert(c.id, made);
                 if let Some(o) = first {
@@ -885,7 +967,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 }
                 for o in occurrences.iter().skip(1) {
                     let parent = self.component_of(o.parent);
-                    match self.doc.add_occurrence(made, parent, transform_of(o)) {
+                    match self
+                        .doc
+                        .add_occurrence(made, parent, transform(&self.poses.placement(o)))
+                    {
                         Ok(uid) => {
                             self.occurrences.insert(o.id, uid);
                         }
@@ -1008,10 +1093,6 @@ pub(crate) fn transform(m: &mitcad_solidcraft::document::Mat) -> Transform {
         linear: std::array::from_fn(|i| std::array::from_fn(|j| m[j][i])),
         translation: [m[3][0], m[3][1], m[3][2]],
     }
-}
-
-fn transform_of(o: &mitcad_solidcraft::Occurrence) -> Transform {
-    transform(&o.transform)
 }
 
 /// The report against expected values: SolidCraft's evaluation of the

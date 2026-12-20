@@ -7,11 +7,13 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QJsonValue>
 #include <QUrl>
 
+#include "../files/CloudAddress.hpp"
 #include "../projects/ProjectRowText.hpp"
 #include "../projects/ProjectsTree.hpp"
 
@@ -798,6 +800,30 @@ QString groupsLine(const QVector<Group>& groups) {
 QString groupLine(const Group& group, const QStringList& rows) {
   return QStringLiteral("Start page group %1: %2")
       .arg(group.key, rows.isEmpty() ? QStringLiteral("none") : rows.join(QStringLiteral(" | ")));
+}
+
+QString projectName(const ProjectRow& row) {
+  if (!row.displayName.trimmed().isEmpty()) {
+    return row.displayName.trimmed();
+  }
+  const QString folder = !row.folderName.isEmpty() ? row.folderName : QFileInfo(QDir::cleanPath(row.root)).fileName();
+  return folder.isEmpty() ? row.name : folder;
+}
+
+QVector<ProjectRow> withStartNames(QVector<ProjectRow> rows) {
+  for (ProjectRow& row : rows) {
+    row.name = projectName(row);
+  }
+  return rows;
+}
+
+QString remoteText(const ProjectRow& row) {
+  if (row.kind != ProjectRow::Kind::Cloud || row.remoteUrl.trimmed().isEmpty()) {
+    return {};
+  }
+  // As the Projects panel names it: without the scheme, the user and ".git".
+  const QString address = repositoryAddressOf(row.remoteUrl);
+  return address.isEmpty() ? QString() : tr("Remote: %1").arg(address);
 }
 
 } // namespace mitcad::spaces

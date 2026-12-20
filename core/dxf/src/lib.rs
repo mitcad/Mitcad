@@ -57,7 +57,10 @@ pub use error::Error;
 pub use fonts::TextStyle;
 pub use math::{Affine, bulge_arc};
 pub use reader::{MAX_ARRAY_CELLS, READ_BUDGET, read, read_file, read_str, read_within};
+// The groups of a file, for the drafting reader (mitcad#4736).
+pub use reader::{Pair, Record, Section, records, sections, tokenize};
 pub use testing::check_r2000;
+pub use text::unicode_escapes;
 pub use types::{Drawing, Entity, Geometry, Layer, Linetype, Point2, Spline, Text, TextFace};
 pub use units::Units;
 pub use writer::{DxfVersion, WriteOptions, write_file, write_string};

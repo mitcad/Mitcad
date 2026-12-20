@@ -15,16 +15,23 @@
 // and the widgets the form shows, a long label above its control) and a
 // narrow tool card's (mitcad#2868: the label column at most 45 % of it,
 // every value whole, a label longer than the card elided with its text
-// in its tooltip). On Qt's offscreen platform.
+// in its tooltip), and a storage bin's form in the rooms of a look review
+// (mitcad#5566: a tool card, a Docked card, the Configuration panel,
+// Insert from Library and a wide dialog: no label elided with room left,
+// no value cut, each section's rows laid out alike, none stacked in the
+// wide dialog). On Qt's offscreen platform.
 #include "UnitTests.hpp"
 #include "forms/FormData.hpp"
 #include "forms/ParameterForm.hpp"
+#include "framework/UiSizes.hpp"
 
 #include <cstdio>
+#include <optional>
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -33,6 +40,10 @@
 #include <QLineEdit>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStringList>
+#include <QStyle>
+#include <QStyleOptionComboBox>
+#include <QStyleOptionFrame>
 #include <QToolButton>
 #include <QVector>
 
@@ -527,13 +538,20 @@ void narrowCard() {
   auto* finish = qobject_cast<QComboBox*>(form.control(QStringLiteral("Finish")));
   QLabel* widthLabel = form.fieldLabel(QStringLiteral("Width"));
   QLabel* finishLabel = form.fieldLabel(QStringLiteral("Finish"));
-  CHECK(width != nullptr && count != nullptr && finish != nullptr && widthLabel != nullptr && finishLabel != nullptr);
-  if (width == nullptr || count == nullptr || finish == nullptr || widthLabel == nullptr || finishLabel == nullptr) {
+  QLabel* countLabel = form.fieldLabel(QStringLiteral("Shelf_count"));
+  CHECK(width != nullptr && count != nullptr && finish != nullptr && widthLabel != nullptr && finishLabel != nullptr &&
+        countLabel != nullptr);
+  if (width == nullptr || count == nullptr || finish == nullptr || widthLabel == nullptr || finishLabel == nullptr ||
+      countLabel == nullptr) {
     return;
   }
-  // Short labels on their lines, whole, the controls in one column.
-  CHECK(leftIn(width, &form) == leftIn(count, &form));
-  CHECK(leftIn(widthLabel, &form) < leftIn(width, &form));
+  // The short label of no group on its line, whole.
+  CHECK(leftIn(countLabel, &form) < leftIn(count, &form));
+  CHECK(!countLabel->toolTip().startsWith(countLabel->text()));
+  // The Size section laid out as one (mitcad#5566): Finish's label goes
+  // above its control, and so does Width's, whole.
+  CHECK(topIn(widthLabel, &form) + widthLabel->height() <= topIn(width, &form));
+  CHECK(leftIn(widthLabel, &form) == leftIn(width, &form));
   CHECK(!widthLabel->toolTip().startsWith(widthLabel->text()));
   // The spin box as wide as its number and arrows want; the drop-down
   // wider than its longest choice.
@@ -542,6 +560,189 @@ void narrowCard() {
   // The long label above its control, elided, its text in its tooltip.
   CHECK(topIn(finishLabel, &form) + finishLabel->height() <= topIn(finish, &form));
   CHECK(finishLabel->toolTip().startsWith(longLabel));
+}
+
+// mitcad#5566: a storage bin's form as a look review showed it, a Bin
+// section with a Size subsection (Width, Depth and Height, integers of 1 to
+// 10; Inside height and Outside height, lengths) and a Base subsection
+// (Base and Holes, drop-downs, the longest choice "None (open socket)";
+// Half grid, a check box), and three rows.
+QJsonObject binForm() {
+  const auto spin = [](const QString& name, int value) {
+    QJsonObject json = field(name, QStringLiteral("integer"), QString(), QStringLiteral("field"), QString::number(value),
+                             value, QString::number(value));
+    json.insert(QStringLiteral("help"), QStringLiteral("In grid units"));
+    json.insert(QStringLiteral("allowed"),
+                QJsonObject{{QStringLiteral("min"), 1}, {QStringLiteral("max"), 10}, {QStringLiteral("step"), 1}});
+    return json;
+  };
+  const auto length = [](const QString& name, const QString& text, double value) {
+    QJsonObject json =
+        field(name, QStringLiteral("number"), QStringLiteral("mm"), QStringLiteral("field"), text, value, text);
+    json.insert(QStringLiteral("help"), QStringLiteral("Measured from the floor"));
+    return json;
+  };
+  const auto dropDown = [](const QString& name, const QString& value, const QJsonArray& choices) {
+    QJsonObject json = field(name, QStringLiteral("choice"), QStringLiteral("Text"), QStringLiteral("dropdown"),
+                             QStringLiteral("'%1'").arg(value), value, value);
+    json.insert(QStringLiteral("help"), QStringLiteral("How the bin stands"));
+    json.insert(QStringLiteral("allowed"), choices);
+    return json;
+  };
+  QJsonObject halfGrid = field(QStringLiteral("Half_grid"), QStringLiteral("boolean"), QString(),
+                               QStringLiteral("checkbox"), QStringLiteral("0"), 0, QStringLiteral("0"));
+  const QJsonObject size =
+      section(QStringLiteral("Size"), QString(),
+              QJsonArray{spin(QStringLiteral("Width"), 1), spin(QStringLiteral("Depth"), 1),
+                         spin(QStringLiteral("Height"), 4),
+                         length(QStringLiteral("Inside_height"), QStringLiteral("22.05 mm"), 22.05),
+                         length(QStringLiteral("Outside_height"), QStringLiteral("32.4 mm"), 32.4)});
+  const QJsonObject base = section(
+      QStringLiteral("Base"), QStringLiteral("How the bin stands on a baseplate."),
+      QJsonArray{dropDown(QStringLiteral("Base"), QStringLiteral("Feet"),
+                          QJsonArray{choice(QStringLiteral("Feet"), QStringLiteral("Feet")),
+                                     choice(QStringLiteral("Flat"), QStringLiteral("Flat"))}),
+                 dropDown(QStringLiteral("Holes"), QStringLiteral("None"),
+                          QJsonArray{choice(QStringLiteral("None"), QStringLiteral("None (open socket)")),
+                                     choice(QStringLiteral("Magnet"), QStringLiteral("Magnet holes")),
+                                     choice(QStringLiteral("Screw"), QStringLiteral("Screw holes"))}),
+                 halfGrid});
+  QJsonObject bin = section(QStringLiteral("Bin"), QStringLiteral("A bin of a storage system."), QJsonArray());
+  bin.insert(QStringLiteral("sections"), QJsonArray{size, base});
+  QJsonArray rows;
+  for (const QString& name : {QStringLiteral("1x1x3"), QStringLiteral("1x1x4"), QStringLiteral("2x2x6")}) {
+    rows.append(QJsonObject{{QStringLiteral("name"), name}, {QStringLiteral("designation"), QString()}});
+  }
+  return QJsonObject{{QStringLiteral("fields"), QJsonArray()},
+                     {QStringLiteral("sections"), QJsonArray{bin}},
+                     {QStringLiteral("rows"), rows},
+                     {QStringLiteral("row"), QStringLiteral("1x1x4")},
+                     {QStringLiteral("problems"), QJsonArray()}};
+}
+
+// A label's text whole where it is painted: its width less the room of a
+// rule warning's icon at its end (the form keeps it for every label).
+bool labelWhole(const QLabel* label) {
+  return label->width() - (uiIconSize(16) + 4) >= label->fontMetrics().horizontalAdvance(label->text());
+}
+
+// A control's value whole: a spin box's numbers with its arrows, every
+// choice of a drop-down in its text's room, a field's text in its room, a
+// check box with its text.
+bool valueWhole(QWidget* control) {
+  if (const auto* spin = qobject_cast<QSpinBox*>(control); spin != nullptr) {
+    return spin->width() >= spin->minimumSizeHint().width();
+  }
+  if (const auto* combo = qobject_cast<QComboBox*>(control); combo != nullptr) {
+    QStyleOptionComboBox option;
+    option.initFrom(combo);
+    option.editable = combo->isEditable();
+    option.frame = combo->hasFrame();
+    const QRect text = combo->style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, combo);
+    for (int i = 0; i < combo->count(); ++i) {
+      // The style draws the text 1 px in from each side of its room.
+      if (text.width() - 2 < combo->fontMetrics().horizontalAdvance(combo->itemText(i))) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (const auto* edit = qobject_cast<QLineEdit*>(control); edit != nullptr) {
+    QStyleOptionFrame option;
+    option.initFrom(edit);
+    option.lineWidth = edit->hasFrame() ? edit->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, &option, edit) : 0;
+    const QRect text = edit->style()->subElementRect(QStyle::SE_LineEditContents, &option, edit);
+    // Qt's 2 px margin on each side of a field's text.
+    return text.width() - 4 >= edit->fontMetrics().horizontalAdvance(edit->text());
+  }
+  if (const auto* check = qobject_cast<QCheckBox*>(control); check != nullptr) {
+    return check->width() >= check->sizeHint().width();
+  }
+  return true;
+}
+
+// The bin's form in a room of `width`: every label whole, every value
+// whole, the rows of each section laid out alike (their labels all on
+// their lines or all above), and none above where `noneAbove`.
+void binFormIn(const char* room, int width, bool compact, bool bindable, bool version, bool noneAbove) {
+  ParameterForm form([](const QJsonObject&) {});
+  form.setCompact(compact);
+  if (bindable) {
+    form.setBindable([](const forms::Field&) { return true; });
+  }
+  QComboBox* versions = nullptr;
+  if (version) {
+    // Insert from Library's Version: in a holder, as the dialog moves it.
+    auto* holder = new QWidget;
+    auto* holderLayout = new QHBoxLayout(holder);
+    holderLayout->setContentsMargins(0, 0, 0, 0);
+    form.addLeadingRow(QStringLiteral("Version"), holder);
+    versions = new QComboBox;
+    versions->addItem(QStringLiteral("v1.0.0 (d4951ff)"));
+    versions->addItem(QStringLiteral("v0.9.0 (1a2b3c4)"));
+    holderLayout->addWidget(versions);
+  }
+  form.resize(width, 1200);
+  form.setForm(binForm());
+  form.show();
+  form.relayout();
+  settle();
+  const auto checkIn = [room](bool condition, const QString& what, int line) {
+    if (!condition) {
+      std::fprintf(stderr, "parameter_form.cpp:%d: in %s: %s\n", line, room, qPrintable(what));
+      ++failures;
+    }
+  };
+  const auto above = [&form](const QLabel* label, const QWidget* control) {
+    return topIn(label, &form) + label->height() <= topIn(control, &form);
+  };
+  const QStringList size{QStringLiteral("Width"), QStringLiteral("Depth"), QStringLiteral("Height"),
+                         QStringLiteral("Inside_height"), QStringLiteral("Outside_height")};
+  const QStringList base{QStringLiteral("Base"), QStringLiteral("Holes")};
+  for (const QStringList& group : {size, base}) {
+    std::optional<bool> stacked;
+    for (const QString& name : group) {
+      QLabel* label = form.fieldLabel(name);
+      QWidget* control = form.control(name);
+      checkIn(label != nullptr && control != nullptr, name + QStringLiteral(" has a label and a control"), __LINE__);
+      if (label == nullptr || control == nullptr) {
+        continue;
+      }
+      checkIn(labelWhole(label), name + QStringLiteral("'s label whole"), __LINE__);
+      checkIn(!label->toolTip().startsWith(label->text()), name + QStringLiteral("'s label not elided"), __LINE__);
+      checkIn(valueWhole(control), name + QStringLiteral("'s value whole"), __LINE__);
+      const bool isAbove = above(label, control);
+      if (!isAbove) {
+        checkIn(leftIn(label, &form) + label->width() <= leftIn(control, &form),
+                name + QStringLiteral("'s label before its control"), __LINE__);
+      }
+      checkIn(!stacked || *stacked == isAbove, name + QStringLiteral(" laid out as its section's other rows"), __LINE__);
+      stacked = isAbove;
+      checkIn(!noneAbove || !isAbove, name + QStringLiteral("'s label on its line"), __LINE__);
+    }
+  }
+  QWidget* halfGrid = form.control(QStringLiteral("Half_grid"));
+  checkIn(halfGrid != nullptr && valueWhole(halfGrid), QStringLiteral("Half grid's check box whole"), __LINE__);
+  // The rows' drop-down and the Version drop-down show their values whole.
+  QComboBox* rows = form.rowChooser();
+  checkIn(rows->isVisibleTo(&form) && rows->currentText() == QStringLiteral("1x1x4"),
+          QStringLiteral("the rows' drop-down shown"), __LINE__);
+  checkIn(valueWhole(rows), QStringLiteral("the rows' drop-down's value whole"), __LINE__);
+  if (versions != nullptr) {
+    checkIn(valueWhole(versions), QStringLiteral("Version's value whole"), __LINE__);
+  }
+}
+
+// mitcad#5566: the form's layout in the rooms of the look review: a tool
+// card (Edit Options, Floating, with the fx buttons), Place Component's
+// Docked card, the Configuration panel, Insert from Library's dialog, and a
+// dialog with room for every label and control, where no row stacks.
+void roomsOfTheForm() {
+  binFormIn("a tool card", 264, true, true, false, false);
+  binFormIn("a Docked card", 244, true, false, false, false);
+  binFormIn("the Configuration panel", 228, true, false, false, false);
+  binFormIn("Insert from Library", 320, false, false, true, false);
+  binFormIn("a wide dialog", 520, false, false, true, true);
 }
 
 } // namespace
@@ -554,6 +755,7 @@ int parameterFormTests() {
   leadingRows();
   compactForm();
   narrowCard();
+  roomsOfTheForm();
   return failures;
 }
 MITCAD_UNIT_TEST(parameterFormTests);

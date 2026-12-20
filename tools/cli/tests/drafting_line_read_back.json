@@ -1,0 +1,27 @@
+[
+  {"comment": "2D drafting through mitcad-cli (mitcad#4751): a drawing without a 3D model, a line typed on its command line as a person types it (the alias, a point, a relative point, Enter), read back by a window, by type and in a page."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "l"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "10,20"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "@40,0"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}},
+  {"expect": {"query": {"query": "drafting_query", "drawing": "D1", "window": [[0, 0], [100, 100]]},
+    "result": {"entities": [{"type": "LINE", "start": [10, 20], "end": [50, 20]}]}}},
+
+  {"comment": "Two circles written directly; the window's lines alone, and a page of one of the three."},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "CIRCLE", "center": [30, 50], "radius": 5},
+    {"type": "CIRCLE", "center": [60, 50], "radius": 5}]},
+  {"expect": {"query": {"query": "drafting_query", "drawing": "D1", "window": [[0, 0], [100, 100]], "types": ["LINE"]},
+    "result": {"total": 1, "offset": 0, "entities": [{"type": "LINE", "end": [50, 20]}]}}},
+  {"expect": {"query": {"query": "drafting_query", "drawing": "D1", "window": [[0, 0], [100, 100]], "offset": 2, "limit": 1},
+    "result": {"total": 3, "offset": 2, "entities": [{"type": "CIRCLE", "center": [60, 50]}]}}},
+  {"expect": {"query": {"query": "drafting_pick", "drawing": "D1", "at": [30, 20.2], "tolerance": 0.5},
+    "result": {"entity": {"type": "LINE", "start": [10, 20]}}}},
+
+  {"comment": "One undo takes the typed line back whole."},
+  {"cmd": "undo"},
+  {"cmd": "undo"},
+  {"expect": {"query": {"query": "drafting_query", "drawing": "D1", "window": [[0, 0], [100, 100]], "limit": 10},
+    "result": {"total": 0}}}
+]

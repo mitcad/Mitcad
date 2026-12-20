@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+# 2D drafting dynamic block values (mitcad#5191) on drafting-dxf-export.json
+# (Drawing1, one empty A3 sheet) and the door of
+# tools/ui-scripts/drafting-dynamic-door.dxf (MITCAD_DRAFTING_DXF; written
+# by drafting-dynamic-door.py: a door block 30 wide whose dynamic block
+# graph holds every parameter and action kind MitCad decodes, its
+# reference at 100,100, handle 28), read as the drawing Door (D2).
+# Everything is typed at the command line on the Model tab.
+#   1. Dynamic Value: the door picked at 110,102, its Door Size (the
+#      parameter Width) set to 36 of its list: the door is stretched, the
+#      reference holds 36.
+#   2. Visibility State: the same door shown Closed: the closed leaf is
+#      shown stretched to 36, the width kept.
+# Run by tools/ui-windows-drafting-dynamic-test.ps1 (Windows),
+# tools/ui-drafting-dynamic-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-dynamic-test.sh (macOS).
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_DRAFTING_DXF}","name":"Door"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+expect-model-text '{"query":"drafting_dynamic_blocks","drawing":"D2","references":["28"]}' 'references.0.values.parameter=Width.value' '^30([.]0)?$'
+mark
+dblclick-logged '^Browser Root/Drawings/Door at '
+wait-log '^Drawing opened: D2 Door, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D2'
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+wait-idle
+
+# 1. The door made 36 wide.
+mark
+type dynamic_value
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dynamic_value")(?=.*"prompt":"Select a dynamic block reference")'
+type 110,102
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Parameter")(?=.*"name":"Door Size")'
+# The parameter by its name (its label has a space, which the line takes
+# as Enter at an option prompt).
+type width
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Door Size")(?=.*"name":"36")'
+type 36
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Dynamic Value in the model space of Door")'
+expect-model-text '{"query":"drafting_dynamic_blocks","drawing":"D2","references":["28"]}' 'references.0.values.parameter=Width.value' '^36([.]0)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D2","at":[134,100],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. Shown closed: the closed leaf as wide as the door.
+mark
+type visibility_state
+key Return
+wait-log '^Drafting command line: (?=.*"command":"visibility_state")(?=.*"prompt":"Select a dynamic block reference")'
+type 110,102
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Visibility state")'
+type closed
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Visibility State in the model space of Door")'
+expect-model-text '{"query":"drafting_dynamic_blocks","drawing":"D2","references":["28"]}' 'references.0.visibility_state' '^Closed$'
+expect-model-text '{"query":"drafting_dynamic_blocks","drawing":"D2","references":["28"]}' 'references.0.values.parameter=Width.value' '^36([.]0)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D2","at":[134,101],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

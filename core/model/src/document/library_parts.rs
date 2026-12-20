@@ -162,6 +162,21 @@ impl<K: Kernel> Document<K> {
         Ok((configured.state, name))
     }
 
+    /// A library component's design read through the resolver, as its
+    /// options read it (a part cut to length with its length an option,
+    /// mitcad#4462), with the source read.
+    pub(super) fn library_options_design(
+        &self,
+        request: &LibraryRequest,
+    ) -> Result<(LibrarySource, DocState), ModelError> {
+        let source = self.library_source(request).map_err(invalid)?;
+        let (state, _) = crate::file::load_state_in(&source.text, &source.store)
+            .map_err(|e| invalid(format!("{} in {}: {e}", source.path, source.library)))?;
+        let state = crate::part_options::with_cut_length_option(&state, source.build.as_ref())
+            .unwrap_or(state);
+        Ok((source, state))
+    }
+
     /// The `configure` query's answer on a library component's design
     /// before it is inserted (mitcad#2691: what the library command
     /// `library_configure` answers, read through the resolver as
@@ -183,12 +198,7 @@ impl<K: Kernel> Document<K> {
             rev: part.rev.clone(),
             component: part.component.clone(),
         };
-        let source = self.library_source(&request).map_err(invalid)?;
-        let (state, _) = crate::file::load_state_in(&source.text, &source.store)
-            .map_err(|e| invalid(format!("{} in {}: {e}", source.path, source.library)))?;
-        // A part cut to length with its length an option (mitcad#4462).
-        let state = crate::part_options::with_cut_length_option(&state, source.build.as_ref())
-            .unwrap_or(state);
+        let (source, state) = self.library_options_design(&request)?;
         let mut tried = Vec::new();
         for (name, value) in values {
             // A boolean option's true and false are 1 and 0.
@@ -202,18 +212,7 @@ impl<K: Kernel> Document<K> {
         }
         let pinned: std::collections::BTreeSet<String> =
             tried.iter().map(|(name, _)| name.clone()).collect();
-        let naming = crate::part_options::Naming {
-            pattern: &source.designation,
-            standard: &source.standard,
-            name: &source.name,
-            fallback: if source.standard.trim().is_empty() {
-                "{name} {config}"
-            } else {
-                "{standard} {config}"
-            },
-            rows: Some(&source.rows),
-            chosen: &part.standard,
-        };
+        let naming = library_naming(&source, &part.standard);
         let mut answer = crate::part_options::configure_json(
             &state,
             &source.name,
@@ -389,12 +388,16 @@ impl<K: Kernel> Document<K> {
             configured.row.as_ref(),
             &part.standard,
         );
-        let reference = library_ref(
+        let mut reference = library_ref(
             &source,
             configured.row.as_ref(),
             &designation,
             &part.standard,
         );
+        // Linked in its row, a design with options keeps them to change
+        // (mitcad#5555); a copy has the design's own parameters.
+        reference.options =
+            options.link && super::component_options::design_has_options(&configured.state);
         let wanted = options.name.clone().unwrap_or_else(|| {
             if designation.is_empty() {
                 source.name.clone()
@@ -610,12 +613,14 @@ impl<K: Kernel> Document<K> {
                 configured.row.as_ref(),
                 &old.standard,
             );
-            let reference = library_ref(
+            let mut reference = library_ref(
                 &source,
                 configured.row.as_ref(),
                 &designation,
                 &old.standard,
             );
+            // Its options in the new version (mitcad#5555).
+            reference.options = super::component_options::design_has_options(&configured.state);
             // A part linked with its components reads them again in place
             // (mitcad#2911): its joints keep their uids, so that a flexible
             // occurrence keeps its own values of them.
@@ -1030,20 +1035,25 @@ impl<K: Kernel> Document<K> {
         key: &str,
     ) -> Option<String> {
         use crate::properties::{LIBRARY_SET, PropertyValue, same_name};
-        let value = &self
+        let property = self
             .state
             .properties
             .sets(owner)
             .iter()
             .filter(|group| !same_name(&group.name, LIBRARY_SET))
             .flat_map(|group| group.properties.iter())
-            .find(|p| same_name(&p.key, key))?
-            .value;
+            .find(|p| same_name(&p.key, key))?;
+        let value = &property.value;
         match value {
+            // With the text's decimals (mitcad#5675).
             PropertyValue::Text(text) if super::property_references::refers(value) => {
-                let filled =
-                    self.fill_property_text(owner, text, crate::drawing::DecimalSeparator::Point);
-                plain_text(&PropertyValue::Text(filled.text))
+                let style = super::physical_decimals::ValueStyle::shown(
+                    crate::drawing::DecimalSeparator::Point,
+                );
+                let filled = self
+                    .filled_property(owner, property, style)
+                    .map_or_else(|| text.clone(), |f| f.text);
+                plain_text(&PropertyValue::Text(filled))
             }
             _ => plain_text(value),
         }
@@ -1138,6 +1148,27 @@ fn library_ref(
         // Not sectioned in drawings (mitcad#3135), kept the same way.
         not_sectioned: source.not_sectioned,
         part: None,
+        options: false,
+    }
+}
+
+/// How a library component read through the resolver is named in its
+/// combinations, by the standard `chosen` (empty: its row's first).
+pub(super) fn library_naming<'a>(
+    source: &'a LibrarySource,
+    chosen: &'a str,
+) -> crate::part_options::Naming<'a> {
+    crate::part_options::Naming {
+        pattern: &source.designation,
+        standard: &source.standard,
+        name: &source.name,
+        fallback: if source.standard.trim().is_empty() {
+            "{name} {config}"
+        } else {
+            "{standard} {config}"
+        },
+        rows: Some(&source.rows),
+        chosen,
     }
 }
 

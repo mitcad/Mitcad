@@ -36,7 +36,7 @@ screenshot '${MITCAD_TEST_WORK}/last-design-tab-closed.png'
 # 2. Open again; with the preference on, the tab's × quits.
 mark
 open-file '${MITCAD_TEST_WORK}/part.mitcad'
-wait-log '^Design shown again after the last design closed$' 30
+wait-log '^Design shown from the Start page$' 30
 wait-idle 30
 expect-document-frame-design open
 expect-document-windows 1

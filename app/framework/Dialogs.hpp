@@ -81,6 +81,18 @@ QString dialogSaveDxf(QWidget* parent, const QString& title, const QString& sugg
 QStringList dxfUnits(const QString& first);
 // "DXF drawing in inches (*.dxf)": the save dialog's file type of a unit.
 QString dxfUnitFilter(const QString& unit);
+// The save dialog of a drawing's 2D drafting as DXF (mitcad#5131): its file
+// types are the DXF versions it can be written in ("DXF R2018 (*.dxf)"),
+// `version` (the drawing's own $ACADVER, AC1027 when empty) first and
+// chosen, then R2018 to R2000; on return `version` is the $ACADVER chosen.
+// Empty when cancelled.
+QString dialogSaveDxfVersion(QWidget* parent, const QString& title, const QString& suggested, QString& version);
+// A DXF version's name in a file type ("R2018") from its $ACADVER
+// ("AC1032"); the code itself for one not known.
+QString dxfVersionLabel(const QString& code);
+// The name drafting_export_dxf takes for a version ("r2018") from its
+// $ACADVER; empty for one it does not write.
+QString dxfVersionName(const QString& code);
 // An existing file, with the dialog's buttons named (Use, Skip): a file the
 // user may decline to give (mitcad#196). Empty when declined.
 QString dialogChooseFile(QWidget* parent, const QString& title, const QString& directory, const QString& filter,

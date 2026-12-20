@@ -264,7 +264,7 @@ ui_expect_log "Imported block.step as" "a STEP opened as a new document"
 expect_title "block* - MitCad"
 ui_stop_app
 ui_start_app --open "$WORK/sketch.dxf" --no-native-dialogs
-ui_expect_log "Inserted sketch.dxf into Sketch1: 4 curves" "a DXF opened as a sketch of a new document"
+ui_expect_log "Opened sketch.dxf as the drawing sketch: " "a DXF opened as a drawing of a new document (mitcad#4736)"
 ui_mark
 ui_step "File > Open Recent"               file_menu r
 ui_expect_new "Recent files: sketch.dxf | block.step | block.mitcad" "the files opened and saved last"

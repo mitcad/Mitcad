@@ -116,7 +116,13 @@ rounding rolls on the face's middle line instead: the later one then
 rides on that line, and the two meet there symmetrically, alike
 whichever is the earlier. Where that ride fails the fillet fails. A ride
 with width keeps the earlier one's contact line as before, as do other
-faces (the slab's eaves below, the strips of its end faces).
+faces (the slab's eaves below, the strips of its end faces). Where the
+other one is dropped on such another face (1650, 1658: the slab's eave
+from r = 0.862, its obtuse edge left a crease between the tip's blend
+and the underside), MitCad's fillet refuses the result in words
+(mitcad#5310): the obtuse edge's ball cannot pass through the eave's
+middle line, which lies beyond its own contact on the eave (0.577 r
+from the edge) below r = 1.30.
 
 Where the overlapping roundings also meet roundings at the face's ends
 (a prism rounded on all its edges: a roof slab's eave 1.506 wide between

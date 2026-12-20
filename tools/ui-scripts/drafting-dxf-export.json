@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-dxf-export.mitcad-ui (mitcad#4748): Drawing1 (D1) with one empty A3 sheet; the script reads the wrapper's DXF file of one line into the drawing Plan (D2)."},
+  {"cmd": "add_drawing", "size": "A3"}
+]

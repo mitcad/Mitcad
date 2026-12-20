@@ -129,6 +129,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"drawing-sheet-pointer", 3, 4, TestDriver::kInputOfMain},
     {"drawing-sheet-hold", 2, 2, TestDriver::kInputOfMain}, // mitcad#3175
     {"drawing-sheet-move", 2, 3, TestDriver::kInputOfMain}, // mitcad#4184
+    {"drawing-sheet-dblclick", 2, 4, TestDriver::kInputOfMain}, // mitcad#4744
     {"expect-sketch-field-dimension", 3, 3, TestDriver::kIdle},
     {"expect-sketch-dimension-clear", 1, 1, TestDriver::kIdle},
     {"expect-sketch-dimensions-apart", 1, 1, TestDriver::kIdle},
@@ -165,6 +166,20 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"drawing-sheet-click-now", 2, 4, TestDriver::kPlain},
     // The constraint symbol a drawing tool's preview shows (mitcad#5470).
     {"expect-sketch-tool-glyph", 1, 1, TestDriver::kIdle},
+    // Ink along drawing sheet points in a picture of the sheet (mitcad#4734).
+    {"expect-sheet-ink", 5, -1, TestDriver::kIdle},
+    // The same in the Model tab's drawing area, at points of the model
+    // space (mitcad#4737).
+    {"expect-drafting-ink", 5, -1, TestDriver::kIdle},
+    // A click, a drag and a move at points of the Model tab's drawing area
+    // (mitcad#4739).
+    {"drafting-click", 2, 4, TestDriver::kInputOfMain},
+    {"drafting-drag", 4, 6, TestDriver::kInputOfMain},
+    {"drafting-move", 2, 3, TestDriver::kInputOfMain},
+    // A color along points of a sheet or of the Model tab's drawing area
+    // (mitcad#5227: the ink and the backgrounds following the color drawn).
+    {"expect-sheet-color", 5, -1, TestDriver::kIdle},
+    {"expect-drafting-color", 5, -1, TestDriver::kIdle},
 };
 
 // The window Qt shows a tooltip in (a QTipLabel): the visible top-level
@@ -192,6 +207,9 @@ const TestDriver::StepArea TestDriver::kSketchSteps{
 // view that keeps turning (Turntable) reads what is logged then.
 bool TestDriver::sketchPlacesSettled(const QElapsedTimer& since) const {
   if (since.elapsed() >= kSettleLimitMs) {
+    // The step's slow line says so (mitcad#5740).
+    noteStep(QStringLiteral(" (the sketch's places not settled in %1 s: reached its limit)")
+                 .arg(kSettleLimitMs / 1000));
     return true;
   }
   auto* window = qobject_cast<MainWindow*>(m_main.data());
@@ -779,17 +797,21 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
   } else if (name == QLatin1String("sketch-click") || name == QLatin1String("sketch-dblclick") ||
              name == QLatin1String("sketch-click-now") || name == QLatin1String("sketch-drag") ||
              name == QLatin1String("sketch-move") || name == QLatin1String("drawing-sheet-click") ||
-             name == QLatin1String("drawing-sheet-move") || name == QLatin1String("drawing-sheet-click-now")) {
+             name == QLatin1String("drawing-sheet-move") || name == QLatin1String("drawing-sheet-dblclick") ||
+             name == QLatin1String("drawing-sheet-click-now")) {
     // drawing-sheet-click: a click at a drawing sheet's point (mm), as
     // sketch-click at a sketch's (mitcad#1841); drawing-sheet-move: a move
     // there with no button held, as sketch-move (mitcad#4184: Alt while a
     // sheet tool follows the pointer); drawing-sheet-click-now: the click
     // without waiting for the model (mitcad#5262).
+    // drawing-sheet-dblclick: a double-click there (mitcad#4744: Edit Text
+    // on a drafting text).
     const bool sheet = name == QLatin1String("drawing-sheet-click") || name == QLatin1String("drawing-sheet-move") ||
-                       name == QLatin1String("drawing-sheet-click-now");
+                       name == QLatin1String("drawing-sheet-click-now") || name == QLatin1String("drawing-sheet-dblclick");
     const bool drag = name == QLatin1String("sketch-drag");
     const bool move = name == QLatin1String("sketch-move") || name == QLatin1String("drawing-sheet-move");
-    const int clicks = name == QLatin1String("sketch-dblclick") ? 2 : 1;
+    const int clicks =
+        name == QLatin1String("sketch-dblclick") || name == QLatin1String("drawing-sheet-dblclick") ? 2 : 1;
     double c[4] = {0, 0, 0, 0};
     const int count = drag ? 4 : 2;
     for (int i = 0; i < count; ++i) {
@@ -1087,6 +1109,252 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
       fail(line, QStringLiteral("the tool's preview shows %1, expected %2").arg(shown, a.at(0))); return;
     }
     qInfo().noquote() << QStringLiteral("Sketch tool glyph: %1").arg(shown);
+  } else if (name == QLatin1String("expect-sheet-ink") || name == QLatin1String("expect-drafting-ink") ||
+             name == QLatin1String("expect-sheet-color") || name == QLatin1String("expect-drafting-color")) {
+    // expect-drafting-ink (mitcad#4737): the same in a picture
+    // screenshot-widget draftingCanvas saved, at points of the model space
+    // (its units), placed through the drawing area's logged place
+    // ("Drafting view origin <x>,<y> scale <pixels per unit>", in the
+    // window).
+    // expect-sheet-color and expect-drafting-color <png> <#rrggbb> <least>
+    // <most> <x,y> <x,y>... (mitcad#5227): the same with a color in the
+    // place of the ink: a step counts where a pixel within 2 logical pixels
+    // is within 48 of <#rrggbb> in each of red, green and blue (white ink
+    // on a dark background, the background chosen beside a line); in the
+    // drawing area also two neighbouring pixels, less the background once
+    // (a line between two pixel rows, mitcad#5347).
+    const bool drafting =
+        name == QLatin1String("expect-drafting-ink") || name == QLatin1String("expect-drafting-color");
+    const bool colored = name == QLatin1String("expect-sheet-color") || name == QLatin1String("expect-drafting-color");
+    // A copy of the step's words, its color taken out below.
+    QStringList words = a;
+    QColor wanted;
+    if (colored) {
+      wanted = QColor(words.at(1));
+      if (!wanted.isValid()) {
+        fail(line, QStringLiteral("%1 <png> <#rrggbb> <least %> <most %> <x,y> <x,y>..., not '%2'")
+                       .arg(name, words.join(QLatin1Char(' '))));
+        return;
+      }
+      // The rest as expect-sheet-ink's.
+      words.removeAt(1);
+    }
+    // expect-sheet-ink <png> <least> <most> <x,y> <x,y>... (mitcad#4734):
+    // the share (%) of the pixel steps along the polyline through those
+    // drawing sheet points (mm) where the picture screenshot-widget
+    // drawingSheet saved shows ink, a pixel within 2 logical pixels darker
+    // than the white paper (grey below 160), is from <least> to <most>. A
+    // sheet point goes into the picture through the sheet's logged place
+    // (in the window) and where screenshot-widget cut the window's picture.
+    double least = 0.0;
+    double most = 0.0;
+    if (!toNumber(words.at(1), least) || !toNumber(words.at(2), most) || least < 0.0 || most > 100.0 || least > most) {
+      fail(line, QStringLiteral("expect-sheet-ink <png> <least %> <most %> <x,y> <x,y>..., not '%1'")
+                     .arg(words.join(QLatin1Char(' '))));
+      return;
+    }
+    const QImage picture(words.at(0));
+    QWidget* sheet =
+        namedWidget(mainWindow, drafting ? QStringLiteral("draftingCanvas") : QStringLiteral("drawingSheet"));
+    QWidget* top = mainWindow != nullptr ? mainWindow->window() : nullptr;
+    if (picture.isNull() || sheet == nullptr || !sheet->isVisible() || top == nullptr) {
+      fail(line, QStringLiteral("%1 needs the picture %2 and the drawing's %3 shown")
+                     .arg(name, words.at(0), drafting ? QStringLiteral("model space") : QStringLiteral("sheet")));
+      return;
+    }
+    static const QRegularExpression draftingPlace(
+        QStringLiteral("^Drafting view origin ([-0-9.eE+]+),([-0-9.eE+]+) scale ([-0-9.eE+]+)"));
+    QRegularExpressionMatch placed;
+    if (drafting && findLastLine(draftingPlace, 0, nullptr, &placed) < 0) {
+      fail(line, QStringLiteral("the Model tab's drawing area has logged no place"));
+      return;
+    }
+    // As saveScreenshot cuts it: the widget's area in the window, in the
+    // picture's device pixels.
+    const QRect area =
+        QRect(top->mapFromGlobal(sheet->mapToGlobal(QPoint(0, 0))), sheet->size()).intersected(top->rect());
+    if (area.isEmpty()) {
+      fail(line, QStringLiteral("the drawing's sheet is not in its window"));
+      return;
+    }
+    const double scale = static_cast<double>(picture.width()) / area.width();
+    std::vector<QPointF> path;
+    for (qsizetype i = 3; i < words.size(); ++i) {
+      const QStringList xy = words.at(i).split(QLatin1Char(','));
+      double x = 0.0;
+      double y = 0.0;
+      if (xy.size() != 2 || !toNumber(xy.at(0).trimmed(), x) || !toNumber(xy.at(1).trimmed(), y)) {
+        fail(line, QStringLiteral("'%1' is not a sheet point x,y (mm)").arg(words.at(i)));
+        return;
+      }
+      QPoint at;
+      if (drafting) {
+        const double pixels = placed.captured(3).toDouble();
+        at = QPoint(qRound(placed.captured(1).toDouble() + x * pixels),
+                    qRound(placed.captured(2).toDouble() - y * pixels));
+      } else if (!drawingSheetPoint(x, y, at)) {
+        fail(line, QStringLiteral("the drawing's sheet has logged no place"));
+        return;
+      }
+      path.push_back(QPointF(at - area.topLeft()) * scale);
+    }
+    const int reach = std::max(1, qRound(2.0 * scale));
+    // Ink is what stands out from the background: darker than white
+    // paper (grey below 160), or in the Model tab's drawing area on a dark
+    // background (the dark theme's, or one chosen) lighter than it by as
+    // much (mitcad#5347: the look runs in both themes). The background is
+    // read at the picture's top corners, where nothing is drawn.
+    int darkBackground = -1; // its grey when dark
+    if (drafting && !colored && picture.width() > 2 && picture.height() > 2) {
+      const int corners = (qGray(picture.pixel(1, 1)) + qGray(picture.pixel(picture.width() - 2, 1))) / 2;
+      darkBackground = corners < 128 ? corners : -1;
+    }
+    // A thin line that falls between two pixel rows (or columns) is drawn
+    // half into each, blended with the background: in the Model tab's
+    // drawing area the two together, less the background once, show its
+    // color (mitcad#5347: where it falls changes with the layout).
+    const bool blended = drafting && colored && picture.width() > 2 && picture.height() > 2;
+    const QRgb background = blended ? picture.pixel(1, 1) : QRgb(0);
+    const auto shows = [colored, wanted, darkBackground](int red, int green, int blue) {
+      if (colored) {
+        return std::abs(red - wanted.red()) <= 48 && std::abs(green - wanted.green()) <= 48 &&
+               std::abs(blue - wanted.blue()) <= 48;
+      }
+      const int grey = qGray(red, green, blue);
+      return darkBackground >= 0 ? grey > darkBackground + 95 : grey < 160;
+    };
+    const auto inked = [&picture, reach, blended, background, &shows](int cx, int cy) {
+      for (int dy = -reach; dy <= reach; ++dy) {
+        for (int dx = -reach; dx <= reach; ++dx) {
+          const QPoint q(cx + dx, cy + dy);
+          if (!picture.rect().contains(q)) {
+            continue;
+          }
+          const QRgb pixel = picture.pixel(q);
+          if (shows(qRed(pixel), qGreen(pixel), qBlue(pixel))) {
+            return true;
+          }
+          if (!blended) {
+            continue;
+          }
+          for (const QPoint next : {QPoint(q.x(), q.y() + 1), QPoint(q.x() + 1, q.y())}) {
+            if (!picture.rect().contains(next)) {
+              continue;
+            }
+            const QRgb other = picture.pixel(next);
+            if (shows(qRed(pixel) + qRed(other) - qRed(background), qGreen(pixel) + qGreen(other) - qGreen(background),
+                      qBlue(pixel) + qBlue(other) - qBlue(background))) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    };
+    // A step a pixel long along each segment.
+    int steps = 0;
+    int ink = 0;
+    int outside = 0;
+    for (std::size_t i = 1; i < path.size(); ++i) {
+      const QPointF from = path[i - 1];
+      const QPointF to = path[i];
+      const int count =
+          std::max(1, static_cast<int>(std::ceil(std::hypot(to.x() - from.x(), to.y() - from.y()))));
+      for (int k = (i == 1) ? 0 : 1; k <= count; ++k) {
+        const QPointF p = from + (to - from) * (static_cast<double>(k) / count);
+        const int cx = qRound(p.x());
+        const int cy = qRound(p.y());
+        if (!picture.rect().contains(cx, cy)) {
+          ++outside;
+          continue;
+        }
+        ++steps;
+        if (inked(cx, cy)) {
+          ++ink;
+        }
+      }
+    }
+    const double share = steps > 0 ? 100.0 * ink / steps : 0.0;
+    const QString along = words.mid(3).join(QLatin1Char(' '));
+    qDebug().noquote() << QStringLiteral("TestDriver: %1 %2 %3: %4 of %5 steps, %6 %, %7 off the picture, along %8")
+                              .arg(drafting ? QStringLiteral("drafting") : QStringLiteral("sheet"))
+                              .arg(colored ? wanted.name() : QStringLiteral("ink"))
+                              .arg(QFileInfo(words.at(0)).fileName())
+                              .arg(ink)
+                              .arg(steps)
+                              .arg(share, 0, 'f', 1)
+                              .arg(outside)
+                              .arg(along);
+    if (steps == 0 || outside > 0) {
+      fail(line, QStringLiteral("%1 of the steps along %2 are off the picture").arg(outside).arg(along));
+    } else if (share < least || share > most) {
+      fail(line, QStringLiteral("%1 % of the steps along %2 show %3, not %4 to %5 %")
+                     .arg(share, 0, 'f', 1)
+                     .arg(along)
+                     .arg(colored ? wanted.name() : QStringLiteral("ink"))
+                     .arg(least)
+                     .arg(most));
+    }
+  } else if (name == QLatin1String("drafting-click") || name == QLatin1String("drafting-drag") ||
+             name == QLatin1String("drafting-move")) {
+    // drafting-click <x> <y> [button] [modifiers], drafting-drag <x1> <y1>
+    // <x2> <y2> [button] [modifiers] and drafting-move <x> <y> [modifiers]
+    // (mitcad#4739): a click, a drag (with the moves between, as
+    // drawing-sheet-drag) and a move with no button held at points of the
+    // Model tab's drawing area (the space's units), placed through its
+    // logged place ("Drafting view origin <x>,<y> scale <pixels per unit>",
+    // in the window).
+    const bool drag = name == QLatin1String("drafting-drag");
+    const bool move = name == QLatin1String("drafting-move");
+    const int count = drag ? 4 : 2;
+    double c[4] = {0, 0, 0, 0};
+    for (int i = 0; i < count; ++i) {
+      if (!toNumber(a.at(i), c[i])) {
+        fail(line, QStringLiteral("'%1' is not a point of the model space").arg(a.at(i)));
+        return;
+      }
+    }
+    Qt::MouseButton button = Qt::LeftButton;
+    Qt::KeyboardModifiers modifiers;
+    QString error;
+    if (!parseMouseOptions(a, count, button, modifiers, error)) {
+      fail(line, error);
+      return;
+    }
+    const auto from = std::make_shared<QPoint>();
+    const auto to = std::make_shared<QPoint>();
+    const double x1 = c[0];
+    const double y1 = c[1];
+    const double x2 = c[2];
+    const double y2 = c[3];
+    whenReady(
+        [this, drag, x1, y1, x2, y2, from, to] {
+          static const QRegularExpression origin(
+              QStringLiteral("^Drafting view origin ([-0-9.eE+]+),([-0-9.eE+]+) scale ([-0-9.eE+]+)"));
+          QRegularExpressionMatch placed;
+          if (findLastLine(origin, 0, nullptr, &placed) < 0) {
+            return false;
+          }
+          const double ox = placed.captured(1).toDouble();
+          const double oy = placed.captured(2).toDouble();
+          const double pixels = placed.captured(3).toDouble();
+          *from = QPoint(qRound(ox + x1 * pixels), qRound(oy - y1 * pixels));
+          if (drag) {
+            *to = QPoint(qRound(ox + x2 * pixels), qRound(oy - y2 * pixels));
+          }
+          return true;
+        },
+        6, QStringLiteral("the Model tab's drawing area has logged no place"),
+        [this, drag, move, from, to, button, modifiers] {
+          if (drag) {
+            queueDrag(*from, *to, button, modifiers);
+          } else if (move) {
+            sendMouse(QEvent::MouseMove, *from, Qt::NoButton, Qt::NoButton, modifiers);
+          } else {
+            queueClick(*from, button, modifiers, 1);
+          }
+        },
+        mainWindow);
   }
 }
 

@@ -1,0 +1,9 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for Extrude after Sketch Fillet and Trim (mitcad#5659, GitHub mitcad/Mitcad#1782): two free points that frame the view's fit, a 40 x 20 mm rectangle from (-20, -10) to (20, 10) and a line across it at x = 12 from (12, -15) to (12, 15), which cuts the top line between its left end and the corner (20, 10) that the script rounds."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-40,-30]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[40,30]},
+  {"cmd":"sketch.rectangle","sketch":"F1","mode":"two_point","a":[-20,-10],"b":[20,10]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[12,-15],"end":[12,15]}
+]

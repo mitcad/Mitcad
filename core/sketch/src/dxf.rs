@@ -21,8 +21,13 @@
 //! its curves were gone after Finish Sketch. Fit points at the place of
 //! the one before go, and an elliptical arc whose ends meet is the ellipse
 //! or, a sliver, left out: the sketch refused the whole drawing for them.
+//!
+//! The import reads no layer: every entity is profile geometry, unless the
+//! caller says otherwise entity by entity ([`insert_drawing_as`] and
+//! [`DxfRole`], mitcad#5190): a sketch's construction geometry and center
+//! lines copied into a drawing and back come back as they were.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::f64::consts::TAU;
 
 use mitcad_dxf::{Drawing, Geometry, Point2, Spline};
@@ -40,6 +45,25 @@ pub struct DxfInsert {
     pub texts: usize,
     /// Entities left out, with the reason.
     pub skipped: Vec<String>,
+    /// Of `curves`, those made construction geometry, and those made center
+    /// lines ([`DxfRole`], mitcad#5190).
+    pub construction: usize,
+    pub center_lines: usize,
+    /// Of `points`, those made construction points (mitcad#5190).
+    pub construction_points: usize,
+}
+
+/// What a drawing's entity becomes in a sketch (mitcad#5190): profile
+/// geometry (the default), construction geometry, or a center line (a
+/// line; any other curve is then construction geometry). A point is a
+/// construction point only when it is a point of its own, no curve's end
+/// or center.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DxfRole {
+    #[default]
+    Profile,
+    Construction,
+    CenterLine,
 }
 
 /// Points closer than this (mm) are one.
@@ -269,17 +293,32 @@ fn loose_end_joins(ends: &[CurveEnd]) -> Vec<([f64; 2], [f64; 2])> {
     out
 }
 
-/// Adds the drawing's entities to the sketch being edited, moved by `at`.
+/// Adds the drawing's entities to the sketch being edited, moved by `at`,
+/// all of them profile geometry.
 pub fn insert_drawing(
     edit: &mut SketchEdit<'_>,
     drawing: &Drawing,
     at: [f64; 2],
 ) -> Result<DxfInsert, String> {
+    insert_drawing_as(edit, drawing, at, &[])
+}
+
+/// As [`insert_drawing`], each entity as `roles` says (by its index in the
+/// drawing; one past the end of `roles` is profile geometry, mitcad#5190).
+pub fn insert_drawing_as(
+    edit: &mut SketchEdit<'_>,
+    drawing: &Drawing,
+    at: [f64; 2],
+    roles: &[DxfRole],
+) -> Result<DxfInsert, String> {
     let mut shared = SharedPoints::default();
+    // The points of construction points, made so once the curves are in.
+    let mut construction_points: Vec<EntityUid> = Vec::new();
     let mut result = DxfInsert::default();
     let place = |p: Point2| [p.x + at[0], p.y + at[1]];
     shared.moved = loose_end_joins(&curve_ends(drawing, &place));
     for (index, entity) in drawing.entities.iter().enumerate() {
+        let role = roles.get(index).copied().unwrap_or_default();
         let skip = |result: &mut DxfInsert, why: &str| {
             result
                 .skipped
@@ -289,7 +328,12 @@ pub fn insert_drawing(
             Geometry::Point(p) => {
                 let p = place(*p);
                 if finite(&[p]) {
-                    shared.at(edit, p);
+                    let made = shared.made;
+                    let id = shared.at(edit, p);
+                    // A point of its own: not one made before.
+                    if role != DxfRole::Profile && shared.made > made {
+                        construction_points.push(id);
+                    }
                 } else {
                     skip(&mut result, "a point that is not finite");
                 }
@@ -305,6 +349,7 @@ pub fn insert_drawing(
                 add_curve(
                     edit,
                     &mut result,
+                    role,
                     EntityKind::Line {
                         start,
                         end,
@@ -322,6 +367,7 @@ pub fn insert_drawing(
                 add_curve(
                     edit,
                     &mut result,
+                    role,
                     EntityKind::Circle {
                         center,
                         radius: *radius,
@@ -345,6 +391,7 @@ pub fn insert_drawing(
                     add_curve(
                         edit,
                         &mut result,
+                        role,
                         EntityKind::Circle {
                             center,
                             radius: *radius,
@@ -360,7 +407,12 @@ pub fn insert_drawing(
                     skip(&mut result, "an arc too short to keep");
                     continue;
                 }
-                add_curve(edit, &mut result, EntityKind::Arc { center, start, end });
+                add_curve(
+                    edit,
+                    &mut result,
+                    role,
+                    EntityKind::Arc { center, start, end },
+                );
             }
             Geometry::Ellipse {
                 center,
@@ -398,6 +450,7 @@ pub fn insert_drawing(
                     add_curve(
                         edit,
                         &mut result,
+                        role,
                         EntityKind::Ellipse {
                             center,
                             major: major_point,
@@ -415,6 +468,7 @@ pub fn insert_drawing(
                 add_curve(
                     edit,
                     &mut result,
+                    role,
                     EntityKind::EllipticalArc {
                         center,
                         major: major_point,
@@ -429,7 +483,7 @@ pub fn insert_drawing(
             Geometry::Spline(spline) => match spline_kinds(edit, &mut shared, spline, &place) {
                 Ok(kinds) => {
                     for kind in kinds {
-                        add_curve(edit, &mut result, kind);
+                        add_curve(edit, &mut result, role, kind);
                     }
                 }
                 Err(why) => skip(&mut result, &why),
@@ -453,16 +507,56 @@ pub fn insert_drawing(
         }
     }
     result.points = shared.made;
+    result.construction_points = mark_construction_points(edit, &construction_points);
     if result.curves == 0 && result.points == 0 && result.texts == 0 {
         return Err("the drawing has nothing a sketch can hold".to_owned());
     }
     Ok(result)
 }
 
-fn add_curve(edit: &mut SketchEdit<'_>, result: &mut DxfInsert, kind: EntityKind) {
+/// Adds a curve as `role` says: a center line (a line), construction
+/// geometry, or profile geometry.
+fn add_curve(edit: &mut SketchEdit<'_>, result: &mut DxfInsert, role: DxfRole, kind: EntityKind) {
     let id = edit.id();
-    edit.push(Entity::new(id, kind));
+    let mut entity = Entity::new(id, kind);
+    match (role, &mut entity.kind) {
+        (DxfRole::Profile, _) => {}
+        (DxfRole::CenterLine, EntityKind::Line { centerline, .. }) => {
+            *centerline = true;
+            result.center_lines += 1;
+        }
+        _ => {
+            entity.construction = true;
+            result.construction += 1;
+        }
+    }
+    edit.push(entity);
     result.curves += 1;
+}
+
+/// Makes `points` construction points, those no curve uses (a later curve
+/// may end at one); returns how many.
+fn mark_construction_points(edit: &mut SketchEdit<'_>, points: &[EntityUid]) -> usize {
+    if points.is_empty() {
+        return 0;
+    }
+    let used: BTreeSet<EntityUid> = edit
+        .def
+        .entities
+        .iter()
+        .flat_map(|e| e.kind.points())
+        .collect();
+    let marked: BTreeSet<EntityUid> = points
+        .iter()
+        .copied()
+        .filter(|id| !used.contains(id))
+        .collect();
+    for e in &mut edit.def.entities {
+        if marked.contains(&e.id) {
+            e.construction = true;
+        }
+    }
+    marked.len()
 }
 
 /// Whether a spline comes by its control points (else by its fit points).

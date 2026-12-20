@@ -24,7 +24,7 @@ use crate::values::ValueInput;
 
 // Break and Split at Point (mitcad#2108).
 mod breaks;
-pub use breaks::{BreakAt, BreakMode};
+pub use breaks::{BreakAt, BreakMode, BreakOutcome};
 
 // Extend to Meet (mitcad#2178).
 mod meet;
@@ -4300,6 +4300,18 @@ impl SketchEdit<'_> {
         let pa = self.add_point(fillet.touch[0]);
         let pb = self.add_point(fillet.touch[1]);
         let c = self.add_point(fillet.center);
+        // A symmetry of the whole arc, as Mirror's, keeps holding the arc
+        // as it was (mitcad#5730, as Trim's, mitcad#4239): it moves to a
+        // construction arc along the old extent, so that the mirrored copy
+        // stays joined where it was and only this corner is rounded. Its
+        // strength (ends only, centres, radii) stays as it was.
+        for curve in [a, b] {
+            if let Some(kind @ EntityKind::Arc { .. }) =
+                self.def.entity(curve).map(|e| e.kind.clone())
+            {
+                self.whole_full_side(curve, kind);
+            }
+        }
         let sides = [(a, end_a, pa, leg_a), (b, end_b, pb, leg_b)];
         let mut sharp = Vec::new();
         for (index, (curve, old, join, leg)) in sides.into_iter().enumerate() {
@@ -4397,10 +4409,14 @@ impl SketchEdit<'_> {
     /// [`SketchEdit::held_ends`]) stay so, each on its own curve.
     fn keep_shared_corner(&mut self, curves: &[(EntityUid, EntityUid, EntityUid)]) {
         for &(curve, p, new_end) in curves {
-            self.add_constraint(ConstraintKind::Coincident {
-                point: Ref::Point(p),
-                entity: Ref::Curve(curve),
-            });
+            // An arc's full side that still shares the arc's other end
+            // holds the corner on its circle already (mitcad#5730).
+            if !self.on_concentric_arc(curve, p) {
+                self.add_constraint(ConstraintKind::Coincident {
+                    point: Ref::Point(p),
+                    entity: Ref::Curve(curve),
+                });
+            }
             let far = match self.def.entity(curve).map(|e| &e.kind) {
                 Some(EntityKind::Line { start, end, .. }) => {
                     if *start == new_end {
@@ -4421,6 +4437,25 @@ impl SketchEdit<'_> {
             }
             self.keep_full_side(curve, far, p);
         }
+    }
+
+    /// Whether the point `p` lies on the circle of the arc `curve` through
+    /// another arc about the same centre that ends at `p` and at an end of
+    /// `curve` (the arc's full side after a fillet at one of its corners,
+    /// mitcad#5730): both arcs keep their ends at one radius from the
+    /// centre, so a point-on-curve of `p` would repeat what they hold.
+    fn on_concentric_arc(&self, curve: EntityUid, p: EntityUid) -> bool {
+        let Some(&EntityKind::Arc { center, start, end }) = self.def.entity(curve).map(|e| &e.kind)
+        else {
+            return false;
+        };
+        self.def.entities.iter().any(|e| {
+            e.id != curve
+                && matches!(e.kind, EntityKind::Arc { center: c, start: s, end: f }
+                    if c == center
+                        && (s == p || f == p)
+                        && [s, f].into_iter().any(|q| q != p && (q == start || q == end)))
+        })
     }
 
     /// Sketch Chamfer at one corner: bevels where lines `a` and `b` meet:

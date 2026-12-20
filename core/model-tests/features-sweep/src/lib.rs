@@ -51,3 +51,7 @@ mod loft_point_4290_tests;
 // Surface Loft's Reverse Edge Pairing and Tangent to Face at a chain of
 // edges (mitcad#4438).
 mod loft_pairing_4438_tests;
+// A Sweep's, Pipe's or Loft's path that meets itself or passes closer to
+// itself than the profile is wide across its pieces: a 3D sketch's chained
+// loop, planar chains and a chain of edges (mitcad#5639).
+mod path_meets_itself_5639_tests;

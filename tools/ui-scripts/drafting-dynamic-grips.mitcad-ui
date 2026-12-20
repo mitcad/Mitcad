@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: MIT
+# 2D drafting: a dynamic block reference's own grips (mitcad#5230) on
+# drafting-dxf-export.json (Drawing1, one empty A3 sheet) and the door of
+# tools/ui-scripts/drafting-dynamic-door.dxf (MITCAD_DRAFTING_DXF; a door
+# block 30 wide whose dynamic block graph holds every parameter and action
+# kind MitCad decodes, its reference at 100,100, handle 28), read as the
+# drawing Door (D2), on its Model tab zoomed onto the door.
+#   1. The door clicked: selected, its grips shown (its insertion point's
+#      and its parameters': the width's arrows at 130,100, the lookup's
+#      triangle at 140,100, the hinge's flip arrow at 115,112).
+#   2. The width grip (Door Size) pressed and dragged to 136,100: Grip
+#      Edit sets the width to 36, one undo step.
+#   3. The lookup grip (Door Sizes) pressed: its rows offered as the
+#      command line's options, Narrow taken: the width is 24.
+#   4. The flip grip (Hinge), moved with the hinge's line to 112,112,
+#      pressed: the door flipped at once.
+# Windows' session 0 paints a widget only when it is grabbed: the drawing
+# area is painted by a screenshot (screenshot-widget) before each press,
+# so that the grips are asked for where they are now.
+# Run by tools/ui-windows-drafting-dynamic-grips-test.ps1 (Windows),
+# tools/ui-drafting-dynamic-grips-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-dynamic-grips-test.sh (macOS).
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_DRAFTING_DXF}","name":"Door"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Door at '
+wait-log '^Drawing opened: D2 Door, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D2'
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+wait-idle
+
+# The view zoomed onto the door and its grips.
+mark
+type z
+key Return
+wait-log '^Drafting command line: (?=.*"command":"zoom")'
+type 85,85
+key Return
+type 150,140
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"view":\{"change":"window")'
+wait-log '^Drafting view change: window on the model space'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/dynamic-grips-door.png'
+wait-log '^Drafting view origin '
+wait-idle
+
+# 1. The door selected: its parameters' grips where its values put them.
+mark
+drafting-click 110 100
+wait-log '^Drafting selection: 1 selected by click, picked 28 '
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/dynamic-grips-selected.png'
+wait-log '^Drafting selection shown: 1 selected, [0-9]+ grips'
+expect-model-text '{"query":"drafting_selection","drawing":"D2"}' 'grips.parameter=Width.shape' '^arrow_pair$'
+expect-model-text '{"query":"drafting_selection","drawing":"D2"}' 'grips.parameter=Width.at' '^\[130(\.0)?,100(\.0)?\]$'
+expect-model-text '{"query":"drafting_selection","drawing":"D2"}' 'grips.parameter=Sizes.shape' '^triangle$'
+expect-model-text '{"query":"drafting_selection","drawing":"D2"}' 'grips.parameter=Hinge.shape' '^arrow$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. The width grip dragged to 136,100 (typed, exact whatever pixel the
+#    pointer lands on): the door 36 wide.
+mark
+drafting-click 130 100
+wait-log '^Drafting grip edit at 130,100 \(dynamic\)$'
+wait-log '^Drafting command line: (?=.*"command":"grip_edit")(?=.*"prompt":"Stretch to point")'
+drafting-move 135 100
+wait-idle
+type 136,100
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Grip Edit in the model space of Door")'
+expect-model-text '{"query":"drafting_dynamic_blocks","drawing":"D2","references":["28"]}' 'references.0.values.parameter=Width.value' '^36([.]0)?$'
+# Grip Edit keeps the selection.
+expect-model-text '{"query":"drafting_selection","drawing":"D2"}' 'count' '^1$'
+expect-model-text '{"query":"drafting_selection","drawing":"D2"}' 'grips.parameter=Width.at' '^\[136(\.0)?,100(\.0)?\]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/dynamic-grips-width.png'
+wait-idle
+
+# 3. The lookup grip: its rows as options, Narrow taken.
+mark
+drafting-click 140 100
+wait-log '^Drafting grip edit at 140,100 \(dynamic\)$'
+wait-log '^Drafting command line: (?=.*"prompt":"Door Sizes")(?=.*"name":"Narrow")(?=.*"name":"Wide")'
+type narrow
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Grip Edit in the model space of Door")'
+expect-model-text '{"query":"drafting_dynamic_blocks","drawing":"D2","references":["28"]}' 'references.0.values.parameter=Width.value' '^24([.]0)?$'
+expect-model-text '{"query":"drafting_dynamic_blocks","drawing":"D2","references":["28"]}' 'references.0.values.parameter=Sizes.value' '^Narrow$'
+expect-model-text '{"query":"drafting_selection","drawing":"D2"}' 'grips.parameter=Hinge.at' '^\[112(\.0)?,112(\.0)?\]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/dynamic-grips-lookup.png'
+wait-idle
+
+# 4. The flip grip pressed: flipped at once.
+mark
+drafting-click 112 112
+wait-log '^Drafting grip edit at 112,112 \(dynamic\)$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Grip Edit in the model space of Door")'
+expect-model-text '{"query":"drafting_dynamic_blocks","drawing":"D2","references":["28"]}' 'references.0.values.parameter=Hinge.value' '^Right$'
+expect-model-text '{"query":"drafting_dynamic_blocks","drawing":"D2","references":["28"]}' 'references.0.values.parameter=Width.value' '^24([.]0)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/dynamic-grips-flipped.png'
+wait-idle
+expect-never 'TestDriver: FAIL'

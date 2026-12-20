@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: MIT
+# Texts, multileaders and text styles of 2D drafting (mitcad#4744) on
+# drafting-text.json: Drawing1 with one A3 sheet.
+#   1. The command line takes the keys.
+#   2. Text (DT) writes a single-line text on the sheet's paper space, one
+#      undo step.
+#   3. Text Style (ST) makes the style Notes with a fixed height of 7 and
+#      makes it current.
+#   4. Multiline Text (T): two corners typed, then the in-place editor
+#      opens over the sheet; Enter starts a second line, Ctrl+Enter gives
+#      the text; the text is in Notes at its height.
+#   5. Multileader (MLD): two points typed, its text in the editor.
+#   6. A double-click on the multiline text starts Edit Text on it; the
+#      editor holds its text; the new text replaces it, one undo step.
+# Run by tools/ui-windows-drafting-text-test.ps1 (Windows),
+# tools/ui-drafting-text-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-text-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# 1. The field focused by name and Shift alone pressed, as in
+#    drafting-command-line.mitcad-ui: the driver's keys activate the window
+#    where the system did not (Windows session 0).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 2. Text: start point, height, rotation, one line, Enter on an empty one.
+mark
+type dt
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Start point")'
+type 40,40
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Height")'
+type 5
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation angle")'
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Text")'
+type Hello
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Next line")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Text in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,42],"tolerance":1}' 'entity.type' '^TEXT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,42],"tolerance":1}' 'entity.text' '^Hello$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Text Style: Notes, a fixed height of 7, made current.
+mark
+type st
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text_style")(?=.*"default":"Standard")'
+type Notes
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Change")'
+type h
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Height, 0 for each text.s own")'
+type 7
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Change")'
+type c
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Change")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Text Style in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_text_styles","drawing":"D1"}' 'current' '^Notes$'
+expect-model-text '{"query":"drafting_text_styles","drawing":"D1"}' 'styles.name=Notes.height' '^7$'
+wait-idle
+
+# 4. Multiline Text in the in-place editor.
+mark
+type t
+key Return
+wait-log '^Drafting command line: (?=.*"command":"mtext")(?=.*"prompt":"First corner")'
+type 100,100
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Opposite corner")'
+type 180,80
+key Return
+wait-log '^Drafting text editor opened at '
+expect-focus-widget draftTextEditor
+type 'Line one'
+key Return
+type two
+key ctrl+Return
+wait-log '^Drafting text editor gave 2 lines'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Multiline Text in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[100,98],"tolerance":1}' 'entity.type' '^MTEXT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[100,98],"tolerance":1}' 'entity.text' '^Line one.{1,2}Ptwo$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[100,98],"tolerance":1}' 'entity.height' '^7$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 5. Multileader: its arrowhead, its landing, its text in the editor.
+mark
+focus-widget draft_command_field
+expect-focus-widget draft_command_field
+type mld
+key Return
+wait-log '^Drafting command line: (?=.*"command":"mleader")(?=.*"prompt":"Arrowhead point")'
+type 40,80
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Landing point")'
+type 60,90
+key Return
+wait-log '^Drafting text editor opened at '
+expect-focus-widget draftTextEditor
+type Weld
+key ctrl+Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Multileader in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,80],"tolerance":1}' 'entity.type' '^MULTILEADER$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,80],"tolerance":1}' 'entity.content.text' '^Weld$'
+wait-idle
+
+# 6. A double-click on the multiline text edits it in place.
+mark
+drawing-sheet-dblclick 100.2 98
+wait-log '^Drafting text double-clicked: MTEXT'
+wait-log '^Drafting text editor opened at '
+expect-focus-widget draftTextEditor
+type Changed
+key ctrl+Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Text in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[100,98],"tolerance":1}' 'entity.text' '^Changed$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

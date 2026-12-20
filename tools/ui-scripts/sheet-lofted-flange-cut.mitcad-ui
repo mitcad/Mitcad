@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# Sheet Cut and Flat Pattern on a lofted flange's face (mitcad#5356, GitHub
+# #1720; app/COMMANDS.md "Sheet Cut and Flat Pattern on a lofted flange or a
+# contour roll"), on sheet-lofted-flange-cut.json (the press brake
+# transition F5, its blank 21782.743 mm2 at K 0; Sketch F7 on the front of
+# the triangle on the side at x = 60 with a rectangle 20 x 10):
+#   1. Sheet Cut, Type Profiles: the newest profile taken; a front or back
+#      face of the transition picked as the Face (its one panel); the
+#      preview is ok; OK adds SheetCut1 (F8) from the panel F5.
+#   2. Flat Pattern: a face of the transition picked as the Fixed Face; OK
+#      sets the Flat Pattern fixed on its panel, the blank less the cut's
+#      200 mm2.
+# Run by tools/ui-sheet-lofted-flange-cut-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle 30
+
+# 1. Sheet Cut from a face of the transition.
+mark
+command sheet.cut
+wait-log '^Command Sheet Cut started' 30
+wait-log '^Sheet Cut Profiles: 1 profile' 30
+wait-idle
+expect-choice-text cut_type '^Profiles$'
+mark
+click-logged '^Panel Sheet Cut input stationary at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F5[.]b0/F5:lofted_(front|back)[(][0-9]+[)] at '
+wait-log '^Sheet Cut Face: 1 face' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added Sheet Cut as F8$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.stationary.feature' '^F5$'
+expect-model-text '{"query":"sheet_state","body":"F5.b0"}' 'status' '^valid$'
+
+# 2. Flat Pattern fixed on a face of the transition.
+mark
+command sheet.flat_pattern
+wait-log '^Command Flat Pattern started' 30
+wait-idle
+mark
+click-logged '^Panel Flat Pattern input face at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F5[.]b0/F5:lofted_(front|back)[(][0-9]+[)] at '
+wait-log '^Flat Pattern Fixed Face: 1 ' 30
+wait-idle
+mark
+button '^OK$'
+wait-idle 60
+expect-model-text '{"query":"sheet_bodies"}' '0.flat_pattern.stationary.feature' '^F5$'
+expect-model-text '{"query":"flat_pattern","body":"F5.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"flat_pattern","body":"F5.b0"}' 'area' '^21582[.]74'
+expect-never 'Failed features: [^n]'
+expect-never 'TestDriver: FAIL'

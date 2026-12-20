@@ -55,6 +55,9 @@ run_layout() {
     grep -E '^Panel Extrude busy')
   [ "$(printf '%s\n' "$lines" | grep -c '^Panel Extrude busy mark shown after ')" -ge 1 ] ||
     ui_fail "$1: the busy mark did not show during the drag"
+  # What a preview waited for, if one did (mitcad#5649: the edit's first
+  # preview waited 0 ms, and its busy lines took the panel's first size).
+  grep -E '^Preview Extrude waits for ' "$UI_LOG" | sed "s/^/note $1: /"
   sizes=$(printf '%s\n' "$lines" | sed -n 's/.*, \(panel [0-9]*x[0-9]*, needs [0-9]*\)$/\1/p' | LC_ALL=C sort -u)
   [ "$(printf '%s\n' "$sizes" | grep -c .)" = 1 ] ||
     ui_fail "$1: the panel's size changed while previews computed: $(printf '%s' "$sizes" | tr '\n' ';')"

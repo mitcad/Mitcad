@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-purge.mitcad-ui (mitcad#4757): Drawing1 (D1) with one A3 sheet, an unused layer Old, and on the sheet two lines that overlap: 250,40 to 350,40 and 300,40 to 400,40."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add_layer", "drawing": "D1", "name": "Old"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0, "entities": [{"type": "LINE", "start": [250, 40], "end": [350, 40]}, {"type": "LINE", "start": [300, 40], "end": [400, 40]}]}
+]

@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: MIT
+# Sketch interop of 2D drafting (mitcad#4754) on
+# drafting-sketch-interop.json: Sketch1 with a line from (-20, 10) to
+# (0, 10), Drawing1 with a circle of radius 10 about (300, 200) on its
+# sheet.
+#   1. In Sketch1, the line copied (Copy): its base point its start.
+#   2. In Drawing1, PasteClip at 100,100: the sketch's copy given to the
+#      command line as a drafting clip, the line pasted from 100,100 to
+#      120,100 on the sheet, one undo step.
+#   3. CopyBase of the circle with its center as the base point.
+#   4. The drawing closed, in Sketch1 Paste: the drawing's copy shown at
+#      the pointer and placed with a click at (10, -10), one undo step.
+# Run by tools/ui-windows-drafting-sketch-interop-test.ps1 (Windows),
+# tools/ui-drafting-sketch-interop-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-sketch-interop-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. Copy the line in Sketch1.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+mark
+sketch-click -14 10
+expect-selection 1 0
+mark
+command sketch.copy
+wait-log '^Copied [a-z]+[0-9]+ from Sketch1: .*base point at \(-20, 10\)$'
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 2. PasteClip in Drawing1: the sketch's copy as a drafting clip.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[110,100],"tolerance":0.5}' 'entity' '^null$'
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+type pasteclip
+key Return
+wait-log '^Drafting clip given from a sketch: 1 entities$'
+wait-log '^Drafting command line: (?=.*"command":"paste_clip")(?=.*"prompt":"Insertion point")'
+type 100,100
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"PasteClip in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[110,100],"tolerance":0.5}' 'entity.type' '^LINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[110,100],"tolerance":0.5}' 'entity.start' '^\[100,100\]$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[110,100],"tolerance":0.5}' 'entity.end' '^\[120,100\]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. CopyBase of the circle, its center the base point.
+mark
+type copybase
+key Return
+wait-log '^Drafting command line: (?=.*"command":"copy_base")(?=.*"prompt":"Base point")'
+type 300,200
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select the entities to copy")'
+drawing-sheet-click 310 200
+wait-log '^Drafting selection: 1 selected by click, picked .* under it, for the command$'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"clipboard":)'
+wait-log '^Drafting clip copied: 1 entities$'
+expect-no-log '^Drawing command refused'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/drafting-sketch-interop-drawing.png'
+
+# 4. Paste in Sketch1: the drawing's copy placed with a click.
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+capture-undo-depth start
+mark
+command sketch.paste
+wait-log '^Paste: drafting entities from .*, 1 for the sketch, 0 left out, base point at \(300, 200\)$'
+wait-log '^Sketch tool Paste'
+sketch-move 5 -5
+sketch-move 10 -10
+sketch-click 10 -10
+wait-log '^Pasted .* into Sketch1 at \(10, -10\): 1 curve\(s\), 1 point\(s\), 0 text\(s\) of a drawing, 0 left out$'
+expect-undo-depth ${start} 1
+expect-no-log '^Sketch command .* refused'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/drafting-sketch-interop-sketch.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+expect-never 'TestDriver: FAIL'

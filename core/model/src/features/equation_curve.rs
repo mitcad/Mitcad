@@ -845,7 +845,7 @@ fn segment_distance(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> f64 {
 }
 
 /// The nearest points of the segments `a`-`b` and `c`-`d`, one on each.
-fn segment_nearest(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> (Vec3, Vec3) {
+pub(crate) fn segment_nearest(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> (Vec3, Vec3) {
     let u = sub(b, a);
     let v = sub(d, c);
     let w = sub(a, c);

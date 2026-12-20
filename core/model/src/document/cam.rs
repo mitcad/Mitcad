@@ -419,7 +419,13 @@ fn run_placed<T: DeserializeOwned>(
     compute: impl FnOnce(&T) -> Result<Toolpath, CamError>,
 ) -> Result<Toolpath, String> {
     let op: T = read(value, extra)?;
-    compute(&op).map_err(|e| match (e.at, frame) {
+    compute(&op).map_err(|e| placed_refusal(e, frame))
+}
+
+/// An engine's refusal as [`run_placed`] gives it: with its place, when it
+/// is about one, where `frame` puts it in the model.
+fn placed_refusal(e: CamError, frame: Option<&WorkFrame>) -> String {
+    match (e.at, frame) {
         (Some(at), Some(frame)) => {
             let detail = format!(
                 "{} At work X {:.3}, Y {:.3}, Z {:.3}.",
@@ -432,7 +438,7 @@ fn run_placed<T: DeserializeOwned>(
             )
         }
         _ => e.message,
-    })
+    }
 }
 
 /// An engine operation read from its JSON with the extra options.
@@ -1428,9 +1434,10 @@ impl<K: Kernel> Document<K> {
 
     /// The options of the later operations' entries, tabs and leads, as
     /// the engine's operations read them: `entry` `{kind, angle (degrees),
-    /// radius}`, `tabs` `{count, width, height}`, `lead` `{radius}`.
+    /// radius}`, `tabs` `{layout, width, height}`, `lead` `{radius}`.
     /// A helix without a radius turns at a quarter of the tool's
-    /// diameter; tabs are laid out by their count.
+    /// diameter; tabs are laid out by their spacing when they have one,
+    /// else by their count.
     fn cam_engine_options(
         &self,
         op: &CamOperation,
@@ -1469,9 +1476,15 @@ impl<K: Kernel> Document<K> {
             }
         }
         if let Some(tabs) = &op.tabs {
+            // By their spacing along each outline (GitHub #1770), else by
+            // their count.
+            let layout = match &tabs.spacing {
+                Some(spacing) => json!({"by": "spacing", "spacing": length(spacing)?}),
+                None => json!({"by": "count", "count": tabs.count.unwrap_or(1)}),
+            };
             out.insert(
                 "tabs".to_owned(),
-                json!({"layout": {"by": "count", "count": tabs.count},
+                json!({"layout": layout,
                        "width": length(&tabs.width)?, "height": length(&tabs.height)?}),
             );
         }
@@ -2291,8 +2304,10 @@ impl<K: Kernel> Document<K> {
                     all.moves.extend(path.moves);
                 }
                 if !by_depth.is_empty() {
+                    // A refusal about a place (a pass that would cut into
+                    // an island, mitcad#5747) shows it.
                     let path = engine::ops::pockets_by_depth(&by_depth, &engine_tool)
-                        .map_err(|e| e.message)?;
+                        .map_err(|e| placed_refusal(e, Some(&sf.frame)))?;
                     all.moves.extend(path.moves);
                 }
                 all

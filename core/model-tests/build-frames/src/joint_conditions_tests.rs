@@ -73,7 +73,8 @@ fn length(doc: &Document<MockKernel>, member: &Value) -> f64 {
 /// A member's end A (its occurrence's placement) and its axis.
 fn axis(doc: &Document<MockKernel>, member: &Value) -> ([f64; 3], [f64; 3]) {
     let occurrence = doc.placed_in_host(component(member)).unwrap();
-    let t = placed(doc, *occurrence.last().unwrap());
+    // Through the frame's occurrence the member is in (mitcad#5579).
+    let t = doc.path_transform(&occurrence);
     (t.translation, t.apply_vector([0.0, 0.0, 1.0]))
 }
 
@@ -561,7 +562,8 @@ fn cut(doc: &Document<MockKernel>, member: &Value, b: bool) -> (f64, [f64; 3], [
     let (point, normal) =
         end_plane(Some(&section), b, length(doc, member), angle, tilt).expect("a cut plane");
     let occurrence = doc.placed_in_host(component(member)).unwrap();
-    let t = placed(doc, *occurrence.last().unwrap());
+    // Through the frame's occurrence the member is in (mitcad#5579).
+    let t = doc.path_transform(&occurrence);
     (angle, t.apply_point(point), t.apply_vector(normal))
 }
 

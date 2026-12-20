@@ -199,12 +199,15 @@ void test_rounding_rolls_on_past_a_narrow_step() {
   const double cross = (7.5 + std::sqrt(7.75)) / 4.0;
   CHECK(std::abs(step_x - cross) < 1e-5);
   CHECK(std::abs(diag_x - cross) < 1e-5);
-  // (84.0874 in the OCCT lab, the body 85.4951.)
-  CHECK(std::abs(port::volume_of(rounded) - 84.0874) < 2e-4);
+  // (84.1143 in the OCCT lab, the body 85.4951. The tab's top corners, where
+  // the top arcs are tighter than the ball, are the arcs' own ball rolled
+  // between the roundings as the stored designs build them (port patch
+  // 4997); the walk round the arcs, before it, gave 84.0874.)
+  CHECK(std::abs(port::volume_of(rounded) - 84.1143) < 2e-4);
   // (The roundings' approximation tolerance, 1e-4. Port patch 4997 as first
-  // merged, which built the tab's top corners as the top arcs' own ball
-  // rolled between the roundings, raised it above this bound, volume
-  // 84.1143; it was taken out again, mitcad#4997, mitcad#5078.)
+  // merged raised it above this bound: its corners were fitted to 1e-4 and
+  // their points given 1e-3; now fitted to a tenth of it, the points their
+  // real gaps, mitcad#4997, mitcad#5078.)
   CHECK(port::max_tolerance(rounded) < 2e-4);
 }
 

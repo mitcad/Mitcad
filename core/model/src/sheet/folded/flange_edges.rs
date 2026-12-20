@@ -57,18 +57,30 @@
 //! section) meet only on the bisecting plane: there a corner whose walls
 //! run past each other or end short for a weld bisects them. Trim to Bend
 //! and the rules' corner relief open the first bends, at the face.
+//!
+//! Edges that go on from each other in a line (mitcad#5746, [`runs`]): two
+//! picked edges next to each other in a loop of one panel, the second
+//! starting where the first ends and running on in its line (a straight
+//! side of the sheet split in two, as by a Face joined in the panel's plane
+//! whose side continues the panel's), make no corner. They are one edge of
+//! the flange: one bend and one wall along all of them, as a flange along a
+//! run of boundaries is (mitcad#2117), with no miter and no corner gap
+//! between them. The run takes the bend and wall slot of its edge first in
+//! the flange's list; the slots of its other edges stay unused.
 
 use std::f64::consts::{PI, TAU};
 
 use mitcad_vec3::{add, cross, dot, norm, scale, sub};
 
 use super::bends::{
-    BendMetrics, Construction, FlangeStep, PortFrame, add_bend_strip, construction, coverage,
-    cut_back, flange_steps, free, outline_overreach, port_frame, side, wall_end_frame,
+    BendMetrics, Construction, FlangeStep, PortFrame, add_bend_strip, boundary_loop, construction,
+    coverage, cut_back, flange_steps, free, outline_overreach, outline_overreach_of, port_frame,
+    port_frame_between, side, wall_end_frame,
 };
 use super::*;
 use crate::features::sheet_folded::*;
 use crate::notice::{FeatureError, NoticePlace, PLACED_TAIL};
+use crate::sketch::geometry as g2;
 
 type V3 = [f64; 3];
 
@@ -275,7 +287,17 @@ impl EdgeGeometry {
         walls: &[f64],
     ) -> Result<Vec<Self>, String> {
         let frame = port_frame(state, edge)?;
-        let built = section_chain(&frame, tangent, metrics, walls)?;
+        Self::chain_on(&frame, tangent, metrics, walls)
+    }
+    /// [`Self::chain`] on the edge whose port frame is `frame` (a straight
+    /// run of edges, mitcad#5746).
+    fn chain_on(
+        frame: &PortFrame,
+        tangent: f64,
+        metrics: &[BendMetrics],
+        walls: &[f64],
+    ) -> Result<Vec<Self>, String> {
+        let built = section_chain(frame, tangent, metrics, walls)?;
         let mut out = Vec::with_capacity(built.len());
         for (s, step) in built.iter().enumerate() {
             let SheetEmbedding::Plane { front_frame, .. } = &step.moving else {
@@ -393,6 +415,9 @@ struct EdgeEnds {
 }
 
 impl EdgeEnds {
+    /// The ends of one edge (the flange itself reads its edges by run,
+    /// [`Self::of_run`]).
+    #[cfg(test)]
     fn of(state: &SheetState, edge: &BoundaryRef) -> Result<Self, String> {
         let frame = port_frame(state, edge)?;
         Ok(Self {
@@ -401,6 +426,178 @@ impl EdgeEnds {
             e: frame.e,
         })
     }
+    /// [`Self::of`] the flange's edge made of `members` ([`runs`],
+    /// mitcad#5746): one edge, or a straight run of edges.
+    fn of_run(state: &SheetState, members: &[&BoundaryRef]) -> Result<Self, String> {
+        let [first, ..] = members else {
+            return Err("a flange's edge has no boundary".into());
+        };
+        let frame = edge_frame(state, members)?;
+        Ok(Self {
+            panel: first.panel,
+            points: [frame.origin, add(frame.origin, scale(frame.e, frame.width))],
+            e: frame.e,
+        })
+    }
+}
+
+/// Whether the edge `b` goes on from the edge `a` in a line (mitcad#5746):
+/// both of one panel, `b` next after `a` in one loop of it, starting where
+/// `a` ends and running on in `a`'s direction on its line.
+fn goes_on(state: &SheetState, a: &BoundaryRef, b: &BoundaryRef) -> bool {
+    if a.panel != b.panel {
+        return false;
+    }
+    let (Ok((edges, i)), Ok((others, j))) = (boundary_loop(state, a), boundary_loop(state, b))
+    else {
+        return false;
+    };
+    let n = edges.len();
+    std::ptr::eq(edges.as_ptr(), others.as_ptr())
+        && n > 1
+        && j == (i + 1) % n
+        && super::sides::continues(&edges[i], &edges[j]).is_some()
+}
+
+/// The flange's edges grouped by the straight runs they make (mitcad#5746):
+/// edges that go on from each other in a line ([`goes_on`]) are one group,
+/// in their order along the line; every other edge is a group of its own.
+/// The groups come in the order of their first edge in `edges`, so each
+/// group's smallest index is the bend and wall slot of its flange.
+fn runs(state: &SheetState, edges: &[&BoundaryRef]) -> Vec<Vec<usize>> {
+    let n = edges.len();
+    let next: Vec<Option<usize>> = (0..n)
+        .map(|i| (0..n).find(|&j| j != i && goes_on(state, edges[i], edges[j])))
+        .collect();
+    let mut taken = vec![false; n];
+    let mut groups = Vec::new();
+    for i in 0..n {
+        if taken[i] {
+            continue;
+        }
+        // Back to the run's first edge, then along the run.
+        let mut first = i;
+        for _ in 0..n {
+            match (0..n).find(|&b| next[b] == Some(first)) {
+                Some(b) if b != i && !taken[b] => first = b,
+                _ => break,
+            }
+        }
+        let mut group = Vec::new();
+        let mut at = Some(first);
+        while let Some(k) = at {
+            if taken[k] {
+                break;
+            }
+            taken[k] = true;
+            group.push(k);
+            at = next[k];
+        }
+        groups.push(group);
+    }
+    groups
+}
+
+/// What [`grouped`] gives.
+type Grouped<'a> = (Vec<Vec<&'a BoundaryRef>>, Vec<usize>, Vec<usize>);
+
+/// The flange's edges by run ([`runs`], mitcad#5746): each group's
+/// boundaries, each group's slot (its smallest index in `edges`), and the
+/// group of each of `edges`.
+fn grouped<'a>(state: &SheetState, edges: &[&'a BoundaryRef]) -> Grouped<'a> {
+    let groups = runs(state, edges);
+    let members = groups
+        .iter()
+        .map(|g| g.iter().map(|&i| edges[i]).collect())
+        .collect();
+    let slots = groups
+        .iter()
+        .map(|g| g.iter().copied().min().unwrap_or(0))
+        .collect();
+    let mut group_of = vec![0; edges.len()];
+    for (k, g) in groups.iter().enumerate() {
+        for &i in g {
+            group_of[i] = k;
+        }
+    }
+    (members, slots, group_of)
+}
+
+/// The port frame of the flange's edge made of `members` (mitcad#5746):
+/// one edge's, or that of the straight run of edges that go on from each
+/// other in a line ([`runs`]), from where the run starts to where it ends
+/// as the sheet now has them, in the first edge's direction.
+fn edge_frame(state: &SheetState, members: &[&BoundaryRef]) -> Result<PortFrame, String> {
+    let [first, rest @ ..] = members else {
+        return Err("a flange's edge has no boundary".into());
+    };
+    if rest.is_empty() {
+        return port_frame(state, first);
+    }
+    let (a, b) = line(boundary(state, first)?)?;
+    let dir = g2::unit(g2::sub(b, a));
+    let (mut lo, mut hi) = ((0.0, a), (g2::dot(g2::sub(b, a), dir), b));
+    for member in rest {
+        // (A member an earlier corner of the flange cut away adds nothing.)
+        let Ok((p, q)) = boundary(state, member).and_then(line) else {
+            continue;
+        };
+        for x in [p, q] {
+            let t = g2::dot(g2::sub(x, a), dir);
+            if t < lo.0 {
+                lo = (t, x);
+            }
+            if t > hi.0 {
+                hi = (t, x);
+            }
+        }
+    }
+    port_frame_between(state, first, lo.1, hi.1)
+}
+
+/// [`outline_overreach`] at the ends of the flange's edge made of
+/// `members`: one edge's, or its straight run's (mitcad#5746).
+fn edge_overreach(
+    state: &SheetState,
+    members: &[&BoundaryRef],
+    frame: &PortFrame,
+    tangent: f64,
+) -> Result<(f64, f64), String> {
+    let [first, rest @ ..] = members else {
+        return Ok((0.0, 0.0));
+    };
+    if rest.is_empty() {
+        return outline_overreach(state, first, frame, tangent);
+    }
+    let positions: Vec<usize> = members
+        .iter()
+        .filter_map(|m| boundary_loop(state, m).ok().map(|(_, at)| at))
+        .collect();
+    outline_overreach_of(state, first, frame, tangent, &positions)
+}
+
+/// `d` with its corners' own miters naming the flange's edges by group
+/// (`group_of` each listed edge's, [`grouped`], mitcad#5746). A miter
+/// between two edges of one run names no corner and is left out; one that
+/// names an edge the flange does not have keeps naming none.
+fn by_runs(d: &SheetFlangeDef<f64>, group_of: &[usize]) -> SheetFlangeDef<f64> {
+    let mut out = d.clone();
+    let group = |e: u32| {
+        group_of
+            .get(e as usize)
+            .and_then(|&k| u32::try_from(k).ok())
+            .unwrap_or(u32::MAX)
+    };
+    out.corner_miters = d
+        .corner_miters
+        .iter()
+        .filter_map(|c| {
+            let edges = c.edges.map(group);
+            (edges[0] != edges[1] || edges[0] == u32::MAX)
+                .then_some(SheetMiterCorner { edges, ..*c })
+        })
+        .collect();
+    out
 }
 
 /// Where a point lies on a bend's tangent line: its axial coordinate and
@@ -611,20 +808,24 @@ fn corner_point(ends: &[EdgeEnds], c: &Corner) -> V3 {
 /// The corners a flange on `edges` of the sheet `state` would have (the
 /// `sheet_flange_corners` query, mitcad#1877: the Flange panel's Corners
 /// map a picked corner to its two edges): each pair of edges that meet, by
-/// their indices in `edges`, and where ([`corner_point`]).
+/// their indices in `edges`, and where ([`corner_point`]). Edges that go on
+/// from each other in a line make no corner (mitcad#5746): their run is
+/// one edge, named by its first index in `edges`.
 pub(crate) fn edge_corners(
     state: &SheetState,
     thickness: f64,
     edges: &[BoundaryRef],
 ) -> Result<Vec<([usize; 2], V3)>, String> {
-    let ends = edges
+    let all: Vec<&BoundaryRef> = edges.iter().collect();
+    let (members, slots, _) = grouped(state, &all);
+    let ends = members
         .iter()
-        .map(|edge| EdgeEnds::of(state, edge))
+        .map(|m| EdgeEnds::of_run(state, m))
         .collect::<Result<Vec<_>, String>>()?;
-    let refs: Vec<&BoundaryRef> = edges.iter().collect();
+    let refs: Vec<&BoundaryRef> = members.iter().map(|m| m[0]).collect();
     Ok(corners(state, thickness, &ends, &refs)?
         .into_iter()
-        .map(|c| (c.edges, corner_point(&ends, &c)))
+        .map(|c| (c.edges.map(|k| slots[k]), corner_point(&ends, &c)))
         .collect())
 }
 
@@ -1843,12 +2044,14 @@ fn wall_cuts(
 /// corners `rules` (each step's, by the input sheet's start and end of the
 /// edge) let them. `metrics` and `walls` are the steps' bends and walls'
 /// lengths. With `sizes` (the flange's own Angle and Length, on its first
-/// edge) it records where the panel draws them (mitcad#4727).
+/// edge) it records where the panel draws them (mitcad#4727). The edge is
+/// `members`: one boundary, or a straight run of them that go on from each
+/// other in a line (mitcad#5746), the bend and wall along all of it.
 #[allow(clippy::too_many_arguments)]
 fn edge_flange<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     state: &mut SheetState,
-    reference: &BoundaryRef,
+    members: &[&BoundaryRef],
     (k, edges): (usize, usize),
     metrics: &[BendMetrics],
     walls: &[f64],
@@ -1857,8 +2060,12 @@ fn edge_flange<K: Kernel>(
     rules: &[&[EndRule; 2]],
     sizes: Option<&SheetFlangeDef<f64>>,
 ) -> Result<(), String> {
+    let [reference, ..] = members else {
+        return Err("a flange's edge has no boundary".into());
+    };
+    let reference: &BoundaryRef = reference;
     let thickness = metrics[0].thickness;
-    let frame: PortFrame = port_frame(state, reference)?;
+    let frame: PortFrame = edge_frame(state, members)?;
     let w = frame.width;
     // The input's ends of the edge as the edge now runs (an earlier edge's
     // corner may have shortened it).
@@ -1921,7 +2128,7 @@ fn edge_flange<K: Kernel>(
     }
     // A free end follows the panel's side on to the setback line
     // (mitcad#1576), as a single flange's whole edge does.
-    let reach = outline_overreach(state, reference, &frame, tangent)?;
+    let reach = edge_overreach(state, members, &frame, tangent)?;
     let cut_lo = if first.mitred { lo } else { lo - reach.0 };
     let cut_hi = if last.mitred { hi } else { hi + reach.1 };
     let slot = 100 * k as u32;
@@ -2270,10 +2477,20 @@ fn mitred<K: Kernel>(
     if !gap.is_finite() || gap < 0.0 {
         return Err("The Corner Gap must not be negative.".into());
     }
-    let edges = d.edges();
-    for edge in &edges {
+    let all = d.edges();
+    for edge in &all {
         free(&state, edge)?;
     }
+    // Edges that go on from each other in a line are one edge of the
+    // flange, one bend and one wall along the run (mitcad#5746): from here
+    // on an edge `k` is a run (`members[k]`, its boundaries; `edges[k]`, the
+    // first of them, where a refusal paints), its bend and wall slot
+    // `slots[k]`, and `count` the slots of each step.
+    let (members, slots, group_of) = grouped(&state, &all);
+    let edges: Vec<&BoundaryRef> = members.iter().map(|m| m[0]).collect();
+    let count = all.len();
+    let by_group = by_runs(d, &group_of);
+    let d = &by_group;
     // Its own Angle and Length, not a cross-section's steps (whose angles
     // and lengths are the section sketch's dimensions, mitcad#4052).
     let own_steps = given.is_none();
@@ -2308,9 +2525,9 @@ fn mitred<K: Kernel>(
     let tangent = metrics[0].offset(d.position)?;
     let thickness = rules.thickness;
     // Each step's geometry on each edge, `[step][edge]`.
-    let chains = edges
+    let chains = members
         .iter()
-        .map(|edge| EdgeGeometry::chain(&state, edge, tangent, &metrics, &walls))
+        .map(|m| EdgeGeometry::chain_on(&edge_frame(&state, m)?, tangent, &metrics, &walls))
         .collect::<Result<Vec<_>, String>>()?;
     let mut steps_geometry: Vec<Vec<EdgeGeometry>> = (0..walls.len()).map(|_| Vec::new()).collect();
     for chain in chains {
@@ -2371,7 +2588,7 @@ fn mitred<K: Kernel>(
     let flange = ctx.uid;
     let own = |k: usize| BendId {
         feature: flange,
-        slot: k as u32,
+        slot: slots[k] as u32,
     };
     // A touching corner of two edges of one panel whose bends leave it on
     // either side of the corner: one the bends may open.
@@ -2509,13 +2726,13 @@ fn mitred<K: Kernel>(
             }
         }
     }
-    for (k, edge) in edges.iter().enumerate() {
+    for (k, run) in members.iter().enumerate() {
         let rules: Vec<&[EndRule; 2]> = ends.iter().map(|step| &step[k]).collect();
         edge_flange(
             ctx,
             &mut state,
-            edge,
-            (k, edges.len()),
+            run,
+            (slots[k], count),
             &metrics,
             &walls,
             tangent,
@@ -2529,14 +2746,15 @@ fn mitred<K: Kernel>(
     let uid = ctx.uid;
     for (s, step) in steps_geometry.iter().enumerate() {
         let reach = walls[s] + metrics[s].radius + 2.0 * thickness + gap;
-        let slot = (s * edges.len()) as u32;
+        let slot = (s * count) as u32;
         state.gaps.extend(
             found
                 .iter()
                 .filter_map(|c| corner_gap(uid, step, &ends_of, c, (gap, reach)))
                 .map(|mut g| {
+                    // (`corner_gap` names the walls by edge, here by slot.)
                     for panel in &mut g.panels {
-                        panel.slot += slot;
+                        panel.slot = slots[panel.slot as usize] as u32 + slot;
                     }
                     g
                 }),
@@ -2550,7 +2768,7 @@ fn mitred<K: Kernel>(
     if relieving {
         let bend = |k: usize| BendId {
             feature: uid,
-            slot: k as u32,
+            slot: slots[k] as u32,
         };
         let mut pairs: Vec<[BendId; 2]> = found
             .iter()
@@ -2577,9 +2795,10 @@ fn mitred<K: Kernel>(
                 SheetDomainRef::Bend(b) if b.feature == uid => Some(b.slot as usize),
                 _ => None,
             };
-            // (A section's later steps on the edge `slot % edges`.)
-            slot.filter(|k| *k < edges.len() * ends.len())
-                .map(|k| k % edges.len())
+            // (A section's later steps on the edge `slot % count`; a run's
+            // slot is its first edge's, mitcad#5746.)
+            slot.filter(|k| *k < count * ends.len())
+                .map(|k| group_of[k % count])
         };
         let mut places: Vec<NoticePlace> = walls
             .iter()
@@ -2696,3 +2915,8 @@ pub(super) fn advised(e: String, advice: &str) -> String {
 #[cfg(test)]
 #[path = "flange_edges_tests.rs"]
 mod tests;
+
+// Edges that go on from each other in a line (mitcad#5746).
+#[cfg(test)]
+#[path = "flange_edges_line_5746_tests.rs"]
+mod line_5746_tests;

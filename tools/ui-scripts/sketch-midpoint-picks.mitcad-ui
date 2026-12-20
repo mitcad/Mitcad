@@ -27,6 +27,17 @@
 #      line c40 and the arc c7: their midpoints joined, as Coincident of the
 #      midpoints.
 #  11. Undo takes the line and arc's back; the two lines' stays.
+#  12. Midpoint on three points (mitcad#5711, GitHub mitcad/Mitcad#1775):
+#      the fixed p41 and p42, no line between them, then p43: p43 held at
+#      their middle (-5, 18), added as a Symmetry about it.
+#  13. Three points on a line: c46's fixed ends p44 (picked twice: refused)
+#      and p45, the line itself as the third pick (refused, says why),
+#      then p47 on it: p47 at the line's middle (-23, -15).
+#  14. Three points selected first, the middle one second: Midpoint adds
+#      it at once, the one nearest the others' middle (p50) held there; one
+#      undo step.
+#  15. p49 dragged: p50 stays halfway; undo takes the drag and the
+#      constraint back.
 # The model's sketch has the constraints with the midpoint ids and no new
 # point.
 # Run by tools/ui-sketch-midpoint-picks-test.sh (Linux),
@@ -61,7 +72,7 @@ wait-log '^Added constraint coincident k[0-9]+ on c7:mid, p9$' 20
 wait-idle
 expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.entity=c7:mid.point '^p9$'
 # No point was made at either middle.
-expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p41.id '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p51.id '^null$'
 
 # 3. Away from the middle the line, at its end the end point.
 mark
@@ -175,8 +186,8 @@ wait-log '^Added constraint coincident k[0-9]+ on c40, c7$' 20
 wait-idle
 expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=c40:mid.entity '^c7:mid$'
 # No point was made at any middle.
-expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p41.id '^null$'
-expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c41.id '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p51.id '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c51.id '^null$'
 key Escape
 wait-log '^Sketch tool ended: Midpoint$' 10
 
@@ -186,4 +197,89 @@ command edit.undo
 wait-idle
 expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=c40:mid.entity '^null$'
 expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=c34:mid.entity '^c37:mid$'
+
+# 12. Midpoint on three bare points (mitcad#5711, GitHub
+# mitcad/Mitcad#1775): the fixed p41 and p42, then p43, held at their
+# middle (-5, 18) as a Symmetry of the two about it.
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch tool Midpoint$' 10
+sketch-click -15 18
+sketch-click 5 18
+sketch-click -3 22
+wait-log '^Added constraint symmetric k[0-9]+ on p41, p42, p43$' 20
+wait-log '^Midpoint held a point at the middle of two points$' 10
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p43.type '^symmetric$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p43.a '^p41$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p43.b '^p42$'
+capture-model-number p43x '{"query": "sketch", "uid": "F1"}' entities.id=p43.at.0
+capture-model-number p43y '{"query": "sketch", "uid": "F1"}' entities.id=p43.at.1
+expect-near ${p43x} -5 0 0.001
+expect-near ${p43y} 18 0 0.001
+
+# 13. Three points on a line: c46's end p44, again (refused), its other end
+# p45, the line itself (refused: a third point is wanted), then p47 on it,
+# held at the line's middle (-23, -15).
+mark
+sketch-click -30 -15
+sketch-click -30 -15
+wait-log '^Midpoint pick p44 refused: it is picked already$' 10
+sketch-click -16 -15
+sketch-click -20 -15
+wait-log '^Midpoint pick c46 refused: pick a third point to hold at the middle of the two$' 10
+sketch-click -25 -15
+wait-log '^Added constraint symmetric k[0-9]+ on p44, p45, p47$' 20
+wait-idle
+capture-model-number p47x '{"query": "sketch", "uid": "F1"}' entities.id=p47.at.0
+capture-model-number p47y '{"query": "sketch", "uid": "F1"}' entities.id=p47.at.1
+expect-near ${p47x} -23 0 0.001
+expect-near ${p47y} -15 0 0.001
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+
+# 14. Three points selected first, in the order p48, p50, p49: Midpoint
+# holds p50, the one nearest the others' middle, there, at once; one undo
+# step.
+mark
+sketch-click 15 -17
+expect-selection 1 0
+sketch-click 21.5 -17 ctrl
+expect-selection 2 0
+sketch-click 28 -17 ctrl
+expect-selection 3 0
+capture-undo-depth before
+mark
+command sketch.constraint.midpoint
+wait-log '^Added constraint symmetric k[0-9]+ on p48, p49, p50$' 20
+wait-log '^Midpoint held p50 at the middle of p48 and p49$' 10
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p50.a '^p48$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p50.b '^p49$'
+key Escape
+wait-idle
+
+# 15. p49 dragged up: p50 stays halfway between the fixed p48 (15, -17)
+# and p49. The drag ends at the pointer's pixel, a little off (28, -10):
+# p49 within 0.5 mm of it, p50 of (21.5, -13.5).
+mark
+sketch-drag 28 -17 28 -10
+wait-log '^Dragged p49 to ' 20
+wait-idle
+capture-model-number p49x '{"query": "sketch", "uid": "F1"}' entities.id=p49.at.0
+capture-model-number p49y '{"query": "sketch", "uid": "F1"}' entities.id=p49.at.1
+capture-model-number p50x '{"query": "sketch", "uid": "F1"}' entities.id=p50.at.0
+capture-model-number p50y '{"query": "sketch", "uid": "F1"}' entities.id=p50.at.1
+expect-near ${p49x} 28 0 0.5
+expect-near ${p49y} -10 0 0.5
+expect-near ${p50x} 21.5 0 0.5
+expect-near ${p50y} -13.5 0 0.5
+mark
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p50.type '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p43.type '^symmetric$'
 expect-never 'TestDriver: FAIL'

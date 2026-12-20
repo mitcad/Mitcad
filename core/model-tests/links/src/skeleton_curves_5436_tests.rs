@@ -34,6 +34,12 @@
 //!   linked spline, a linked 3D sketch's lines and another component's
 //!   sketch line gives a design whose Pipes build along the same paths,
 //!   frozen as fixed curves.
+//! - A Surface Sweep and a Surface Loft (its rail) along the linked spline,
+//!   as their panels write them (mitcad#5487), follow a parameter change of
+//!   the skeleton through opening, Update Link, editing and save and
+//!   reopen; an Offset Face of the side face of a Pipe whose path Save
+//!   Component as Design froze into fixed curves (named `fixed1`, ...)
+//!   still finds that face in the saved design.
 
 use std::f64::consts::FRAC_PI_2;
 use std::path::{Path, PathBuf};
@@ -1342,5 +1348,241 @@ fn save_component_freezes_pipes_along_curves_outside() {
     assert_eq!(
         left.message(),
         "Pipe1: its path along skeleton:1, left out: its curves have no result to freeze"
+    );
+}
+
+/// The path the sweep `feature` (a Surface Sweep too) was last made along,
+/// or the last rail the loft `feature` (a Surface Loft too) was last made
+/// through, in `doc`.
+fn swept_path(doc: &Document<MockKernel>, feature: FeatureUid) -> Vec<Curve3> {
+    doc.kernel()
+        .swept_paths
+        .borrow()
+        .iter()
+        .rev()
+        .find(|(made, _)| *made == feature)
+        .map(|(_, path)| path.iter().map(|p| p.curve.clone()).collect())
+        .unwrap_or_else(|| panic!("{feature} was not made along a path"))
+}
+
+/// `feature`'s definition as the model keeps it.
+fn def_of(doc: &Document<MockKernel>, feature: FeatureUid) -> Value {
+    query(doc, json!({"query": "feature", "uid": feature.to_string()}))["def"].clone()
+}
+
+/// Opens the Edit Feature panel of `feature` and writes it again as the
+/// Surface Sweep and Surface Loft panels write a feature they show whole
+/// (mitcad#5487: its path links kept): the same definition, still built.
+fn written_again(doc: &mut Document<MockKernel>, feature: FeatureUid) {
+    let saved = def_of(doc, feature);
+    command(
+        doc,
+        json!({"cmd": "edit_feature", "uid": feature.to_string(), "def": saved}),
+    );
+    assert_eq!(def_of(doc, feature), saved);
+    assert!(
+        doc.status(feature).is_some_and(|s| s.is_ok()),
+        "{:?}",
+        doc.status(feature)
+    );
+}
+
+#[test]
+fn a_surface_sweep_and_a_surface_loft_along_a_linked_spline_follow_the_skeleton() {
+    let (parts, designs) = project("5487-surfaces");
+    let skeleton_file = parts.join("skeleton.mitcad");
+    let skel = skeleton(&skeleton_file, false);
+    let place = turned();
+    let mut part = Document::new(MockKernel::default());
+    let (frame, occurrence) = link(&mut part, &skeleton_file, &designs, place);
+    let spline = linked(&part, frame, skel.spline.unwrap());
+    let (start, first_region) = circle_on(&mut part, SketchPlane::Yz, [0.0, 0.0]);
+    let (end, second_region) = circle_on(&mut part, SketchPlane::Xz, [0.0, 0.0]);
+    let links = links_of(&[spline], &occurrence.to_string(), None);
+
+    // A Surface Sweep of the first circle along the spline, as its panel
+    // writes it: without the link, as before mitcad#5487, refused in
+    // words; with it, along the skeleton's spline moved and turned.
+    let mut sweep_def = json!({"type": "sweep",
+        "profiles": [{"sketch": start.to_string(), "region": first_region}],
+        "path": {"feature": spline.to_string()},
+        "surface": true, "operation": "new_body"});
+    let refused = part
+        .command(&json!({"cmd": "add_feature", "def": sweep_def}).to_string())
+        .expect_err("a surface sweep's path of another component without a link")
+        .to_string();
+    assert!(refused.contains("cannot use it"), "{refused}");
+    sweep_def["datum_links"] = links.clone();
+    let sweep = add(&mut part, sweep_def);
+    // A Surface Loft through both circles with the spline as its rail, as
+    // its panel writes it: the same.
+    let mut loft_def = json!({"type": "loft",
+        "sections": [
+            {"type": "profile", "sketch": start.to_string(), "region": first_region},
+            {"type": "profile", "sketch": end.to_string(), "region": second_region}],
+        "rails": [{"feature": spline.to_string()}],
+        "surface": true, "operation": "new_body"});
+    let refused = part
+        .command(&json!({"cmd": "add_feature", "def": loft_def}).to_string())
+        .expect_err("a surface loft's rail of another component without a link")
+        .to_string();
+    assert!(refused.contains("cannot use it"), "{refused}");
+    loft_def["datum_links"] = links;
+    let loft = add(&mut part, loft_def);
+    all_built(&part);
+    let first = pieces(&skeleton_doc(&skeleton_file), skel.spline.unwrap());
+    assert_same_path(&swept_path(&part, sweep), &moved(&first, &place), "swept");
+    assert_same_path(&swept_path(&part, loft), &moved(&first, &place), "lofted");
+    // Edited in their panels: written again unchanged, links and all.
+    written_again(&mut part, sweep);
+    written_again(&mut part, loft);
+    let part_file = designs.join("surfaces.mitcad");
+    part.save_file(&part_file, FileFormat::Project).unwrap();
+
+    // The skeleton's parameters change; opened again both follow.
+    retune(&skeleton_file, 60.0, 20.0);
+    let second = pieces(&skeleton_doc(&skeleton_file), skel.spline.unwrap());
+    assert!(
+        !first.iter().zip(&second).all(|(a, b)| same_curve(a, b)),
+        "the spline changed"
+    );
+    let (opened, messages) = open(&part_file);
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("is updated from ../parts/skeleton.mitcad")),
+        "{messages:?}"
+    );
+    for (feature, what) in [(sweep, "swept, opened"), (loft, "lofted, opened")] {
+        assert_same_path(&swept_path(&opened, feature), &moved(&second, &place), what);
+        assert_eq!(
+            def_of(&opened, feature)["datum_links"][spline.to_string()]["source"],
+            occurrence.to_string(),
+            "{what}: the link kept"
+        );
+    }
+    all_built(&opened);
+
+    // Update Link in the design still open: the same.
+    let updated = part.update_link(Some(frame), Some(&designs)).unwrap();
+    assert_eq!(updated.updated, [frame], "{:?}", updated.messages);
+    for (feature, what) in [(sweep, "swept, updated"), (loft, "lofted, updated")] {
+        assert_same_path(&swept_path(&part, feature), &moved(&second, &place), what);
+    }
+    all_built(&part);
+
+    // Edited, saved and opened again: the same, the links kept.
+    written_again(&mut part, sweep);
+    written_again(&mut part, loft);
+    part.save_file(&part_file, FileFormat::Project).unwrap();
+    let (reopened, messages) = open(&part_file);
+    assert!(messages.is_empty(), "{messages:?}");
+    for (feature, what) in [(sweep, "swept, reopened"), (loft, "lofted, reopened")] {
+        assert_same_path(
+            &swept_path(&reopened, feature),
+            &moved(&second, &place),
+            what,
+        );
+        assert_eq!(
+            def_of(&reopened, feature)["datum_links"][spline.to_string()]["source"],
+            occurrence.to_string(),
+            "{what}"
+        );
+    }
+    all_built(&reopened);
+}
+
+#[test]
+fn a_face_of_a_pipe_on_a_frozen_path_is_found_after_save_component() {
+    // The fixed curves Save Component as Design freezes a path outside the
+    // saved component into are named fixed1, fixed2, ... (mitcad#548,
+    // mitcad#5456) instead of the names of the curves they stand for. The
+    // pipe's and sweep's faces and edges are named after their section or
+    // profile and its sides (`side0`, `start`, `end`), not after the path's
+    // pieces (the geometry test path_piece_names shows it with the real
+    // kernel), so a later feature that picked a side face of a Pipe along
+    // such a path still finds it in the saved design (mitcad#5487).
+    let (parts, designs) = project("5487-faces");
+    let skeleton_file = parts.join("skeleton.mitcad");
+    let skel = skeleton(&skeleton_file, false);
+    let mut doc = Document::new(MockKernel::default());
+    let (frame, skeleton_at) = link(&mut doc, &skeleton_file, &designs, turned());
+    let spline = linked(&doc, frame, skel.spline.unwrap());
+    let (part, part_at) = doc
+        .create_component(Some("Part"), Transform::translation([0.0, 50.0, 0.0]), true)
+        .unwrap();
+    let pipe = add(
+        &mut doc,
+        json!({"type": "pipe", "path": {"feature": spline.to_string()},
+               "size": 4, "operation": "new_body",
+               "datum_links": links_of(&[spline], &skeleton_at.to_string(),
+                                       Some(&part_at.to_string()))}),
+    );
+    // An Offset Face of the pipe's side face, picked by its name.
+    let side = format!("{pipe}:side0");
+    let offset = add(
+        &mut doc,
+        json!({"type": "offset_face", "body": format!("{pipe}.b0"), "faces": [side],
+               "distance": 1.0}),
+    );
+    all_built(&doc);
+    let before = pipe_path(&doc, pipe);
+    let pipe_name = doc.feature(pipe).unwrap().name.clone();
+    let offset_name = doc.feature(offset).unwrap().name.clone();
+
+    // Part saved alone: the path frozen.
+    let file = designs.join("faces.mitcad");
+    let saved = doc
+        .save_component_as_design(part, &file, &SaveComponentOptions::default())
+        .unwrap();
+    assert!(
+        saved
+            .references
+            .iter()
+            .filter(|r| r.kind == CutKind::Path)
+            .all(|r| r.frozen),
+        "{:?}",
+        saved.references
+    );
+
+    // Opened on its own: the pipe runs along the same curves, now fixed
+    // curves named by their place, and the Offset Face finds the same side
+    // face by the same name.
+    let (design, messages) = open(&file);
+    assert!(messages.is_empty(), "{messages:?}");
+    all_built(&design);
+    let uid_of_name = |name: &str| {
+        design
+            .features()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("{name} is not in the saved design"))
+            .uid
+    };
+    let saved_pipe = uid_of_name(&pipe_name);
+    let saved_offset = uid_of_name(&offset_name);
+    assert_same_path(&pipe_path(&design, saved_pipe), &before, "frozen");
+    let names: Vec<String> = design
+        .kernel()
+        .pipe_paths
+        .borrow()
+        .iter()
+        .rev()
+        .find(|(made, _)| *made == saved_pipe)
+        .map(|(_, path)| path.iter().map(|p| p.name.clone()).collect())
+        .unwrap();
+    assert!(
+        !names.is_empty() && names.iter().all(|n| n.starts_with("fixed")),
+        "{names:?}"
+    );
+    let def = def_of(&design, saved_offset);
+    assert_eq!(
+        def["faces"],
+        json!([format!("{saved_pipe}:side0")]),
+        "{def}"
+    );
+    assert!(
+        design.status(saved_offset).is_some_and(|s| s.is_ok()),
+        "{:?}",
+        design.status(saved_offset)
     );
 }

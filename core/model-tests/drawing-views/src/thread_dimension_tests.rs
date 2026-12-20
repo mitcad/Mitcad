@@ -20,19 +20,19 @@ use mitcad_model_api::DocumentApi;
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
 /// The block's side that stands for a shaft of 10 along x, about the axis
 /// at y 30, z 52, from x 0 to 40.
-const SHAFT: &str = "F2:side(c1[c4,c2])";
+pub(crate) const SHAFT: &str = "F2:side(c1[c4,c2])";
 /// The block's side that stands for a bore of 36 along x, about the axis
 /// at y 30, z 24, from x 0 to 50.
-const BORE: &str = "F2:side(c3[c2,c4])";
+pub(crate) const BORE: &str = "F2:side(c3[c2,c4])";
 
-fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
+pub(crate) fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
 }
 
-fn query(doc: &Document<MockKernel>, query: Value) -> Value {
+pub(crate) fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
         .unwrap_or_else(|e| panic!("{query}: {e}"));
@@ -43,7 +43,7 @@ fn sheet(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0].clone()
 }
 
-fn annotation(doc: &Document<MockKernel>, id: &Value) -> Value {
+pub(crate) fn annotation(doc: &Document<MockKernel>, id: &Value) -> Value {
     sheet(doc)["annotations"]
         .as_array()
         .unwrap()
@@ -57,7 +57,7 @@ fn point(value: &Value) -> [f64; 2] {
     [value[0].as_f64().unwrap(), value[1].as_f64().unwrap()]
 }
 
-fn near(a: f64, b: f64) -> bool {
+pub(crate) fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6
 }
 
@@ -106,7 +106,7 @@ fn turned(thread: Option<Value>, end_circle: bool, direction: &str) -> Document<
 
 /// [`turned`], the bore's outlines hidden when `hidden_bore` (lines the
 /// kernel gives only when the view shows hidden edges).
-fn turned_with(
+pub(crate) fn turned_with(
     thread: Option<Value>,
     end_circle: bool,
     direction: &str,
@@ -248,7 +248,12 @@ fn turned_with(
 /// An annotation of a type (`dimension`: the picks choose it) with these
 /// picks (model topology or sheet points) on the view, its text at `at`;
 /// its entry, not broken.
-fn added(doc: &mut Document<MockKernel>, kind: &str, picks: Value, at: [f64; 2]) -> Value {
+pub(crate) fn added(
+    doc: &mut Document<MockKernel>,
+    kind: &str,
+    picks: Value,
+    at: [f64; 2],
+) -> Value {
     let added = command(
         doc,
         json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": kind,
@@ -261,7 +266,7 @@ fn added(doc: &mut Document<MockKernel>, kind: &str, picks: Value, at: [f64; 2])
 
 /// A diameter of `major` written as `designation`, picked on the thread
 /// on `face`.
-fn assert_thread(entry: &Value, designation: &str, major: f64, face: &str) {
+pub(crate) fn assert_thread(entry: &Value, designation: &str, major: f64, face: &str) {
     assert_eq!(entry["type"], "diameter", "{entry}");
     assert_eq!(entry["label"], designation, "{entry}");
     assert_eq!(entry["measured"], designation, "{entry}");

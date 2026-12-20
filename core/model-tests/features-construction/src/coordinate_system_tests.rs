@@ -151,10 +151,25 @@ fn a_frame_is_construction_geometry_that_sketches_and_joints_take() {
 #[test]
 fn frames_refuse_what_gives_no_origin_or_direction() {
     let mut doc = block();
-    // A point gives no direction, nor does a vertex.
-    let error = refusal(&mut doc, json!({"origin": corner(), "z_axis": "origin"}));
-    assert!(error.contains("gives no direction"), "{error}");
-    let error = refusal(&mut doc, json!({"origin": corner(), "z_axis": corner()}));
+    // A point gives the direction from the origin to it (mitcad#5478): the
+    // origin point from the corner; the corner itself, at the frame's
+    // origin, none (the feature fails in words).
+    let toward = frame(&mut doc, json!({"origin": corner(), "z_axis": "origin"}));
+    let n = (60.0f64 * 60.0 + 40.0 * 40.0 + 20.0 * 20.0).sqrt();
+    assert_near(&toward["normal"], [-60.0 / n, -40.0 / n, -20.0 / n]);
+    let added = command(
+        &mut doc,
+        add(&json!({"origin": corner(), "z_axis": corner()})),
+    );
+    let feature = query(&doc, json!({"query": "feature", "uid": added["uid"]}));
+    assert_eq!(feature["status"], "error");
+    let error = feature["error"].as_str().unwrap();
+    assert!(error.contains("at the frame's origin"), "{error}");
+    // A body gives none.
+    let error = refusal(
+        &mut doc,
+        json!({"origin": corner(), "z_axis": {"body": "F2.b0"}}),
+    );
     assert!(error.contains("is not an axis"), "{error}");
     // A face is no origin.
     let error = refusal(&mut doc, json!({"origin": face(&top())}));

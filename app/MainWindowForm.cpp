@@ -8,7 +8,9 @@
 // (mitcad#1810), the panel's changes redraw the cage. Fill Hole and Bridge
 // (mitcad#1941) are also actions while the panel is open, in the view's
 // context menu and the command search: each chooses its edit in the panel
-// and applies it to the picks.
+// and applies it to the picks. The panel's Display Box (mitcad#5525)
+// leaves the Form's bodies out of the view and shades the cage's faces
+// until Smooth or the panel's end (setFormBoxDisplay).
 #include "MainWindow.hpp"
 
 #include <exception>
@@ -45,6 +47,7 @@ void MainWindow::registerFormCommands() {
     m_formOverlay->setPicked(forms::pickedOf(picked), forms::kindOf(kind), picking);
   };
   hooks.ended = [this] { endFormEdit(); };
+  hooks.display = [this](bool box) { setFormBoxDisplay(box); };
   registerFormEditCommand(*m_registry, *this, *this, std::move(hooks));
 
   const auto edit = [this](const char* id, const QString& name, const QString& tooltip, const QString& action,
@@ -132,7 +135,30 @@ void MainWindow::editForm(const QString& uid) {
   }
 }
 
+void MainWindow::setFormBoxDisplay(bool box) {
+  if (m_formOverlay) {
+    m_formOverlay->setBoxLook(box);
+  }
+  const QString leftOut = box ? m_formEditUid : QString();
+  if (leftOut == m_formBodiesLeftOut) {
+    return;
+  }
+  const QString form = box ? leftOut : m_formBodiesLeftOut;
+  m_formBodiesLeftOut = leftOut;
+  qDebug().noquote() << (box ? QStringLiteral("Form edit display Box: the bodies of %1 not drawn")
+                             : QStringLiteral("Form edit display Smooth: the bodies of %1 drawn"))
+                                .arg(featureName(form));
+  if (modelBusy()) {
+    // Drawn once the job ends, as the design is then.
+    whenIdle(this, [this] { showBodies(); });
+    return;
+  }
+  showBodies();
+}
+
 void MainWindow::endFormEdit() {
+  // The body drawn smooth again, its light bulb as it was (mitcad#5525).
+  setFormBoxDisplay(false);
   m_formEditUid.clear();
   if (m_formOverlay) {
     m_formOverlay->hide();

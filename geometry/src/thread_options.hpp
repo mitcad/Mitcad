@@ -49,10 +49,12 @@ struct ThreadOptions {
   bool shared = true;
   // With ThreadSpec::whole_faces, a rounded profile's arcs (pieces of
   // rational B-spline surfaces) joined into whole faces too, as the flanks
-  // are; by default they stay a face a turn (mitcad#4833). For the
-  // comparison that finds what the arcs' join costs the threads and the
-  // operations after them (MITCAD_THREAD_JOIN_ARCS=1, mitcad#4964).
-  bool join_arcs = false;
+  // are (mitcad#4964). Joined, they measure as their pieces since
+  // mitcad#5398, and the geometry kernel's offset of a body carrying them
+  // (a sizing offset of another face of it) ends as soon as with the arcs a
+  // face a turn since OCCT port patch 5517 (mitcad#5517). False: the arcs
+  // stay a face a turn (MITCAD_THREAD_JOIN_ARCS=0), for comparisons.
+  bool join_arcs = true;
   // A thread whose spec asks for whole faces (ThreadSpec::whole_faces,
   // mitcad#4833) joins its pieces into one face per flank, root and crest.
   // False: its pieces stay a face a turn, as without the spec's option

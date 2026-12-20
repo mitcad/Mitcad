@@ -789,6 +789,54 @@ void rowTests() {
   start::saveRow(start::Row());
 }
 
+// The Start page's name of a project made from a git remote (mitcad#5502):
+// a project whose name was never set is its folder's name, not the remote's
+// path the Projects panel's default name is; the remote is the tooltip's
+// line. The row is the one projectRows reads from the core's answer for a
+// project with a shared-folder remote and no display name (projectRows
+// itself is in ProjectsTree.cpp, which needs the core's bridge, so it is
+// not linked here): its name is the remote's path, as reported.
+void nameTests() {
+  const QString remote = QStringLiteral("/work/remotes/icons.git");
+  ProjectRow row;
+  row.kind = ProjectRow::Kind::Cloud;
+  row.root = QStringLiteral("/work/projects/Icons");
+  row.folderName = QStringLiteral("Icons");
+  row.known = true;
+  row.remoteUrl = remote;
+  row.name = QDir::toNativeSeparators(remote);
+  const QVector<ProjectRow> read{row};
+  const QVector<ProjectRow> named = spaces::withStartNames(read);
+  CHECK(named.size() == 1);
+  CHECK(named.value(0).name == QStringLiteral("Icons"));
+  CHECK(named.value(0).root == read.at(0).root);
+  CHECK(spaces::projectName(read.at(0)) == QStringLiteral("Icons"));
+  CHECK(start::projectsLine(named) == QStringLiteral("Start page projects: Icons (cloud)"));
+  CHECK(spaces::remoteText(read.at(0)) == QStringLiteral("Remote: ") + QDir::toNativeSeparators(remote));
+  // Without the folder's name read, the root's last folder.
+  ProjectRow bare = read.at(0);
+  bare.folderName.clear();
+  CHECK(spaces::projectName(bare) == QStringLiteral("Icons"));
+  // A display name set in Project Settings is the name.
+  ProjectRow set = read.at(0);
+  set.displayName = QStringLiteral("Icon set");
+  CHECK(spaces::projectName(set) == QStringLiteral("Icon set"));
+  // A remote on a server: the folder's name too; the address without the
+  // scheme and ".git" in the tooltip.
+  ProjectRow hosted = read.at(0);
+  hosted.remoteUrl = QStringLiteral("https://github.com/acme/gripper.git");
+  CHECK(spaces::projectName(hosted) == QStringLiteral("Icons"));
+  CHECK(spaces::remoteText(hosted) == QStringLiteral("Remote: github.com/acme/gripper"));
+  // A project only on this computer: its folder's name, no remote line.
+  ProjectRow local;
+  local.kind = ProjectRow::Kind::Local;
+  local.root = QStringLiteral("/work/projects/Shop");
+  local.folderName = QStringLiteral("Shop");
+  local.name = QStringLiteral("Shop");
+  CHECK(spaces::projectName(local) == QStringLiteral("Shop"));
+  CHECK(spaces::remoteText(local).isEmpty());
+}
+
 } // namespace
 
 int startGroupsTests() {
@@ -810,6 +858,7 @@ int startGroupsTests() {
   undoTests();
   splitTests(directory.path());
   rowTests();
+  nameTests();
 
   QSettings().clear();
   QCoreApplication::setOrganizationName(organization);

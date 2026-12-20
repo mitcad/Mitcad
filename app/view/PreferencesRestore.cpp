@@ -31,6 +31,8 @@
 #include "../framework/DefaultDistance.hpp"
 #include "../browser/JointHolderQuestion.hpp"
 #include "../drawings/DrawingPreferences.hpp"
+#include "../drawings/DraftSelection.hpp"
+#include "../drawings/DraftBackground.hpp"
 #include "../files/Print3d.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/AppTheme.hpp"
@@ -280,6 +282,10 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
       saveComponentColors(colors);
     }
     drawings::saveCornerDots(drawings::CornerDots());
+    drawings::saveClassicDraftSelection(false); // MitCad's click rule (mitcad#4739)
+    // The drafting areas on the theme's backgrounds, the paper white
+    // (mitcad#5227): every open drawing follows.
+    drawings::saveDraftBackgrounds(drawings::DraftBackgrounds());
     // Warnings at cursor off, 1000 ms, Auto (mitcad#4510).
     savePointerWarnings(PointerWarnings());
     saveSmallCircles(SmallCircles::Adaptive);
@@ -403,6 +409,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     sketch::saveKeepSelectionAfterConstraint(true); // mitcad#4537
     saveConstructionCurveColor(std::nullopt);       // the SketchConstruction orange (mitcad#4680)
     sketch::saveHintPauseKey(sketch::HintPauseKey::AltOrShift); // mitcad#4771
+    sketch::saveSnapToAlignmentGuides(true);                    // mitcad#5755
     sketch::saveDarkValueFields(false);                         // mitcad#5162
     sketch::resetValueFieldCharacters(); // as wide as always (mitcad#5161)
   }

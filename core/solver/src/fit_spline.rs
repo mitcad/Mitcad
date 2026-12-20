@@ -46,6 +46,34 @@ pub fn fit_spline_through(
     })
 }
 
+/// The curve a sketch's fit point spline makes through `points` in its
+/// plane (Simplify Spline, mitcad#5550: a fit point's removal tried without
+/// solving the sketch): the same interpolation the solve makes
+/// ([`crate::System::add_fitted_spline_with_tangents`]), open or `closed`,
+/// with each point's own tangent `dC/ds` in `tangents` (by index, none for
+/// an automatic one). None where the solve would refuse the points (fewer
+/// than two, a closed one fewer than three, two following each other at
+/// one place) or a tangent is not finite.
+pub fn fitted_spline_2d(
+    points: &[[f64; 2]],
+    closed: bool,
+    tangents: &[Option<[f64; 2]>],
+) -> Option<crate::SplineGeometry> {
+    if points.len() < 2 {
+        return None;
+    }
+    let fitted = interpolate_with(points, closed, tangents)?;
+    if fitted.ctrl.iter().flatten().any(|v| !v.is_finite()) {
+        return None;
+    }
+    Some(crate::SplineGeometry {
+        degree: fitted.basis.degree,
+        knots: fitted.basis.knots,
+        weights: Vec::new(),
+        control_points: fitted.ctrl,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

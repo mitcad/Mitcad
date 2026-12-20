@@ -29,6 +29,7 @@
 #include "../framework/Language.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/Numbers.hpp"
+#include "FramePicks.hpp"
 #include "ProfilePicks.hpp"
 #include "SketchNormal.hpp"
 #include "SpatialPaths.hpp"
@@ -376,6 +377,11 @@ SelectionItem itemOf(const QJsonValue& ref, const CommandContext& context) {
     return SelectionItem();
   }
   const QJsonObject o = ref.toObject();
+  // A curve feature's curve as a line (mitcad#5478), as the view and the
+  // Browser pick it.
+  if (const auto curve = curveFeatureItemOf(ref)) {
+    return *curve;
+  }
   if (o.contains(QStringLiteral("sketch"))) {
     const QString sketch = str(o, "sketch");
     if (o.contains(QStringLiteral("region"))) {
@@ -1458,10 +1464,30 @@ std::optional<std::pair<gp_Pnt, gp_Dir>> profileNormal(const Selection& profiles
     return std::nullopt;
   }
   try {
-    const QJsonObject sketch = context.queryObject({{QStringLiteral("query"), QStringLiteral("sketch")},
-                                                    {QStringLiteral("uid"), profiles.first().owner}});
-    const QJsonObject frame = sketch.value(QStringLiteral("frame")).toObject();
-    if (frame.isEmpty()) {
+    // The sketch's frame and face from the `sketch_surface` query, which
+    // answers them alone: the `sketch` query built the whole sketch's
+    // answer for them, on the window's thread as an edit's panel opened
+    // (mitcad#5714: 0.18 s for a dense design's Extrude arrow). A sketch
+    // on a plane has its frame there; one on a curved face has the face's
+    // own frame there, so its carrier plane's frame, which the arrow takes
+    // where the profiles cannot be laid on the face, is read from the
+    // `sketch` query as before. A 3D sketch or one not evaluated is
+    // refused by both.
+    const QString uid = profiles.first().owner;
+    const QJsonObject surface = context
+                                    .queryObject({{QStringLiteral("query"), QStringLiteral("sketch_surface")},
+                                                  {QStringLiteral("sketch"), uid}})
+                                    .value(QStringLiteral("surface"))
+                                    .toObject();
+    const QString kind = surface.value(QStringLiteral("kind")).toString();
+    const bool onFace = !kind.isEmpty() && kind != QStringLiteral("plane");
+    const auto carrierFrame = [&context, &uid] {
+      return context.queryObject({{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), uid}})
+          .value(QStringLiteral("frame"))
+          .toObject();
+    };
+    QJsonObject frame = onFace ? QJsonObject() : surface.value(QStringLiteral("frame")).toObject();
+    if (!onFace && frame.isEmpty()) {
       return std::nullopt;
     }
     // The frame is in the sketch's component's coordinates: into the
@@ -1475,13 +1501,17 @@ std::optional<std::pair<gp_Pnt, gp_Dir>> profileNormal(const Selection& profiles
     // mitcad/Mitcad#362): the arrow starts on the face, where its profiles
     // are raised or sunk along the face's normals, not on the carrier
     // plane through the sketch's origin.
-    if (sketch.value(QStringLiteral("surface")).isObject()) {
-      if (std::optional<std::pair<gp_Pnt, gp_Dir>> onFace = profilesOnFace(profiles, context)) {
+    if (onFace) {
+      if (std::optional<std::pair<gp_Pnt, gp_Dir>> laid = profilesOnFace(profiles, context)) {
         if (const std::optional<gp_Trsf> world = occurrenceWorldIn(occurrences, path)) {
-          onFace->first.Transform(*world);
-          onFace->second.Transform(*world);
+          laid->first.Transform(*world);
+          laid->second.Transform(*world);
         }
-        return onFace;
+        return laid;
+      }
+      frame = carrierFrame();
+      if (frame.isEmpty()) {
+        return std::nullopt;
       }
     }
     const auto center = centerOf(profiles, context);
@@ -1933,6 +1963,37 @@ QString spatialRouteListing(const Selection& items, bool chain, bool reversed, c
   }
 }
 
+Selection spatialRouteAdded(const Selection& items, bool chain, const CommandContext& context) {
+  if (!chain) {
+    return Selection();
+  }
+  const QString sketch = spatialOwner(items, context);
+  if (sketch.isEmpty()) {
+    return Selection();
+  }
+  const QStringList picked = itemNames(items);
+  const QJsonObject path{{QStringLiteral("curves"), QJsonArray::fromStringList(picked)},
+                         {QStringLiteral("chain"), true}};
+  Selection added;
+  try {
+    const QJsonObject answer = context.queryObject(
+        {{QStringLiteral("query"), QStringLiteral("sketch3d")}, {QStringLiteral("uid"), sketch}, {QStringLiteral("path"), path}});
+    const QJsonObject route = answer.value(QStringLiteral("route")).toObject();
+    if (!route.value(QStringLiteral("error")).toString().isEmpty()) {
+      return Selection();
+    }
+    for (const QJsonValue& curve : route.value(QStringLiteral("curves")).toArray()) {
+      const QString name = curve.toString();
+      if (!name.isEmpty() && !picked.contains(name)) {
+        added.append({SelectKind::SketchCurve, sketch, name, QString(), items.first().occurrence});
+      }
+    }
+  } catch (const std::exception&) {
+    return Selection();
+  }
+  return added;
+}
+
 void keepPathDirection(const QJsonValue& path, CommandState& state, const QString& id) {
   if (const auto parts = spatialPathParts(path)) {
     state.setObject(id + QStringLiteral("_direction"), keptDirection(*parts));
@@ -2352,7 +2413,8 @@ QString measuredPicksFrom(QJsonObject& definition, const QString& component, con
   }
   const QString value = str(definition, "value");
   const bool between = value == QStringLiteral("distance") || value == QStringLiteral("minimum_distance") ||
-                       value == QStringLiteral("angle");
+                       value == QStringLiteral("angle") || value == QStringLiteral("axis_distance") ||
+                       value == QStringLiteral("maximum_distance"); // mitcad#5597
   QJsonObject placed = definition;
   std::optional<QString> placement;
   for (const QString& key : {QStringLiteral("picks"), QStringLiteral("second")}) {

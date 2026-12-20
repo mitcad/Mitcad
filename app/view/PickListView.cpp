@@ -114,8 +114,24 @@ std::vector<OcctViewer::PickListEntry> OcctViewer::pickListAt(const QPointF& pos
   }
   m_context->ClearDetected(false);
   ResetPreviousMoveTo(); // the hover picks again as before
-  std::stable_sort(entries.begin(), entries.end(),
-                   [](const PickListEntry& a, const PickListEntry& b) { return a.depth < b.depth; });
+  // An input that takes points from edges and faces too (Move/Copy's
+  // points, mitcad#5474): its corners first, each the exact point, then the
+  // edges' and faces' middles, each group nearest first. The close-up keeps
+  // one mark per place, the first row's, so a corner is not hidden under an
+  // edge's middle drawn at the same place.
+  const bool cornersFirst = !m_pointPickInput.isEmpty() && !m_exactFacePicks;
+  const auto corner = [cornersFirst](const PickListEntry& entry) {
+    return cornersFirst && (entry.item.kind == SelectKind::Vertex || entry.item.kind == SelectKind::SketchPoint ||
+                            entry.item.kind == SelectKind::Point);
+  };
+  std::stable_sort(entries.begin(), entries.end(), [&corner](const PickListEntry& a, const PickListEntry& b) {
+    const bool aCorner = corner(a);
+    const bool bCorner = corner(b);
+    if (aCorner != bCorner) {
+      return aCorner;
+    }
+    return a.depth < b.depth;
+  });
   return entries;
 }
 

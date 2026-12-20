@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# A dimension's Ends (mitcad#5481) on drawing-hide-end.json: a block's
+# front view at 1:1, a horizontal dimension below it (annotation 1, its
+# first end left) and a vertical one to its right (annotation 2, its first
+# end the top).
+#   1. The horizontal one's panel: its Ends row shows Both; Left keeps the
+#      left end, hiding the second (one edit), and the row shows Left.
+#   2. Its context menu's Ends submenu: Right hides the first end, Both
+#      shows both again (`null`).
+#   3. The vertical one: Ends ▸ Bottom hides its first end, the top;
+#      Ctrl+Z shows it again.
+# Run by tools/ui-drawing-hide-end-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing annotation 2 at '
+wait-idle
+
+# 1. The panel's Ends row.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-log '^Drawing panel Ends: Both$'
+wait-idle
+mark
+qt-choice drawingAnnotationEnds 'Left'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"hide_end":"second")'
+wait-log '^Drawing panel Ends: Left$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. The context menu's Ends submenu.
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Ends/Right'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"hide_end":"first")'
+wait-log '^Drawing panel Ends: Right$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Ends/Both'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"hide_end":null)'
+wait-log '^Drawing panel Ends: Both$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. The vertical one: Top and Bottom.
+mark
+click-logged '^Drawing annotation 2 at '
+wait-log '^Drawing annotation 2 selected'
+wait-log '^Drawing panel Ends: Both$'
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 2 at ' 'Ends/Bottom'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":2[,}])(?=.*"hide_end":"first")'
+wait-log '^Drawing panel Ends: Bottom$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawing panel Ends: Both$'
+wait-idle
+expect-never 'TestDriver: FAIL'

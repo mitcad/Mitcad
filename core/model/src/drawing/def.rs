@@ -31,9 +31,11 @@
 use std::fmt;
 use std::str::FromStr;
 
+use mitcad_drafting::{Handle, Rect};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::annotate_def::{PenPattern, PenWidth, SheetNote, SketchItem, ViewAnnotation, ViewPick};
+pub use super::drafting_def::DrawingDrafting;
 pub use super::local_boundary::BoundaryShape;
 use super::local_boundary::{self, BOUNDARY_JOIN};
 pub use super::review_def::SubjectScope;
@@ -137,6 +139,11 @@ pub struct Drawing {
     /// revisions of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut_sheet: Option<super::cut_sheet_def::CutSheet>,
+    /// Its 2D drafting (mitcad#4734): its model space and its sheets'
+    /// paper spaces ([`DrawingSheet::paper`]), with the layers, line types
+    /// and styles they share; none until something is drawn.
+    #[serde(default, skip_serializing_if = "DrawingDrafting::is_empty")]
+    pub drafting: DrawingDrafting,
 }
 
 /// What of a drawing a command changed (mitcad#4731,
@@ -523,10 +530,17 @@ pub struct DrawingSheet {
     /// Text notes on the sheet, without a leader (mitcad#707 phase 2).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<SheetNote>,
-    /// Lines and arcs drawn on the sheet, outside the model (mitcad#729);
-    /// sheet millimetres.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub sketch: Vec<SketchItem>,
+    /// Lines, arcs, texts and hatches drawn on the sheet, outside the model
+    /// (mitcad#729), as files written before mitcad#4734 kept them: moved
+    /// into the sheet's paper space when the drawing is read or given
+    /// ([`Drawing::upgrade_drafting`]), so empty everywhere else; read and
+    /// written through [`Drawing::sheet_sketch`] and its siblings.
+    #[serde(rename = "sketch", default, skip_serializing_if = "Vec::is_empty")]
+    pub legacy_sketch: Vec<SketchItem>,
+    /// The key of its paper space in the drawing's drafting (mitcad#4734):
+    /// `P1`, `P2`, …, given when something is first drawn on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paper: Option<String>,
     /// The hatching chosen for bodies and occurrences in its section,
     /// detail and broken views (mitcad#3135): a direction, a spacing, or
     /// not sectioned; the same in every view of the sheet.
@@ -537,6 +551,11 @@ pub struct DrawingSheet {
     /// own place and scale; their ids are of the drawing's views' kind.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub linked: Vec<LinkedView>,
+    /// Dimensions, center marks and centerlines of the lines, arcs and
+    /// circles drawn on the sheet (mitcad#5553), each picking them by
+    /// their ids: they follow what they measure when it is edited.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drawn_annotations: Vec<super::drawn_def::DrawnAnnotation>,
 }
 
 /// The fields of a sheet's title block. Left out: the title is the
@@ -1653,9 +1672,43 @@ pub enum Subject {
         #[serde(default, skip_serializing_if = "is_false")]
         flipped: bool,
     },
+    /// A model space viewport (mitcad#4734): a window of the drawing's
+    /// model space (model millimetres) drawn at `scale`, without the
+    /// layers frozen in it (by their handles) as well as those frozen or
+    /// off in the drawing. Its curves come straight from the model space,
+    /// cut to the window ([`super::drafting_def::viewport_projection`]);
+    /// the window's middle is the view's origin, at its place on the
+    /// sheet. Only a base view shows one; no view is made from it. Its
+    /// scale is its own: the view's `scale` is left out.
+    ModelSpace {
+        window: Rect,
+        scale: f64,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        frozen_layers: Vec<Handle>,
+    },
+    /// The bodies a Display State of the design shows (mitcad#5538, by
+    /// name: `document/display_states.rs`), in the drawing's component,
+    /// worked out whenever the view is drawn without applying the state:
+    /// its kinds, folder eyes, isolation and light bulbs. Renaming the
+    /// state renames it here; a state that is gone leaves the view drawing
+    /// what the 3D view shows (as `Design`) with a warning.
+    DisplayState { name: String },
 }
 
 impl Subject {
+    /// A model space viewport's window, scale and frozen layers
+    /// (mitcad#4734), if it is one.
+    pub fn model_space(&self) -> Option<(&Rect, f64, &[Handle])> {
+        match self {
+            Self::ModelSpace {
+                window,
+                scale,
+                frozen_layers,
+            } => Some((window, *scale, frozen_layers)),
+            _ => None,
+        }
+    }
+
     /// A Flat Pattern's body and its occurrence (mitcad#2280), if it is
     /// one.
     pub fn flat_pattern(&self) -> Option<(BodyUid, Option<&OccurrencePath>)> {
@@ -2058,7 +2111,10 @@ impl Drawing {
     }
 
     /// The ids of its annotations, text notes and what is drawn outside
-    /// the model (mitcad#729), sheet by sheet.
+    /// the model in its views (mitcad#729), sheet by sheet; and of the
+    /// sheets' items of a file written before mitcad#4734 not yet moved
+    /// into their paper spaces. Not the paper spaces' items: their numbers
+    /// are their handles, past the others ([`Drawing::next_annotation_id`]).
     pub(crate) fn annotation_ids(&self) -> impl Iterator<Item = u32> + '_ {
         self.sheets.iter().flat_map(|s| {
             s.views
@@ -2070,25 +2126,41 @@ impl Drawing {
                         .chain(v.sketch.iter().map(SketchItem::id))
                 })
                 .chain(s.notes.iter().map(|n| n.id))
-                .chain(s.sketch.iter().map(SketchItem::id))
+                .chain(s.legacy_sketch.iter().map(SketchItem::id))
+                .chain(s.drawn_annotations.iter().map(|a| a.id()))
         })
     }
 
+    /// The sheet of the annotation of what is drawn on a sheet
+    /// (mitcad#5553) of this id.
+    pub fn find_drawn_annotation(&self, id: u32) -> Option<usize> {
+        self.sheets
+            .iter()
+            .position(|s| s.drawn_annotations.iter().any(|a| a.id() == id))
+    }
+
     /// Where a line, an arc or a text drawn outside the model is: its
-    /// sheet, and the view it is drawn in (None: on the sheet).
+    /// sheet, and the view it is drawn in (None: on the sheet, in its paper
+    /// space, mitcad#4734).
     pub fn find_sketch(&self, id: u32) -> Option<(usize, Option<u32>)> {
         self.sheets.iter().enumerate().find_map(|(i, s)| {
             s.views
                 .iter()
                 .find(|v| v.sketch.iter().any(|k| k.id() == id))
                 .map(|v| (i, Some(v.id)))
-                .or_else(|| s.sketch.iter().any(|k| k.id() == id).then_some((i, None)))
+                .or_else(|| {
+                    (s.legacy_sketch.iter().any(|k| k.id() == id)
+                        || self.sheet_sketch_item(i, id).is_some())
+                    .then_some((i, None))
+                })
         })
     }
 
-    /// The next free annotation id.
+    /// The next free annotation id: past every id and every handle its
+    /// drafting gave out (mitcad#4734), so that a sheet's item drawn next
+    /// can keep it as its handle.
     pub fn next_annotation_id(&self) -> u32 {
-        self.annotation_ids().max().unwrap_or(0) + 1
+        (self.annotation_ids().max().unwrap_or(0) + 1).max(self.next_handle_value())
     }
 
     /// Where an annotation or a text note is: its sheet, and the view it
@@ -2106,6 +2178,8 @@ impl Drawing {
                     .or_else(|| s.notes.iter().any(|n| n.id == id).then_some((i, None)))
             })
             .or_else(|| self.find_sketch(id))
+            // An annotation of what is drawn on the sheet (mitcad#5553).
+            .or_else(|| self.find_drawn_annotation(id).map(|i| (i, None)))
     }
 
     /// The datum letters of its datum labels.
@@ -2160,7 +2234,13 @@ impl DrawingSheet {
                     occurrence: Some(occurrence),
                     ..
                 }) => out.push(occurrence),
-                Some(Subject::FlatPattern { .. } | Subject::Design) | None => {}
+                Some(
+                    Subject::FlatPattern { .. }
+                    | Subject::Design
+                    | Subject::ModelSpace { .. }
+                    | Subject::DisplayState { .. },
+                )
+                | None => {}
             }
             // With the second edges of where two edges cross
             // (mitcad#4626) and the reference edges (mitcad#5429).
@@ -2327,7 +2407,9 @@ impl Drawing {
             || self.defaults != old.defaults
             || self.sheets.len() != old.sheets.len()
             || self.cut_sheet != old.cut_sheet
-            || self.revisions != old.revisions;
+            || self.revisions != old.revisions
+            // Its spaces by pointer, then by their chunks' tokens.
+            || self.drafting != old.drafting;
         let sheets: Vec<bool> = self
             .sheets
             .iter()
@@ -2373,9 +2455,13 @@ impl Drawing {
                 s.views.is_empty()
                     && s.linked.is_empty()
                     && s.notes.is_empty()
-                    && s.sketch.is_empty()
+                    && s.legacy_sketch.is_empty()
+                    && s.drawn_annotations.is_empty()
                     && s.template.is_none()
-            });
+            }) && self
+                .drafting
+                .get()
+                .is_none_or(|d| d.papers.values().all(|p| p.is_empty()));
             if self.sheets.len() != 1 || !plain || !self.revisions.is_empty() {
                 return Err(format!(
                     "{} is a cut sheet: it holds parts only, on one sheet (add_cut_sheet_parts)",
@@ -2397,6 +2483,16 @@ impl Drawing {
                 if !ids.insert(id) {
                     return Err(format!("{}: view {id} is listed more than once", self.name));
                 }
+            }
+        }
+        // Each paper space for one sheet (mitcad#4734).
+        let mut papers = std::collections::HashSet::new();
+        for key in self.sheets.iter().filter_map(|s| s.paper.as_ref()) {
+            if !papers.insert(key) {
+                return Err(format!(
+                    "{}: paper space {key} is given to two sheets",
+                    self.name
+                ));
             }
         }
         let mut annotations = std::collections::HashSet::new();
@@ -2453,9 +2549,11 @@ impl DrawingSheet {
             annotations: Annotations::default(),
             views: Vec::new(),
             notes: Vec::new(),
-            sketch: Vec::new(),
+            legacy_sketch: Vec::new(),
+            paper: None,
             hatches: Vec::new(),
             linked: Vec::new(),
+            drawn_annotations: Vec::new(),
         }
     }
 
@@ -2647,6 +2745,10 @@ impl DrawingSheet {
             return self.scale(*parent);
         }
         if let Some(scale) = view.scale {
+            return scale;
+        }
+        // A model space viewport's own (mitcad#4734).
+        if let Some((_, scale, _)) = view.subject.as_ref().and_then(Subject::model_space) {
             return scale;
         }
         match &view.kind {
@@ -3143,6 +3245,28 @@ impl DrawingSheet {
             {
                 return Err(format!("{at}: only a base view has a subject"));
             }
+            // A Display State's name (mitcad#5538).
+            if let Some(Subject::DisplayState { name }) = &view.subject
+                && name.trim().is_empty()
+            {
+                return Err(format!("{at}: the display state's name is empty"));
+            }
+            // A model space viewport (mitcad#4734): a base view, at its own
+            // scale, from which no view is made.
+            if let Some((window, scale, frozen)) =
+                view.subject.as_ref().and_then(Subject::model_space)
+            {
+                super::drafting_def::check_viewport(window, scale, frozen)
+                    .map_err(|e| format!("{at}: {e}"))?;
+                if !matches!(view.kind, ViewKind::Base { .. }) || view.scale.is_some() {
+                    return Err(format!(
+                        "{at}: a model space viewport is a base view at its window's scale"
+                    ));
+                }
+                if self.views.iter().any(|v| v.kind.parent() == Some(view.id)) {
+                    return Err(format!("{at}: no view is made from a model space viewport"));
+                }
+            }
             // A section's letters on its parent's line (mitcad#3466).
             // A detail's one letter beside its circle (mitcad#4635): the
             // first.
@@ -3443,29 +3567,39 @@ impl DrawingSheet {
         for note in &self.notes {
             note.check()?;
         }
-        for item in &self.sketch {
-            if matches!(item, SketchItem::Text { .. }) {
-                return Err(format!(
-                    "text {}: a text on the sheet is one of its notes",
-                    item.id()
-                ));
-            }
-            // What refers to the model, and a hatch, is in a view
-            // (mitcad#3323).
-            if matches!(item, SketchItem::Hatch { .. }) {
-                return Err(format!("hatch {}: a hatch is drawn in a view", item.id()));
-            }
-            if item.refers() {
-                return Err(format!(
-                    "{} {}: only one drawn in a view refers to the model",
-                    item.key(),
-                    item.id()
-                ));
-            }
-            item.check()?;
+        for item in &self.legacy_sketch {
+            check_sheet_item(item)?;
+        }
+        // Annotations of what is drawn on it (mitcad#5553).
+        for drawn in &self.drawn_annotations {
+            drawn.check()?;
         }
         Ok(())
     }
+}
+
+/// Why a line or an arc a sheet kept itself (a file written before
+/// mitcad#4734) cannot be kept, if it cannot.
+pub(crate) fn check_sheet_item(item: &SketchItem) -> Result<(), String> {
+    if matches!(item, SketchItem::Text { .. }) {
+        return Err(format!(
+            "text {}: a text on the sheet is one of its notes",
+            item.id()
+        ));
+    }
+    // What refers to the model, and a hatch, is in a view
+    // (mitcad#3323).
+    if matches!(item, SketchItem::Hatch { .. }) {
+        return Err(format!("hatch {}: a hatch is drawn in a view", item.id()));
+    }
+    if item.refers() {
+        return Err(format!(
+            "{} {}: only one drawn in a view refers to the model",
+            item.key(),
+            item.id()
+        ));
+    }
+    item.check()
 }
 
 fn check_letter(letter: &str) -> Result<(), String> {

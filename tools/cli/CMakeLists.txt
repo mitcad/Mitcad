@@ -14,6 +14,7 @@ target_compile_definitions(mitcad-cli PRIVATE MITCAD_VERSION="${PROJECT_VERSION}
 set(app "${PROJECT_SOURCE_DIR}/app")
 target_sources(mitcad-cli PRIVATE render.cpp render.hpp
   "${app}/framework/Appearances.cpp" "${app}/framework/Appearances.hpp"
+  "${app}/render/DocumentScene.cpp" "${app}/render/DocumentScene.hpp"
   "${app}/render/RenderBatch.cpp" "${app}/render/RenderBatch.hpp"
   "${app}/render/RenderDevice.cpp" "${app}/render/RenderDevice.hpp"
   "${app}/render/RenderMesh.cpp" "${app}/render/RenderMesh.hpp"
@@ -40,6 +41,8 @@ target_sources(mitcad-cli PRIVATE drawing.cpp drawing.hpp)
 # Display meshings compared face by face (mitcad#644): the view's mesh
 # options from app/view/ViewTessellation.hpp.
 target_sources(mitcad-cli PRIVATE mesh_compare.cpp mesh_compare.hpp)
+# A DXF file's 2D content converted to a design (mitcad#4751).
+target_sources(mitcad-cli PRIVATE drafting.cpp drafting.hpp)
 
 if(BUILD_TESTING)
   # Synthetic planar-face profiles with the real model/kernel bridge
@@ -1202,9 +1205,19 @@ if(BUILD_TESTING)
     # part's children by the designs' history only once that history has
     # every one of them, not by the few a part cut short by its timeout
     # recorded (one design's history planned one child at a time).
+    # And its designs' ids (mitcad#4852): the runner plans the part by
+    # exactly those designs, each by its newest run in whichever part ran
+    # it, so a new deal plans at once and not by the part's previous one.
     list(LENGTH f3d_part_${f3d_part} f3d_part_count)
+    set(f3d_part_ids "")
+    foreach(f3d_part_design IN LISTS f3d_part_${f3d_part})
+      string(REGEX REPLACE "\\|.*" "" f3d_part_id "${f3d_part_design}")
+      list(APPEND f3d_part_ids "${f3d_part_id}")
+    endforeach()
+    list(JOIN f3d_part_ids "," f3d_part_keys)
     set_tests_properties(f3d.corpus_designs.${f3d_part} PROPERTIES SKIP_REGULAR_EXPRESSION "f3d designs: skipped"
-      TIMEOUT ${f3d_part_${f3d_part}_timeout} ENVIRONMENT "MITCAD_CORPUS_COUNT=${f3d_part_count}")
+      TIMEOUT ${f3d_part_${f3d_part}_timeout}
+      ENVIRONMENT "MITCAD_CORPUS_COUNT=${f3d_part_count};MITCAD_CORPUS_KEYS=${f3d_part_keys}")
   endforeach()
 
   # .f3d designs driven by their user parameters (mitcad#641), found by
@@ -1389,9 +1402,14 @@ if(BUILD_TESTING)
 
   # The final render from the command line (mitcad#48): a design rendered by
   # the render worker in every format.
+  # With the render prefix's devices (cmake/Render.cmake), which the
+  # worker's --list-devices names as its GPU types (mitcad#5527).
+  get_property(mitcad_cli_cycles_devices GLOBAL PROPERTY MITCAD_CYCLES_DEVICES)
+  string(REPLACE ";" "," mitcad_cli_cycles_devices "${mitcad_cli_cycles_devices}")
   add_test(NAME cli.render
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DWORKER=$<TARGET_FILE:mitcad-render>"
             "-DSCRIPT=${scripts}/render_scene.json" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/render"
+            "-DDEVICES=${mitcad_cli_cycles_devices}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/render-test.cmake")
   # Seconds normally; a hung GPU fails it in two minutes (mitcad#146).
   set_tests_properties(cli.render PROPERTIES TIMEOUT 120)
@@ -3241,7 +3259,8 @@ if(BUILD_TESTING)
   # Export calls it, without a window (gltf-export-test.cmake).
   add_executable(test_gltf_export test-gltf-export.cpp ${mitcad_cli_gltf_sources}
     "${app}/framework/Appearances.cpp" "${app}/framework/Appearances.hpp"
-    "${app}/render/RenderBatch.cpp" "${app}/render/RenderBatch.hpp"
+    "${app}/render/DocumentScene.cpp" "${app}/render/DocumentScene.hpp"
+  "${app}/render/RenderBatch.cpp" "${app}/render/RenderBatch.hpp"
     "${app}/render/RenderDevice.cpp" "${app}/render/RenderDevice.hpp"
     "${app}/render/RenderMesh.cpp" "${app}/render/RenderMesh.hpp"
     "${app}/render/RenderScene.cpp" "${app}/render/RenderScene.hpp")
@@ -5745,6 +5764,56 @@ if(BUILD_TESTING)
     set_tests_properties(cli.sldprt_older_reported_dimension PROPERTIES TIMEOUT 900
       ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
       SKIP_REGULAR_EXPRESSION "sldprt older reported dimension: skipped")
+  endif()
+endif()
+
+# Contour Flange with an arc in its chain (mitcad#5489;
+# tests/sheet_contour_arc.json): a tangent arc between two lines is the bend
+# at their corner, of the arc's radius, material on either side or centred,
+# with a corner of two lines after it; an arc ending the chain refused.
+# The .sldprt base flanges of an open profile on two corpus parts
+# (sldprt-base-flange-test.cmake): a plate of one line whose width its body
+# shows, replayed; a chain with an arc read. Skipped without
+# MITCAD_SLDPRT_CORPUS.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_contour_arc
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_contour_arc.json")
+  add_test(NAME sldprt.base_flange
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-base-flange"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-base-flange-test.cmake")
+  set_tests_properties(sldprt.base_flange PROPERTIES
+    SKIP_REGULAR_EXPRESSION "sldprt base flange: skipped" TIMEOUT 600 LABELS corpus)
+endif()
+
+# Measure's Maximum distance (mitcad#5531, GitHub mitcad/Mitcad#1761): two
+# parallel holes' walls, their top rims and a wall against a rim, the
+# farthest points across the axes on the OCCT kernel.
+if(BUILD_TESTING)
+  add_test(NAME cli.measure_maximum
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/measure_maximum.json")
+endif()
+
+# No design open in a running MitCad replaced (mitcad#5703, GitHub
+# mitcad/Mitcad#1789): the lock file MitCad keeps beside a design it has
+# open read right before every design write (write-guard.hpp), with the
+# application's reading of it (app/files/DesignOwner.cpp, Qt Core only).
+target_sources(mitcad-cli PRIVATE write-guard.cpp write-guard.hpp
+  "${app}/files/DesignOwner.cpp" "${app}/files/DesignOwner.hpp"
+  "${app}/files/OpenToRead.cpp" "${app}/files/OpenToRead.hpp"
+  "${app}/files/ProcessStart.cpp" "${app}/files/ProcessStart.hpp")
+# Every writer against a live owner, an alias, a lock taken during a long
+# operation, an unlocked copy, stale, unreadable and remote owners, --force,
+# a project's restore and edit lock, and the headless MCP server.
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  find_package(Git QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.design_write_guard
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/design-write-guard-test.py"
+              "$<TARGET_FILE:mitcad-cli>" "${CMAKE_CURRENT_BINARY_DIR}/design-write-guard" "${GIT_EXECUTABLE}")
+    set_tests_properties(cli.design_write_guard PROPERTIES TIMEOUT 300
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
   endif()
 endif()
 

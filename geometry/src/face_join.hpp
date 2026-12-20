@@ -14,6 +14,13 @@
 #include <vector>
 
 #include <Geom_Surface.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_List.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopoDS_Vertex.hxx>
 
 #include "mitcad/geometry/shape.hpp"
 
@@ -70,7 +77,9 @@ ShapePtr split_joined_pieces(const Shape& result, const Shape& body, const std::
 // the same frame and radius, a B-spline of the same poles and knots), or
 // pieces of one B-spline surface that is not rational (a rounded thread's
 // arcs, rational, stay apart: mitcad#4833), or with `rational` of one
-// rational one too (mitcad#4964: MITCAD_THREAD_JOIN_ARCS, for comparisons).
+// rational one too (mitcad#4964: a rounded thread's arcs, which a thread
+// joins by default since mitcad#5517; MITCAD_THREAD_JOIN_ARCS=0 leaves them
+// apart, for comparisons).
 bool same_surface(const occ::handle<Geom_Surface>& a, const occ::handle<Geom_Surface>& b, bool rational = false);
 
 // How far apart two faces' surfaces may lie and still be one surface
@@ -122,7 +131,9 @@ inline constexpr double kOneSurfaceAngle = 1.0e-9;
 // between them, two other faces meet that do not lie on one surface: the
 // rounding's contact passes from one face of the body onto another there,
 // where the geometry kernel and the bodies the files store start a new
-// face of the rounding (mitcad#4542). Not where the edge between them runs
+// face of the rounding (mitcad#4542); but where the contact runs on past
+// that vertex, a face only cut short there (contact_runs_on, mitcad#4927).
+// Not where the edge between them runs
 // along the rounding (a line along a cylinder's axis, a circle round a
 // torus's axis): the two quarter cylinders of a full round, meeting along
 // the middle line of the strip it used up, are joined into the half
@@ -157,6 +168,26 @@ struct JoinNearCounts {
 // join over the whole body took 18 to 24 s after every hole of a pattern).
 // `body` itself where nothing near the change is to be joined.
 ShapePtr join_same_surfaces_near(const ShapePtr& body, const ShapeMap& kept, JoinNearCounts* counts = nullptr);
+
+// Whether, at `vertex` of `edge` between two pieces `a` and `b` of one
+// rounding, the rounding's contact runs on although the other faces there
+// do not lie on one surface: each piece's other edge from the vertex lies
+// within `tolerance` (and its own tolerance) on the surface of the face
+// beyond the other piece's, both those faces elementary. The rounding
+// rolls on one surface on both sides of the vertex, and a face only cut
+// short there (mitcad#4927: a ring's rounding at the foot of a wall,
+// where a slot cut through the wall comes down to the rounding's contact
+// circle: the piece under the slot ends on the slot's floor, the pieces
+// beside it on the wall, the floor and the wall meeting on that circle;
+// the bodies the files store have the rounding as one face). Not where
+// the contact truly passes from one face onto another (a rail's end
+// rounded where its contact runs onto the wall the rail stands on,
+// mitcad#4542): there each piece's edge lies on its own face only.
+// `edge_faces`: the body's edges and their faces.
+bool contact_runs_on(
+    const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& edge_faces,
+    const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b, const TopoDS_Vertex& vertex,
+    double tolerance);
 
 // (mitcad#5334) How far (mm) the outer edges of a band or patch of pieces on
 // one cylinder that join_same_surfaces makes one face (mitcad#4611,

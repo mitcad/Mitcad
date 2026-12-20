@@ -65,7 +65,7 @@ CONSTRUCT="$CONSTRUCT | Plane Through Edge and Point | Plane Normal to Path at P
 CONSTRUCT="$CONSTRUCT | Coordinate System"
 CONSTRUCT="$CONSTRUCT | - | Axis Through Cylinder/Cone/Torus | Axis Perpendicular at Point"
 CONSTRUCT="$CONSTRUCT | Axis Through Two Planes | Axis Through Two Points | Axis Through Edge"
-CONSTRUCT="$CONSTRUCT | Axis Perpendicular to Face at Point"
+CONSTRUCT="$CONSTRUCT | Axis Parallel Through Point | Axis Perpendicular to Face at Point"
 CONSTRUCT="$CONSTRUCT | - | Point at Vertex | Point Through Two Edges | Point Through Three Planes"
 CONSTRUCT="$CONSTRUCT | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path"
 # Points for cabling and piping (mitcad#3953).

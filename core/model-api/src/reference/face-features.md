@@ -210,7 +210,13 @@ healed. A result with an edge whose range runs past the end of its curve
 is refused: "the shell produced an invalid shape: where the geometry kernel
 carried the offsets of the faces down to the removed face, it made an edge
 of the wall reach past the end of the curve it lies on", the edge's end
-painted; other invalid results keep the checker's words.
+painted. Another invalid inside wall (with no outward offset round it)
+whose checker's finding is a face, wire, edge or vertex of the wall says
+"the shell produced an invalid shape: the geometry kernel built the wall
+broken where the walls of the painted faces meet" ("... the wall of the
+painted face broken" for one), painting the kept faces no farther from
+that place than the wall (and a hundredth of it) and the place itself;
+other invalid results keep the checker's words.
 
 **The cavity.** Where the kernel's wall fails (or is refused as above), the
 wall is the body less a cavity: the body's inward offset by the wall with
@@ -515,7 +521,30 @@ Besides those above, the shell fails in these words, its places painted:
   painted faces, and as they are narrower than the wall, that rounding
   reaches past them and they vanish in it; a wall thinner than those faces
   are wide builds them", those faces its places (their names in the
-  detail).
+  detail). Where an inside wall with Rounded joins fails otherwise with
+  the kernel's words and no face or edge painted (the wall built invalid
+  with no place, the kernel's offset raising a text of its own or not
+  closing up, or the thickness too large) while such narrow faces meet an
+  inside edge, it says "shell failed; with Rounded joins the geometry
+  kernel cannot build the wall beside the painted faces: they are narrower
+  than the wall where they meet an inside edge, so the wall's rounding
+  there reaches past them and they vanish in it (such narrow strips are
+  often left where joined bodies do not quite line up)", those faces its
+  places, the kernel's words in the detail. Where no such face meets an
+  inside edge but kept faces are narrower than the wall elsewhere, or curve
+  away from the outside more tightly than the wall (a convex rounding of a
+  smaller radius), it says "shell failed; the geometry kernel cannot close
+  up the inside of the wall at the painted faces: each is narrower than the
+  wall or curves more tightly than it, so its offset vanishes in the wall;
+  a thinner wall, or those faces made wider or less tightly curved, builds
+  it", those faces its places (none where every kept face is so), the
+  kernel's words in the detail. Where no face is so either but the
+  cavity's inward offset of the same thickness came out broken, it says
+  "shell failed; the geometry kernel cannot close up the inside of the
+  wall at the painted place: the offsets of the painted faces come out
+  broken where they meet" (or "the offset of the painted face comes out
+  broken there"), its places the kept faces whose offsets reach the place
+  the checker finds broken and that place as a point.
 - With Rounded joins, where the cavity cannot be built either: "shell
   failed; with Rounded joins the geometry kernel cannot build the wall
   where a face narrower than the wall meets an edge the wall rounds (the
@@ -1328,7 +1357,9 @@ cone's seam below the rib's top before the move and only above it after.
 
 <!-- mcp: internal -->
 
-- `OffsetFaceDef` (`core/model/src/features/offset_face.rs`);
+- `OffsetFaceDef` (`core/model/src/features/offset_face.rs`, with
+  `GEOMETRY_REFUSALS`: the geometry's refusals below as whole message
+  templates, so that the interface shows each in one language);
   `offset_faces`, `offset_chosen`, `move_faces`, `thickening_failure`
   (`geometry/src/faceops.cpp`; with spheres turned off their poles and
   seams where the offset fails, `with_spheres_turned`);
@@ -1356,6 +1387,10 @@ cone's seam below the rib's top before the move and only above it after.
   `test_offset_split_mitre` (geometry tests), `test_end_offset_and_pulled_across_a_step`,
   `test_offset_loft_side_through_sections` (`geometry.suite.press_pull`),
   `geometry.offset_face_loft_slot_circle`, `geometry.offset_face_pad_past_narrowing_edge`,
+  `geometry.offset_face_wavy_band` (a band's wavy inner wall
+  of twelve smoothly joined faces, rings and beads fused round its outside,
+  moved -0.5, -0.1 and +0.5 from one pick with the chain on and as the
+  twelve faces listed, measured at every face; a fold refused in words),
   `geometry.port.*` of the patches; `cli.offset_split_reported`,
   `cli.offset_face_shell_roundings_reported`, `cli.offset_face_boss_ribs_reported`,
   `cli.offset_face_loft_slot_circle`, `cli.offset_face_loft_reported`

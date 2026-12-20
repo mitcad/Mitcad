@@ -192,3 +192,6 @@ mod dressup_failed_in_file_5288_tests;
 // An angle dimension of a part saved before 2006, as the .sldprt reader
 // gives it, drives its sketch (mitcad#5458).
 mod sldprt_older_angle_5458_tests;
+// A plane at an angle about the root's origin axis in a component placed
+// turned, through its origin links (mitcad#5112).
+mod foreign_origin_plane_5112_tests;

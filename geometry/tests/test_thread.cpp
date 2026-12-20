@@ -11,7 +11,9 @@
 // inside its face (mitcad#1300); the 55-degree Whitworth and ISO 7-1
 // profile, straight and tapered (mitcad#3606), and the Whitworth profile
 // with its crests and roots rounded (mitcad#4160); the grooves running
-// into a thread undercut and short of its corner (mitcad#5242).
+// into a thread undercut and short of its corner (mitcad#5242), and no fin
+// left between the crest and the undercut's transition (mitcad#5586), nor
+// a face reaching beyond the crest there (mitcad#5616).
 
 #include <algorithm>
 #include <array>
@@ -2783,6 +2785,297 @@ void test_thread_undercuts_take_the_grooves() {
   CHECK(volume(*floored) - volume(*floored_flat) > 1e-3);
 }
 
+// How many solids `shape` holds (mitcad#5586).
+int solids_of(const Shape& shape) {
+  int count = 0;
+  for (TopExp_Explorer e(shape.occt(), TopAbs_SOLID); e.More(); e.Next()) {
+    ++count;
+  }
+  return count;
+}
+
+// The volume of `shape` beyond the radius `r` from the Z axis between the
+// heights `z0` and `z1` (mitcad#5586): outside it, or inside it with
+// `inward`.
+double volume_beyond(const Shape& shape, double r, bool inward, double z0, double z1) {
+  const gp_Ax2 frame(gp_Pnt(0.0, 0.0, z0), gp_Dir(0.0, 0.0, 1.0));
+  TopoDS_Shape zone = BRepPrimAPI_MakeCylinder(frame, r, z1 - z0).Shape();
+  if (!inward) {
+    BRepAlgoAPI_Cut ring(BRepPrimAPI_MakeCylinder(frame, r + 50.0, z1 - z0).Shape(), zone);
+    CHECK(ring.IsDone() && !ring.HasErrors());
+    zone = ring.Shape();
+  }
+  BRepAlgoAPI_Common common(shape.occt(), zone);
+  CHECK(common.IsDone() && !common.HasErrors());
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(common.Shape(), props);
+  return props.Mass();
+}
+
+// How far the faces of `shape` whose heights overlap `z0` … `z1` by more
+// than `overlap` reach beyond the radius `r` from the Z axis (mitcad#5616):
+// the furthest outside it, or inside it with `inward`; negative where none
+// reaches it, minus infinity where no face lies there. Read on the faces'
+// edges at 33 points each: the faces at a thread's undercut are coaxial
+// cylinders, cones and tori, planes square to the axis (no one of them
+// round the axis there) and the grooves' helical flanks, across each of
+// which the radius changes monotonically, so that a face's points
+// furthest from the crest lie on its edges.
+double faces_reach_beyond(const Shape& shape, double r, bool inward, double z0, double z1, double overlap) {
+  double reach = -std::numeric_limits<double>::infinity();
+  for (TopExp_Explorer f(shape.occt(), TopAbs_FACE); f.More(); f.Next()) {
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(f.Current(), box, false, false);
+    if (box.IsVoid()) {
+      continue;
+    }
+    double x0 = 0.0;
+    double y0 = 0.0;
+    double low = 0.0;
+    double x1 = 0.0;
+    double y1 = 0.0;
+    double high = 0.0;
+    box.Get(x0, y0, low, x1, y1, high);
+    if (high < z0 + overlap || low > z1 - overlap) {
+      continue;
+    }
+    for (TopExp_Explorer e(f.Current(), TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      if (BRep_Tool::Degenerated(edge)) {
+        continue;
+      }
+      const BRepAdaptor_Curve curve(edge);
+      const double first = curve.FirstParameter();
+      const double last = curve.LastParameter();
+      for (int k = 0; k <= 32; ++k) {
+        const gp_Pnt p = curve.Value(first + (last - first) * k / 32.0);
+        const double radius = std::hypot(p.X(), p.Y());
+        reach = std::max(reach, inward ? r - radius : radius - r);
+      }
+    }
+  }
+  return reach;
+}
+
+// Whether no point at radius `r` and height `z` lies in the body, at every
+// tenth of a turn's 36 angles (mitcad#5586).
+bool empty_ring(const Shape& shape, double r, double z) {
+  for (int k = 0; k < 36; ++k) {
+    if (inside(shape, polar(r, 10.0 * k, z))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// One thread with an undercut (mitcad#5586), along Z: its crest's radius
+// and pitch, the undercut's near end (where its transition leaves the
+// material), far end and corner's radius, how far the face lies beyond the
+// crest (0 on it), and whether the thread ends inside the face (the
+// undercut past its end) or reaches the face's end (the undercut the
+// face's last width). With the volume of the thread's teeth over its
+// length, for the share of a fin's volume a failure prints (mitcad#5616).
+struct UndercutCase {
+  std::string name;
+  bool internal = false;
+  double crest = 0.0;
+  double pitch = 0.0;
+  double near_end = 0.0;
+  double far_end = 0.0;
+  double radius = 0.0;
+  double beyond = 0.0;
+  bool part_end = false;
+  double teeth = 0.0;
+};
+
+// Whether the thread of `c` leaves no sliver at its undercut's transition
+// (mitcad#5586): one valid solid; nothing of it beyond the crest (outside
+// an external thread's, inside an internal one's) from a pitch and a half
+// inside the thread to where the corner's arc starts; no face there that
+// reaches beyond the crest either (mitcad#5616, below); where the face
+// lies beyond the crest, no point of the ring between the crest and the
+// transition past the thread's end (the fin the report shows); where the
+// thread ends inside the face no face of the thread ends flat (the cut
+// beyond the crest stopped at the thread's end); and none of the
+// thread's faces reaches the corner's arc. A failure prints the volume
+// beyond the crest there, also as a share of the teeth's volume, and how
+// far the faces there reach beyond it.
+//
+// The faces (mitcad#5616): a fin's faces are 0.03 to 0.1 of a pitch wide,
+// and so are the legitimate tail pieces where the last turn of the
+// grooves runs out into the transition, so a face's width does not tell
+// them apart. Where they lie does: the tail pieces lie on or inside the
+// crest (the cut beyond the crest, the grooves and the transition bound
+// them), while a fin stands beyond it, its flanks and its top reaching out
+// to the face. So no face whose heights overlap the zone by more than a
+// hundredth of a pitch may reach beyond the crest by more than the volume
+// check's margin. This also catches a fin whose volume lies under the
+// volume check's limit (a millionth of a cubic millimetre) but whose faces
+// are still there.
+void check_no_fin(const Shape& result, const std::string& faces, const UndercutCase& c) {
+  const int before = failures;
+  CHECK(BRepCheck_Analyzer(result.occt()).IsValid());
+  CHECK(solids_of(result) == 1);
+  const double along = c.far_end > c.near_end ? 1.0 : -1.0;
+  const double from = c.near_end - along * 1.5 * c.pitch;
+  const double to = c.far_end - along * c.radius;
+  const double off = 2e-3 * c.pitch;
+  const double limit = c.internal ? c.crest - off : c.crest + off;
+  const double fin = volume_beyond(result, limit, c.internal, std::min(from, to), std::max(from, to));
+  CHECK(fin < 1e-6);
+  const double reach = faces_reach_beyond(result, limit, c.internal, std::min(from, to), std::max(from, to),
+                                          0.01 * c.pitch);
+  CHECK(reach <= 0.0);
+  if (c.beyond > 0.0) {
+    const double z = c.near_end + along * 0.5 * c.beyond / kTan30;
+    CHECK(empty_ring(result, c.internal ? c.crest - 0.25 * c.beyond : c.crest + 0.25 * c.beyond, z));
+  }
+  if (c.part_end) {
+    CHECK(flat_ends_named(result, faces) == 0);
+  }
+  double low = 0.0;
+  double high = 0.0;
+  CHECK(z_span(result, faces, low, high));
+  if (along < 0.0) {
+    CHECK(low > c.far_end + c.radius);
+  } else {
+    CHECK(high < c.far_end - c.radius);
+  }
+  if (failures != before) {
+    std::printf("  (in the case %s: %.6f mm3 beyond the crest, %.4f %% of the thread's teeth; its faces there reach "
+                "%.4f mm beyond the crest)\n",
+                c.name.c_str(), fin, c.teeth > 0.0 ? 100.0 * fin / c.teeth : 0.0, std::max(0.0, reach + off));
+  }
+}
+
+void test_thread_undercuts_leave_no_fin() {
+  // (mitcad#5586) A modelled thread with an undercut leaves no fin at the
+  // transition. Where the face lies beyond the thread's crest (a shaft
+  // drawn at the nominal diameter under a thread of a tolerance class, a
+  // bore at the basic minor diameter under a 6H thread), what lies beyond
+  // the crest was cut away only up to the thread's end inside the face:
+  // the ring between the crest and the 30-degree transition past it stayed,
+  // and the grooves cut it into a thin helical fin above the first turn's
+  // crest. ISO metric M6x1, M12x1.75 and M20x2.5 with the tables' undercuts
+  // (ISO 4755 on a shaft, IS 1369-3's forms C and D in a blind hole), the
+  // thread up to the shoulder or the floor and ending inside the face, the
+  // face on the crest and beyond it by about the middle of the 6g or 6H
+  // tolerance. (Before the fix the cut beyond the crest stopped short only
+  // in the six cases with the face beyond the crest and the thread ending
+  // inside it, mitcad#5616: where
+  // the thread reaches the shoulder or the floor, the cut beyond the crest
+  // already ran to the grooves' end, past where the transition reaches the
+  // root. Run without the fix, mitcad#5648: those six fail and the other
+  // eighteen pass; each of the six fails the volume, face, ring and flat-end
+  // checks, its fin 0.006 to 0.11 mm3, 0.010 to 0.022 % of the teeth, its
+  // faces reaching out to the face, 0.058, 0.083 and 0.105 mm beyond the
+  // crest.)
+  struct Size {
+    double d;
+    double pitch;
+    // ISO 4755: d - dg, g2, r; IS 1369-3: dg - d, g2 of forms C and D, r.
+    double external_offset;
+    double external_width;
+    double external_radius;
+    double internal_offset;
+    double internal_width_c;
+    double internal_width_d;
+    double internal_radius;
+    // The face beyond the crest: 6g's major, 6H's minor diameter, the
+    // middles of the tolerances, as radii from the basic ones.
+    double beyond;
+  };
+  const std::array<Size, 3> sizes{{
+      {6.0, 1.0, 1.6, 3.0, 0.6, 0.5, 5.2, 3.7, 0.6, 0.058},
+      {12.0, 1.75, 2.6, 5.25, 1.0, 0.5, 9.1, 6.4, 1.0, 0.083},
+      {20.0, 2.5, 3.6, 7.5, 1.2, 0.5, 13.0, 9.3, 1.2, 0.105},
+  }};
+  for (const Size& s : sizes) {
+    char designation[32];
+    std::snprintf(designation, sizeof designation, "M%gx%g", s.d, s.pitch);
+    const std::string size = designation;
+    const Diameters plain = basic(s.d, s.pitch);
+    for (const bool beyond : {false, true}) {
+      // A shaft of the nominal diameter under a head, its shoulder at z 0.
+      const double length = 2.0 * s.external_width + 8.0 * s.pitch;
+      const ShapePtr head = extrude("F1", {circle(1, 0, 0, s.d / 2.0 + 3.0)}, -5, 0);
+      const ShapePtr shank = extrude("F2", {circle(2, 0, 0, s.d / 2.0)}, 0, length);
+      const BooleanResult joined = boolean(BooleanOp::Join, {head.get()}, *shank);
+      CHECK(joined.pieces.size() == 1);
+      const ShapePtr screw = joined.pieces.at(0).shape;
+      const bool up = face_cylinder(*screw, "F2:side(c2)").axis.Direction().Z() > 0.0;
+      const Diameters bolt = beyond ? loosened(plain, s.beyond, false) : plain;
+      const double groove = s.d - s.external_offset;
+      for (const bool part_end : {false, true}) {
+        ThreadSpec spec = spec_of("F3", "F2:side(c2)", s.pitch, bolt);
+        set_undercut(spec, s.external_width, groove, s.external_radius, up, !up);
+        // Ending inside the face: the top half from the top, the undercut
+        // past its end.
+        double near_end = s.external_width;
+        if (part_end) {
+          spec.full_length = false;
+          spec.length = length / 2.0;
+          spec.offset = 0.0;
+          spec.high_end = up;
+          near_end = length / 2.0;
+        }
+        UndercutCase c;
+        c.name = size + (beyond ? " shaft beyond the crest" : " shaft on the crest") +
+                 (part_end ? ", the thread ending inside the face" : ", the thread up to the shoulder");
+        c.crest = bolt.major / 2.0;
+        c.pitch = s.pitch;
+        c.near_end = near_end;
+        c.far_end = near_end - s.external_width;
+        c.radius = s.external_radius;
+        c.beyond = beyond ? s.d / 2.0 - c.crest : 0.0;
+        c.part_end = part_end;
+        c.teeth = teeth_per_mm(s.pitch, bolt, false) * (length - near_end);
+        check_no_fin(*modeled_thread(*screw, spec), "F3:thread(F2:side(c2))", c);
+      }
+
+      // A blind bore of the basic minor diameter from the mouth at z 0 to
+      // the floor, form C's recess where the thread reaches the floor,
+      // form D's past a thread ending inside the wall.
+      const double depth = 2.0 * s.internal_width_c + 4.0 * s.pitch;
+      const ShapePtr plate =
+          extrude("F2", {rectangle(1, -2.0 * s.d, -2.0 * s.d, 4.0 * s.d, 4.0 * s.d)}, 0, depth + 5.0);
+      const ShapePtr drill = extrude("F3", {circle(5, 0, 0, plain.minor / 2.0)}, -1, depth);
+      const BooleanResult drilled = boolean(BooleanOp::Cut, {plate.get()}, *drill);
+      CHECK(drilled.pieces.size() == 1);
+      const ShapePtr block = drilled.pieces.at(0).shape;
+      const bool bore_up = face_cylinder(*block, "F3:side(c5)").axis.Direction().Z() > 0.0;
+      const Diameters nut = beyond ? loosened(plain, s.beyond, true) : plain;
+      const double recess = s.d + s.internal_offset;
+      for (const bool part_end : {false, true}) {
+        ThreadSpec spec = spec_of("F4", "F3:side(c5)", s.pitch, nut);
+        const double width = part_end ? s.internal_width_d : s.internal_width_c;
+        set_undercut(spec, width, recess, s.internal_radius, !bore_up, bore_up);
+        double near_end = depth - width;
+        if (part_end) {
+          spec.full_length = false;
+          spec.length = depth - width - s.pitch;
+          spec.offset = 0.0;
+          spec.high_end = !bore_up;
+          near_end = spec.length;
+        }
+        UndercutCase c;
+        c.name = size + (beyond ? " hole beyond the crest" : " hole on the crest") +
+                 (part_end ? ", the thread ending inside the wall" : ", the thread down to the floor");
+        c.internal = true;
+        c.crest = nut.minor / 2.0;
+        c.pitch = s.pitch;
+        c.near_end = near_end;
+        c.far_end = near_end + width;
+        c.radius = s.internal_radius;
+        c.beyond = beyond ? c.crest - plain.minor / 2.0 : 0.0;
+        c.part_end = part_end;
+        c.teeth = teeth_per_mm(s.pitch, nut, true) * near_end;
+        check_no_fin(*modeled_thread(*block, spec), "F4:thread(F3:side(c5))", c);
+      }
+    }
+  }
+}
+
 } // namespace
 
 // The suite's parts thread.1-thread.3 (test_main.cpp), each a ctest of its
@@ -2826,6 +3119,7 @@ void thread_tests_3() {
   guarded("test_thread_fades_out", test_thread_fades_out);
   guarded("test_thread_undercuts", test_thread_undercuts);
   guarded("test_rounded_whitworth_threads", test_rounded_whitworth_threads);
+  guarded("test_thread_undercuts_leave_no_fin", test_thread_undercuts_leave_no_fin);
 }
 
 } // namespace test

@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. Quick Select: entities chosen by their properties, a filter and the pointer (mitcad#5543). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <rect x="2.5" y="2.5" width="14" height="11" stroke="#1f5fc0" stroke-dasharray="2 1.5"/>
+  <path d="M4.5 5 H14.5 L10.8 9 V12 L8.2 13 V9 Z" fill="#dbe7f7"/>
+  <path d="M13 11 L13 22 L15.8 19.2 L17.8 23 L19.5 22.2 L17.5 18.4 L21 18.4 Z" fill="#ffffff"/>
+</svg>

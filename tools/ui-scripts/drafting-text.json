@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-text.mitcad-ui (mitcad#4744): Drawing1 (D1) with one A3 sheet and nothing on it."},
+  {"cmd": "add_drawing", "size": "A3"}
+]

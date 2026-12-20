@@ -52,12 +52,20 @@
 //! (the segments before and after it meet its ends), every curve of those
 //! loops meets one other curve at each end, and the loops do not cross:
 //! the segments are the file's own reference, which a box kept since an
-//! edit of the sketch need not match. Otherwise (edges that are pieces of
-//! curves, between their crossings with the curves before and after them;
-//! segments the sketch no longer has, drawn again since the regions were
-//! chosen) their boxes are read (`_profile_region_boxes`: per region its
-//! box's centre in the part's space and its diagonal, cm). A box the
-//! sketch's later edit left stale fits none of its regions.
+//! edit of the sketch need not match. Otherwise each region is read by a
+//! point inside it (`_profile_region_points`, sketch space, cm;
+//! mitcad#5499): an edge is the piece of its curve between where the curve
+//! before it and the one after it meet it (crossing it, or ending on it),
+//! where no other curve meets it between them and the pair tells the piece
+//! and its way alone (a line across a circle that names the circle before
+//! and after it does not: either side of it may be the region's); the
+//! point lies beside that piece's middle on its left, halfway to the
+//! nearest curve there. Where no edge of a region tells its piece, or one
+//! names a segment the sketch no longer has (drawn again since the regions
+//! were chosen), their boxes are read (`_profile_region_boxes`: per region
+//! its box's centre in the part's space and its diagonal, cm). A box the
+//! sketch's later edit left stale fits none of its regions, and the replay
+//! does not use it.
 //!
 //! **Contours.** A contour (`moSketchChain_c`) is a u16 count n and n
 //! segment ids, a chain of whole curves end to end, then `01 00`, a u16,
@@ -67,13 +75,19 @@
 //! sketch also keeps a list of its own closed chains, headed by two u32
 //! counts and no array: no choice.)
 //!
-//! **What is taken.** The design takes only the regions a later use of a
-//! shared sketch lists whose edges read (mitcad#5199); a first use's
-//! regions, contours and boxes are read and kept for the corpus' counts,
-//! not taken (mitcad#5200: taken, they lost 16 of 41 parts that replayed
-//! to their stored bodies: stale boxes, contours whose regions the stored
-//! bodies do not show emptied, and the stored bodies' own choices they
-//! turned off).
+//! **What is taken.** The design takes the regions a later use of a
+//! shared sketch lists whose edges read as faces of its loops as they are
+//! (mitcad#5199). Everything else it reads (a first use's regions and
+//! contours, a later use's contours, regions read by points or boxes) goes
+//! to the replay to be checked against the stored bodies' material first
+//! (`_profile_listed_check`, mitcad#5499; the replay's
+//! `features/listed_regions.rs`): taken unchecked, they lost 16 of 41
+//! parts that replayed to their stored bodies (mitcad#5200: stale boxes,
+//! contours whose regions the stored bodies do not show emptied, and the
+//! stored bodies' own choices they turned off). A chooser that lists
+//! contours besides regions goes to the replay with both
+//! (`regions_and_contours`, mitcad#5733); before, its contours were read
+//! and dropped.
 //!
 //! **The start.** An extrusion's start condition (`moFromEndSpec_c`) is
 //! its last object: 28 zero bytes when it starts on its sketch's plane,
@@ -347,6 +361,28 @@ fn may_start(d: &[u8], c: usize) -> bool {
 /// edges naming the sketch of feature id `sketch`: after a declaration of
 /// its class or behind a class tag. None where none is laid out so.
 pub fn chooser(d: &[u8], from: usize, to: usize, sketch: u32) -> Option<Chooser> {
+    chooser_from(d, from, to, sketch).map(|(_, found)| found)
+}
+
+/// Every chooser in `d[from..to]` that lists something for the sketch of
+/// feature id `sketch` (see [`chooser`], which takes the first), each with
+/// where it starts, a chooser read again from inside itself left out: for
+/// the import trace (mitcad#5733), which names what each lists.
+pub fn choosers(d: &[u8], from: usize, to: usize, sketch: u32) -> Vec<(usize, Chooser)> {
+    let mut found: Vec<(usize, Chooser)> = Vec::new();
+    let mut at = from;
+    while let Some(c) = (at < to).then(|| chooser_from(d, at, to, sketch)).flatten() {
+        at = c.0 + 1;
+        if !found.iter().any(|(_, f)| *f == c.1) {
+            found.push(c);
+        }
+    }
+    found
+}
+
+/// The first chooser in `d[from..to]` (see [`chooser`]) and where its
+/// count of regions lies.
+fn chooser_from(d: &[u8], from: usize, to: usize, sketch: u32) -> Option<(usize, Chooser)> {
     let to = to.min(d.len());
     let key = sketch.to_le_bytes();
     for c in from.saturating_add(2)..to {
@@ -362,7 +398,7 @@ pub fn chooser(d: &[u8], from: usize, to: usize, sketch: u32) -> Option<Chooser>
         if let Some(found) = chooser_at(d, c, &key)
             && !(found.regions.is_empty() && found.contours.is_empty())
         {
-            return Some(found);
+            return Some((c, found));
         }
     }
     None
@@ -912,28 +948,365 @@ pub fn contour_profiles(s: &Sketch, contours: &[Vec<u32>]) -> Result<Value, Stri
     Ok(Value::Array(profiles))
 }
 
+/// How near a point lies to a curve (metres) to meet it, in
+/// [`region_points`]: beyond the reader's sampling of arcs at one degree
+/// (a chord strays 4e-5 of the radius from its arc).
+const TOUCH: f64 = 2e-5;
+
+/// A drawn curve as a polyline (metres, from its start to its end; a
+/// circle closed back to its seam), with the length along it at each point
+/// and its box.
+struct Path {
+    points: Vec<Point>,
+    along: Vec<f64>,
+    closed: bool,
+    lo: Point,
+    hi: Point,
+}
+
+impl Path {
+    fn new(s: &Sketch, k: usize) -> Option<Path> {
+        let at = |i: usize| s.points.get(i).copied();
+        let arc = |m: Point, from: Point, sweep: f64| -> Vec<Point> {
+            let r = (from.x - m.x).hypot(from.y - m.y);
+            let a0 = (from.y - m.y).atan2(from.x - m.x);
+            let n = ((sweep / (PI / 180.0)).ceil() as usize).max(4);
+            (0..=n)
+                .map(|i| {
+                    let a = a0 + sweep * i as f64 / n as f64;
+                    Point {
+                        x: m.x + r * a.cos(),
+                        y: m.y + r * a.sin(),
+                    }
+                })
+                .collect()
+        };
+        let (points, closed) = match *s.curves.get(k)? {
+            Curve::Line { start, end } => (vec![at(start)?, at(end)?], false),
+            Curve::Arc { start, end, center } => {
+                let (a, b, m) = (at(start)?, at(end)?, at(center)?);
+                let sweep =
+                    ((b.y - m.y).atan2(b.x - m.x) - (a.y - m.y).atan2(a.x - m.x)).rem_euclid(TAU);
+                let mut p = arc(m, a, if sweep > 1e-12 { sweep } else { TAU });
+                *p.last_mut()? = b;
+                (p, false)
+            }
+            Curve::Circle { center, seam } => {
+                let mut p = arc(at(center)?, at(seam)?, TAU);
+                *p.last_mut()? = p[0];
+                (p, true)
+            }
+            Curve::Spline { end, index, .. } => {
+                let sp = s.splines.get(index)?;
+                let n = (16 * sp.poles.len()).clamp(16, 1024);
+                let mut p: Vec<Point> = (0..=n).map(|i| sp.point(i as f64 / n as f64)).collect();
+                *p.last_mut()? = at(end)?;
+                (p, false)
+            }
+        };
+        let mut along = vec![0.0];
+        for w in points.windows(2) {
+            along.push(along.last()? + (w[1].x - w[0].x).hypot(w[1].y - w[0].y));
+        }
+        let (mut lo, mut hi) = (points[0], points[0]);
+        for p in &points {
+            lo = Point {
+                x: lo.x.min(p.x),
+                y: lo.y.min(p.y),
+            };
+            hi = Point {
+                x: hi.x.max(p.x),
+                y: hi.y.max(p.y),
+            };
+        }
+        Some(Path {
+            points,
+            along,
+            closed,
+            lo,
+            hi,
+        })
+    }
+
+    fn length(&self) -> f64 {
+        self.along.last().copied().unwrap_or(0.0)
+    }
+
+    /// Whether the boxes of the two paths, grown by [`TOUCH`], meet.
+    fn near(&self, other: &Path) -> bool {
+        other.lo.x <= self.hi.x + TOUCH
+            && other.hi.x >= self.lo.x - TOUCH
+            && other.lo.y <= self.hi.y + TOUCH
+            && other.hi.y >= self.lo.y - TOUCH
+    }
+
+    /// The length along the path to the point of it nearest to `p`, and how
+    /// far `p` lies from it.
+    fn nearest(&self, p: Point) -> (f64, f64) {
+        let mut best = (0.0, f64::INFINITY);
+        for (i, w) in self.points.windows(2).enumerate() {
+            let (a, b) = (w[0], w[1]);
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let len2 = dx * dx + dy * dy;
+            let u = if len2 > 0.0 {
+                (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let d = (a.x + u * dx - p.x).hypot(a.y + u * dy - p.y);
+            if d < best.1 {
+                best = (self.along[i] + u * (self.along[i + 1] - self.along[i]), d);
+            }
+        }
+        best
+    }
+
+    /// The point and the unit direction of the path at length `t` along it.
+    fn at(&self, t: f64) -> Option<(Point, Point)> {
+        let i = self
+            .along
+            .windows(2)
+            .position(|w| t <= w[1])
+            .unwrap_or(self.points.len().checked_sub(2)?);
+        let (a, b) = (self.points[i], self.points[i + 1]);
+        let len = self.along[i + 1] - self.along[i];
+        if len <= 0.0 {
+            return None;
+        }
+        let u = ((t - self.along[i]) / len).clamp(0.0, 1.0);
+        Some((
+            Point {
+                x: a.x + u * (b.x - a.x),
+                y: a.y + u * (b.y - a.y),
+            },
+            Point {
+                x: (b.x - a.x) / len,
+                y: (b.y - a.y) / len,
+            },
+        ))
+    }
+
+    /// The lengths along this path where `other` meets it: where they
+    /// cross, where an end of `other` lies on it and where an end of this
+    /// path lies on `other`.
+    fn meets(&self, other: &Path) -> Vec<f64> {
+        let mut out = Vec::new();
+        let side =
+            |a: Point, b: Point, p: Point| (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+        for (i, w) in self.points.windows(2).enumerate() {
+            let (a, b) = (w[0], w[1]);
+            let (lo_x, hi_x) = (a.x.min(b.x), a.x.max(b.x));
+            let (lo_y, hi_y) = (a.y.min(b.y), a.y.max(b.y));
+            for v in other.points.windows(2) {
+                let (c, e) = (v[0], v[1]);
+                if c.x.max(e.x) < lo_x
+                    || c.x.min(e.x) > hi_x
+                    || c.y.max(e.y) < lo_y
+                    || c.y.min(e.y) > hi_y
+                {
+                    continue;
+                }
+                let (s1, s2) = (side(a, b, c), side(a, b, e));
+                let (s3, s4) = (side(c, e, a), side(c, e, b));
+                // (Through a point of either polyline too: a line through a
+                // circle's centre meets it where the circle is sampled. The
+                // two segments either side find it once each, one group.)
+                if s1 * s2 <= 0.0 && s3 * s4 <= 0.0 && s1 != s2 && s3 != s4 {
+                    let u = s3 / (s3 - s4);
+                    out.push(self.along[i] + u * (self.along[i + 1] - self.along[i]));
+                }
+            }
+        }
+        if !other.closed {
+            for p in [
+                other.points[0],
+                *other.points.last().unwrap_or(&other.points[0]),
+            ] {
+                let (t, d) = self.nearest(p);
+                if d < TOUCH {
+                    out.push(t);
+                }
+            }
+        }
+        if !self.closed {
+            let last = *self.points.last().unwrap_or(&self.points[0]);
+            for (p, t) in [(self.points[0], 0.0), (last, self.length())] {
+                if other.nearest(p).1 < TOUCH {
+                    out.push(t);
+                }
+            }
+        }
+        out
+    }
+
+    /// The length along the path at which a ray from `from` along `dir`
+    /// first crosses it beyond `skip` (how near to `from` a crossing does
+    /// not count), and how far along the ray.
+    fn ray_hit(&self, from: Point, dir: Point, skip: f64) -> Option<f64> {
+        let mut best: Option<f64> = None;
+        for w in self.points.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let e = Point {
+                x: b.x - a.x,
+                y: b.y - a.y,
+            };
+            let det = dir.x * (-e.y) - dir.y * (-e.x);
+            if det.abs() < 1e-18 {
+                continue;
+            }
+            let (rx, ry) = (a.x - from.x, a.y - from.y);
+            let s = (rx * (-e.y) - ry * (-e.x)) / det;
+            let u = (dir.x * ry - dir.y * rx) / det;
+            if s > skip && (0.0..=1.0).contains(&u) && best.is_none_or(|b| s < b) {
+                best = Some(s);
+            }
+        }
+        best
+    }
+}
+
+/// A point inside each region `chosen` names, from the first of its edges
+/// that tells one (see the module docs): the edge as the piece of its curve
+/// between where the curve before it and the one after it meet it, no
+/// other curve meeting it between them; the point beside that piece's
+/// middle on the region's side (its left), halfway to the nearest curve
+/// that side. None where an edge names a curve the sketch no longer has, or
+/// none of a region's edges tells its piece alone.
+pub fn region_points(s: &Sketch, chosen: &[Vec<Edge>]) -> Option<Vec<Point>> {
+    let curve_of = curves_by_segment(s);
+    let drawn: Vec<usize> = (0..s.curves.len())
+        .filter(|&k| s.construction.get(k) != Some(&true))
+        .collect();
+    let paths: HashMap<usize, Path> = drawn
+        .iter()
+        .filter_map(|&k| Some((k, Path::new(s, k)?)))
+        .collect();
+    chosen
+        .iter()
+        .map(|edges| {
+            let mut ks = Vec::with_capacity(edges.len());
+            for e in edges {
+                ks.push((
+                    *curve_of.get(&e.own)?,
+                    *curve_of.get(&e.prev)?,
+                    *curve_of.get(&e.next)?,
+                ));
+            }
+            ks.iter()
+                .find_map(|&(k, prev, next)| piece_point(&paths, k, prev, next))
+        })
+        .collect()
+}
+
+/// The point beside the piece of curve `k` between where `prev` and `next`
+/// meet it ([`region_points`]).
+fn piece_point(paths: &HashMap<usize, Path>, k: usize, prev: usize, next: usize) -> Option<Point> {
+    if prev == k || next == k {
+        return None;
+    }
+    let own = paths.get(&k)?;
+    let length = own.length();
+    // Where every other curve meets it, grouped where they meet at one
+    // point (a closed curve's end at its start).
+    let mut cuts: Vec<(f64, usize)> = paths
+        .iter()
+        .filter(|&(&c, p)| c != k && own.near(p))
+        .flat_map(|(&c, p)| own.meets(p).into_iter().map(move |t| (t, c)))
+        .map(|(t, c)| {
+            if own.closed && length - t < TOUCH {
+                (t - length, c)
+            } else {
+                (t, c)
+            }
+        })
+        .collect();
+    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut groups: Vec<(f64, Vec<usize>)> = Vec::new();
+    for (t, c) in cuts {
+        match groups.last_mut() {
+            Some((at, curves)) if t - *at < TOUCH => {
+                if !curves.contains(&c) {
+                    curves.push(c);
+                }
+            }
+            _ => groups.push((t, vec![c])),
+        }
+    }
+    // A closed curve's groups go round: the last one runs to the first.
+    if own.closed && !groups.is_empty() {
+        let first = groups[0].clone();
+        groups.push((first.0 + length, first.1));
+    }
+    // The pieces from a meeting of `prev` to one of `next` (forward) or
+    // the other way round, nothing meeting the curve between them.
+    let mut pieces = Vec::new();
+    for w in groups.windows(2) {
+        let ((a, from), (b, to)) = (&w[0], &w[1]);
+        if b - a < TOUCH {
+            continue;
+        }
+        if from.contains(&prev) && to.contains(&next) {
+            pieces.push((*a, *b, true));
+        }
+        if from.contains(&next) && to.contains(&prev) {
+            pieces.push((*a, *b, false));
+        }
+    }
+    let [(a, b, forward)] = pieces[..] else {
+        return None;
+    };
+    let middle = (a + b) / 2.0;
+    let (m, d) = own.at(if own.closed {
+        middle.rem_euclid(length)
+    } else {
+        middle
+    })?;
+    let d = if forward {
+        d
+    } else {
+        Point { x: -d.x, y: -d.y }
+    };
+    // Its left, the region's side; halfway to the nearest curve there.
+    let left = Point { x: -d.y, y: d.x };
+    let reach = paths
+        .values()
+        .filter_map(|p| p.ray_hit(m, left, 1e-9))
+        .min_by(f64::total_cmp)?;
+    Some(Point {
+        x: m.x + left.x * reach / 2.0,
+        y: m.y + left.y * reach / 2.0,
+    })
+}
+
 /// What an extrusion takes of its sketch, as its chooser lists it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Taken {
-    /// The item detail's key: `_f3d_profile_loops` or
-    /// `_profile_region_boxes`.
+    /// The item detail's key: `_f3d_profile_loops`,
+    /// `_profile_region_points` or `_profile_region_boxes`.
     pub key: &'static str,
-    /// What the chooser listed: `regions`, `boxes` or `contours`.
+    /// What the chooser listed: `regions` (read as faces of the sketch's
+    /// loops), `points` (regions read by a point inside each), `boxes`,
+    /// `contours`, or `regions_and_contours` (a chooser that lists both,
+    /// its regions read as faces and its contours' regions after them,
+    /// mitcad#5733).
     pub kind: &'static str,
     pub value: Value,
-    /// Boxes: why the regions' edges do not read.
+    /// Points and boxes: why the regions do not read as faces of the
+    /// sketch's loops.
     pub why: Option<String>,
 }
 
 /// What an extrusion takes of its sketch `s` as the chooser `chosen` lists
-/// it (the design takes only a later use's `regions`, see the module
+/// it (the design takes a later use's `regions` as they are, and has the
+/// replay check the others against the stored bodies, see the module
 /// docs). Regions read as faces of the sketch's loops where they do
 /// (`_f3d_profile_loops`; the segments they name are the file's own
 /// reference, which a box kept since an edit of the sketch need not
-/// match), else their boxes (`_profile_region_boxes`: per region its box's
-/// centre, the part's space in cm, and its diagonal in cm); contours as
-/// the regions they bound (`_f3d_profile_loops`). Why not, where neither
-/// reads.
+/// match), else by a point inside each (`_profile_region_points`, sketch
+/// space in cm: [`region_points`]), else their boxes
+/// (`_profile_region_boxes`: per region its box's centre, the part's space
+/// in cm, and its diagonal in cm); contours as the regions they bound
+/// (`_f3d_profile_loops`). Why not, where none reads.
 pub fn taken(s: &Sketch, chosen: &Chooser) -> Result<Taken, String> {
     if chosen.regions.is_empty() {
         return contour_profiles(s, &chosen.contours).map(|value| Taken {
@@ -945,6 +1318,26 @@ pub fn taken(s: &Sketch, chosen: &Chooser) -> Result<Taken, String> {
     }
     let edges: Vec<Vec<Edge>> = chosen.regions.iter().map(|r| r.edges.clone()).collect();
     let why = match profiles(s, &edges) {
+        // A chooser that lists contours besides its regions (mitcad#5733):
+        // the regions they bound too, as one list
+        // (`regions_and_contours`), which the replay checks against the stored bodies as
+        // it does a first use's regions; the regions alone where the
+        // contours do not read.
+        Ok(Value::Array(mut regions)) if !chosen.contours.is_empty() => {
+            let kind = match contour_profiles(s, &chosen.contours) {
+                Ok(Value::Array(more)) => {
+                    regions.extend(more);
+                    "regions_and_contours"
+                }
+                _ => "regions",
+            };
+            return Ok(Taken {
+                key: "_f3d_profile_loops",
+                kind,
+                value: Value::Array(regions),
+                why: None,
+            });
+        }
         Ok(value) => {
             return Ok(Taken {
                 key: "_f3d_profile_loops",
@@ -955,6 +1348,22 @@ pub fn taken(s: &Sketch, chosen: &Chooser) -> Result<Taken, String> {
         }
         Err(why) => why,
     };
+    // Each region by a point inside it, from an edge read as the piece of
+    // its curve between where the curves before and after it meet it
+    // (mitcad#5499): sketch space, cm.
+    if let Some(points) = region_points(s, &edges) {
+        return Ok(Taken {
+            key: "_profile_region_points",
+            kind: "points",
+            value: Value::Array(
+                points
+                    .iter()
+                    .map(|p| json!([p.x * 100.0, p.y * 100.0]))
+                    .collect(),
+            ),
+            why: Some(why),
+        });
+    }
     let boxes: Option<Vec<Value>> = chosen
         .regions
         .iter()
@@ -1214,6 +1623,34 @@ mod tests {
         assert_eq!(chooser(&own, 0, own.len(), 22), None);
     }
 
+    #[test]
+    fn every_chooser_of_a_span_is_found_for_the_trace() {
+        // A chooser of one region, then one of a contour behind a class
+        // tag (mitcad#5733: the trace names what each lists).
+        let square = [(4, 2, 1), (1, 3, 2), (2, 4, 3), (3, 1, 4)];
+        let mut d = chooser_bytes(&[(&square[..], None)], &[], false);
+        let second = chooser_bytes(&[], &[&[9]], false);
+        let at = second
+            .windows(CHOOSER_CLASS.len())
+            .position(|w| w == CHOOSER_CLASS)
+            .unwrap();
+        d.extend(0x88aau16.to_le_bytes());
+        d.extend_from_slice(&second[at + CHOOSER_CLASS.len()..]);
+        let all = choosers(&d, 0, d.len(), 22);
+        assert_eq!(all.len(), 2, "{all:?}");
+        assert!(all[0].0 < all[1].0);
+        assert_eq!(all[0].1.regions.len(), 1);
+        assert!(all[0].1.contours.is_empty());
+        assert!(all[1].1.regions.is_empty());
+        assert_eq!(all[1].1.contours, [vec![9]]);
+        // The first is the one an extrusion takes.
+        assert_eq!(chooser(&d, 0, d.len(), 22), Some(all[0].1.clone()));
+        // Regions name their sketch, contours do not: for another sketch
+        // only the contour's chooser is found.
+        let other = choosers(&d, 0, d.len(), 23);
+        assert!(other.iter().all(|(_, c)| c.regions.is_empty()), "{other:?}");
+    }
+
     /// A sketch of a 100 mm square (curves 0 to 3, segments 1 to 4,
     /// counter-clockwise), a 40 mm square hole in it (curves 4 to 7,
     /// segments 5 to 8, counter-clockwise) and a 10 mm circle inside the
@@ -1424,6 +1861,139 @@ mod tests {
         // does not have.
         assert!(not(&[&[1, 2, 3]]));
         assert!(not(&[&[1, 2, 3, 40]]));
+    }
+
+    #[test]
+    fn a_chooser_of_regions_and_contours_takes_both() {
+        // The frame between the squares listed as a region, the circle's
+        // disc as a contour (mitcad#5733): both, as one list the replay
+        // checks.
+        let s = nested();
+        let frame = [e(4, 2, 1), e(1, 3, 2), e(2, 4, 3), e(3, 1, 4)];
+        let chosen = Chooser {
+            regions: vec![region(&frame, None)],
+            contours: vec![vec![9]],
+        };
+        let Taken {
+            key,
+            kind,
+            value,
+            why,
+        } = taken(&s, &chosen).expect("both read");
+        assert_eq!(
+            (key, kind, why),
+            ("_f3d_profile_loops", "regions_and_contours", None)
+        );
+        let read: Vec<_> = value.as_array().unwrap().iter().map(loop_curves).collect();
+        assert_eq!(
+            read,
+            [
+                vec![(true, vec![0, 1, 2, 3]), (false, vec![4, 5, 6, 7])],
+                vec![(true, vec![8])],
+            ]
+        );
+        // A contour that does not read: the regions alone, as before.
+        let chosen = Chooser {
+            regions: vec![region(&frame, None)],
+            contours: vec![vec![1, 2, 3]],
+        };
+        let t = taken(&s, &chosen).expect("the regions read");
+        assert_eq!(t.kind, "regions");
+        assert_eq!(t.value.as_array().unwrap().len(), 1);
+    }
+
+    /// A 100 mm square (curves 0 to 3, segments 1 to 4, counter-clockwise)
+    /// split by a line across it at x = 50 mm from below to above it
+    /// (curve 4, segment 5), and a circle of 30 mm about (50, 250) mm
+    /// (curve 5, segment 6) with a line through its centre (curve 6,
+    /// segment 7).
+    fn split() -> Sketch {
+        let p = |x: f64, y: f64| Point {
+            x: x / 1000.0,
+            y: y / 1000.0,
+        };
+        let points = vec![
+            p(0.0, 0.0),
+            p(100.0, 0.0),
+            p(100.0, 100.0),
+            p(0.0, 100.0),
+            p(50.0, -20.0),
+            p(50.0, 120.0),
+            p(50.0, 250.0),
+            p(80.0, 250.0),
+            p(0.0, 250.0),
+            p(100.0, 250.0),
+        ];
+        let line = |start, end| Curve::Line { start, end };
+        let curves = vec![
+            line(0, 1),
+            line(1, 2),
+            line(2, 3),
+            line(3, 0),
+            line(4, 5),
+            Curve::Circle { center: 6, seam: 7 },
+            line(8, 9),
+        ];
+        Sketch {
+            points,
+            construction: vec![false; curves.len()],
+            segment_ids: (1..=7).map(|i| vec![i]).collect(),
+            curves,
+            ..Sketch::default()
+        }
+    }
+
+    fn near(p: Point, x: f64, y: f64) -> bool {
+        (p.x * 1000.0 - x).abs() < 1e-6 && (p.y * 1000.0 - y).abs() < 1e-6
+    }
+
+    #[test]
+    fn a_region_whose_edges_are_pieces_of_curves_is_read_by_a_point_inside_it() {
+        let s = split();
+        // The square's left half by the bottom's piece from the left side
+        // to the line across: beside its middle, halfway to the top.
+        let left = region_points(&s, &[vec![e(4, 5, 1)]]).expect("the piece reads");
+        assert!(near(left[0], 25.0, 50.0), "{left:?}");
+        // By the line's piece from the bottom up to the top: its left is
+        // the left half too, halfway to the left side.
+        let up = region_points(&s, &[vec![e(1, 3, 5)]]).expect("the piece reads");
+        assert!(near(up[0], 25.0, 50.0), "{up:?}");
+        // Down from the top to the bottom: the right half.
+        let down = region_points(&s, &[vec![e(3, 1, 5)]]).expect("the piece reads");
+        assert!(near(down[0], 75.0, 50.0), "{down:?}");
+        // The right side whole, between the bottom and the top: the right
+        // half, halfway to the line across.
+        let right = region_points(&s, &[vec![e(1, 3, 2)]]).expect("the side reads");
+        assert!(near(right[0], 75.0, 50.0), "{right:?}");
+        // As the chooser's regions: by their points (cm), the edges not
+        // being whole curves.
+        let chosen = Chooser {
+            regions: vec![region(&[e(4, 5, 1)], None), region(&[e(3, 1, 5)], None)],
+            contours: Vec::new(),
+        };
+        let t = taken(&s, &chosen).expect("the regions read");
+        assert_eq!((t.key, t.kind), ("_profile_region_points", "points"));
+        let points = t.value.as_array().unwrap();
+        assert_eq!(points.len(), 2);
+        let cm = |p: &Value, x: f64, y: f64| {
+            (p[0].as_f64().unwrap() - x).abs() < 1e-7 && (p[1].as_f64().unwrap() - y).abs() < 1e-7
+        };
+        assert!(cm(&points[0], 2.5, 5.0), "{points:?}");
+        assert!(cm(&points[1], 7.5, 5.0), "{points:?}");
+    }
+
+    #[test]
+    fn a_piece_its_neighbours_do_not_tell_alone_gives_no_point() {
+        let s = split();
+        // A half disc: the line through the circle's centre names the
+        // circle before and after it (either side may be the region's), and
+        // the circle's arc names the line both ways (where the line meets it
+        // at a point the circle is sampled at too).
+        assert_eq!(region_points(&s, &[vec![e(6, 6, 7), e(7, 7, 6)]]), None);
+        // A curve the sketch no longer has.
+        assert_eq!(region_points(&s, &[vec![e(4, 5, 99)]]), None);
+        // An edge of the square whose neighbours do not meet it.
+        assert_eq!(region_points(&s, &[vec![e(5, 7, 1)]]), None);
     }
 
     #[test]

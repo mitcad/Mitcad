@@ -182,6 +182,15 @@ struct PrintPlacement {
 // (CON, NUL, COM1, ...); never empty.
 QString safeFileName(const QString& name);
 
+// The file name (without extension) an export or a print suggests for one
+// item of a design (mitcad#5484: a drawing's Export… and Print, a Flat
+// Pattern's Export DXF…, a sketch's Print): the design's file name
+// ("ABC-0003" for ABC-0003.mitcad), made safe, and " - <item>"
+// after it when the design has more than one item of the kind
+// (`itemsOfKind`), so that two exports do not suggest one file. A design
+// without a file yet (`designFile` empty) suggests `item` as it is.
+QString designItemFileBase(const QString& designFile, const QString& item, int itemsOfKind);
+
 // File names for bodies: safe, with the extension, and unique ignoring
 // case ("Body1.stl", "Body1_2.stl").
 QStringList printFileNames(const QStringList& bodies, const QString& extension);

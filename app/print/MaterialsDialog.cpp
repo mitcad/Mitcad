@@ -17,6 +17,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QCompleter>
+#include <QCoreApplication>
 #include <QEvent>
 #include <QFile>
 #include <QFileInfo>
@@ -42,9 +43,11 @@
 #include <QRect>
 #include <QRectF>
 #include <QSaveFile>
+#include <QScreen>
 #include <QScrollBar>
 #include <QSet>
 #include <QSettings>
+#include <QShowEvent>
 #include <QSize>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -61,6 +64,7 @@
 #include "../framework/Appearances.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/FitToScreen.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Numbers.hpp"
 #include "../framework/PanelTree.hpp"
@@ -89,6 +93,60 @@ constexpr int kAppearanceButtonSpacing = 4; // between Add…, Remove and Make D
 QString text(const QJsonObject& object, const char* field) {
   return object.value(QLatin1String(field)).toString();
 }
+
+// The General page's scroll area: as tall as the page needs while the
+// screen has room for it, and from there on no taller than what is left of
+// the screen below the window's top, the page scrolling. The page grew
+// with a material's mechanical, thermal and printing values; without the
+// cap a printing material's page made the window taller than a 1000-pixel
+// screen and put the buttons under the list (Duplicate, Close) below it.
+class GeneralPageScroll : public FittingScrollArea {
+public:
+  using FittingScrollArea::FittingScrollArea;
+
+  QSize minimumSizeHint() const override {
+    QSize size = FittingScrollArea::minimumSizeHint();
+    const QWidget* inner = widget();
+    const QWidget* top = window();
+    const QScreen* screen = top != nullptr ? top->screen() : nullptr;
+    if (inner == nullptr || screen == nullptr) {
+      return size;
+    }
+    const int frame = 2 * frameWidth();
+    const QSize page = inner->minimumSizeHint();
+    // As wide as the page, beside a vertical scroll bar it may need.
+    size.setWidth(std::max(size.width(), page.width() + frame + verticalScrollBar()->sizeHint().width()));
+    int wanted = page.height() + frame;
+    if (top != this && top->isVisible() && isVisible()) {
+      // What the window holds besides this page (its other rows, its
+      // buttons) stays; the page gets the rest of the screen below the
+      // window's top, less the window's frame.
+      const QRect available = screen->availableGeometry();
+      const int besides = top->height() - height();
+      const int frameBottom = std::max(0, top->frameGeometry().bottom() - top->geometry().bottom());
+      const int room = available.bottom() + 1 - top->geometry().top() - frameBottom - besides;
+      wanted = std::min(wanted, std::max(room, size.height()));
+    }
+    size.setHeight(std::max(size.height(), wanted));
+    return size;
+  }
+
+protected:
+  // Shown, the window's place and the rest of its contents are known: the
+  // cap counts from them.
+  void showEvent(QShowEvent* event) override {
+    FittingScrollArea::showEvent(event);
+    TestSync::singleShot(0, this, [this] {
+      updateGeometry();
+      // A window made taller than the screen before it was shown comes
+      // back onto it.
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+      if (window()->isWindow() && window()->isVisible()) {
+        capWindowToScreen(window());
+      }
+    });
+  }
+};
 
 // The size a row's cell asks for, as its delegate paints it (no
 // indentation).
@@ -475,11 +533,21 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
   form->addRow(m_properties);
   m_addPopover = new AppearancePopover(m_log + QStringLiteral(" add appearance"), this);
   m_form = new SettingsForm;
-  m_form->setGeneralPage(general, tr("General"));
+  // The page scrolls where the screen is too low for it (GeneralPageScroll).
+  auto* generalScroll = new GeneralPageScroll;
+  generalScroll->setWidgetResizable(true);
+  generalScroll->setFrameShape(QFrame::NoFrame);
+  generalScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  generalScroll->setWidget(general);
+  m_form->setGeneralPage(generalScroll, tr("General"));
+  // The places logged follow a scroll.
+  connect(generalScroll->verticalScrollBar(), &QScrollBar::valueChanged, this, &MaterialsPanel::scheduleLogPlaces);
   m_form->setGeneralNames({tr("Class"), tr("Sheet Process"), tr("Density"), tr("Appearances"), tr("Young's modulus"),
                            tr("Poisson's ratio"), tr("Yield strength"), tr("Tensile strength"),
+                           tr("Elongation at break"),
                            tr("Stress–strain curve"), tr("Maximum service temperature"),
                            tr("Coefficient of thermal expansion"), tr("Thermal conductivity"),
+                           tr("Specific heat capacity"),
                            tr("Extruder temperature"),
                            tr("Bed temperature")});
   // Search shows General's fields it finds and only those (mitcad#1228),

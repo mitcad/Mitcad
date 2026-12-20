@@ -12,7 +12,7 @@
 // choice.
 //
 // A part placed by a pick (Gear, Pulley, Bearing, Coil, Box, Cylinder, Cone,
-// Sphere, Torus; mitcad#1752) is in the table too, by its Place On: its
+// Sphere, Torus, Tube; mitcad#1752) is in the table too, by its Place On: its
 // placement refers to its own component's geometry, so a face or vertex of
 // another component's body activates that component, as a Hole's does. A
 // shaft of another component (a body's cylindrical face or circular edge)

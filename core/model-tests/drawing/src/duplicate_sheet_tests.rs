@@ -59,10 +59,42 @@ fn undo_label(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "document"}))["undo"].clone()
 }
 
-/// The first drawing's sheets as the design file keeps them.
+/// The first drawing's sheets as the design file keeps them, what is drawn
+/// on each listed as its `sketch` ([`paper_items`]).
 fn sheets(doc: &Document<MockKernel>) -> Vec<Value> {
     let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    file["drawings"][0]["sheets"].as_array().unwrap().clone()
+    let drawing = &file["drawings"][0];
+    drawing["sheets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|sheet| paper_items(drawing, sheet))
+        .collect()
+}
+
+/// A sheet with the entities of its paper space (mitcad#4734: where the
+/// design file keeps what is drawn on a sheet) as its `sketch`, each with
+/// its handle as its `id`.
+fn paper_items(drawing: &Value, sheet: &Value) -> Value {
+    let mut sheet = sheet.clone();
+    let Some(key) = sheet["paper"].as_str() else {
+        return sheet;
+    };
+    let items: Vec<Value> = list(&drawing["drafting"]["papers"], key)
+        .into_iter()
+        .flat_map(|chunk| list(chunk, "entities"))
+        .map(|entity| {
+            let mut item = entity.clone();
+            let handle = item.as_object_mut().unwrap().remove("handle").unwrap();
+            let id = u64::from_str_radix(handle.as_str().unwrap(), 16).unwrap();
+            item["id"] = json!(id);
+            item
+        })
+        .collect();
+    if !items.is_empty() {
+        sheet["sketch"] = Value::Array(items);
+    }
+    sheet
 }
 
 fn names(doc: &Document<MockKernel>) -> Vec<String> {

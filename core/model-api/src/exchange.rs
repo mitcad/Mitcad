@@ -168,6 +168,10 @@ pub(super) struct ExportCommand {
     /// as File › Export's Visible bodies writes them.
     #[serde(default)]
     visible: bool,
+    /// The visible bodies as this Display State shows them (mitcad#5538),
+    /// without applying it; implies `visible`.
+    #[serde(default)]
+    display_state: Option<String>,
 }
 
 /// `export`'s `animation` (mitcad#1597; reference/import-export.md, *Animated USDZ*).
@@ -1024,6 +1028,7 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
             print_colors: command.print_colors,
             print_materials,
             visible: command.visible,
+            display_state: command.display_state,
         };
         let mut exported =
             self.export_bodies(&command.path, &bodies, &options, &colors, &placement)?;

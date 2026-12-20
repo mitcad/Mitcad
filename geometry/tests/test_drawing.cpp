@@ -11,7 +11,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +26,7 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepBuilderAPI_NurbsConvert.hxx>
@@ -33,6 +36,7 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
@@ -3803,6 +3807,608 @@ void test_free_form_circle_seen_edge_on() {
   }
 }
 
+// Whether the point of the plate's top at (x, y, 10) is hidden from the
+// eye, toward `eye` (a unit vector), by the hub: a cylinder of radius
+// `hub` about (30, 40) from z 10 to `top`. The ray from the point toward
+// the eye enters the hub's round side below its top.
+bool behind_hub(double x, double y, const gp_Dir& eye, double hub, double top) {
+  const double px = x - 30.0;
+  const double py = y - 40.0;
+  const double a = eye.X() * eye.X() + eye.Y() * eye.Y();
+  const double b = 2.0 * (px * eye.X() + py * eye.Y());
+  const double c = px * px + py * py - hub * hub;
+  const double discriminant = b * b - 4.0 * a * c;
+  if (a <= 0.0 || discriminant <= 0.0) {
+    return false;
+  }
+  const double enter = (-b - std::sqrt(discriminant)) / (2.0 * a);
+  return enter > 0.0 && 10.0 + enter * eye.Z() <= top;
+}
+
+// A ring behind a hub on the quick path (mitcad#4961, Wanted 5: an inner
+// ring of the reported plate drawn in part in its isometric view, behind
+// the raised hub): the plate's groove between the radii 14 and 18 round
+// (30, 40), a hub of radius 10 and 20 high on the plate inside it, seen
+// from an angle at 1:5 without hidden lines, as circles (the polygonal
+// algorithm) and as B-splines (the quick path). Each point of the groove's
+// two rims on the plate's top that the hub does not hide (worked out by a
+// ray to the eye, 2 degrees from where the hub begins to hide the rim) has
+// a seen line within two deviations of it: no piece lost. Each end of a
+// seen curve lies on another seen curve's end, or on another seen line,
+// where the curve goes behind it: no piece ends in the open.
+void test_a_ring_behind_a_hub_on_the_quick_path() {
+  constexpr double kHub = 10.0;
+  constexpr double kTop = 30.0;
+  TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 120.0, 80.0, 10.0).Shape();
+  const TopoDS_Shape ring =
+      BRepAlgoAPI_Cut(cylinder(30.0, 40.0, 8.0, 11.0, 18.0), cylinder(30.0, 40.0, 7.0, 12.0, 14.0)).Shape();
+  plate = BRepAlgoAPI_Cut(plate, ring).Shape();
+  plate = BRepAlgoAPI_Fuse(plate, cylinder(30.0, 40.0, 10.0, kTop, kHub)).Shape();
+  const ShapePtr exact_plate = std::make_shared<Shape>(plate);
+  const ShapePtr free_plate = std::make_shared<Shape>(BRepBuilderAPI_NurbsConvert(plate, true).Shape());
+
+  const gp_Dir eye(1, -1, 1);
+  DrawingViewSpec iso = view(eye, gp_Dir(1, 1, 0), false);
+  iso.quick_deviation = 0.1; // 0.02 mm on the sheet at 1:5
+  DrawingViewSpec polygonal = iso;
+  polygonal.exact = false;
+  DrawingViewSpec quick = iso;
+  quick.quick = true;
+  // How near a seen line lies to a rim's point (the curves within a deviation
+  // of their edges), and to a curve's end where it goes behind a line (that
+  // line's fitting too).
+  const double reach = 2.0 * iso.quick_deviation;
+  const double behind = 3.0 * iso.quick_deviation;
+  struct Case {
+    const char* name;
+    DrawnView drawn;
+  };
+  const Case cases[] = {{"a ring behind a hub as circles", project_view({exact_plate}, polygonal)},
+                        {"a ring behind a hub as B-splines", project_view({free_plate}, quick)}};
+  for (const Case& one : cases) {
+    const DrawnView& drawn = one.drawn;
+    CHECK(drawn.polygonal);
+    const auto seen_near = [&](const Point2& p, std::size_t except, double within) {
+      for (std::size_t i = 0; i < drawn.curves.size(); ++i) {
+        if (i != except && drawn.curves[i].visible && distance_to(drawn.curves[i], p) <= within) {
+          return true;
+        }
+      }
+      return false;
+    };
+    // The rims' points the hub does not hide are drawn.
+    for (const double r : {14.0, 18.0}) {
+      int seen = 0;
+      int hidden = 0;
+      int lost = 0;
+      constexpr int kSteps = 720;
+      for (int k = 0; k < kSteps; ++k) {
+        const double angle = 2.0 * test::kPi * k / kSteps;
+        const auto hides = [&](double at) {
+          return behind_hub(30.0 + r * std::cos(at), 40.0 + r * std::sin(at), eye, kHub, kTop);
+        };
+        const double margin = 2.0 * test::kPi / 180.0;
+        const bool here = hides(angle);
+        if (here != hides(angle - margin) || here != hides(angle + margin)) {
+          continue;
+        }
+        if (here) {
+          ++hidden;
+          continue;
+        }
+        ++seen;
+        const Point2 p = projected(gp_Pnt(30.0 + r * std::cos(angle), 40.0 + r * std::sin(angle), 10.0), iso);
+        if (!seen_near(p, drawn.curves.size(), reach)) {
+          ++lost;
+          if (lost <= 3) {
+            std::fprintf(stderr, "%s: the rim of radius %.0f is not drawn at %.1f degrees, where it is seen\n",
+                         one.name, r, angle * 180.0 / test::kPi);
+          }
+        }
+      }
+      CHECK(seen > 0 && hidden > 0);
+      CHECK(lost == 0);
+    }
+    // A seen curve's end meets another seen curve's end, or lies on a
+    // seen line it goes behind.
+    const std::vector<CurveEnd> ends = curve_ends(drawn);
+    int open = 0;
+    for (const CurveEnd& e : ends) {
+      if (!drawn.curves[e.curve].visible) {
+        continue;
+      }
+      bool met = false;
+      for (const CurveEnd& other : ends) {
+        met = met || (other.curve != e.curve && drawn.curves[other.curve].visible &&
+                      std::hypot(other.at[0] - e.at[0], other.at[1] - e.at[1]) <= 1e-6);
+      }
+      if (!met && !seen_near(e.at, e.curve, behind)) {
+        ++open;
+        std::fprintf(stderr, "%s: a seen curve ends at (%.4f, %.4f) where no seen line is\n", one.name, e.at[0],
+                     e.at[1]);
+      }
+    }
+    CHECK(open == 0);
+  }
+}
+
+// --- A round body behind a hexagon flange, seen end on (mitcad#5700)
+
+// The flange: a regular hexagon about the view's centre, its corners
+// kFlangeCorner from it on the x axis and at 60 degree steps, flats at the
+// top and bottom.
+constexpr double kFlangeCorner = 10.0;
+
+double flange_flat() { return kFlangeCorner * std::sqrt(3.0) / 2.0; }
+
+// How far the point lies inside the flange's hexagon in the view
+// (negative outside).
+double inside_flange(const Point2& p) {
+  double least = 1e300;
+  for (int k = 0; k < 6; ++k) {
+    const double a = (30.0 + 60.0 * k) * test::kPi / 180.0;
+    least = std::min(least, flange_flat() - (p[0] * std::cos(a) + p[1] * std::sin(a)));
+  }
+  return least;
+}
+
+TopoDS_Shape flange_prism(double z0, double z1) {
+  BRepBuilderAPI_MakePolygon polygon;
+  for (int k = 0; k < 6; ++k) {
+    const double a = 60.0 * k * test::kPi / 180.0;
+    polygon.Add(gp_Pnt(kFlangeCorner * std::cos(a), kFlangeCorner * std::sin(a), z0));
+  }
+  polygon.Close();
+  const TopoDS_Face face = BRepBuilderAPI_MakeFace(polygon.Wire(), true).Face();
+  return BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, z1 - z0)).Shape();
+}
+
+enum class RoundBody { Cylinder, Sphere };
+
+// How far the round body's centre lies below the flange's in the view.
+constexpr double kBodyDrop = 3.0;
+
+// The radius of the body's outline whose top lies `gap` above the
+// flange's top flat (below it when negative).
+double body_radius(double gap) { return flange_flat() + gap + kBodyDrop; }
+
+// The flange in front of the round body (toward +z) and the body, as in
+// the reported end view: the body's outline round (0, -kBodyDrop), its
+// top `gap` from the flange's top flat, the flange's corners on the x
+// axis (and its lower ones) inside it, its upper corners outside it. The
+// outline crosses each upper slanted side of the hexagon, and between
+// those crossings runs inside the hexagon, up to the top flat almost
+// tangentially. The body: a cylinder along the view, ending where the
+// flange begins, or a ball whose outline lies behind the flange.
+std::vector<TopoDS_Shape> flange_and_body(RoundBody body, double gap) {
+  const double radius = body_radius(gap);
+  if (body == RoundBody::Cylinder) {
+    return {flange_prism(-2.0, 6.0),
+            BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0.0, -kBodyDrop, -30.0), gp_Dir(0.0, 0.0, 1.0)), radius, 30.0)
+                .Shape()};
+  }
+  return {flange_prism(-6.0, 6.0), BRepPrimAPI_MakeSphere(gp_Pnt(0.0, -kBodyDrop, -14.0), radius).Shape()};
+}
+
+// The view directions the end view is checked in: the shapes turned so
+// that the view along their z axis is seen along another direction, its x
+// axis the turned x axis (the lines in the view are the same).
+std::vector<std::pair<const char*, gp_Trsf>> end_view_turns() {
+  std::vector<std::pair<const char*, gp_Trsf>> turns;
+  turns.emplace_back("along z", gp_Trsf());
+  gp_Trsf front;
+  front.SetRotation(gp_Ax1(gp::Origin(), gp_Dir(1.0, 0.0, 0.0)), test::kPi / 2.0);
+  turns.emplace_back("along -y", front);
+  gp_Trsf oblique;
+  oblique.SetRotation(gp_Ax1(gp::Origin(), gp_Dir(1.0, 2.0, 3.0)), 0.65);
+  turns.emplace_back("oblique", oblique);
+  return turns;
+}
+
+struct FlangeViewCheck {
+  // Points of seen curves inside the hexagon, and their length.
+  int seen = 0;
+  double seen_length = 0.0;
+  // Points of the body's outline inside the hexagon without a hidden
+  // line near them (with hidden lines).
+  int hidden_lost = 0;
+  std::string first; // the first seen curve inside, described
+};
+
+const char* curve_type_name(DrawnCurve::Type type) {
+  switch (type) {
+  case DrawnCurve::Type::Line:
+    return "line";
+  case DrawnCurve::Type::Arc:
+    return "arc";
+  case DrawnCurve::Type::Polyline:
+    return "polyline";
+  case DrawnCurve::Type::Spline:
+    return "spline";
+  }
+  return "?";
+}
+
+// Nothing seen inside the flange's hexagon farther than `margin` in from
+// its sides, and (with hidden lines) the body's outline there drawn
+// hidden within `reach`.
+FlangeViewCheck check_flange_view(const DrawnView& drawn, double gap, bool hidden, double margin, double reach) {
+  FlangeViewCheck out;
+  for (const DrawnCurve& c : drawn.curves) {
+    if (!c.visible) {
+      continue;
+    }
+    const std::vector<Point2> points = samples(c);
+    bool inside_before = false;
+    for (std::size_t k = 0; k < points.size(); ++k) {
+      const bool inside = inside_flange(points[k]) > margin;
+      if (inside) {
+        ++out.seen;
+        if (out.first.empty()) {
+          char text[200];
+          std::snprintf(text, sizeof text, "%s %s of shape %d from (%.4f, %.4f) to (%.4f, %.4f), inside at (%.4f, %.4f)",
+                        kind_name(c.kind), curve_type_name(c.type), c.source, points.front()[0], points.front()[1],
+                        points.back()[0], points.back()[1], points[k][0], points[k][1]);
+          out.first = text;
+        }
+        if (inside_before) {
+          out.seen_length += std::hypot(points[k][0] - points[k - 1][0], points[k][1] - points[k - 1][1]);
+        }
+      }
+      inside_before = inside;
+    }
+  }
+  if (hidden) {
+    const double radius = body_radius(gap);
+    constexpr int kSteps = 720;
+    for (int k = 0; k < kSteps; ++k) {
+      const double angle = 2.0 * test::kPi * k / kSteps;
+      const Point2 p{radius * std::cos(angle), -kBodyDrop + radius * std::sin(angle)};
+      if (inside_flange(p) <= margin) {
+        continue;
+      }
+      bool drawn_hidden = false;
+      for (const DrawnCurve& c : drawn.curves) {
+        drawn_hidden = drawn_hidden || (!c.visible && distance_to(c, p) <= reach);
+      }
+      out.hidden_lost += drawn_hidden ? 0 : 1;
+    }
+  }
+  return out;
+}
+
+// The points of OCCT's exact hidden-line removal's seen lines inside the
+// hexagon, by itself (none of project_view's steps): whether the hiding
+// itself leaves them seen.
+int seen_inside_by_occt(const std::vector<TopoDS_Shape>& shapes, const gp_Dir& eye, const gp_Dir& x, double margin) {
+  occ::handle<HLRBRep_Algo> algo = new HLRBRep_Algo();
+  for (const TopoDS_Shape& shape : shapes) {
+    algo->Add(shape);
+  }
+  algo->Projector(HLRAlgo_Projector(gp_Ax2(gp::Origin(), eye, x)));
+  algo->Update();
+  algo->Hide();
+  HLRBRep_HLRToShape out(algo);
+  int seen = 0;
+  for (const TopoDS_Shape& lines : {out.VCompound(), out.OutLineVCompound(), out.Rg1LineVCompound()}) {
+    if (lines.IsNull()) {
+      continue;
+    }
+    for (TopExp_Explorer it(lines, TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      if (BRep_Tool::Degenerated(edge)) {
+        continue;
+      }
+      const BRepAdaptor_Curve curve(edge);
+      for (int k = 0; k <= 32; ++k) {
+        const gp_Pnt p =
+            curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * k / 32);
+        seen += inside_flange({p.X(), p.Y()}) > margin ? 1 : 0;
+      }
+    }
+  }
+  return seen;
+}
+
+enum class FlangePath { Exact, Polygonal, Quick };
+
+const char* flange_path_name(FlangePath path) {
+  switch (path) {
+  case FlangePath::Exact:
+    return "exact";
+  case FlangePath::Polygonal:
+    return "polygonal";
+  case FlangePath::Quick:
+    return "quick";
+  }
+  return "?";
+}
+
+struct FlangeCase {
+  RoundBody body = RoundBody::Cylinder;
+  bool fused = false; // one solid, or the flange and the body apart
+  double gap = 0.0;
+  std::size_t turn = 0; // of end_view_turns
+  FlangePath path = FlangePath::Exact;
+  bool hidden = true;
+};
+
+std::string flange_case_name(const FlangeCase& c) {
+  char text[200];
+  std::snprintf(text, sizeof text, "%s %s, gap %g, %s, %s path, hidden lines %s",
+                c.body == RoundBody::Cylinder ? "cylinder" : "ball", c.fused ? "fused to the flange" : "apart",
+                c.gap, end_view_turns()[c.turn].first, flange_path_name(c.path), c.hidden ? "on" : "off");
+  return text;
+}
+
+// The shapes of the case, turned, and its view's spec.
+std::pair<std::vector<ShapePtr>, DrawingViewSpec> flange_case(const FlangeCase& c) {
+  std::vector<TopoDS_Shape> shapes = flange_and_body(c.body, c.gap);
+  if (c.path == FlangePath::Quick) {
+    // A free-form body takes the view to the quick path (mitcad#962), the
+    // flange with it, their outlines overlapping.
+    shapes[1] = BRepBuilderAPI_NurbsConvert(shapes[1], true).Shape();
+  }
+  if (c.fused) {
+    shapes = {BRepAlgoAPI_Fuse(shapes[0], shapes[1]).Shape()};
+  }
+  // The turn copied: end_view_turns() returns a new list each time, gone
+  // at the end of the statement. Turned by a location, the geometry as it
+  // is.
+  const gp_Trsf turn = end_view_turns()[c.turn].second;
+  std::vector<ShapePtr> turned;
+  for (const TopoDS_Shape& shape : shapes) {
+    turned.push_back(std::make_shared<Shape>(turn.Form() == gp_Identity ? shape
+                                                                          : shape.Moved(TopLoc_Location(turn))));
+  }
+  DrawingViewSpec spec =
+      view(gp_Dir(0.0, 0.0, 1.0).Transformed(turn), gp_Dir(1.0, 0.0, 0.0).Transformed(turn), c.hidden);
+  if (c.path == FlangePath::Polygonal) {
+    spec.exact = false;
+  } else if (c.path == FlangePath::Quick) {
+    spec.quick = true;
+    spec.quick_deviation = 0.02;
+  }
+  return {turned, spec};
+}
+
+// How far in from the hexagon's sides a seen line counts as inside. The
+// exact path's lines end on the sides. The polygonal path's (a
+// triangulation within 0.025 of these shapes) may run a tenth in: its
+// hidden chords of the outline within twice the triangulation's deviation
+// of the top flat, free space beyond them, are drawn seen as pieces of the
+// outer contour (see_outer_contour, mitcad#2612), fitted within one and a
+// half deviations.
+double flange_margin(FlangePath path) { return path == FlangePath::Exact ? 0.01 : 0.1; }
+// How near a hidden line must run to the body's outline.
+constexpr double kFlangeNear = 0.1;
+
+// After an error in a case: which of its parts fails by itself, each
+// shape alone and without hidden lines, and OCCT's exact hiding with its
+// line shapes by itself, a word each ("ok" or the error).
+std::string flange_case_error_detail(const FlangeCase& c) {
+  std::string out;
+  const auto attempt = [&out](const char* what, const std::function<void()>& run) {
+    out += "; ";
+    out += what;
+    try {
+      run();
+      out += ": ok";
+    } catch (const std::exception& e) {
+      out += ": ";
+      out += e.what();
+    }
+  };
+  try {
+    // Named variables, not a structured binding: the lambdas below capture
+    // them (C++17).
+    const std::pair<std::vector<ShapePtr>, DrawingViewSpec> parts = flange_case(c);
+    const std::vector<ShapePtr>& shapes = parts.first;
+    const DrawingViewSpec& spec = parts.second;
+    for (std::size_t k = 0; k < shapes.size(); ++k) {
+      const ShapePtr shape = shapes[k];
+      const DrawingViewSpec alone = spec;
+      attempt(k == 0 ? "first shape alone" : "second shape alone",
+              [shape, alone]() { (void)project_view({shape}, alone); });
+    }
+    DrawingViewSpec seen_only = spec;
+    seen_only.hidden = false;
+    attempt("without hidden lines", [&shapes, seen_only]() { (void)project_view(shapes, seen_only); });
+    attempt("the exact hiding by itself", [&shapes, &spec]() {
+      occ::handle<HLRBRep_Algo> algo = new HLRBRep_Algo();
+      for (const ShapePtr& s : shapes) {
+        algo->Add(s->occt());
+      }
+      algo->Projector(HLRAlgo_Projector(gp_Ax2(gp::Origin(), spec.toward_eye, spec.x_axis)));
+      algo->Update();
+      algo->Hide();
+      HLRBRep_HLRToShape lines(algo);
+      (void)lines.VCompound();
+      (void)lines.OutLineVCompound();
+      (void)lines.Rg1LineVCompound();
+      (void)lines.HCompound();
+      (void)lines.OutLineHCompound();
+    });
+  } catch (const std::exception& e) {
+    out += "; the case's shapes: ";
+    out += e.what();
+  }
+  return out;
+}
+
+// The reported end view (mitcad#5700): the round body's outline arc was
+// drawn seen inside the hexagon flange in front of it, from where it
+// crosses each upper slanted side up to the top flat it meets almost
+// tangentially. In the end view of a cylinder apart from the flange and of
+// a ball fused to it, their outline's top just below and just above the
+// top flat (3e-8 above it: less than the exact hidden-line removal's
+// tolerance of its 2D intersections, 1e-7, where it met the flat at one
+// touching point and kept the whole part under the hexagon seen for its
+// middle point, the outline's top, alone: port patch 5700), seen end on
+// and obliquely, on the exact and the polygonal path, no seen line lies
+// inside the hexagon, and with hidden lines the outline's piece inside it
+// is drawn hidden. The other bodies, gaps and directions are the
+// --hexagon-flange probe's.
+void test_a_round_body_behind_a_hexagon_flange() {
+  const std::pair<RoundBody, bool> bodies[] = {{RoundBody::Cylinder, false}, {RoundBody::Sphere, true}};
+  const std::size_t turns[] = {0, 2}; // along z, oblique (end_view_turns)
+  for (const auto& [body, fused] : bodies) {
+    for (const double gap : {-0.003, 3e-8}) {
+      for (const std::size_t turn : turns) {
+        for (const FlangePath path : {FlangePath::Exact, FlangePath::Polygonal}) {
+          FlangeCase c;
+          c.body = body;
+          c.fused = fused;
+          c.gap = gap;
+          c.turn = turn;
+          c.path = path;
+          // Each case on its own: an error names the case and its step at
+          // once (written out before anything else runs, so that a run cut
+          // at its time limit still shows it), then which of its parts
+          // fails by itself, and the other cases still run.
+          const auto start = std::chrono::steady_clock::now();
+          const char* step = "building the shapes";
+          try {
+            const auto [shapes, spec] = flange_case(c);
+            step = "drawing the view";
+            const DrawnView drawn = project_view(shapes, spec);
+            step = "checking the view";
+            CHECK(drawn.polygonal == (path != FlangePath::Exact));
+            const FlangeViewCheck check = check_flange_view(drawn, gap, true, flange_margin(path), kFlangeNear);
+            if (check.seen != 0 || check.hidden_lost != 0) {
+              std::fprintf(stderr,
+                           "%s: %d points of seen lines inside the flange (%.3f mm), %d points of the body's "
+                           "outline there not drawn hidden; first: %s\n",
+                           flange_case_name(c).c_str(), check.seen, check.seen_length, check.hidden_lost,
+                           check.first.c_str());
+              ++test::failures;
+            }
+          } catch (const std::exception& e) {
+            std::fprintf(stderr, "%s: error while %s: %s\n", flange_case_name(c).c_str(), step, e.what());
+            std::fflush(stderr);
+            ++test::failures;
+            std::fprintf(stderr, "  by itself%s\n", flange_case_error_detail(c).c_str());
+          }
+          const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+          if (seconds >= 2.0) {
+            std::printf("hexagon flange, %s: %.1f s\n", flange_case_name(c).c_str(), seconds);
+          }
+          std::fflush(stdout);
+          std::fflush(stderr);
+        }
+      }
+    }
+  }
+}
+
+// How long the lines of the view that are seen (or hidden) cover along the
+// line x = `x` (within `tolerance`) between y0 and y1.
+double drawn_along(const DrawnView& drawn, bool visible, double x, double y0, double y1, double tolerance) {
+  double covered = 0.0;
+  for (const DrawnCurve& c : drawn.curves) {
+    if (c.visible != visible || c.type != DrawnCurve::Type::Line) {
+      continue;
+    }
+    const Point2 a = c.points[0];
+    const Point2 b = c.points[1];
+    if (std::abs(a[0] - x) > tolerance || std::abs(b[0] - x) > tolerance) {
+      continue;
+    }
+    covered += std::max(0.0, std::min(std::max(a[1], b[1]), y1) - std::max(std::min(a[1], b[1]), y0));
+  }
+  return covered;
+}
+
+// An outline going into another, overlapping shape on the exact path
+// (mitcad#5771): a cylinder of radius 3 slanting down into a block through
+// its top face, seen from above. Its outlines (x 17 and 23) run from y 5 to
+// 36.8 and go into the block where its axis meets the top face, at y 27.5,
+// 71 % along them; no line of the block crosses them in the view. OCCT's
+// hidden-line removal takes each outline as seen or hidden as a whole by a
+// point 40 or 60 % along it (both above the block) and drew both seen to
+// their ends; they are seen up to y 27.5 and hidden from there on.
+void test_an_outline_going_into_an_overlapping_shape() {
+  const ShapePtr block = std::make_shared<Shape>(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 40.0, 40.0, 20.0).Shape());
+  const ShapePtr post = std::make_shared<Shape>(
+      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(20.0, 5.0, 50.0), gp_Dir(0.0, 0.6, -0.8)), 3.0, 53.0).Shape());
+  const DrawnView drawn = project_view({block, post}, view(gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), true));
+  CHECK(!drawn.polygonal);
+  constexpr double kOn = 1e-3;
+  for (const double x : {17.0, 23.0}) {
+    const double seen_above = drawn_along(drawn, true, x, 5.5, 27.4, kOn);
+    const double seen_inside = drawn_along(drawn, true, x, 27.6, 40.0, kOn);
+    const double hidden_inside = drawn_along(drawn, false, x, 27.6, 36.5, kOn);
+    if (!(seen_above >= 21.9 - 1e-6 && seen_inside < 1e-6 && hidden_inside >= 8.9 - 1e-6)) {
+      std::fprintf(stderr,
+                   "the outline at x %.0f: %.4f of 21.9 mm seen above the block, %.4f mm seen inside it, %.4f of "
+                   "8.9 mm hidden there\n",
+                   x, seen_above, seen_inside, hidden_inside);
+      ++test::failures;
+    }
+  }
+  // The block's top face's sides stay seen whole.
+  CHECK(drawn_along(drawn, true, 0.0, 0.0, 40.0, kOn) >= 40.0 - 1e-6);
+  CHECK(drawn_along(drawn, true, 40.0, 0.0, 40.0, kOn) >= 40.0 - 1e-6);
+}
+
+// --hexagon-flange: every case of the reported end view (mitcad#5700) on
+// every path, hidden lines on and off, a line each: what the view draws
+// inside the flange, and what OCCT's exact hiding by itself (exact path)
+// or the polygonal algorithm without the outline rules (polygonal and
+// quick paths) leaves seen there.
+int print_hexagon_flange_cases() {
+  int failing = 0;
+  for (const RoundBody body : {RoundBody::Cylinder, RoundBody::Sphere}) {
+    for (const bool fused : {false, true}) {
+      for (const double gap : {-0.3, -0.003, -1e-8, 0.0, 1e-8, 3e-8, 6e-8, 3e-7, 3e-4}) {
+        for (std::size_t turn = 0; turn < end_view_turns().size(); ++turn) {
+          for (const FlangePath path : {FlangePath::Exact, FlangePath::Polygonal, FlangePath::Quick}) {
+            for (const bool hidden : {false, true}) {
+              FlangeCase c;
+              c.body = body;
+              c.fused = fused;
+              c.gap = gap;
+              c.turn = turn;
+              c.path = path;
+              c.hidden = hidden;
+              try {
+                const auto [shapes, spec] = flange_case(c);
+                const DrawnView drawn = project_view(shapes, spec);
+                const FlangeViewCheck check = check_flange_view(drawn, gap, hidden, flange_margin(path), kFlangeNear);
+                int by_itself = 0;
+                if (path == FlangePath::Exact) {
+                  std::vector<TopoDS_Shape> occt;
+                  for (const ShapePtr& s : shapes) {
+                    occt.push_back(s->occt());
+                  }
+                  by_itself = seen_inside_by_occt(occt, spec.toward_eye, spec.x_axis, flange_margin(path));
+                } else {
+                  mitcad::geometry::detail::set_polygonal_true_outlines(false);
+                  const DrawnView rule_off = project_view(shapes, spec);
+                  mitcad::geometry::detail::set_polygonal_true_outlines(true);
+                  by_itself = check_flange_view(rule_off, gap, false, flange_margin(path), kFlangeNear).seen;
+                }
+                const bool bad = check.seen != 0 || check.hidden_lost != 0;
+                failing += bad ? 1 : 0;
+                std::printf("%s %s: drawn %s, seen inside %d (%.3f mm), hidden lost %d, by itself seen inside %d%s%s\n",
+                            bad ? "FAIL" : "ok", flange_case_name(c).c_str(), drawn.polygonal ? "polygonal" : "exact",
+                            check.seen, check.seen_length, check.hidden_lost, by_itself, bad ? "; first: " : "",
+                            check.first.c_str());
+              } catch (const std::exception& e) {
+                ++failing;
+                std::printf("FAIL %s: %s\n", flange_case_name(c).c_str(), e.what());
+              }
+              std::fflush(stdout);
+            }
+          }
+        }
+      }
+    }
+  }
+  std::printf("hexagon flange cases failing: %d\n", failing);
+  return 0;
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST_ARGS(drawing) {
@@ -3811,6 +4417,9 @@ MITCAD_BUNDLED_TEST_ARGS(drawing) {
   }
   if (argc == 3 && std::string(argv[1]) == "--tangent-edges") {
     return check_brep_file(argv[2]);
+  }
+  if (argc == 2 && std::string(argv[1]) == "--hexagon-flange") {
+    return print_hexagon_flange_cases();
   }
   if (argc == 3 && std::string(argv[1]) == "--edges") {
     return print_edges(argv[2]);
@@ -3857,6 +4466,9 @@ MITCAD_BUNDLED_TEST_ARGS(drawing) {
   test::guarded("the quick path for edges on each other", test_quick_path_for_edges_on_each_other);
   test::guarded("round edges at an angle on the quick path", test_round_edges_at_an_angle_on_the_quick_path);
   test::guarded("a free-form circle seen edge on", test_free_form_circle_seen_edge_on);
+  test::guarded("a ring behind a hub on the quick path", test_a_ring_behind_a_hub_on_the_quick_path);
+  test::guarded("a round body behind a hexagon flange", test_a_round_body_behind_a_hexagon_flange);
+  test::guarded("an outline going into an overlapping shape", test_an_outline_going_into_an_overlapping_shape);
   if (test::failures == 0) {
     std::puts("test_drawing: all checks passed");
   }

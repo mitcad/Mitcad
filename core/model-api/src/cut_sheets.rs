@@ -1268,6 +1268,7 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                         kerf: check_kerf(c.kerf)?,
                         cutting: check_cutting(c.cutting.clone())?,
                     }),
+                    drafting: Default::default(),
                 };
                 let gap = check_gap(c.gap)?;
                 let parts = self.new_parts(&drawing, &c.bodies, None, c.count, None, c.flat)?;

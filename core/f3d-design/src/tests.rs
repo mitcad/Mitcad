@@ -8796,3 +8796,301 @@ fn fillet_member_that_does_not_decode_keeps_its_group() {
     assert!(e.get("undecoded").is_none_or(Value::is_null), "{detail}");
     assert_eq!(e["program"], serde_json::json!([-1, -1]), "{detail}");
 }
+
+/// mitcad#5404: a text along an arc that is not a whole circle lies above
+/// or below the arc as its characters stand, not by the order they are
+/// stored in. "1 mm" (3 mm high) on the upper half of an arc of 4.25 cm,
+/// its characters' up toward the arc's centre and stored against their
+/// reading direction (left to right while they read right to left), as a
+/// reported ring's text along its arc: standing on the arc (their pens,
+/// on the ascender line, 1.26 heights in from it) it is above the arc
+/// (before, below: the order said so); hanging from it (the pens a
+/// quarter of a height in) below.
+#[test]
+fn a_text_along_an_open_arc_lies_as_its_characters_stand() {
+    let build = |pen_in: f64| {
+        let mut doc = Doc::default();
+        for (g, p, v) in [
+            (ROOT, "", 0),
+            (SKETCH, ROOT, 18),
+            (SKETCH_TEXT, ROOT, 0),
+            (USAGE, ROOT, 1),
+            (SKETCH_POINT, ROOT, 11),
+            (SKETCH_CURVE, ROOT, 1),
+            (SKETCH_ARC, SKETCH_CURVE, 2),
+            (SKETCH_CONSTRAINT, ROOT, 3),
+            (TEXT_PATH_CONSTRAINT, SKETCH_CONSTRAINT, 1),
+        ] {
+            doc.class(g, p, v);
+        }
+        doc.obj(40, SKETCH, vec![0, 0]);
+        doc.obj(82, SKETCH_TEXT, text_record(None, 1, None));
+        // The arc's centre, end and start points.
+        for id in [84, 85, 86] {
+            doc.obj(id, SKETCH_POINT, vec![0, 0]);
+        }
+        // The path: the upper half of a circle of 4.25 cm about the
+        // origin, counter-clockwise from the x axis.
+        doc.obj(
+            83,
+            SKETCH_ARC,
+            cat(&[
+                &[0, 0],
+                &f64s(&[
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    4.25,
+                    0.0,
+                    std::f64::consts::PI,
+                ]),
+                &r(84),
+                &r(85),
+                &r(86),
+                &r(40),
+            ]),
+        );
+        // Four characters round the top of the arc, 5 degrees apart, each
+        // with its up toward the centre (its baseline direction clockwise
+        // from it), stored from the left: against their reading direction.
+        let placed: Vec<u8> = (0..4)
+            .flat_map(|k| {
+                let a = (95.0 - 5.0 * f64::from(k)).to_radians();
+                let (s, c) = a.sin_cos();
+                let pen = 4.25 - pen_in;
+                let m = [
+                    -s,
+                    -c,
+                    0.0,
+                    pen * c,
+                    c,
+                    -s,
+                    0.0,
+                    pen * s,
+                    0.0,
+                    0.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                ];
+                cat(&[&u32b(16), &f64s(&m)])
+            })
+            .collect();
+        doc.obj(
+            90,
+            TEXT_PATH_CONSTRAINT,
+            cat(&[
+                &[1],
+                &u32b(2),
+                &r(83),
+                &u32b(1),
+                &r(82),
+                &u32b(0),
+                &[0],
+                &[1],
+                &r(82),
+                &u32b(4),
+                &placed,
+                &r(40),
+                &0x200_0000_0000u64.to_le_bytes(),
+                &u32b(1),
+                &r(83),
+                &[0],
+            ]),
+        );
+        doc.segment()
+    };
+    let above = |pen_in: f64| {
+        let seg = build(pen_in);
+        let arc = sketch::arc(&seg, seg.object(83).unwrap()).unwrap();
+        assert!(!arc.is_circle(), "{arc:?}");
+        let t = sketch::parse_text(&seg, seg.object(82).unwrap()).unwrap();
+        assert!((t.height - 0.3).abs() < 1e-12, "{}", t.height);
+        let v = sketch::text_value(&seg, 82, "t0", &t, &[90], &sketch::IdTable::default());
+        assert_eq!(v["definition"]["_type"], "AlongPathTextDefinition", "{v}");
+        // An arc, not a whole circle: no start of its own.
+        assert!(v["_f3d"].get("pathStart").is_none(), "{v}");
+        v["definition"]["isAbovePath"].clone()
+    };
+    // Standing on the arc: its ascender (1.26 times 3 mm) in from it.
+    assert_eq!(above(0.378), true);
+    // Hanging from it by the capitals' top: the ascender less the height.
+    assert_eq!(above(0.078), false);
+}
+
+/// mitcad#5628: a text along an arc that is not a whole circle says which
+/// way its characters' up points, away from the arc's centre or toward it
+/// (`_f3d.pathUpOutward`), so the replay knows the side it lies on and the
+/// way it reads. Four characters (3 mm high) round the top of an arc of
+/// 4.25 cm turning counter-clockwise, as a reported turned body's text on
+/// its arc of 50 mm: their up away from the centre and reading clockwise
+/// (left to right as seen), standing on the arc from outside (their pens,
+/// on the ascender line, 1.26 heights out) or hanging from it inside (the
+/// pens a quarter of a height out); and with their up toward the centre,
+/// standing inside (mitcad#5404's ring), with no `pathUpOutward`. A line
+/// as the path (mitcad#5379's labels) is no arc, even where its record's
+/// numbers would read as one: no `pathUpOutward`, and the side from the
+/// order of the placements.
+#[test]
+fn a_text_along_an_open_arc_says_which_way_its_characters_face() {
+    let build_on = |path_class: &'static str, outward: bool, pen_off: f64| {
+        let mut doc = Doc::default();
+        for (g, p, v) in [
+            (ROOT, "", 0),
+            (SKETCH, ROOT, 18),
+            (SKETCH_TEXT, ROOT, 0),
+            (USAGE, ROOT, 1),
+            (SKETCH_POINT, ROOT, 11),
+            (SKETCH_CURVE, ROOT, 1),
+            (SKETCH_ARC, SKETCH_CURVE, 2),
+            (SKETCH_LINE, SKETCH_CURVE, 2),
+            (SKETCH_CONSTRAINT, ROOT, 3),
+            (TEXT_PATH_CONSTRAINT, SKETCH_CONSTRAINT, 1),
+        ] {
+            doc.class(g, p, v);
+        }
+        doc.obj(40, SKETCH, vec![0, 0]);
+        doc.obj(82, SKETCH_TEXT, text_record(None, 1, None));
+        for id in [84, 85, 86] {
+            doc.obj(id, SKETCH_POINT, vec![0, 0]);
+        }
+        // The path: the upper half of a circle of 4.25 cm about the
+        // origin, counter-clockwise from the x axis.
+        doc.obj(
+            83,
+            path_class,
+            cat(&[
+                &[0, 0],
+                &f64s(&[
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    4.25,
+                    0.0,
+                    std::f64::consts::PI,
+                ]),
+                &r(84),
+                &r(85),
+                &r(86),
+                &r(40),
+            ]),
+        );
+        // Four characters 5 degrees apart from the left. Outward: the
+        // baseline clockwise, the up away from the centre, the pens
+        // `pen_off` out from the arc. Inward: the baseline
+        // counter-clockwise, the up toward the centre, the pens `pen_off`
+        // in from it.
+        let placed: Vec<u8> = (0..4)
+            .flat_map(|k| {
+                let a = (95.0 - 5.0 * f64::from(k)).to_radians();
+                let (s, c) = a.sin_cos();
+                let m = if outward {
+                    let pen = 4.25 + pen_off;
+                    [
+                        s,
+                        c,
+                        0.0,
+                        pen * c,
+                        -c,
+                        s,
+                        0.0,
+                        pen * s,
+                        0.0,
+                        0.0,
+                        1.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0,
+                    ]
+                } else {
+                    let pen = 4.25 - pen_off;
+                    [
+                        -s,
+                        -c,
+                        0.0,
+                        pen * c,
+                        c,
+                        -s,
+                        0.0,
+                        pen * s,
+                        0.0,
+                        0.0,
+                        1.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0,
+                    ]
+                };
+                cat(&[&u32b(16), &f64s(&m)])
+            })
+            .collect();
+        doc.obj(
+            90,
+            TEXT_PATH_CONSTRAINT,
+            cat(&[
+                &[1],
+                &u32b(2),
+                &r(83),
+                &u32b(1),
+                &r(82),
+                &u32b(0),
+                &[0],
+                &[1],
+                &r(82),
+                &u32b(4),
+                &placed,
+                &r(40),
+                &0x200_0000_0000u64.to_le_bytes(),
+                &u32b(1),
+                &r(83),
+                &[0],
+            ]),
+        );
+        doc.segment()
+    };
+    let read_on = |path_class: &'static str, outward: bool, pen_off: f64| {
+        let seg = build_on(path_class, outward, pen_off);
+        let t = sketch::parse_text(&seg, seg.object(82).unwrap()).unwrap();
+        let v = sketch::text_value(&seg, 82, "t0", &t, &[90], &sketch::IdTable::default());
+        assert_eq!(v["definition"]["_type"], "AlongPathTextDefinition", "{v}");
+        assert!(v["_f3d"].get("pathStart").is_none(), "{v}");
+        (
+            v["definition"]["isAbovePath"].clone(),
+            v["_f3d"].get("pathUpOutward").cloned(),
+        )
+    };
+    let read = |outward: bool, pen_off: f64| read_on(SKETCH_ARC, outward, pen_off);
+    let yes = Some(serde_json::json!(true));
+    // Standing on the arc from outside: above, its up away from the centre.
+    assert_eq!(read(true, 0.378), (serde_json::json!(true), yes.clone()));
+    // Hanging from the arc inside: below, its up away from the centre.
+    assert_eq!(read(true, 0.078), (serde_json::json!(false), yes));
+    // Standing on the arc inside (mitcad#5404): above, no flag.
+    assert_eq!(read(false, 0.378), (serde_json::json!(true), None));
+    // The same record as a line: no arc, so no flag, and the side from the
+    // order (the second character further along the first's baseline:
+    // above), not from the distances an arc would give (below).
+    assert_eq!(
+        read_on(SKETCH_LINE, true, 0.078),
+        (serde_json::json!(true), None)
+    );
+}

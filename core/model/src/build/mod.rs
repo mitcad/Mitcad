@@ -38,6 +38,9 @@ pub(crate) mod follow;
 // A slot connector's hole frames on its holes (mitcad#3653).
 mod hole_frames;
 pub use hole_frames::{HoleFit, ON_HOLE, hole_fit, hole_frame_problems};
+// A sketch's region as a profile's section (mitcad#5762).
+pub(crate) mod sketch_section;
+pub use sketch_section::{SECTION_LENGTH, SketchSection};
 
 pub use auto_name::is_automatic_name;
 pub(crate) use geometry::*;
@@ -163,14 +166,16 @@ pub struct BuildRecord {
     /// fields), to place it anew.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub points: Option<serde_json::Value>,
-    // Timber frames (mitcad#479).
-    /// A member of a timber frame: the frame's lead (its first member).
+    // Timber frames (mitcad#479) and frames along sketch lines (mitcad#5579).
+    /// A member of a timber frame or of a frame along sketch lines: the
+    /// frame's lead (its first member).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<ComponentUid>,
-    /// The lead's: the frame's definition (`frames.rs`).
+    /// The lead's: the frame's definition (a timber frame's `frame`,
+    /// `frames.rs`; a frame along sketch lines' `lines`, `line_frame.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub framing: Option<serde_json::Value>,
-    /// The member's place in its frame (`stud.3`, `plate.top.0`).
+    /// The member's place in its frame (`stud.3`, `plate.top.0`; `line.2`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub member: Option<String>,
     // Corner connectors (mitcad#1115).

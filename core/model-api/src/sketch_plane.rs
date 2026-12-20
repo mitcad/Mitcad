@@ -96,7 +96,13 @@ impl<K: Kernel> SketchPlaneOps<K> for Document<K> {
         let mut created = changed.created;
         // A sketch on a curved face is upright on it already (mitcad#1768).
         let developed = command.plane.as_ref().is_some_and(|p| p.is_developed());
-        if command.upright && changed.plane_changed && !developed {
+        // A coordinate system or a joint origin keeps its own X and Y
+        // (mitcad#5469).
+        let own_frame = command
+            .plane
+            .as_ref()
+            .is_some_and(|p| super::sketch::keeps_its_frame(self, p));
+        if command.upright && changed.plane_changed && !developed && !own_frame {
             let shown = command.context.as_ref().or(command.occurrence.as_ref());
             created.extend(self.stand_upright_on_plane(uid, shown)?);
             self.merge_undo(depth, &changed.label);

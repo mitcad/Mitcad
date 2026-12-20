@@ -11,7 +11,8 @@
 #include <QJsonObject>
 #include <QObject>
 
-#include "DrawingConstraints.hpp" // Add constraints while drawing (mitcad#4341)
+#include "CircleDimensionChoice.hpp" // Circle and arc dimensions (mitcad#3213, mitcad#5479)
+#include "DrawingConstraints.hpp"    // Add constraints while drawing (mitcad#4341)
 #include "KeepSelection.hpp"      // Keep the selection after a constraint (mitcad#4537)
 #include "UsedSketchHiding.hpp"
 
@@ -123,19 +124,17 @@ void resetLookAtOnOpen();
 // "Circle and arc dimensions" (mitcad#3213, GitHub mitcad/Mitcad#792,
 // settings "sketch/circleDimension": "auto", "radius" or "diameter"), Auto
 // by default: what Sketch Dimension makes of one circle or arc picked by
-// itself. Auto gives a circle a diameter and an arc a radius; Radius and
-// Diameter give both curves that one. The tool's right-click menu and the
-// value editor's R/Ø switch change one placement only.
-enum class CircleDimension { Auto, Radius, Diameter };
+// itself. Auto gives a circle and a slot's end arc a diameter and any other
+// arc a radius (mitcad#5479); Radius and Diameter give both curves that
+// one. The tool's right-click menu and the value editor's R/Ø switch change
+// one placement only. The choice (`CircleDimension`) and its rule
+// (`circleDimensionIsDiameter`, `isSlotEnd`) are in CircleDimensionChoice.hpp.
 CircleDimension circleDimension();
 void saveCircleDimension(CircleDimension choice);
 // "auto", "radius", "diameter": the setting's value, and the choice of one
 // (an unknown text is Auto).
 QString circleDimensionId(CircleDimension choice);
 CircleDimension circleDimensionOf(const QString& id);
-// Whether a new dimension of one circle (`arc` false) or arc picked by
-// itself is a diameter, as `choice` says.
-bool circleDimensionIsDiameter(CircleDimension choice, bool arc);
 // "Fade bodies" (mitcad#3236, GitHub mitcad/Mitcad#970, settings
 // "sketch/fadeBodies", a percentage, 90 by default): how see-through Fade
 // Bodies of a 2D sketch's menu makes the bodies while the sketch is edited
@@ -355,5 +354,20 @@ int valueFieldCharacters();
 // width holds, valueFieldDefaultCharacters()) it takes the setting away.
 void saveValueFieldCharacters(int characters, int defaultCharacters);
 void resetValueFieldCharacters();
+
+} // namespace mitcad::sketch
+
+// "Snap to alignment guides" (mitcad#5755, GitHub mitcad/Mitcad#1808,
+// setting "sketch/snapToAlignmentGuides"), on by default: whether the
+// guides of the points Point alignment acquired move the cursor. Off, a
+// drawing tool still shows the dashed guides near an acquired point's
+// horizontal and vertical lines and where two of them cross, but they give
+// the tool no position, no snap marker and no Horizontal or Vertical
+// constraint; the other snaps, Line extensions among them, are as before.
+// Read each time it is needed, so a change in Preferences applies at once.
+namespace mitcad::sketch {
+
+bool snapToAlignmentGuides();
+void saveSnapToAlignmentGuides(bool on);
 
 } // namespace mitcad::sketch

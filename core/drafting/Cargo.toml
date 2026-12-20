@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-drafting"
+description = "2D drafting of MitCad's Drawing workspace: the entity store with its spatial index and queries, the entities, the tables and the saved form"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Pure 2D, below the model (mitcad#4729): no OCCT, no sketch or model.
+# The model's drawings hold its spaces (mitcad#4734).
+[dependencies]
+# The curves of the entities, their bounds, closest points and
+# intersections (mitcad#4730).
+mitcad-geom2d = { path = "../geom2d" }
+# The SHA-256 that names a saved chunk.
+mitcad-model-base = { path = "../model-base" }
+# The spatial index of each chunk (MIT OR Apache-2.0, used under MIT).
+rstar = { version = "0.14", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+# The DXF tokenizer and group facts the drafting DXF reader reuses
+# (mitcad#4736); MitCad's own, no third-party code.
+mitcad-dxf = { path = "../dxf" }
+# The RGB of the standard color indices (`objects::aci_rgb`), MitCad's
+# own, for colors by index (mitcad#4743); without its solids.
+mitcad-dwg = { path = "../dwg", default-features = false }
+# The Asian code pages a big font's two-byte codes are in, and the Latin
+# one of a text font's bytes (mitcad#4903; (Apache-2.0 OR MIT) AND
+# BSD-3-Clause, used under MIT and BSD-3-Clause).
+encoding_rs = "0.8"
+# The zlib stream a plot style table file (`.ctb`, `.stb`) keeps its
+# text in (mitcad#4749; MIT OR Zlib OR Apache-2.0, used under MIT), the
+# one the PDF writer already uses.
+miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-alloc"] }
+# The optional constraints (mitcad#4753): the sketch's solver through a
+# drafting adapter of its own, and the parameter expressions their
+# dimensional constraints are written in (both MitCad's own, without
+# dependencies).
+mitcad-solver = { path = "../solver" }
+mitcad-expr = { path = "../expr" }
+# A region's body as a file keeps it (mitcad#5218): the modeller's text
+# and binary forms read by the ASM reader the .dwg solids use (MitCad's
+# own, depending only on mitcad-vec3).
+mitcad-asm = { path = "../asm" }
+# The glyph outlines of the fonts a PDF underlay's page embeds
+# (mitcad#5319): TrueType and OpenType programs, bare CFF and Type 1 ones,
+# and the glyph names' characters (`agl`); the crates the sketch's texts
+# already use (MIT OR Apache-2.0, used under MIT).
+skrifa = "0.48.0"
+read-fonts = { version = "0.45.1", features = ["agl"] }

@@ -40,3 +40,6 @@ mod free_values_4583_tests;
 // Free Move's Pivot: the middle, a component's origin or a picked point
 // (mitcad#4926).
 mod free_pivot_4926_tests;
+// Tube: a cylinder less a coaxial cylinder beside the other primitives
+// (mitcad#5761).
+mod tube_5761_tests;

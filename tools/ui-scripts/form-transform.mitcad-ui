@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# Edit Form's Transform (mitcad#5529, app/COMMANDS.md "Edit Form:
+# Transform") in an empty design:
+#   1. Form: a box cage of 2 x 2 x 2 faces (the defaults), OK; an
+#      isometric view.
+#   2. Edit Form from the timeline opens on Transform. A face of the top
+#      picked (a 20 mm square at Z 20, its middle at X and Y 10 or -10): its
+#      handles all at the face's middle in the axis colors, three arrows,
+#      three rings and three plane squares (XY in Z's color, YZ in X's, ZX
+#      in Y's).
+#   3. Typed into its fields, Z Angle 45 and Z Distance 5: the preview;
+#      Apply (Enter) makes one undo step, Transform in Form1, by
+#      form.transform. The face turned about its middle and then moved up:
+#      its middle at Z 25, its box 28.284 x 28.284 x 0 mm (the square
+#      turned by 45 degrees).
+#   4. Undo Last Edit takes the whole transform back: the face's middle at
+#      Z 20 again, its box 20 x 20 x 0 mm, the undo depth as before.
+#   5. The XY square dragged: both distances follow and the moved cage is
+#      previewed. Close.
+# Run by tools/ui-form-transform-test.sh (Linux),
+# tools/ui-windows-form-transform-test.ps1 (Windows) and
+# tools/ui-macos-form-transform-test.sh (macOS).
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+
+# 1. A new Form from a box cage, seen from an isometric view.
+mark
+command solid.form
+expect-log '^Command Form started' 30
+wait-log '^Preview Form: ' 60
+wait-idle
+key Return
+wait-log '^Added Form$' 60
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 2. Edit Form on Transform: a face of the top picked, its handles at the
+#    face's middle.
+mark
+dblclick-logged '^Timeline Form1 at '
+wait-log '^Editing Form F[0-9]+ [(]Form1[)]$' 30
+wait-log '^Command Edit Form started' 30
+wait-log '^Form edit Form1: cage of 26 vertices, 48 edges, 24 faces, closed$' 30
+wait-log '^Form cage face [0-9]+ [(][+]z[)] at ' 30
+wait-idle
+capture-undo-depth before
+mark
+click-logged '^Form cage face [0-9]+ [(][+]z[)] at '
+wait-log '^Form edit picked: [{]"edges":[[][]],"faces":[[][0-9]+[]],"vertices":[[][]][}]$' 30
+wait-log '^Handle world Edit Form tx: origin -?10[.]0+,-?10[.]0+,20[.]0+, knob -?10[.]0+,-?10[.]0+,20[.]0+, color AxisX$' 30
+wait-log '^Handle world Edit Form ty: origin -?10[.]0+,-?10[.]0+,20[.]0+, knob .*, color AxisY$' 30
+wait-log '^Handle world Edit Form tz: origin -?10[.]0+,-?10[.]0+,20[.]0+, knob .*, color AxisZ$' 30
+wait-log '^Handle world Edit Form rx: center -?10[.]0+,-?10[.]0+,20[.]0+, color AxisX$' 30
+wait-log '^Handle world Edit Form ry: center -?10[.]0+,-?10[.]0+,20[.]0+, color AxisY$' 30
+wait-log '^Handle world Edit Form rz: center -?10[.]0+,-?10[.]0+,20[.]0+, color AxisZ$' 30
+wait-log '^Handle world Edit Form tx[+]ty: plane at -?10[.]0+,-?10[.]0+,20[.]0+, color AxisZ$' 30
+wait-log '^Handle world Edit Form ty[+]tz: plane at -?10[.]0+,-?10[.]0+,20[.]0+, color AxisX$' 30
+wait-log '^Handle world Edit Form tz[+]tx: plane at -?10[.]0+,-?10[.]0+,20[.]0+, color AxisY$' 30
+wait-log '^Manipulator Edit Form tx[+]ty at ' 30
+expect-no-log '^Manipulator Edit Form move_'
+wait-idle
+
+# 3. Turned by 45 degrees about Z and moved up 5 mm by its fields, then
+#    Apply: one undo step.
+mark
+type-in '^Panel Edit Form input rz at ' '45'
+wait-idle
+type-in '^Panel Edit Form input tz at ' '5'
+wait-log '^Form edit preview: [0-9]+ lines$' 60
+wait-idle
+mark
+key Return
+wait-log '^Form edit Transform in Form1: done: [{]"angles":[[]0,0,0[.]785398[0-9]*[]],"by":[[]0,0,5[]],"cmd":"form[.]transform"' 60
+wait-log '^Form edit Form1: picked vertices about -?10[.]000, -?10[.]000, 25[.]000, box 28[.]284 x 28[.]284 x 0[.]000 mm$' 60
+wait-log '^Form edit Form1: body F[0-9]+[.]b0 solid, volume ' 60
+wait-log '^Applied Edit Form [(]1[)]$' 30
+wait-idle
+expect-undo-depth ${before} 1
+
+# 4. Undo Last Edit: the whole transform taken back in one step.
+mark
+click-logged '^Panel Edit Form action edits[.]0 at '
+wait-log '^Form edit undone: 0 edit[(]s[)] left$' 30
+wait-log '^Form edit Form1: picked vertices about -?10[.]000, -?10[.]000, 20[.]000, box 20[.]000 x 20[.]000 x 0[.]000 mm$' 60
+wait-idle
+expect-undo-depth ${before} 0
+# The handles follow the picks back (the drag below presses where they are now).
+wait-log '^Handle world Edit Form tx[+]ty: plane at -?10[.]0+,-?10[.]0+,20[.]0+, color AxisZ$' 30
+wait-idle
+
+# 5. The XY square dragged: X and Y Distance follow, the cage previewed
+#    moved; Close.
+mark
+drag-from '^Manipulator Edit Form tx[+]ty at ' 30 10
+wait-log '^Handle drag Edit Form tx[+]ty: color HandleActive$' 30
+wait-log '^Manipulator Edit Form tx[+]ty dragged to [-0-9.e]+, [-0-9.e]+$' 30
+wait-log '^Form edit preview: [0-9]+ lines$' 60
+wait-idle
+mark
+key Escape
+wait-log '^Closed Edit Form after [0-9]+$' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

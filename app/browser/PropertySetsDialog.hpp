@@ -43,7 +43,8 @@ struct PropertyTarget {
 // occurrence and its component, a table per level with the sets foldable,
 // from the model's `property_sets` query (stored values, those a library
 // part gives and the computed ones). Each value shows its type and its
-// source (user, rvt, ifc, ipt, f3d, library, computed); an imported value
+// source (user, rvt, ifc, ipt, f3d, library, computed), both in words
+// (PropertyTexts.hpp, mitcad#5575), with units as "mm²"; an imported value
 // the user changed shows the value its source gave. Values are edited in
 // place (double-click or F2): a value of an own type with allowed values,
 // and a yes/no, as a choice. An occurrence lists its component's values

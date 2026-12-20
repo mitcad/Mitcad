@@ -1,0 +1,31 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-properties-model.mitcad-ui (mitcad#5217): Drawing1 (D1) with one A3 sheet and the layer Walls; its model space has a circle at 20,20 of radius 5, a rectangle of four lines (40,10 to 80,40) hatched with ANSI31 at scale 1, and a reference of the block Tag (a line 100,10 to 120,10 and the attribute NUMBER, default D1) where the block was made."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add_layer", "drawing": "D1", "name": "Walls"},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "CIRCLE", "center": [20, 20], "radius": 5},
+    {"type": "LINE", "start": [40, 10], "end": [80, 10]},
+    {"type": "LINE", "start": [80, 10], "end": [80, 40]},
+    {"type": "LINE", "start": [80, 40], "end": [40, 40]},
+    {"type": "LINE", "start": [40, 40], "end": [40, 10]},
+    {"type": "LINE", "start": [100, 10], "end": [120, 10]}
+  ]},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "hatch"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "50,20"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "att"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "NUMBER"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "Number"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "D1"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "102,14"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "3"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "b"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "Tag"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "100,10"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "window"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "95,5"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "130,25"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}}
+]

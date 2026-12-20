@@ -75,12 +75,70 @@ core).
   a core profile; the mesh edges' geometry stage already draws solid ones
   at their width.
 
+Lines tested against the faces' depth at their centre (mitcad#5450).
+Expected: a line lying on a face is drawn across its whole width over
+that face when the faces' depth decides what hides it, and a line a little
+behind the face is hidden across its whole width. Actual: the depth test
+compares each fragment of a line with the face at the fragment, while
+the line has its centre's depth across its width; the face comes nearer
+across that width by up to half a pixel's slope on one side, so a line
+lying on a face kept only the half of its width over the other side
+(fainter with multisampling, with gaps without it), and no fixed depth
+tolerance shows that half without showing lines behind the face as well.
+Reproducer: a thin plate with a body standing on it, seen obliquely; the
+plate's faces drawn into the depth with the smallest depth offset, the
+other body's edges drawn against that depth: its foot edge is drawn only
+over its own side (MitCad's view, mitcad#5232's second pass of a body's
+edges against the other bodies' faces).
+
+- Graphic3d_ShaderFlags_LineFacesDepth (0x8000, so Graphic3d_ShaderFlags_NB
+  is 0x10000; Graphic3d_ShaderFlags_NeedsGeomShader includes it): a line
+  program that tests each sample of a line against a copy of the faces'
+  depth. Its geometry stage passes the segment's ends in window
+  coordinates on, as the wide line program's does: with
+  Graphic3d_ShaderFlags_WideLine as the quad above, without it as the
+  segment itself (layout line_strip), so that the rasterizer draws the
+  line as before (glLineWidth). The geometry stage of a program with 2
+  input vertices now declares its output layout itself;
+  Graphic3d_ShaderObject::CreateFromSource declares only its input
+  (layout lines).
+- Its fragment stage (GLSL 4.00, run for each sample through
+  gl_SamplePosition) takes the line's depth at the projection of the
+  sample's position on the segment, and discards the sample where that
+  lies behind the faces' depth at the same point of the line's centre by
+  more than the rounding of the depths compared: 1.5 occLineFacesDepthStep
+  (the depth buffer's step), and 0.5 more for each pixel the faces' depth
+  is carried. The faces' depth there comes from the copy
+  (sampler2D occLineFacesDepth, or sampler2DMS occLineFacesDepthMS at the
+  same sample with occLineFacesSamples above 0), which holds it at the
+  sample's own position: it is carried on to the line's centre along the
+  face's slope, from the change of depth over the next two pixels away
+  from the line on each axis, where that change is even within three
+  steps (a plane; where
+  it is not, an edge of a face within two pixels, that axis adds
+  nothing and the sample meets the face as the depth test would). With a
+  wide line it writes the depth it computed to gl_FragDepth, as above.
+- OpenGl_ShaderManager::CanTestLineFacesDepth (desktop OpenGL 4.0 with a
+  geometry stage and without the fixed-function pipeline),
+  SetLineFacesDepth(samples, depth step) (samples -1 stops it) and
+  ToTestLineFacesDepth: while it is set, BindLineProgram adds the flag to
+  the standard line programs and sets occLineFacesSamples and
+  occLineFacesDepthStep. The rounding allowed is a few steps, not a fixed
+  depth: in perspective OCCT's z fit may put the near plane as close as
+  0.06 percent of the distance to the model's centre, where a step is
+  about 0.1 mm per metre of distance, and a tolerance of 8 steps let a
+  line 9 steps behind a face show in part. LineFacesDepthTexUnit gives the units the caller
+  binds the copy to: Depth Peeling's lookup units, whose samplers
+  OpenGl_ShaderProgram sets for the new ones too (Depth Peeling binds its
+  own textures there in its passes). Nothing changes while it is not set.
+
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 1840.
 
 Upstream: new; changes only lines wider than 1 pixel in a desktop core
 profile, which were drawn 1 pixel wide; their ends are extended by half
-the width.
+the width. The test against the faces' depth is new and changes nothing
+until an application sets it.
 
 diff --git a/src/Visualization/TKOpenGl/OpenGl/OpenGl_Context.cxx b/src/Visualization/TKOpenGl/OpenGl/OpenGl_Context.cxx
 index 4692b75b..3b9520ee 100644
@@ -154,10 +212,10 @@ index a8d512f1..5dab1c6d 100644
        {
          aCtx->core11fwd->glDisable(GL_BLEND);
 diff --git a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx b/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx
-index 5ced685d..bb25d151 100644
+index 5c3cdabc..d45c3118 100644
 --- a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx
 +++ b/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx
-@@ -145,13 +145,29 @@ public:
+@@ -145,13 +145,70 @@ public:
      return bindProgramWithState(aProgram, aShadeModelOnFace);
    }
  
@@ -171,6 +229,47 @@ index 5ced685d..bb25d151 100644
 +           && myContext->core11ffp == nullptr && !myContext->caps->ffpEnable
 +           && myContext->hasGeometryStage != OpenGl_FeatureNotAvailable
 +           && theLineWidth * myContext->LineWidthScale() > 1.0f;
++  }
++
++  //! Return true if the standard line programs can test lines against the faces' depth
++  //! (Graphic3d_ShaderFlags_LineFacesDepth, SetLineFacesDepth()): desktop OpenGL 4.0 or later
++  //! (GLSL 4.00, a stage run for each sample) with a geometry stage, without the fixed-function
++  //! pipeline.
++  bool CanTestLineFacesDepth() const
++  {
++    return myContext->GraphicsLibrary() == Aspect_GraphicsLibrary_OpenGL
++           && myContext->IsGlGreaterEqual(4, 0) && !myContext->caps->ffpEnable
++           && myContext->hasGeometryStage != OpenGl_FeatureNotAvailable;
++  }
++
++  //! Test the lines drawn from now on against the faces' depth at their centre
++  //! (Graphic3d_ShaderFlags_LineFacesDepth), where CanTestLineFacesDepth(): each sample of a line
++  //! is discarded where the line's depth at the sample's projection on its centre lies behind the
++  //! faces' depth at that point, carried there from the sample along the face's slope, by more
++  //! than their rounding (theDepthStep). The faces' depth is a copy of the depth buffer, of
++  //! the drawn framebuffer's size, which the caller binds to LineFacesDepthTexUnit(): a 2D depth
++  //! texture (theNbSamples 0) or a multisample one of the framebuffer's samples (theNbSamples
++  //! those). The lines keep their rasterization (glLineWidth(), or the wide line program's quads);
++  //! the depth test still applies, and the caller may turn it off.
++  //! @param theNbSamples the copy's samples, 0 for a 2D texture, -1 to stop testing
++  //! @param theDepthStep a step of the depth buffer in window depth (0 to 1): a line may lie 1.5
++  //!        of them behind the faces' depth, and 0.5 more for each pixel that depth is carried
++  void SetLineFacesDepth(const int theNbSamples, const float theDepthStep)
++  {
++    myLineFacesSamples   = theNbSamples;
++    myLineFacesDepthStep = theDepthStep;
++  }
++
++  //! Return true while lines are tested against the faces' depth (SetLineFacesDepth()).
++  bool ToTestLineFacesDepth() const { return myLineFacesSamples >= 0 && CanTestLineFacesDepth(); }
++
++  //! Return the texture unit of the faces' depth that lines are tested against: the 2D texture's
++  //! (sampler2D occLineFacesDepth) or the multisample texture's (sampler2DMS occLineFacesDepthMS).
++  //! They are the units of Depth Peeling's lookups, which bind their own textures in its passes.
++  Graphic3d_TextureUnit LineFacesDepthTexUnit(const bool theIsMultisample) const
++  {
++    return theIsMultisample ? myContext->DepthPeelingFrontColorTexUnit()
++                            : myContext->DepthPeelingDepthTexUnit();
 +  }
 +
    //! Bind program for line rendering
@@ -188,7 +287,7 @@ index 5ced685d..bb25d151 100644
    {
      if (!theCustomProgram.IsNull() || myContext->caps->ffpEnable)
      {
-@@ -169,6 +185,10 @@ public:
+@@ -169,9 +226,24 @@ public:
      {
        aBits |= Graphic3d_ShaderFlags_StippleLine;
      }
@@ -196,48 +295,112 @@ index 5ced685d..bb25d151 100644
 +    {
 +      aBits |= Graphic3d_ShaderFlags_WideLine;
 +    }
++    const bool toTestFaces = ToTestLineFacesDepth();
++    if (toTestFaces)
++    {
++      aBits |= Graphic3d_ShaderFlags_LineFacesDepth;
++    }
  
      occ::handle<OpenGl_ShaderProgram>& aProgram = getStdProgram(theShadingModel, aBits);
-     return bindProgramWithState(aProgram, theShadingModel);
+-    return bindProgramWithState(aProgram, theShadingModel);
++    const bool isBound = bindProgramWithState(aProgram, theShadingModel);
++    if (isBound && toTestFaces && !aProgram.IsNull())
++    {
++      aProgram->SetUniform(myContext, "occLineFacesSamples", myLineFacesSamples);
++      aProgram->SetUniform(myContext, "occLineFacesDepthStep", myLineFacesDepthStep);
++    }
++    return isBound;
+   }
+ 
+   //! Bind program for point rendering
+@@ -848,6 +920,9 @@ protected:
+   bool                   myHasLocalOrigin;     //!< flag indicating that local camera transformation has been set
+                         // clang-format on
+ 
++  int   myLineFacesSamples   = -1;   //!< samples of the faces' depth lines are tested against, -1 off
++  float myLineFacesDepthStep = 0.0f; //!< the depth buffer's step, the depths' rounding allowed
++
+   mutable NCollection_Array1<int>                          myLightTypeArray;
+   mutable NCollection_Array1<OpenGl_ShaderLightParameters> myLightParamsArray;
+   mutable NCollection_Array1<NCollection_Mat4<float>>      myShadowMatArray;
+diff --git a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderProgram.cxx b/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderProgram.cxx
+index 1aa21875..22c45650 100644
+--- a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderProgram.cxx
++++ b/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderProgram.cxx
+@@ -684,6 +684,17 @@ bool OpenGl_ShaderProgram::Initialize(
+   {
+     SetUniform(theCtx, aLocSampler, GLint(theCtx->DepthPeelingFrontColorTexUnit()));
+   }
++  // the faces' depth that lines are tested against (OpenGl_ShaderManager::SetLineFacesDepth())
++  if (const OpenGl_ShaderUniformLocation aLocSampler =
++        GetUniformLocation(theCtx, "occLineFacesDepth"))
++  {
++    SetUniform(theCtx, aLocSampler, GLint(theCtx->ShaderManager()->LineFacesDepthTexUnit(false)));
++  }
++  if (const OpenGl_ShaderUniformLocation aLocSampler =
++        GetUniformLocation(theCtx, "occLineFacesDepthMS"))
++  {
++    SetUniform(theCtx, aLocSampler, GLint(theCtx->ShaderManager()->LineFacesDepthTexUnit(true)));
++  }
+ 
+   const TCollection_AsciiString aSamplerNamePrefix("occSampler");
+   const int                     aNbUnitsMax =
 diff --git a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderFlags.hxx b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderFlags.hxx
-index 884d2409..a3050b35 100644
+index 884d2409..087bca44 100644
 --- a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderFlags.hxx
 +++ b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderFlags.hxx
-@@ -45,14 +45,17 @@ enum Graphic3d_ShaderFlags
+@@ -45,14 +45,20 @@ enum Graphic3d_ShaderFlags
    Graphic3d_ShaderFlags_OitDepthPeeling = 0x1000, //!< handle Depth Peeling OIT
    Graphic3d_ShaderFlags_VertColorFrontOnly =
      0x2000, //!< apply per-vertex color only to front-facing fragments
 +  Graphic3d_ShaderFlags_WideLine =
 +    0x4000, //!< expand each line segment into a screen-space quad of the line width
++  Graphic3d_ShaderFlags_LineFacesDepth =
++    0x8000, //!< test each sample of a line against the faces' depth at the line's centre
    //
 -  Graphic3d_ShaderFlags_NB      = 0x4000, //!< overall number of combinations
-+  Graphic3d_ShaderFlags_NB      = 0x8000, //!< overall number of combinations
++  Graphic3d_ShaderFlags_NB      = 0x10000, //!< overall number of combinations
    Graphic3d_ShaderFlags_IsPoint = Graphic3d_ShaderFlags_PointSimple
                                    | Graphic3d_ShaderFlags_PointSprite
                                    | Graphic3d_ShaderFlags_PointSpriteA,
    Graphic3d_ShaderFlags_HasTextures =
      Graphic3d_ShaderFlags_TextureRGB | Graphic3d_ShaderFlags_TextureEnv,
 -  Graphic3d_ShaderFlags_NeedsGeomShader = Graphic3d_ShaderFlags_MeshEdges,
-+  Graphic3d_ShaderFlags_NeedsGeomShader =
-+    Graphic3d_ShaderFlags_MeshEdges | Graphic3d_ShaderFlags_WideLine,
++  Graphic3d_ShaderFlags_NeedsGeomShader = Graphic3d_ShaderFlags_MeshEdges
++                                          | Graphic3d_ShaderFlags_WideLine
++                                          | Graphic3d_ShaderFlags_LineFacesDepth,
  };
  
  #endif // _Graphic3d_ShaderFlags_HeaderFile
 diff --git a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
-index ed87c7f7..a45c6924 100644
+index 0ae23532..5426d022 100644
 --- a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
 +++ b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
-@@ -760,8 +760,137 @@
-   }
- 
+@@ -254,7 +254,13 @@ int Graphic3d_ShaderManager::defaultGlslVersion(
+   switch (myGapi)
+   {
+     case Aspect_GraphicsLibrary_OpenGL: {
+-      if (IsGapiGreaterEqual(3, 2))
++      if ((theBits & Graphic3d_ShaderFlags_LineFacesDepth) != 0 && IsGapiGreaterEqual(4, 0))
++      {
++        // gl_SampleID and gl_SamplePosition: the test of a line against the faces' depth runs
++        // for each sample
++        theProgram->SetHeader("#version 400");
++      }
++      else if (IsGapiGreaterEqual(3, 2))
+       {
+         theProgram->SetHeader("#version 150");
+       }
+@@ -762,6 +768,233 @@ TCollection_AsciiString Graphic3d_ShaderManager::pointSpriteShadingSrc(
    return aSrcFragGetColor;
-+}
-+
+ }
+ 
 +//! Return the number of vertices the geometry shader takes in for the given program bits:
-+//! 2 (a line segment) for wide lines, 3 (a triangle) for mesh edges, 0 without a geometry stage.
++//! 2 (a line segment) for wide lines and lines tested against the faces' depth, 3 (a triangle)
++//! for mesh edges, 0 without a geometry stage.
 +static int geomInputVerts(int theBits)
 +{
-+  if ((theBits & Graphic3d_ShaderFlags_WideLine) != 0)
++  if ((theBits & (Graphic3d_ShaderFlags_WideLine | Graphic3d_ShaderFlags_LineFacesDepth)) != 0)
 +  {
 +    return 2;
 +  }
@@ -278,17 +441,29 @@ index ed87c7f7..a45c6924 100644
 +//! viewer and passes on the stage outputs of the segment's ends, and the segment's ends in
 +//! window coordinates (flat WideLineStart, WideLineEnd: x, y and the normalized depth), from
 +//! which the fragment stage takes each fragment's depth (wideLineFragSrc).
++//! Without theToExpand (a line tested against the faces' depth that the rasterizer draws at its
++//! width, Graphic3d_ShaderFlags_LineFacesDepth without Graphic3d_ShaderFlags_WideLine), the
++//! segment, clipped by the near plane, is passed on as a line, with its ends in window
++//! coordinates as above: it is drawn as the rasterizer draws lines, through glLineWidth().
 +static TCollection_AsciiString prepareWideLineGeomSrc(
 +  Graphic3d_ShaderObject::ShaderVariableList&       theUnifoms,
-+  const Graphic3d_ShaderObject::ShaderVariableList& theStageInOuts)
++  const Graphic3d_ShaderObject::ShaderVariableList& theStageInOuts,
++  const bool                                        theToExpand)
 +{
 +  theUnifoms.Append(
 +    Graphic3d_ShaderObject::ShaderVariable("vec4 occViewport", Graphic3d_TOS_GEOMETRY));
-+  theUnifoms.Append(
-+    Graphic3d_ShaderObject::ShaderVariable("float occLineWidth", Graphic3d_TOS_GEOMETRY));
++  if (theToExpand)
++  {
++    theUnifoms.Append(
++      Graphic3d_ShaderObject::ShaderVariable("float occLineWidth", Graphic3d_TOS_GEOMETRY));
++  }
 +
++  // the output layout here: Graphic3d_ShaderObject::CreateFromSource() declares the input
++  // (layout (lines) in) for 2 input vertices
 +  TCollection_AsciiString aSrc =
-+    EOL "flat out vec3 WideLineStart;" EOL "flat out vec3 WideLineEnd;" EOL "void main()" EOL
++    TCollection_AsciiString(theToExpand ? EOL "layout (triangle_strip, max_vertices = 4) out;"
++                                        : EOL "layout (line_strip, max_vertices = 2) out;")
++    + EOL "flat out vec3 WideLineStart;" EOL "flat out vec3 WideLineEnd;" EOL "void main()" EOL
 +        "{" EOL "  vec4 aPos0 = gl_in[0].gl_Position;" EOL
 +        "  vec4 aPos1 = gl_in[1].gl_Position;"
 +    // distances to the near clipping plane (z = -w); a point behind it has no window position
@@ -298,6 +473,25 @@ index ed87c7f7..a45c6924 100644
 +        "    aPos0 = mix (aPos0, aPos1, aNear0 / (aNear0 - aNear1));" EOL "  }" EOL
 +        "  else if (aNear1 < 0.0)" EOL "  {" EOL
 +        "    aPos1 = mix (aPos1, aPos0, aNear1 / (aNear1 - aNear0));" EOL "  }"
++    // the segment's ends in window coordinates, computed alike for every width
++    EOL "  vec3 aStart = vec3 ((aPos0.xy / aPos0.w * 0.5 + 0.5) * occViewport.zw + occViewport.xy,"
++        " aPos0.z / aPos0.w);" EOL
++        "  vec3 anEnd = vec3 ((aPos1.xy / aPos1.w * 0.5 + 0.5) * occViewport.zw + occViewport.xy,"
++        " aPos1.z / aPos1.w);";
++  if (!theToExpand)
++  {
++    // the segment itself, drawn by the rasterizer as a line
++    for (int aVertIter = 0; aVertIter < 2; ++aVertIter)
++    {
++      const TCollection_AsciiString aVertIndex(aVertIter);
++      aSrc += passStageInOutsSrc(theStageInOuts, aVertIndex);
++      aSrc += TCollection_AsciiString() + EOL "  WideLineStart = aStart;" EOL "  WideLineEnd = anEnd;"
++              + EOL "  gl_Position = aPos" + aVertIndex + ";" + EOL "  EmitVertex();";
++    }
++    aSrc += EOL "  EndPrimitive();" EOL "}";
++    return aSrc;
++  }
++  aSrc +=
 +    // the direction in window pixels; half the width along and across it in NDC units
 +    EOL "  vec2 aHalfView = 0.5 * occViewport.zw;" EOL
 +        "  vec2 aDir = (aPos1.xy / aPos1.w - aPos0.xy / aPos0.w) * aHalfView;" EOL
@@ -309,12 +503,7 @@ index ed87c7f7..a45c6924 100644
 +        " * (0.5 * occLineWidth) / aLen : 0.0;" EOL
 +        "  aDir = aLen > 0.0 ? aDir / aLen : vec2 (1.0, 0.0);" EOL
 +        "  vec2 anAlong  = aDir * (0.5 * occLineWidth) / aHalfView;" EOL
-+        "  vec2 anAcross = vec2 (-aDir.y, aDir.x) * (0.5 * occLineWidth) / aHalfView;"
-+    // the segment's ends in window coordinates, computed alike for every width
-+    EOL "  vec3 aStart = vec3 ((aPos0.xy / aPos0.w * 0.5 + 0.5) * occViewport.zw + occViewport.xy,"
-+        " aPos0.z / aPos0.w);" EOL
-+        "  vec3 anEnd = vec3 ((aPos1.xy / aPos1.w * 0.5 + 0.5) * occViewport.zw + occViewport.xy,"
-+        " aPos1.z / aPos1.w);";
++        "  vec2 anAcross = vec2 (-aDir.y, aDir.x) * (0.5 * occLineWidth) / aHalfView;";
 +  // counter-clockwise in window coordinates: the left side of the start first
 +  const char* const aCorners[4] = {
 +    "  gl_Position = aPos0 + vec4 ((anAcross - anAlong) * aPos0.w, -aDepthAlong * aPos0.w, 0.0);",
@@ -330,8 +519,8 @@ index ed87c7f7..a45c6924 100644
 +  }
 +  aSrc += EOL "  EndPrimitive();" EOL "}";
 +  return aSrc;
- }
- 
++}
++
 +//! Prepare GLSL source of the fragment stage of a wide line program
 +//! (Graphic3d_ShaderFlags_WideLine) setting each fragment's depth to the depth of the line itself at the fragment's projection on
 +//! it, from the segment's ends in window coordinates that the geometry stage passes on: the
@@ -342,15 +531,86 @@ index ed87c7f7..a45c6924 100644
 +//! over the quad's two triangles differs between quads of different widths by rounding, by a unit
 +//! of the depth buffer either way, and the line drawn later lost the test where its halo's depth
 +//! rounded nearer: in long runs, along segments of some directions on the screen only.
++//!
++//! A line tested against the faces' depth (Graphic3d_ShaderFlags_LineFacesDepth, GLSL 4.00, run
++//! for each sample) takes the line's depth at the projection of the sample's position on it, and
++//! is discarded where that lies behind the faces' depth at the same point of the line's centre by
++//! more than the rounding of the depths compared (1.5 occLineFacesDepthStep, the depth buffer's
++//! step, and 0.5 more for each pixel the faces' depth is carried). The faces' depth is a copy of
++//! the depth buffer (occLineFacesDepth, or occLineFacesDepthMS with occLineFacesSamples above 0,
++//! the same sample taken), which holds it at the sample's own position: it is carried on to the
++//! line's centre along the face's slope over the next two pixels away from the line on each axis
++//! where the depth changes evenly there (a plane; elsewhere, an edge of the face or of another
++//! within two pixels, along that axis not). A line lying on a face is thus drawn across its whole
++//! width, while a line behind the face by more than that is hidden across its whole width: with
++//! the depth at the fragment compared, the line kept only the half of its width over the side
++//! where the face lies deeper, or showed through the face where the face's offset reached past it.
 +static TCollection_AsciiString wideLineFragSrc(int theBits, bool theIsMain)
 +{
-+  if ((theBits & Graphic3d_ShaderFlags_WideLine) == 0)
++  const bool isWide  = (theBits & Graphic3d_ShaderFlags_WideLine) != 0;
++  const bool isFaces = (theBits & Graphic3d_ShaderFlags_LineFacesDepth) != 0;
++  if (!isWide && !isFaces)
 +  {
 +    return TCollection_AsciiString();
 +  }
 +  if (!theIsMain)
 +  {
-+    return EOL "flat in vec3 WideLineStart;" EOL "flat in vec3 WideLineEnd;";
++    TCollection_AsciiString aSrc = EOL "flat in vec3 WideLineStart;" EOL "flat in vec3 WideLineEnd;";
++    if (isFaces)
++    {
++      aSrc +=
++        EOL "uniform sampler2D   occLineFacesDepth;" EOL "uniform sampler2DMS occLineFacesDepthMS;" EOL
++            "uniform int         occLineFacesSamples;" EOL "uniform float       occLineFacesDepthStep;"
++        // the faces' depth at a pixel (at this sample of it), at the nearest pixel inside the copy
++        EOL "float occLineFacesAt (in ivec2 theTexel)" EOL "{" EOL
++            "  if (occLineFacesSamples > 0)" EOL "  {" EOL
++            "    ivec2 aLast = textureSize (occLineFacesDepthMS) - ivec2 (1);" EOL
++            "    return texelFetch (occLineFacesDepthMS, clamp (theTexel, ivec2 (0), aLast),"
++            " gl_SampleID).r;" EOL "  }" EOL
++            "  ivec2 aLast = textureSize (occLineFacesDepth, 0) - ivec2 (1);" EOL
++            "  return texelFetch (occLineFacesDepth, clamp (theTexel, ivec2 (0), aLast), 0).r;" EOL
++            "}"
++        // the change of depth over a pixel towards the line, over the next two pixels away from it
++        // where they change evenly (a plane, within the rounding of three depths), none elsewhere
++        EOL "float occLineFacesSlope (in float theFaces, in float theNext, in float theFar)" EOL "{" EOL
++            "  return abs ((theNext - theFar) - (theFaces - theNext)) <= 3.0 * occLineFacesDepthStep"
++            " ? 0.5 * (theFaces - theFar) : 0.0;" EOL "}"
++        // the deepest the line may lie at theLine, a point of its centre, from the sample theSample:
++        // the faces' depth carried there and the rounding of the depths compared
++        EOL "float occLineFacesLimitAt (in vec2 theSample, in vec2 theLine)" EOL "{" EOL
++            "  ivec2 aTexel = ivec2 (floor (theSample));" EOL "  vec2 anOff = theLine - theSample;" EOL
++            "  ivec2 anAway = ivec2 (anOff.x > 0.0 ? -1 : 1, anOff.y > 0.0 ? -1 : 1);" EOL
++            "  float aFaces = occLineFacesAt (aTexel);" EOL
++            "  float aSlopeX = occLineFacesSlope (aFaces, occLineFacesAt (aTexel + ivec2 (anAway.x, 0)),"
++            " occLineFacesAt (aTexel + ivec2 (2 * anAway.x, 0)));" EOL
++            "  float aSlopeY = occLineFacesSlope (aFaces, occLineFacesAt (aTexel + ivec2 (0, anAway.y)),"
++            " occLineFacesAt (aTexel + ivec2 (0, 2 * anAway.y)));" EOL
++            "  float aCarried = abs (anOff.x) + abs (anOff.y);" EOL
++            "  return aFaces + aSlopeX * abs (anOff.x) + aSlopeY * abs (anOff.y)"
++            " + occLineFacesDepthStep * (1.5 + 0.5 * aCarried);" EOL "}";
++    }
++    return aSrc;
++  }
++  if (isFaces)
++  {
++    // the sample's position: gl_SamplePosition runs the stage for each sample
++    TCollection_AsciiString aSrc =
++      EOL "  vec2 aWideLineFrag = floor (gl_FragCoord.xy) + gl_SamplePosition;" EOL
++          "  vec2 aWideLineDir = WideLineEnd.xy - WideLineStart.xy;" EOL
++          "  float aWideLineLen2 = dot (aWideLineDir, aWideLineDir);" EOL
++          "  float aWideLineT = aWideLineLen2 > 0.0"
++          " ? dot (aWideLineFrag - WideLineStart.xy, aWideLineDir) / aWideLineLen2 : 0.0;" EOL
++          "  float aWideLineZ = mix (WideLineStart.z, WideLineEnd.z, aWideLineT);" EOL
++          "  float aWideLineDepth = 0.5 * (gl_DepthRange.diff * aWideLineZ + gl_DepthRange.near"
++          " + gl_DepthRange.far);";
++    if (isWide)
++    {
++      aSrc += EOL "  gl_FragDepth = clamp (aWideLineDepth, 0.0, 1.0);";
++    }
++    aSrc += EOL "  if (aWideLineDepth > occLineFacesLimitAt (aWideLineFrag,"
++                " mix (WideLineStart.xy, WideLineEnd.xy, aWideLineT)))" EOL
++                "  {" EOL "    discard;" EOL "  }";
++    return aSrc;
 +  }
 +  // before any return: a stage that writes gl_FragDepth must write it on every path
 +  return EOL "  vec2 aWideLineDir = WideLineEnd.xy - WideLineStart.xy;" EOL
@@ -365,18 +625,20 @@ index ed87c7f7..a45c6924 100644
  //! Prepare GLSL source for geometry shader according to parameters.
  static TCollection_AsciiString prepareGeomMainSrc(
    Graphic3d_ShaderObject::ShaderVariableList& theUnifoms,
-@@ -772,6 +901,10 @@
+@@ -772,6 +1005,12 @@ static TCollection_AsciiString prepareGeomMainSrc(
    {
      return TCollection_AsciiString();
    }
-+  if ((theBits & Graphic3d_ShaderFlags_WideLine) != 0)
++  if ((theBits & (Graphic3d_ShaderFlags_WideLine | Graphic3d_ShaderFlags_LineFacesDepth)) != 0)
 +  {
-+    return prepareWideLineGeomSrc(theUnifoms, theStageInOuts);
++    return prepareWideLineGeomSrc(theUnifoms,
++                                  theStageInOuts,
++                                  (theBits & Graphic3d_ShaderFlags_WideLine) != 0);
 +  }
  
    TCollection_AsciiString aSrcMainGeom = EOL "void main()" EOL "{";
  
-@@ -820,27 +953,7 @@
+@@ -820,27 +1059,7 @@ static TCollection_AsciiString prepareGeomMainSrc(
    {
      const TCollection_AsciiString aVertIndex(aVertIter);
      // pass variables from Vertex shader to Fragment shader through Geometry shader
@@ -405,7 +667,7 @@ index ed87c7f7..a45c6924 100644
  
      if ((theBits & Graphic3d_ShaderFlags_MeshEdges) != 0)
      {
-@@ -1090,8 +1203,9 @@
+@@ -1090,8 +1309,9 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramUnlit
      + ((theBits & Graphic3d_ShaderFlags_MeshEdges) != 0 ? THE_FRAG_WIREFRAME_COLOR
                                                          : EOL "#define getFinalColor getColor");
  
@@ -417,7 +679,7 @@ index ed87c7f7..a45c6924 100644
               + aSrcFragExtraMain + aSrcFragMainGetColor + EOL "}";
  
    defaultGlslVersion(aProgramSrc, theIsOutline ? "outline" : "unlit", theBits);
-@@ -1100,7 +1214,7 @@
+@@ -1100,7 +1320,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramUnlit
    aProgramSrc->SetNbShadowMaps(0);
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
@@ -426,7 +688,7 @@ index ed87c7f7..a45c6924 100644
    aProgramSrc->AttachShader(Graphic3d_ShaderObject::CreateFromSource(aSrcVert,
                                                                       Graphic3d_TOS_VERTEX,
                                                                       aUniforms,
-@@ -1476,8 +1590,9 @@
+@@ -1476,8 +1696,9 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramGoura
                                                                         : EOL
                          "#define getFinalColor getColor";
  
@@ -438,7 +700,7 @@ index ed87c7f7..a45c6924 100644
               + aSrcFragExtraMain + EOL "  occSetFragColor (getFinalColor());" + EOL "}";
  
    const TCollection_AsciiString aProgId =
-@@ -1488,7 +1603,7 @@
+@@ -1488,7 +1709,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramGoura
    aProgramSrc->SetNbShadowMaps(0);
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
@@ -447,7 +709,7 @@ index ed87c7f7..a45c6924 100644
    aProgramSrc->AttachShader(Graphic3d_ShaderObject::CreateFromSource(aSrcVert,
                                                                       Graphic3d_TOS_VERTEX,
                                                                       aUniforms,
-@@ -1739,8 +1854,9 @@
+@@ -1739,8 +1960,9 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
                                                               toUseTexColor,
                                                               theNbShadowMaps);
    aSrcFrag += TCollection_AsciiString() + EOL + aSrcFragGetVertColor + EOL "vec3  Normal;" + aLights
@@ -459,7 +721,7 @@ index ed87c7f7..a45c6924 100644
                + aSrcFragExtraMain + EOL "  occSetFragColor (getFinalColor());" + EOL "}";
  
    const TCollection_AsciiString aProgId =
-@@ -1753,7 +1869,7 @@
+@@ -1753,7 +1975,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
  
@@ -469,36 +731,36 @@ index ed87c7f7..a45c6924 100644
                                                                       Graphic3d_TOS_VERTEX,
                                                                       aUniforms,
 diff --git a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.cxx b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.cxx
-index 1ad92ac2..4bcfd9ef 100644
+index 1ad92ac2..fc1f502d 100644
 --- a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.cxx
 +++ b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.cxx
-@@ -184,7 +184,14 @@ occ::handle<Graphic3d_ShaderObject> Graphic3d_ShaderObject::CreateFromSource(
+@@ -184,7 +184,13 @@ occ::handle<Graphic3d_ShaderObject> Graphic3d_ShaderObject::CreateFromSource(
      }
    }
  
 -  if (theType == Graphic3d_TOS_GEOMETRY)
 +  if (theType == Graphic3d_TOS_GEOMETRY && theNbGeomInputVerts == 2)
 +  {
-+    // a line segment in, a quad of two triangles out
-+    aSrcUniforms.Prepend(TCollection_AsciiString()
-+                         + "\nlayout (lines) in;"
-+                           "\nlayout (triangle_strip, max_vertices = 4) out;");
++    // a line segment in; the source declares what goes out (a quad of two triangles, or the
++    // segment as a line)
++    aSrcUniforms.Prepend(TCollection_AsciiString() + "\nlayout (lines) in;");
 +  }
 +  else if (theType == Graphic3d_TOS_GEOMETRY)
    {
      aSrcUniforms.Prepend(TCollection_AsciiString()
                           + "\nlayout (triangles) in;"
 diff --git a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.hxx b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.hxx
-index 1b77d178..40c65783 100644
+index 1b77d178..ffd74cb4 100644
 --- a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.hxx
 +++ b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.hxx
-@@ -75,7 +75,8 @@ public:
+@@ -75,7 +75,9 @@ public:
    //! @param theOutName     name of output variables block;
    //!                       can be empty for accessing each variable without block prefix
    //!                       (mandatory for stages accessing both inputs and outputs)
 -  //! @param theNbGeomInputVerts number of geometry shader input vertexes
 +  //! @param theNbGeomInputVerts number of geometry shader input vertexes:
-+  //!                       3 for triangles in and out, 2 for a line segment in and a quad out
++  //!                       3 for triangles in and out, 2 for a line segment in (the source
++  //!                       declares the output layout)
    Standard_EXPORT static occ::handle<Graphic3d_ShaderObject> CreateFromSource(
      TCollection_AsciiString&       theSource,
      Graphic3d_TypeOfShaderObject   theType,

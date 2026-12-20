@@ -75,6 +75,28 @@
 # spline corners of 0.34 mm² ending it sooner. Volumes 291016.100 against
 # 291016.038 mm³. Neither end is the kernel's rounding with other inputs:
 # the ends need the geometry made (mitcad#5400).
+# Port patch 5400 (mitcad#5400) makes both ends in the kernel's rounding of
+# all six edges: at the foot the plane of the ring's flat under the fin
+# (a sliver below the slope) cuts the full round and grows up to the cut
+# (the file's 0.4125 mm²), and at the top root the later side's ball turns
+# about its root line into the ring (the file's horn torus of 1.0051 mm²),
+# the earlier side's end cut by the cylinder. On the file's own state
+# before #30 the rounding of the six edges, the x +0.75 side's chain first
+# as the definition gives them, is a valid solid of the state's volume,
+# 0 mm³ apart from it both ways (OCCT lab). The chains of a rounding that
+# round one face full from both its sides now come after the whole
+# definition (chains_round_a_face_full, features.rs), so #30 is built in
+# one rounding at each fin. The row's deviation trace shows whether #30
+# still departs; a `departure fails: Fillet2` line, which would fail the
+# test on it, stays out of the row in a bundle (mitcad#5410).
+# The traces of 18.12.2026 that showed #30 still built one chain at a
+# time, 0.3107 mm off, came from bundle-dev-1081 and -1083, both cut from
+# dev before publish-dev-1080 merged mitcad#5400: neither had the port
+# patch nor the whole definition first; their trace's only definition
+# was the chains, as before. The trace of bundle-dev-1080 itself, which
+# had both, was not kept. The trace now says which comes first and why
+# (`edges by their names: the whole definition first, ...`), so the next
+# check on dev shows whether the whole rounding is taken.
 # Face difference 58 (bundle-dev-987, every item parametric): 283 faces
 # against the file's 228 and 230 against 227, as in the checks of
 # 14.12.2026 (905 to 916) with #6 and #7 parametric. The 47 of 15.12 was
@@ -90,10 +112,48 @@
 # which the merge took for the seam. Brought onto one turn, they are
 # joined: in the check of 15.12.2026 (with #6 and #7 falling back) the
 # second body had the file's 227 faces. With every item parametric this
-# should leave 55, all the first body's; the row keeps 58 until a bundle
-# check names the smaller difference.
-face difference: 58
-surface deviation: 0.046
+# should leave 55, all the first body's.
+# With port patch 5400 and the whole definition first (publish-dev-1080
+# and -1087), bundle-dev-1087 built #30 as one six-edge rounding, 0.0000
+# mm off its history state, and every item lay within 0.0009 mm of its
+# state: the final bodies had 257 faces against the file's 228 and 227
+# against 227, a difference of 29 (26 fewer than the 55 of the rounding
+# built one chain at a time), and lay 0.0014 mm and 0.0000 mm off the
+# stored ones. The row keeps 31 faces and 0.005 mm (mitcad#5657). The 29
+# are all the first body's; the trace names faces only one side has at an
+# item's departure from its state, and no item departs, so it does not
+# say which faces they are (mitcad#5658).
+# mitcad#5660: the trace of mitcad#5658 read the final first body at 257
+# faces against the file's 228, all 29 from the rim roundings #35 and #36.
+# #35's two strips of 0.57 mm² beside its face at each mouth are no faces
+# of a few micrometres the ball rolls on: they are the slab's parts of the
+# rounding itself, between the slab's wall at the mouth's half width
+# (0.75 mm each side of the fin's middle) and the fin's top, on the ring's
+# top and outer wall as the rest of the rounding. #35 runs over the slot
+# mouths (port patch 1210): the body is rounded with slabs through the
+# mouths cut out, and the slabs put back less what lies past each blend's
+# end, cut away by the blend's surface prolonged (a B-spline segment of it
+# extended along and across, other degrees and parameters). The pieces
+# left in the slab lay on those prolonged copies, so the join of faces on
+# one surface left them apart from the blend's face, and #36's contact
+# passed from such a strip onto #35's face at each mouth, which kept #36's
+# pieces apart (mitcad#4542). On the file's own state before #35 (the
+# stored body of the geometry case fillet-slot-mouths, the rim's eight
+# arcs rounded with 2.5, OCCT lab) the strips are there too, two B-spline
+# pieces of 0.5724 mm² at each mouth on surfaces of their own: the cause
+# is the rounding, not an item before it. Port patch 5660 cuts with the
+# blend's own surface past its end (prolonged only past the contact away
+# from the top), so the pieces lie on the blend's surface: on that state
+# OCCT's merge of faces on one surface then leaves 199 faces of the
+# rounded body's 302, where it left 218 of 304. That removes #35's 16
+# strips (13 left of the 29); where #36's pieces are joined with them
+# (their contact no longer passing between two of #35's faces), the first
+# body should come within the file's two faces per arc of both roundings.
+# The file has two faces per arc where the replay's joined rounding has
+# one, so the bodies may then have fewer faces than the file's. The row
+# keeps 15 faces (the 13 and the margin of 2 the row kept over the 29).
+face difference: 15
+surface deviation: 0.005
 parametric: #30,#31,#34,#35,#36
 check time: 36
 # From bundle-dev-917 on (and in -911) the extrusion #6 fell back and the
@@ -111,3 +171,34 @@ deviation trace: yes
 # The trace of bundle-dev-977 (with #6 parametric) named the rounding #30
 # as the first item off its history state, every item before it 0.0000 mm
 # (the paragraph on mitcad#5202 above).
+# The faces the first body has more than the file's (mitcad#5658), read
+# from the face count lines of the trace a bundle check of 18.12.2026
+# kept (final bodies of 257 and 227 faces against 228 and 227, 0.0009 and
+# 0.0014 mm off, as bundle-dev-1087's). The first item whose bodies have
+# more faces than its state is the circular pattern #31: 35 more, each of
+# the seven copies' full round (five faces) in two halves where the state
+# has one face; the next items join them (the replay and the file at 184
+# faces after #33, 192 after #34). The 29 that stay come from the two rim
+# roundings:
+# - #35 (192 to 208 faces against 200): at each of the eight mouths its
+#   rounding is a face of 303.39 mm² with two strips of 0.57 mm² beside it,
+#   each on a B-spline surface of its own (other degrees, its range of
+#   parameters running the middle face's whole length), where the file
+#   has two faces of 151.94 and 152.58 mm². Pieces of other surfaces: no
+#   join makes one face of them without new geometry, and one face would
+#   still not be the file's two.
+# - #36 (208 to 244 faces against 215), 21: at each mouth a face of 268.44
+#   mm² and two of 2.88 mm² (one B-spline surface) where the file has two
+#   of 136.80 and 137.37 mm², 8; the join leaves them apart because the
+#   rounding's contact passes there from #35's strip onto its middle face,
+#   two faces of other surfaces that meet tangentially (mitcad#4542). The
+#   other 13 are faces the file does not have at all: eight of #36's
+#   rounding of 0.02 mm² or less and five of under 0.08 mm² (three
+#   spheres, two B-splines).
+# So the cause is #35's strips, not pieces of a face the file keeps
+# whole: joining #36's pieces would leave one face where the file has two
+# at each mouth. The row's face difference stays. The deviation trace now
+# also names each item after which the bodies have more faces than its
+# state, with the faces only one side has, their surfaces, areas and
+# boxes (`more faces` lines, mitcad#5658), to place #35's strips and the
+# file's two faces in the next check (mitcad#5660).

@@ -16,6 +16,12 @@
   {"expect": {"query": {"query": "flat_pattern", "body": "F5.b0"}, "result": {"status": "valid", "area": 21782.743351963964,
     "regions": [{"loops": [{}]}]}}},
 
+  {"comment": "The transition's front and back faces, one for each region, are its one panel's surface (mitcad#5356, GitHub #1720): the picks of Sheet Cut's Face and the Flat Pattern's Fixed Face. The Flat Pattern fixed on that panel is the same blank."},
+  {"expect": {"query": {"query": "sheet_reference", "body": "F5.b0", "face": "F5:lofted_front(0)"}, "result": {"domain": {"kind": "panel", "id": {"feature": "F5", "slot": 0}}}}},
+  {"expect": {"query": {"query": "sheet_reference", "body": "F5.b0", "face": "F5:lofted_back(1)"}, "result": {"domain": {"kind": "panel", "id": {"feature": "F5", "slot": 0}}}}},
+  {"cmd": "set_flat_pattern", "body": "F5.b0", "stationary": {"feature": "F5", "slot": 0}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F5.b0"}, "result": {"status": "valid", "area": 21782.743351963964}}},
+
   {"comment": "A developed Sheet Cut (F8): a rectangle 20 x 10, 20 up the triangle on the side at x = 60 (its front: Plane F6 through that side and the circle's point (30, 0, 70), its y axis up the triangle; Sketch F7), cut through the thickness at right angles to it. The blank loses 200 mm2, a loop of its own."},
   {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "fixed",
     "origin": [60, 0, 0], "x_axis": [0, 1, 0], "y_axis": [-0.3939192985791677, 0, 0.9191450300180579]}}},

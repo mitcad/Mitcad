@@ -7,10 +7,13 @@
 // no marks; a near-tolerance component left out; a tiny retained one shown
 // with more decimals, also in fractional inches. Callouts are placed
 // inside the view, clear of each other, keep their offset as the anchors
-// move, and a dragged one keeps its own.
+// move, and a dragged one keeps its own; none covers another's anchor or
+// leader (mitcad#5663).
 // A callout's values on one decimal axis with the units in a column of
 // their own (mitcad#4540), each under its name where the view is narrow.
 // The Axis distance's own callout at its segment's middle (mitcad#5213).
+// Callouts off the shown bodies' outlines where there is room, a body's
+// outline the hull of its points on the screen (mitcad#5664).
 #include "UnitTests.hpp"
 #include "framework/AlignedValues.hpp"
 #include "framework/MeasureReadout.hpp"
@@ -18,7 +21,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -26,6 +31,7 @@
 #include <QFontMetricsF>
 #include <QHash>
 #include <QPointF>
+#include <QPolygonF>
 #include <QRectF>
 #include <QString>
 
@@ -186,6 +192,170 @@ void placement() {
   dragged.insert(QStringLiteral("a"), QPointF(-500, 0));
   const std::vector<QRectF> pushed = mitcad::placeCallouts(boxes, view, QPointF(90, 95), kept, dragged);
   CHECK(view.contains(pushed[0]));
+}
+
+// mitcad#5504: a callout keeps off the view's own controls. Its anchor
+// under a corner's buttons (as a pick's under the cube's Pan and Zoom):
+// the way off the part runs up and right, into them, so it goes another
+// way; an offset kept from before that now lands on them is placed afresh.
+void placementClearOfControls() {
+  const QRectF view(0, 0, 700, 500);
+  const QHash<QString, QPointF> none;
+  const std::vector<QRectF> controls{QRectF(520, 0, 180, 170), QRectF(500, 140, 30, 60)};
+  const std::vector<mitcad::CalloutBox> boxes{{QStringLiteral("pick2"), QPointF(580, 190), QSizeF(140, 50)}};
+  // Without the controls it would go up into the corner.
+  QHash<QString, QPointF> unaware;
+  const std::vector<QRectF> before = mitcad::placeCallouts(boxes, view, QPointF(300, 300), unaware, none);
+  CHECK(before.size() == 1);
+  CHECK(before[0].intersects(controls[0]) || before[0].intersects(controls[1]));
+  QHash<QString, QPointF> kept;
+  const std::vector<QRectF> placed = mitcad::placeCallouts(boxes, view, QPointF(300, 300), kept, none, controls);
+  CHECK(placed.size() == 1);
+  CHECK(view.contains(placed[0]));
+  for (const QRectF& control : controls) {
+    CHECK(!placed[0].intersects(control));
+  }
+  // The offset kept without the controls is given up where it covers them.
+  const std::vector<QRectF> again = mitcad::placeCallouts(boxes, view, QPointF(300, 300), unaware, none, controls);
+  for (const QRectF& control : controls) {
+    CHECK(!again[0].intersects(control));
+  }
+  // A dragged callout stays where the user put it.
+  QHash<QString, QPointF> dragged;
+  dragged.insert(QStringLiteral("pick2"), QPointF(0, -100));
+  const std::vector<QRectF> moved = mitcad::placeCallouts(boxes, view, QPointF(300, 300), kept, dragged, controls);
+  CHECK(std::abs(moved[0].center().x() - 580.0) < 1e-9 && std::abs(moved[0].center().y() - 90.0) < 1e-9);
+}
+
+// mitcad#5663: two callouts whose anchors lie close together, as the
+// Minimum distance's at its line's middle and the Axis distance's at its
+// dashed segment's middle just above it, the part below. Placed only by
+// the way off the part, the Minimum distance's callout went up over the
+// Axis distance's anchor, and that callout's leader ran down through it.
+// Now neither box covers the other's anchor or lies across its leader; an
+// offset kept from before that covers the new anchor is placed afresh.
+void placementClearOfAnchorsAndLeaders() {
+  const QRectF view(0, 0, 600, 400);
+  const QHash<QString, QPointF> none;
+  const QPointF distanceAnchor(300, 250);
+  const QPointF axisAnchor(300, 200);
+  const std::vector<mitcad::CalloutBox> boxes{{QStringLiteral("distance"), distanceAnchor, QSizeF(160, 40)},
+                                              {QStringLiteral("axis"), axisAnchor, QSizeF(150, 40)}};
+  // What the old places were: found in the way.
+  const std::vector<QRectF> before{QRectF(220, 182, 160, 40), QRectF(225, 132, 150, 40)};
+  CHECK(mitcad::calloutsInTheWay(boxes, before) == std::vector<std::size_t>{0});
+  // The leader meets its box at the outline's point nearest the anchor.
+  CHECK(mitcad::calloutLeaderEnd(axisAnchor, before[1]) == QPointF(300, 172));
+  // Alone, the Minimum distance's callout goes up, off the part.
+  QHash<QString, QPointF> kept;
+  const std::vector<QRectF> alone = mitcad::placeCallouts({boxes[0]}, view, QPointF(300, 350), kept, none);
+  CHECK(alone.size() == 1 && alone[0].contains(axisAnchor));
+  // With the Axis distance's callout: that offset is given up.
+  const std::vector<QRectF> placed = mitcad::placeCallouts(boxes, view, QPointF(300, 350), kept, none);
+  QHash<QString, QPointF> fresh;
+  const std::vector<QRectF> afresh = mitcad::placeCallouts(boxes, view, QPointF(300, 350), fresh, none);
+  for (const std::vector<QRectF>* rects : {&placed, &afresh}) {
+    CHECK(rects->size() == 2);
+    if (rects->size() != 2) {
+      continue;
+    }
+    const QRectF& distance = (*rects)[0];
+    const QRectF& axis = (*rects)[1];
+    CHECK(view.contains(distance) && view.contains(axis));
+    CHECK(!distance.intersects(axis));
+    CHECK(mitcad::calloutsInTheWay(boxes, *rects).empty());
+    CHECK(!distance.contains(axisAnchor) && !axis.contains(distanceAnchor));
+    // Each leader, point by point, outside the other callout.
+    const QPointF axisEnd = mitcad::calloutLeaderEnd(axisAnchor, axis);
+    const QPointF distanceEnd = mitcad::calloutLeaderEnd(distanceAnchor, distance);
+    for (int i = 0; i <= 100; ++i) {
+      const double t = i / 100.0;
+      CHECK(!distance.contains(axisAnchor + (axisEnd - axisAnchor) * t));
+      CHECK(!axis.contains(distanceAnchor + (distanceEnd - distanceAnchor) * t));
+    }
+  }
+}
+
+// mitcad#5664: a callout keeps off the shown bodies where there is room.
+// A body's outline beside the anchor, on the way off the part: the callout
+// goes another way instead of over the body; an anchor on a body (a pick
+// on its face): the callout beside the body, farther out; a body over all
+// the view: placed as without it; a kept offset stays where a body turned
+// under it.
+void placementOffBodies() {
+  const QRectF view(0, 0, 700, 500);
+  const QHash<QString, QPointF> none;
+  const std::vector<QRectF> controls;
+  const std::vector<mitcad::CalloutBox> boxes{{QStringLiteral("pick2"), QPointF(300, 250), QSizeF(140, 50)}};
+  // Right of the anchor, where the way from (200, 250) through it runs.
+  const QPolygonF beside = mitcad::screenOutline(
+      {QPointF(320, 150), QPointF(520, 150), QPointF(520, 350), QPointF(320, 350), QPointF(400, 260)});
+  CHECK(beside.size() == 4);
+  QHash<QString, QPointF> unaware;
+  const std::vector<QRectF> over = mitcad::placeCallouts(boxes, view, QPointF(200, 250), unaware, none);
+  CHECK(over.size() == 1 && mitcad::areaOver(over[0], beside) > 0.0);
+  QHash<QString, QPointF> kept;
+  const std::vector<QRectF> placed =
+      mitcad::placeCallouts(boxes, view, QPointF(200, 250), kept, none, controls, {beside});
+  CHECK(placed.size() == 1);
+  CHECK(view.contains(placed[0]));
+  CHECK(mitcad::areaOver(placed[0], beside) == 0.0);
+  // Still near its anchor: the first ring's place to the left.
+  CHECK(std::hypot(placed[0].center().x() - 300.0, placed[0].center().y() - 250.0) < 120.0);
+  CHECK(placed[0].center().x() < 300.0);
+
+  // The anchor on a face of a body 160 x 100 pixels: beside the body.
+  const QPolygonF under =
+      mitcad::screenOutline({QPointF(220, 200), QPointF(380, 200), QPointF(380, 300), QPointF(220, 300)});
+  QHash<QString, QPointF> onFace;
+  const std::vector<QRectF> off =
+      mitcad::placeCallouts(boxes, view, QPointF(100, 250), onFace, none, controls, {under});
+  CHECK(off.size() == 1 && view.contains(off[0]));
+  CHECK(mitcad::areaOver(off[0], under) == 0.0);
+  QHash<QString, QPointF> onFaceUnaware;
+  const std::vector<QRectF> onIt = mitcad::placeCallouts(boxes, view, QPointF(100, 250), onFaceUnaware, none);
+  CHECK(mitcad::areaOver(onIt[0], under) > 0.0);
+
+  // A body over all the view: no room off it, placed as without it.
+  const QPolygonF all =
+      mitcad::screenOutline({QPointF(-10, -10), QPointF(710, -10), QPointF(710, 510), QPointF(-10, 510)});
+  const std::vector<mitcad::CalloutBox> middle{{QStringLiteral("pick1"), QPointF(350, 250), QSizeF(140, 50)}};
+  QHash<QString, QPointF> plain;
+  QHash<QString, QPointF> covered;
+  const std::vector<QRectF> without = mitcad::placeCallouts(middle, view, QPointF(300, 300), plain, none);
+  const std::vector<QRectF> with =
+      mitcad::placeCallouts(middle, view, QPointF(300, 300), covered, none, controls, {all});
+  CHECK(without.size() == 1 && with.size() == 1 && without[0] == with[0]);
+
+  // Placed before without the body beside it: the kept offset stays.
+  const std::vector<QRectF> again =
+      mitcad::placeCallouts(boxes, view, QPointF(200, 250), unaware, none, controls, {beside});
+  CHECK(again.size() == 1 && again[0] == over[0]);
+}
+
+// A body's outline (mitcad#5664): the hull of its points, inner and
+// repeated points and points that are not finite left out; how much of a
+// box lies over it.
+void bodyOutline() {
+  const QPolygonF square = mitcad::screenOutline({QPointF(0, 0), QPointF(10, 0), QPointF(5, 5), QPointF(10, 10),
+                                                  QPointF(10, 10), QPointF(0, 10),
+                                                  QPointF(std::numeric_limits<double>::quiet_NaN(), 1)});
+  CHECK(square.size() == 4);
+  CHECK(std::abs(mitcad::areaOver(QRectF(5, 5, 10, 10), square) - 25.0) < 1e-9);
+  CHECK(std::abs(mitcad::areaOver(QRectF(-5, -5, 30, 30), square) - 100.0) < 1e-9);
+  CHECK(mitcad::areaOver(QRectF(20, 20, 5, 5), square) == 0.0);
+  // A box's corners seen along its diagonal: a hexagon.
+  const QPolygonF hexagon = mitcad::screenOutline({QPointF(0, -10), QPointF(8.66, -5), QPointF(8.66, 5),
+                                                   QPointF(0, 10), QPointF(-8.66, 5), QPointF(-8.66, -5),
+                                                   QPointF(0, 0), QPointF(0, 0.5)});
+  CHECK(hexagon.size() == 6);
+  // The part of a triangle under a box over its left half: 37.5 of its 50.
+  const QPolygonF triangle = mitcad::screenOutline({QPointF(0, 0), QPointF(10, 0), QPointF(0, 10)});
+  CHECK(std::abs(mitcad::areaOver(QRectF(0, 0, 5, 10), triangle) - 37.5) < 1e-9);
+  // On one line: its two ends, no area.
+  const QPolygonF line = mitcad::screenOutline({QPointF(0, 0), QPointF(1, 1), QPointF(2, 2)});
+  CHECK(line.size() == 2);
+  CHECK(mitcad::areaOver(QRectF(0, 0, 5, 5), line) == 0.0);
 }
 
 void segmentDistance() {
@@ -415,6 +585,10 @@ int measureReadoutTests() {
   coincident();
   nearTolerance();
   placement();
+  placementClearOfControls();
+  placementClearOfAnchorsAndLeaders();
+  placementOffBodies();
+  bodyOutline();
   segmentDistance();
   alignedValues();
   calloutAxis();

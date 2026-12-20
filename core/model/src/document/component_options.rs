@@ -370,6 +370,7 @@ pub(super) fn file_source(
         supplier: String::new(),
         part_number: String::new(),
         supplier_url: String::new(),
+        section: None,
     })
 }
 
@@ -379,7 +380,11 @@ pub(super) fn source_id(state: &DocState, source: &LibrarySourceDef) -> SourceId
     state
         .library_sources
         .iter()
-        .find(|s| s.library == source.library && s.design.sha256 == source.design.sha256)
+        .find(|s| {
+            s.library == source.library
+                && s.design.sha256 == source.design.sha256
+                && s.section == source.section
+        })
         .map_or_else(|| state.library_sources.next_id(), |s| s.id)
 }
 
@@ -901,6 +906,10 @@ impl<K: Kernel> Document<K> {
         &mut self,
         change: &OptionsChange,
     ) -> Result<OptionsChanged, ModelError> {
+        // A library part linked as its bodies in its row (mitcad#5555).
+        if let Some(reference) = self.linked_library_options(change.component).cloned() {
+            return self.set_linked_library_options(change, &reference);
+        }
         if let Some(occurrence) = change.occurrence {
             return self.set_occurrence_options(change, occurrence, false);
         }
@@ -1288,6 +1297,10 @@ impl<K: Kernel> Document<K> {
     /// has no options. Reads the source as the design keeps it; nothing is
     /// configured.
     pub fn component_has_options(&self, component: ComponentUid) -> bool {
+        // A library part linked as its bodies in its row (mitcad#5555).
+        if self.linked_library_options(component).is_some() {
+            return true;
+        }
         let state = &self.state;
         let source = match state.options_part(component) {
             Some(part) => part_def(state, part).ok().map(|def| def.source),
@@ -1301,17 +1314,10 @@ impl<K: Kernel> Document<K> {
                 .and_then(|tree| tree.options.as_ref())
                 .map(|options| options.source),
         };
-        let Some(design) = source
+        source
             .and_then(|id| state.library_sources.get(id))
             .and_then(|source| source.state().ok())
-        else {
-            return false;
-        };
-        if !design.configurations.options.is_empty() {
-            return true;
-        }
-        let form = design.form();
-        !form.fields.is_empty() || !form.sections.is_empty()
+            .is_some_and(|design| design_has_options(&design))
     }
 
     /// The `configure` query of an inserted component (mitcad#801): the
@@ -1337,6 +1343,10 @@ impl<K: Kernel> Document<K> {
         config: Option<&str>,
     ) -> Result<Value, ModelError> {
         let name = self.state.assembly.name(component);
+        // A library part linked as its bodies in its row (mitcad#5555).
+        if let Some(reference) = self.linked_library_options(component) {
+            return self.linked_library_configure(reference, overrides, config);
+        }
         // A design linked with its components and options (mitcad#2695).
         if self.state.options_part(component).is_none()
             && let Some(answer) = self.tree_configure_json(component, overrides, config)
@@ -1870,6 +1880,189 @@ fn part_gives_any(looks: &Option<PartLooks>) -> bool {
         .as_ref()
         .and_then(|looks| looks.as_deref())
         .is_some_and(super::linked_looks::gives_any)
+}
+
+/// A library part linked as its bodies in its row whose design has options
+/// (mitcad#5555, [`LibraryRef::options`]): placed as the library gives it,
+/// with no values of its own, it has no derived part, yet its options are
+/// there to change. `configure` reads them from its library design in its
+/// row; a change replaces it, in every place or in the one occurrence, by
+/// the same library part inserted with the values (Replace Component keeps
+/// its occurrences, the joints on them and its name), one undo step
+/// `Change Options of …`.
+impl<K: Kernel> Document<K> {
+    /// The library reference of such a part; None for any other component
+    /// (one with a derived part, a BUILD part, a linked tree with options).
+    pub(super) fn linked_library_options(&self, component: ComponentUid) -> Option<&LibraryRef> {
+        let state = &self.state;
+        if state.options_part(component).is_some() {
+            return None;
+        }
+        let c = state.assembly.component(component)?;
+        let tree_options = c
+            .link
+            .as_ref()
+            .and_then(|link| link.tree.as_ref())
+            .is_some_and(|tree| tree.options.is_some());
+        if c.build.is_some() || tree_options {
+            return None;
+        }
+        c.library.as_ref().filter(|library| library.options)
+    }
+
+    /// The `configure` answer of such a part: its library design's options
+    /// in its row (`config` instead when given), `overrides` tried; its
+    /// own values none (`parameters`), so its row's hold.
+    fn linked_library_configure(
+        &self,
+        reference: &LibraryRef,
+        overrides: &BTreeMap<String, ValueInput>,
+        config: Option<&str>,
+    ) -> Result<Value, ModelError> {
+        let request = LibraryRequest {
+            library: reference.library.clone(),
+            url: reference.url.clone(),
+            rev: reference.rev.clone(),
+            component: reference.component.clone(),
+        };
+        let (source, design) = self.library_options_design(&request)?;
+        let label = source.name.clone();
+        if let Some(row) = config
+            && design.configurations.row(row).is_none()
+        {
+            return Err(invalid(format!(
+                "{label} has no configuration {row} (its rows: {})",
+                super::library_parts::row_names(&design.configurations)
+            )));
+        }
+        let row = config.or(reference.config.as_deref());
+        let (values, pinned) = self.trial_values(&design, &label, overrides)?;
+        let expressions: BTreeMap<String, String> = overrides
+            .iter()
+            .map(|(option, value)| {
+                let text = match value {
+                    ValueInput::Number(n) => crate::expr::format_number_exact(*n),
+                    ValueInput::Name(text) => text.clone(),
+                };
+                (option.clone(), text)
+            })
+            .collect();
+        let naming = super::library_parts::library_naming(&source, &reference.standard);
+        let mut answer = part_options::configure_json(
+            &design,
+            &label,
+            row,
+            &values,
+            &pinned,
+            &expressions,
+            Some(&naming),
+        )
+        .map_err(invalid)?;
+        rows_json(&mut answer, &design, row);
+        answer["parameters"] = serde_json::json!({});
+        answer["error"] = Value::Null;
+        Ok(answer)
+    }
+
+    /// The `form` answer of such a part: its library design's form in its
+    /// row (`config` instead when given), `parameters` tried (None: the
+    /// row's value), as the library's form before an insert gives it.
+    pub(super) fn linked_library_form(
+        &self,
+        reference: &LibraryRef,
+        parameters: &BTreeMap<String, Option<ValueInput>>,
+        config: Option<&str>,
+    ) -> Result<super::component_reuse::ComponentForm, ModelError> {
+        let part = LibraryPart {
+            library: reference.library.clone(),
+            url: reference.url.clone(),
+            rev: reference.rev.clone(),
+            component: reference.component.clone(),
+            config: config
+                .map(str::to_owned)
+                .or_else(|| reference.config.clone()),
+            standard: reference.standard.clone(),
+            part: reference.part.as_ref().map(|p| p.id.clone()),
+        };
+        let values: BTreeMap<String, ValueInput> = parameters
+            .iter()
+            .filter_map(|(option, value)| value.clone().map(|value| (option.clone(), value)))
+            .collect();
+        let mut form = self.library_form(&part, &values)?;
+        // A component's form, not a record for an insert.
+        form.library = None;
+        Ok(form)
+    }
+
+    /// `set_component_parameters` of such a part: the same library part in
+    /// the values (and the row) given, in its place.
+    fn set_linked_library_options(
+        &mut self,
+        change: &OptionsChange,
+        reference: &LibraryRef,
+    ) -> Result<OptionsChanged, ModelError> {
+        let component = change.component;
+        let name = self.state.assembly.name(component);
+        if change.parameters.is_empty() && change.config.is_none() {
+            return Err(invalid("set_component_parameters: nothing to change"));
+        }
+        let occurrence = match change.occurrence {
+            Some(occurrence) => occurrence,
+            None => self
+                .state
+                .assembly
+                .occurrences_of(component)
+                .map(|o| o.uid)
+                .next()
+                .ok_or_else(|| invalid(format!("{name} is not placed")))?,
+        };
+        let config = change.config.clone().or_else(|| reference.config.clone());
+        let with = self.remade(component, config.as_deref())?;
+        let parameters: BTreeMap<String, ValueInput> = change
+            .parameters
+            .iter()
+            .filter_map(|(option, value)| value.clone().map(|value| (option.clone(), value)))
+            .collect();
+        let replace = super::ReplaceOptions {
+            occurrence,
+            all: change.occurrence.is_none(),
+            with,
+            base: None,
+            name: None,
+            parameters: Some(parameters),
+            config: None,
+        };
+        let depth = self.undo_depth();
+        let replaced = self.replace_component(&replace)?;
+        self.merge_undo(depth, &format!("Change Options of {name}"));
+        let new = replaced.component;
+        let part = self
+            .component_options(new)
+            .map(|o| o.part)
+            .ok_or_else(|| invalid(format!("{} has no options", self.state.assembly.name(new))))?;
+        Ok(OptionsChanged {
+            component: new,
+            part,
+            moves: Vec::new(),
+            broken: None,
+            occurrence: change.occurrence,
+            reused: false,
+            removed: (change.occurrence.is_some() && replaced.removed).then_some(component),
+        })
+    }
+}
+
+/// Whether a source design has options to choose (mitcad#2865): a
+/// configuration option (with the rows of its table) or a published
+/// parameter (a field of its form). A library component of such a design
+/// linked in its row keeps them to change (mitcad#5555,
+/// [`LibraryRef::options`]).
+pub(super) fn design_has_options(design: &DocState) -> bool {
+    if !design.configurations.options.is_empty() {
+        return true;
+    }
+    let form = design.form();
+    !form.fields.is_empty() || !form.sections.is_empty()
 }
 
 /// A file's name without its extension, for a component's name.

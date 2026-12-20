@@ -105,13 +105,14 @@ impl<K: Kernel> Importer<'_, '_, K> {
     }
 
     /// The placement of a component in the design (from its coordinates
-    /// into the root's), as the file places it.
-    fn component_world(&self, component: ComponentUid) -> Transform {
+    /// into the root's), as the file places it at the point of the
+    /// timeline being mapped (mitcad#5520, [`super::captures`]).
+    pub(crate) fn component_world(&self, component: ComponentUid) -> Transform {
         self.components
             .iter()
             .find(|(_, uid)| **uid == component)
             .map_or(Transform::IDENTITY, |(id, _)| {
-                super::transform(&self.design.component_world(*id))
+                super::transform(&self.poses.world(self.design, *id))
             })
     }
 
@@ -468,7 +469,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     }
 
     /// The vertex of a body at `p`: where the edges that end there meet.
-    fn vertex_of(&self, uid: BodyUid, p: [f64; 3]) -> Option<String> {
+    pub(crate) fn vertex_of(&self, uid: BodyUid, p: [f64; 3]) -> Option<String> {
         let kernel = self.doc.kernel();
         let shape = self.doc.body_shape(uid)?;
         let edges = kernel.edges(shape).ok()?;

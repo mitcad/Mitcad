@@ -420,6 +420,119 @@ mod drawing_body_edges;
 mod movement_levels;
 // Move to origin of an import: import_file's to_origin (mitcad#5435).
 mod import_to_origin;
+// Simplify Spline: sketch.simplify_spline (mitcad#5550).
+mod sketch_simplify_spline;
+// Tables' formats kept in a sheet's template: save_drawing_table_format and
+// apply_drawing_table_format (mitcad#5676).
+mod drawing_table_formats;
+// 2D drafting in a drawing's spaces: drafting_add, drafting_modify,
+// drafting_erase, drafting_pick, drafting_query (mitcad#4734).
+mod drafting;
+// The drafting command line on a drawing's spaces: drafting_command_line,
+// drafting_aliases, drafting_commands (mitcad#4735).
+mod drafting_line;
+// A DXF file's 2D content as a drawing: drafting_import_dxf (mitcad#4736).
+mod drafting_dxf;
+// Snaps, tracking, polar and ortho in a drawing's spaces: drafting_snap,
+// drafting_snap_settings (mitcad#4738).
+mod drafting_snap;
+// Layers, line types, line weights, colors and the Properties palette of
+// 2D drafting: the drafting_*layer* commands, drafting_set_properties,
+// drafting_match_properties, drafting_layers, drafting_properties
+// (mitcad#4743).
+mod drafting_layers;
+// The drafting view's tiles by chunk token: drafting_view (mitcad#4737).
+mod drafting_view;
+// Selection and grips in a drawing's spaces: drafting_select,
+// drafting_selection (mitcad#4739).
+mod drafting_select;
+// Text styles of 2D drafting: drafting_add_text_style,
+// drafting_edit_text_style, drafting_text_styles (mitcad#4744).
+mod drafting_text;
+// Blocks of 2D drafting: drafting_define_block, drafting_insert_block,
+// drafting_set_attributes, drafting_explode, drafting_edit_block,
+// drafting_close_block, drafting_blocks (mitcad#4747).
+mod drafting_blocks;
+// The drafting clipboard: drafting_copy, drafting_paste (mitcad#4750).
+mod drafting_clip;
+// Annotation scaling of 2D drafting: drafting_annotation_scale,
+// drafting_scale_list, drafting_object_scales, drafting_scales
+// (mitcad#4901).
+mod drafting_annotation;
+// Shape fonts of 2D drafting and their substitution: drafting_font_setup,
+// drafting_fonts (mitcad#4903).
+mod drafting_fonts;
+// Plotting of 2D drafting: drafting_page_setup, drafting_plot_style_table,
+// drafting_plot_setup, and the sheets' plots of Export Drawing (mitcad#4749).
+mod drafting_plot;
+// A dimension style's own variables in 2D drafting: drafting_edit_dim_style,
+// drafting_dim_styles (mitcad#5031).
+mod drafting_dim_styles;
+// A `.dwg` drawing's 2D content as a drawing: drafting_import_dwg
+// (mitcad#4752).
+mod drafting_dwg;
+
+// Optional constraints of 2D drafting: drafting_add_constraint,
+// drafting_edit_constraint, drafting_delete_constraints,
+// drafting_convert_dimensions, drafting_constraints (mitcad#4753).
+mod drafting_constraints;
+// Sketch interop of 2D drafting: drafting_from_sketch, drafting_to_sketch,
+// drafting_clip_outline (mitcad#4754).
+mod drafting_sketch;
+// Dynamic blocks and external references of 2D drafting:
+// drafting_attach_xref, drafting_reload_xref, drafting_bind_xref,
+// drafting_detach_xref, drafting_xrefs, drafting_dynamic_blocks
+// (mitcad#4755).
+mod drafting_xref;
+// Purge, Audit and Overkill of 2D drafting: drafting_purge, drafting_audit,
+// drafting_overkill, drafting_purgeable (mitcad#4757).
+mod drafting_purge;
+// A dynamic block reference's values of 2D drafting:
+// drafting_set_dynamic_value (mitcad#5191).
+mod drafting_dynamic;
+// Regions of 2D drafting: drafting_boundary, drafting_region,
+// drafting_region_boolean (mitcad#5218).
+mod drafting_region;
+
+// Raster images and PDF underlays of 2D drafting: drafting_attach_image,
+// drafting_attach_pdf, drafting_clip_image, drafting_adjust_image,
+// drafting_underlay_layer, drafting_detach_image, drafting_image_settings,
+// drafting_images (mitcad#5219).
+mod drafting_images;
+
+// Edit Spline of 2D drafting: drafting_edit_spline (mitcad#5220).
+mod drafting_spline;
+
+// Edit Polyline of 2D drafting: drafting_edit_polyline (mitcad#5221).
+mod drafting_pedit;
+
+// A multiline text as the in-place editor shows and gives it back
+// (mitcad#5222).
+mod drafting_mtext;
+
+// External references clipped, opened and edited in place in 2D drafting:
+// drafting_clip_xref, drafting_set_clip_frame, drafting_edit_xref,
+// drafting_close_xref_edit, drafting_xref_file (mitcad#5215).
+mod drafting_xref_edit;
+
+// Named views of 2D drafting: drafting_named_view, drafting_named_views
+// (mitcad#5226).
+mod drafting_views;
+
+// Live previews of the running drafting command: drafting_preview
+// (mitcad#5542).
+mod drafting_preview;
+
+// The model space put on a sheet: drafting_add_viewport,
+// drafting_edit_viewport, drafting_viewport_fit, drafting_extents
+// (mitcad#5584).
+mod drafting_viewports;
+// Display States and View › Show's finer kinds: add_display_state and the
+// others, the display_states query (mitcad#5530).
+mod display_states;
+// Insert DXF's one sketch per layer: sketch.import_dxf_layers
+// (mitcad#5748).
+mod sketch_dxf_layers;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -555,6 +668,8 @@ pub mod prelude {
     pub(crate) use super::hole_sketch::HoleSketchOps;
     // Hidden and tangent edges per body in drawing views (mitcad#5158).
     pub(crate) use super::drawing_body_edges::DrawingBodyEdgesOps;
+    // Tables' formats kept in a sheet's template (mitcad#5676).
+    pub(crate) use super::drawing_table_formats::DrawingTableFormatsOps;
 }
 
 use std::fmt;
@@ -803,6 +918,11 @@ named_enum! {
             /// them first, in the same undo step; the reply gets `sketch`.
             #[serde(default)]
             placement_sketch: Vec<Value>,
+            /// A Joint or a Motion Link without a `name` named after its
+            /// type (`Revolute1`, `RackPinion1`) instead of Joint<n> or
+            /// MotionLink<n> (mitcad#5485); ignored for other features.
+            #[serde(default)]
+            name_by_kind: bool,
         },
         "edit_feature" => EditFeature {
             uid: FeatureUid,
@@ -812,6 +932,11 @@ named_enum! {
             /// keeps it as it is.
             #[serde(default, deserialize_with = "present_size")]
             display_size: Option<Option<f64>>,
+            /// A Joint or a Motion Link whose type the edit changes is
+            /// renamed after its new type while its name is automatic, in
+            /// the same undo step (mitcad#5485).
+            #[serde(default)]
+            follow_kind: bool,
         },
         "delete_feature" => DeleteFeature {
             uid: FeatureUid,
@@ -1126,6 +1251,10 @@ named_enum! {
             /// Replace a view of the same name instead of refusing.
             #[serde(default)]
             replace: bool,
+            /// The Display State the view brings with its camera
+            /// (mitcad#5530), by name.
+            #[serde(default)]
+            display_state: Option<String>,
         },
         "delete_named_view" => DeleteNamedView {
             name: String,
@@ -1153,7 +1282,9 @@ named_enum! {
             visible: bool,
         },
         "delete_center_of_mass" => DeleteCenterOfMass,
-        // View › Show of the whole design (mitcad#1287, `document/display.rs`).
+        // View › Show of the whole design (mitcad#1287, `document/display.rs`);
+        // its finer kinds and an occurrence with everything below it
+        // (mitcad#5530).
         "set_view_show" => SetViewShow {
             #[serde(default)]
             origins: Option<bool>,
@@ -1161,6 +1292,31 @@ named_enum! {
             construction: Option<bool>,
             #[serde(default)]
             sketches: Option<bool>,
+            #[serde(default)]
+            planes: Option<bool>,
+            #[serde(default)]
+            axes: Option<bool>,
+            #[serde(default)]
+            points: Option<bool>,
+            #[serde(default)]
+            curves: Option<bool>,
+            #[serde(default)]
+            planar_sketches: Option<bool>,
+            #[serde(default)]
+            sketches_3d: Option<bool>,
+            #[serde(default)]
+            surface_bodies: Option<bool>,
+            #[serde(default)]
+            mesh_bodies: Option<bool>,
+            #[serde(default)]
+            joints: Option<bool>,
+            #[serde(default)]
+            annotations: Option<bool>,
+            /// An occurrence by its path from the root (`O1/O4`), name or
+            /// uid: the kinds there and below it; the whole design when
+            /// left out or empty.
+            #[serde(default)]
+            occurrence: Option<String>,
         },
         // The eye of a component's Bodies, Sketches or Construction folder
         // (mitcad#1771, `document/display.rs`), or of the root's
@@ -1445,6 +1601,10 @@ enum PreviewCommand {
         /// the places its own placement gives, and makes no sketch.
         #[serde(default)]
         placement_sketch: Vec<Value>,
+        /// As `add_feature`'s (mitcad#5485), so that the preview takes the
+        /// command OK sends; a preview's feature keeps its default name.
+        #[serde(default, rename = "name_by_kind")]
+        _name_by_kind: bool,
     },
     EditFeature {
         uid: FeatureUid,
@@ -1461,6 +1621,10 @@ enum PreviewCommand {
         /// are computed up to it.
         #[serde(default)]
         through: Option<usize>,
+        /// As `edit_feature`'s (mitcad#5485), so that the preview takes the
+        /// command OK sends; a preview renames nothing.
+        #[serde(default, rename = "follow_kind")]
+        _follow_kind: bool,
     },
 }
 
@@ -2373,6 +2537,81 @@ named_enum! {
         // The window's movement level of components (mitcad#5279,
         // `movement_levels.rs`).
         "movement_level" => MovementLevel,
+        // 2D drafting in a drawing's spaces (mitcad#4734, `drafting.rs`).
+        "drafting_pick" => DraftingPick(drafting::DraftingPickQuery),
+        "drafting_query" => DraftingWindow(drafting::DraftingWindowQuery),
+        // The drafting command line's commands and aliases (mitcad#4735,
+        // `drafting_line.rs`).
+        "drafting_commands" => DraftingCommands,
+        // Where a click at the pointer lands in a drawing's space
+        // (mitcad#4738, `drafting_snap.rs`).
+        "drafting_snap" => DraftingSnap(drafting_snap::DraftingSnapQuery),
+        // Layers and the Properties palette of 2D drafting (mitcad#4743,
+        // `drafting_layers.rs`).
+        "drafting_layers" => DraftingLayers(drafting_layers::DraftingLayersQuery),
+        "drafting_properties" => DraftingProperties(drafting_layers::DraftingPropertiesQuery),
+        // The drafting view's tiles by chunk token (mitcad#4737,
+        // `drafting_view.rs`).
+        "drafting_view" => DraftingView(drafting_view::DraftingViewQuery),
+        // The selection of a drawing's space with its grips and highlight
+        // (mitcad#4739, `drafting_select.rs`).
+        "drafting_selection" => DraftingSelection(drafting_select::DraftingSelectionQuery),
+        // Text styles of 2D drafting (mitcad#4744, `drafting_text.rs`).
+        "drafting_text_styles" => DraftingTextStyles(drafting_text::DraftingTextStylesQuery),
+        // A drawing's blocks (mitcad#4747, `drafting_blocks.rs`).
+        "drafting_blocks" => DraftingBlocks(drafting_blocks::DraftingBlocksQuery),
+        // The drafting clipboard (mitcad#4750, `drafting_clip.rs`).
+        "drafting_copy" => DraftingCopy(drafting_clip::DraftingCopyQuery),
+        // A drawing's annotation scales (mitcad#4901,
+        // `drafting_annotation.rs`).
+        "drafting_scales" => DraftingScales(drafting_annotation::DraftingScalesQuery),
+        // Where a drawing's shape fonts come from and their substitutions
+        // (mitcad#4903, `drafting_fonts.rs`).
+        "drafting_fonts" => DraftingFonts(drafting_fonts::DraftingFontsQuery),
+        // A drawing's sheets' plot settings, its file's page setups and
+        // plot style tables (mitcad#4749, `drafting_plot.rs`).
+        "drafting_plot_setup" => DraftingPlotSetup(drafting_plot::DraftingPlotSetupQuery),
+        // A drawing's dimension styles with their variables (mitcad#5031,
+        // `drafting_dim_styles.rs`).
+        "drafting_dim_styles" => DraftingDimStyles(drafting_dim_styles::DraftingDimStylesQuery),
+        // A drawing's constraints and how their groups stand (mitcad#4753,
+        // `drafting_constraints.rs`).
+        "drafting_constraints" => DraftingConstraints(drafting_constraints::DraftingConstraintsQuery),
+        // A drafting clip as the sketch's Paste preview draws it
+        // (mitcad#4754, `drafting_sketch.rs`).
+        "drafting_clip_outline" => DraftingClipOutline(drafting_sketch::DraftingClipOutlineQuery),
+        // A drawing's external references and dynamic blocks (mitcad#4755,
+        // `drafting_xref.rs`).
+        "drafting_xrefs" => DraftingXrefs(drafting_xref::DraftingXrefsQuery),
+        "drafting_dynamic_blocks" => DraftingDynamicBlocks(drafting_xref::DraftingDynamicBlocksQuery),
+        // What a purge would remove (mitcad#4757, `drafting_purge.rs`).
+        "drafting_purgeable" => DraftingPurgeable(drafting_purge::DraftingPurgeableQuery),
+        // A drawing's image files and PDF pages (mitcad#5219,
+        // `drafting_images.rs`).
+        "drafting_images" => DraftingImages(drafting_images::DraftingImagesQuery),
+        // A multiline text's codes as the editor's paragraphs and back
+        // (mitcad#5222, `drafting_mtext.rs`).
+        "drafting_mtext_format" => DraftingMTextFormat(drafting_mtext::DraftingMTextFormatQuery),
+        "drafting_mtext_codes" => DraftingMTextCodes(drafting_mtext::DraftingMTextCodesQuery),
+
+        // The file Open Reference opens (mitcad#5215, `drafting_xref_edit.rs`).
+        "drafting_xref_file" => DraftingXrefFile(drafting_xref_edit::DraftingXrefFileQuery),
+
+        // A drawing's named views and active view (mitcad#5226,
+        // `drafting_views.rs`).
+        "drafting_named_views" => DraftingNamedViews(drafting_views::DraftingNamedViewsQuery),
+
+        // What the running drafting command's next step would do with the
+        // pointer (mitcad#5542, `drafting_preview.rs`).
+        "drafting_preview" => DraftingPreview(drafting_preview::DraftingPreviewQuery),
+
+        // The scale and place of a window fitted into a frame, and a
+        // space's extents, for the model space put on a sheet (mitcad#5584,
+        // `drafting_viewports.rs`).
+        "drafting_viewport_fit" => DraftingViewportFit(drafting_viewports::DraftingViewportFitQuery),
+        "drafting_extents" => DraftingExtents(drafting_viewports::DraftingExtentsQuery),
+        // Display States (mitcad#5530, `display_states.rs`).
+        "display_states" => DisplayStates,
     }
 }
 
@@ -2433,6 +2672,8 @@ pub trait DocumentApi<K: Kernel> {
 
 impl<K: Kernel> DocumentApi<K> for Document<K> {
     fn command(&mut self, json: &str) -> Result<String, ApiError> {
+        // The 2D drafting's dimensions drawn as the sheets' (mitcad#4745).
+        mitcad_model_drawing::annotate::drafting::install();
         let value = read_json(json)?;
         // A hanging Flex item's runtime commands (mitcad#1713,
         // `flex_hang.rs`): they change the hanging item only, never the
@@ -2473,6 +2714,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
     }
 
     fn query(&self, json: &str) -> Result<String, ApiError> {
+        // The 2D drafting's dimensions drawn as the sheets' (mitcad#4745).
+        mitcad_model_drawing::annotate::drafting::install();
         let query: Query = parse(read_json(json)?, "query")?;
         let mut result = match query {
             Query::Document => {
@@ -2526,13 +2769,16 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                 }
                 // View › Show of the whole design (mitcad#1287), while it
                 // hides a kind.
+                // Every kind and group by its key since mitcad#5530.
                 let hidden = self.display().hidden;
                 if !hidden.is_default() {
-                    value["display"]["show"] = json!({
-                        "origins": !hidden.origins,
-                        "construction": !hidden.construction,
-                        "sketches": !hidden.sketches,
-                    });
+                    value["display"]["show"] = display_states::show_json(&hidden);
+                }
+                // What it hides in occurrences and below them
+                // (mitcad#5530), by path, while it does.
+                let scoped = display_states::scoped_json(self, &self.display().scoped);
+                if scoped.as_object().is_some_and(|s| !s.is_empty()) {
+                    value["display"]["scoped"] = scoped;
                 }
                 // The folders the components' own eyes hide (mitcad#1771),
                 // while one does: by component, each folder shown or not;
@@ -2604,6 +2850,9 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                 let params = self.parameters();
                 // The features' own limits of the parameters' slots (mitcad#665).
                 let intrinsic = self.intrinsic_limits();
+                // The linked designs' parameters the driven dimensions of
+                // linked projections measure (mitcad#5756).
+                let sources = self.linked_source_parameters();
                 Value::Array(
                     params
                         .iter()
@@ -2655,6 +2904,12 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                                 if !users.is_empty() {
                                     value["used_by"] = json!(users);
                                 }
+                            }
+                            // The linked design's parameter it measures,
+                            // shown beside its name (mitcad#5756).
+                            if let Some(source) = sources.get(&p.id()) {
+                                value["source_parameter"] = json!(source.name);
+                                value["source_component"] = json!(source.component);
                             }
                             value
                         })
@@ -2725,8 +2980,15 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                     FeatureUid,
                     Option<(Keys, Keys, bool)>,
                 > = std::collections::BTreeMap::new();
-                Value::Array(
-                    self.profiles()
+                // Its parts' times (mitcad#5649: 0.3 to 0.45 s on the
+                // window's thread at each refresh of a dense design).
+                let started = std::time::Instant::now();
+                let mut outline_time = std::time::Duration::ZERO;
+                let mut hash_time = std::time::Duration::ZERO;
+                let listed = self.profiles();
+                let list_time = started.elapsed();
+                let answer = Value::Array(
+                    listed
                         .into_iter()
                         .filter(|p| only.is_none_or(|uid| p.sketch == uid))
                         .filter(|p| {
@@ -2753,6 +3015,7 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                             // In its sketch's outline set or not (a hole,
                             // which Show profiles leaves unfilled), or the
                             // sketch's closed curves cross (mitcad#2194).
+                            let outline_started = std::time::Instant::now();
                             let outline = outlines.entry(p.sketch).or_insert_with(|| {
                                 self.sketch_output(p.sketch).map(|o| {
                                     let set = o.outline_set();
@@ -2764,6 +3027,7 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                                     (keys(&set.regions), keys(&set.leftover), set.crossing)
                                 })
                             });
+                            outline_time += outline_started.elapsed();
                             // The face's leftover bounded by the outline
                             // projected when the sketch was made has no
                             // `outline`, as a face-bounded region
@@ -2789,15 +3053,34 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                                 value["center"] = json!([round(center[0]), round(center[1])]);
                             }
                             if hashes {
-                                let hash = self
-                                    .profile_region(p.sketch, &p.region)
-                                    .map(|(frame, region)| profile_hash(&frame, region));
+                                // Kept per sketch evaluation (mitcad#5714:
+                                // 0.2 s for a dense design's 6 to 11
+                                // profiles at every roll and refresh).
+                                let hash_started = std::time::Instant::now();
+                                let hash = self.kept_profile_hash(
+                                    p.sketch,
+                                    &p.region,
+                                    mitcad_model::ProfileHashKind::Region,
+                                    || {
+                                        self.profile_region(p.sketch, &p.region)
+                                            .map(|(frame, region)| profile_hash(&frame, region))
+                                    },
+                                );
                                 value["hash"] = json!(hash);
+                                hash_time += hash_started.elapsed();
                             }
                             value
                         })
                         .collect(),
-                )
+                );
+                log_profiles_query(
+                    started.elapsed(),
+                    answer.as_array().map_or(0, Vec::len),
+                    list_time,
+                    outline_time,
+                    hash_time,
+                );
+                answer
             }
             Query::AutoselectProfiles => json!(self.autoselect_profiles()),
             Query::SheetState { body } => self.sheet_state_json(body),
@@ -3563,6 +3846,63 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::UnusedResources => unused_resources::query(self),
             // The window's movement level (mitcad#5279).
             Query::MovementLevel => movement_levels::query(self),
+            // 2D drafting in a drawing's spaces (mitcad#4734).
+            Query::DraftingPick(query) => drafting::pick(self, &query)?,
+            Query::DraftingWindow(query) => drafting::window(self, &query)?,
+            // The drafting command line (mitcad#4735).
+            Query::DraftingCommands => drafting_line::commands(self),
+            // Snaps and tracking (mitcad#4738).
+            Query::DraftingSnap(query) => drafting_snap::snap_query(self, &query)?,
+            // Layers and the Properties palette of 2D drafting (mitcad#4743).
+            Query::DraftingLayers(query) => drafting_layers::layers(self, &query)?,
+            Query::DraftingProperties(query) => drafting_layers::properties(self, &query)?,
+            // The drafting view (mitcad#4737).
+            Query::DraftingView(query) => drafting_view::view(self, &query)?,
+            // Selection and grips (mitcad#4739).
+            Query::DraftingSelection(query) => drafting_select::selection(self, &query)?,
+            // Text styles of 2D drafting (mitcad#4744).
+            Query::DraftingTextStyles(query) => drafting_text::text_styles(self, &query)?,
+            // A drawing's blocks (mitcad#4747).
+            Query::DraftingBlocks(query) => drafting_blocks::blocks(self, &query)?,
+            // The drafting clipboard (mitcad#4750).
+            Query::DraftingCopy(query) => drafting_clip::copy(self, &query)?,
+            // Annotation scaling (mitcad#4901).
+            Query::DraftingScales(query) => drafting_annotation::scales(self, &query)?,
+            // Shape fonts and their substitutions (mitcad#4903).
+            Query::DraftingFonts(query) => drafting_fonts::fonts(self, &query)?,
+            // Plot settings and page setups (mitcad#4749).
+            Query::DraftingPlotSetup(query) => drafting_plot::plot_setup(self, &query)?,
+            // Dimension styles and their variables (mitcad#5031).
+            Query::DraftingDimStyles(query) => drafting_dim_styles::dim_styles(self, &query)?,
+            // Constraints and their groups' standing (mitcad#4753).
+            Query::DraftingConstraints(query) => drafting_constraints::constraints(self, &query)?,
+            // A drafting clip for the sketch's Paste preview (mitcad#4754).
+            Query::DraftingClipOutline(query) => drafting_sketch::clip_outline(self, &query)?,
+            // External references and dynamic blocks (mitcad#4755).
+            Query::DraftingXrefs(query) => drafting_xref::xrefs(self, &query)?,
+            Query::DraftingDynamicBlocks(query) => drafting_xref::dynamic(self, &query)?,
+            // What a purge would remove (mitcad#4757).
+            Query::DraftingPurgeable(query) => drafting_purge::purgeable(self, &query)?,
+            // A drawing's image files and PDF pages (mitcad#5219).
+            Query::DraftingImages(query) => drafting_images::images(self, &query)?,
+            // A multiline text in the editor's form and back (mitcad#5222).
+            Query::DraftingMTextFormat(query) => drafting_mtext::format(&query)?,
+            Query::DraftingMTextCodes(query) => drafting_mtext::codes(&query)?,
+
+            // The file Open Reference opens (mitcad#5215).
+            Query::DraftingXrefFile(query) => drafting_xref_edit::xref_file(self, &query)?,
+
+            // Named views and the active view (mitcad#5226).
+            Query::DraftingNamedViews(query) => drafting_views::named_views(self, &query)?,
+
+            // Live previews of the running drafting command (mitcad#5542).
+            Query::DraftingPreview(query) => drafting_preview::preview(self, &query)?,
+
+            // The model space put on a sheet (mitcad#5584).
+            Query::DraftingViewportFit(query) => drafting_viewports::fit(self, &query)?,
+            Query::DraftingExtents(query) => drafting_viewports::extents(self, &query)?,
+            // Display States (mitcad#5530).
+            Query::DisplayStates => display_states::query(self),
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3788,12 +4128,19 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 pieces,
                 display_size,
                 placement_sketch,
+                name_by_kind,
             } => {
                 let component = component
                     .as_deref()
                     .map(|c| self.component_ref(c))
                     .transpose()?;
                 let requested = component.unwrap_or(self.active_component());
+                // A Joint or a Motion Link named after its type
+                // (mitcad#5485).
+                let name = match name {
+                    None if name_by_kind => self.kind_name(&def),
+                    name => name,
+                };
                 // Its display size, in the same undo step (mitcad#4634):
                 // checked before anything is added.
                 check_new_display_size(self, &def, display_size)?;
@@ -3954,6 +4301,7 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 uid,
                 def,
                 display_size,
+                follow_kind,
             } => {
                 let before = self.assembly().created_by(uid);
                 self.check_two_side_distances(&def, Some(uid))?;
@@ -3979,7 +4327,8 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                         })
                         .map(|entry| entry.component);
                 let depth = self.undo_depth();
-                let (created, kept) = self.edit_feature_keeping(uid, &def)?;
+                // Renamed after a new type when asked (mitcad#5485).
+                let (created, kept) = self.edit_feature_naming(uid, &def, follow_kind)?;
                 let stale_joints = member.and_then(|component| {
                     mitcad_model_build::EditBuild::refresh_build_joints(self, component, depth)
                         .err()
@@ -4645,6 +4994,7 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 orthographic_faces,
                 height,
                 replace,
+                display_state,
             } => {
                 let view = NamedView {
                     name,
@@ -4654,6 +5004,7 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                     perspective,
                     orthographic_faces,
                     height,
+                    display_state: display_state.filter(|s| !s.trim().is_empty()),
                 };
                 json!({"name": self.add_named_view(view, replace)?})
             }
@@ -4854,8 +5205,44 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 origins,
                 construction,
                 sketches,
+                planes,
+                axes,
+                points,
+                curves,
+                planar_sketches,
+                sketches_3d,
+                surface_bodies,
+                mesh_bodies,
+                joints,
+                annotations,
+                occurrence,
             } => {
-                self.set_view_show(origins, construction, sketches)?;
+                use mitcad_model::ShowKind as K;
+                // In View › Show's order: a group before its kinds, so that
+                // `construction: false, planes: true` hides all but planes.
+                let changes: Vec<(K, bool)> = [
+                    (K::Origins, origins),
+                    (K::Construction, construction),
+                    (K::Planes, planes),
+                    (K::Axes, axes),
+                    (K::Points, points),
+                    (K::Curves, curves),
+                    (K::Sketches, sketches),
+                    (K::PlanarSketches, planar_sketches),
+                    (K::Sketches3d, sketches_3d),
+                    (K::SurfaceBodies, surface_bodies),
+                    (K::MeshBodies, mesh_bodies),
+                    (K::Joints, joints),
+                    (K::Annotations, annotations),
+                ]
+                .into_iter()
+                .filter_map(|(kind, shown)| shown.map(|shown| (kind, shown)))
+                .collect();
+                let path = occurrence
+                    .as_deref()
+                    .map(|text| self.view_show_path(text))
+                    .transpose()?;
+                self.set_view_show(&changes, path.as_deref())?;
                 json!({})
             }
             Command::SetFolderVisible {
@@ -5498,6 +5885,36 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         Ok(json!({"uid": added.uid, "name": added.name, "rules": rules,
                   "parameters": names(&added.parameters)}))
     }
+}
+
+/// The `profiles` query's parts on standard error with `MITCAD_LOG_TIMING`
+/// (not `0`), as the recompute's lines, when it took 50 ms or more
+/// (mitcad#5649: a dense design's took 0.3 to 0.45 s at each refresh): the
+/// regions listed, the sketches' outline sets and the regions' hashes. (A
+/// log: the translations' message scan passes `eprintln!` texts by.)
+fn log_profiles_query(
+    total: std::time::Duration,
+    count: usize,
+    listed: std::time::Duration,
+    outlines: std::time::Duration,
+    hashes: std::time::Duration,
+) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let on = *ON.get_or_init(|| {
+        std::env::var_os("MITCAD_LOG_TIMING").is_some_and(|v| v != "0" && !v.is_empty())
+    });
+    if !on || total < std::time::Duration::from_millis(50) {
+        return;
+    }
+    let ms = |d: std::time::Duration| d.as_secs_f64() * 1e3;
+    eprintln!(
+        "Timing profiles query in the model: {:.2} ms, {count} profiles: listed {:.2} ms, \
+         outline sets {:.2} ms, hashes {:.2} ms",
+        ms(total),
+        ms(listed),
+        ms(outlines),
+        ms(hashes)
+    );
 }
 
 /// A hash of a profile region's geometry and sketch frame (the `profiles`

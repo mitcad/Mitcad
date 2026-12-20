@@ -3902,6 +3902,18 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
     const sketch::TextData* t = picked.isEmpty() ? nullptr : c.model().text(picked.first().name);
     return t != nullptr && sketch::wrapInFrameShown(*t, onPath(s));
   };
+  // What Fit to Frame made of the height, with Fit to Frame on (mitcad#5708):
+  // the text as the last preview laid it out.
+  const auto fittedText = [&c](const CommandState& s) {
+    const Selection& picked = s.items(QStringLiteral("text"));
+    const sketch::TextData* t = picked.isEmpty() ? nullptr : c.model().text(picked.first().name);
+    if (t == nullptr || !s.checked(QStringLiteral("fit_frame"))) {
+      return QString();
+    }
+    const QJsonObject units = s.object(QStringLiteral("units"));
+    return sketch::fittedHeightText(*t, units.value(QStringLiteral("mm")).toDouble(1.0),
+                                    units.value(QStringLiteral("unit")).toString());
+  };
   // The panel from the text: as it opens, or when a text is picked in it
   // (mitcad#3084).
   const auto fill = [&c](CommandState& s, const sketch::TextData& t, const CommandContext& context) {
@@ -3933,6 +3945,20 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
     s.setChoice(QStringLiteral("valign"), t.path.isEmpty() ? t.valign : t.pathValign);
     s.setText(QStringLiteral("spacing"),
               t.spacingExpression.isEmpty() ? QString::number(t.spacing) : t.spacingExpression);
+    // Line Spacing, Width Scale (%), Frame Margin and Fit to Frame
+    // (mitcad#5708); the units for the height Fit to Frame used.
+    const double unit = context.unitMillimetres();
+    s.setText(QStringLiteral("line_spacing"), t.lineSpacingExpression.isEmpty()
+                                                  ? QString::number(t.lineSpacing / unit, 'g', 12)
+                                                  : t.lineSpacingExpression);
+    s.setText(QStringLiteral("width_scale"),
+              t.widthScaleExpression.isEmpty() ? QString::number(t.widthScale, 'g', 12) : t.widthScaleExpression);
+    s.setText(QStringLiteral("frame_margin"), t.frameMarginExpression.isEmpty()
+                                                  ? QString::number(t.frameMargin / unit, 'g', 12)
+                                                  : t.frameMarginExpression);
+    s.setChecked(QStringLiteral("fit_frame"), t.fitFrame);
+    s.setObject(QStringLiteral("units"), QJsonObject{{QStringLiteral("mm"), unit},
+                                                     {QStringLiteral("unit"), context.lengthUnit()}});
     s.setChecked(QStringLiteral("flip_x"), t.flipX);
     s.setChecked(QStringLiteral("flip_y"), t.flipY);
     if (!t.path.isEmpty()) {
@@ -3947,7 +3973,8 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
                    c)
           .withOnPick(fillOnPick(c, QStringLiteral("text"), lookup, fill,
                                  {QStringLiteral("height"), QStringLiteral("angle"), QStringLiteral("x"),
-                                  QStringLiteral("y"), QStringLiteral("spacing")}),
+                                  QStringLiteral("y"), QStringLiteral("spacing"), QStringLiteral("line_spacing"),
+                                  QStringLiteral("width_scale"), QStringLiteral("frame_margin")}),
                       false),
       // A box of several lines: Enter starts a new line (mitcad#2029).
       textInput(QStringLiteral("content"), QObject::tr("Text"))
@@ -3991,6 +4018,29 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
       valueInput(QStringLiteral("spacing"), QObject::tr("Character Spacing (%)"), ValueKind::Unitless,
                  QStringLiteral("0"))
           .withTooltip(QObject::tr("Extra space between the characters, in percent of the height; 0: the font's")),
+      // Line Spacing, Width Scale (%), Frame Margin and Fit to Frame
+      // (mitcad#5708).
+      valueInput(QStringLiteral("line_spacing"), QObject::tr("Line Spacing"), ValueKind::Length, QStringLiteral("0"))
+          .withTooltip(QObject::tr("From one line's baseline to the next; 0 or empty: the font's"))
+          .withVisible([onPath](const CommandState& s) { return !onPath(s); }),
+      valueInput(QStringLiteral("width_scale"), QObject::tr("Width Scale (%)"), ValueKind::Unitless,
+                 QStringLiteral("100"))
+          .withTooltip(QObject::tr("How wide the characters are, in percent of the font's width")),
+      valueInput(QStringLiteral("frame_margin"), QObject::tr("Frame Margin"), ValueKind::Length, QStringLiteral("0"))
+          .withTooltip(QObject::tr("Space kept free inside each side of the frame"))
+          .withVisible(wrapShown),
+      checkInput(QStringLiteral("fit_frame"), QObject::tr("Fit to Frame"))
+          .withTooltip(QObject::tr("Makes the text smaller where it would not fit the frame, never larger than "
+                                   "its height"))
+          .withVisible(wrapShown),
+      // The height Fit to Frame used, as the preview laid the text out.
+      noteInput(
+          QStringLiteral("fitted"),
+          [fittedText](const CommandState& s) { return InputNote{fittedText(s), {}, {}}; },
+          [](int, const CommandState&, const CommandContext&) {})
+          .withVisible([wrapShown, fittedText](const CommandState& s) {
+            return wrapShown(s) && !fittedText(s).isEmpty();
+          }),
       checkInput(QStringLiteral("flip_x"), QObject::tr("Flip Horizontal"))
           .withTooltip(QObject::tr("Mirrors the text left to right; on a path, along the curve")),
       checkInput(QStringLiteral("flip_y"), QObject::tr("Flip Vertical"))
@@ -4070,6 +4120,26 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
     }
     if (!std::isnan(s.value(QStringLiteral("spacing")))) {
       cmd.insert(QStringLiteral("spacing"), s.expression(QStringLiteral("spacing")));
+    }
+    // Line Spacing, Width Scale (%), Frame Margin and Fit to Frame
+    // (mitcad#5708): an empty field is the default, a field that holds no
+    // value leaves the text's.
+    if (edited != nullptr) {
+      const auto layoutValue = [&s](const QString& id) -> std::optional<QString> {
+        if (s.text(id).trimmed().isEmpty()) {
+          return QString();
+        }
+        if (std::isnan(s.value(id))) {
+          return std::nullopt;
+        }
+        return s.expression(id);
+      };
+      sketch::TextLayoutInput layout;
+      layout.lineSpacing = layoutValue(QStringLiteral("line_spacing"));
+      layout.widthScale = layoutValue(QStringLiteral("width_scale"));
+      layout.frameMargin = layoutValue(QStringLiteral("frame_margin"));
+      layout.fitFrame = s.checked(QStringLiteral("fit_frame"));
+      sketch::insertTextLayout(cmd, *edited, !s.items(QStringLiteral("path")).isEmpty(), layout);
     }
     cmd.insert(QStringLiteral("flip_x"), s.checked(QStringLiteral("flip_x")));
     cmd.insert(QStringLiteral("flip_y"), s.checked(QStringLiteral("flip_y")));
@@ -4630,6 +4700,162 @@ void addEditConvertToCurve(CommandRegistry& registry, SketchController& c) {
   registry.add(def);
 }
 
+// Simplify Spline (mitcad#5550): a spline of the sketch it takes, one the
+// model may change (not projected, not an equation curve's).
+bool simplifiable(SketchController& c, const SelectionItem& item) {
+  if (item.owner != c.uid()) {
+    return false;
+  }
+  const sketch::CurveData* curve = c.model().curve(item.name);
+  return curve != nullptr && curve->isSpline() && !curve->reference && c.model().equationOf(item.name) == nullptr;
+}
+
+// The panel's readout of a preview's answer (mitcad#5550): the points
+// before and after, the measured deviation beside the tolerance, why
+// nothing changed, and the constraints and dimensions that go with the
+// removed points (Keep Constrained Points off).
+QString simplifyReadout(const CommandContext& context, const QJsonObject& answer) {
+  const QJsonObject s = answer.value(QStringLiteral("simplify")).toObject();
+  if (s.isEmpty()) {
+    return QString();
+  }
+  QStringList lines;
+  lines << QObject::tr("Points: %1 before, %2 after")
+               .arg(s.value(QStringLiteral("points_before")).toInt())
+               .arg(s.value(QStringLiteral("points_after")).toInt());
+  lines << QObject::tr("Deviation %1 of tolerance %2")
+               .arg(cmd::lengthText(s.value(QStringLiteral("deviation")).toDouble(), context),
+                    cmd::lengthText(s.value(QStringLiteral("tolerance")).toDouble(), context));
+  const QString unchanged = s.value(QStringLiteral("unchanged")).toString();
+  if (unchanged == QStringLiteral("fewest_points")) {
+    lines << QObject::tr("Nothing to remove: the spline has the fewest points it can have.");
+  } else if (unchanged == QStringLiteral("all_kept")) {
+    lines << QObject::tr("Nothing to remove: every point of the spline is kept.");
+  } else if (unchanged == QStringLiteral("none_within_tolerance")) {
+    lines << QObject::tr("Nothing to remove: no point can go within the tolerance.");
+  }
+  QStringList gone;
+  for (const QJsonValue& value : s.value(QStringLiteral("removed_condition_kinds")).toArray()) {
+    const QJsonObject kind = value.toObject();
+    gone << (kind.value(QStringLiteral("dimension")).toBool()
+                 ? QObject::tr("Dimension")
+                 : sketch::constraintName(kind.value(QStringLiteral("type")).toString()));
+  }
+  if (!gone.isEmpty()) {
+    lines << QObject::tr("Removed with the points: %1").arg(gone.join(QStringLiteral(", ")));
+  }
+  return lines.join(QLatin1Char('\n'));
+}
+
+// Simplify Spline (mitcad#5550, GitHub #1373): one spline loses the points
+// its shape does not need within Tolerance, changed in place. Keep
+// Constrained Points and Keep End Directions (both on by default), Show
+// Curvature for the Curvature Comb of the previewed spline. The preview is
+// the simplified sketch, the original drawn dashed behind it; each change
+// previews again from the original; the readout gives the points before
+// and after, the deviation beside the tolerance, why nothing changed and
+// what goes with the removed points. Cancel leaves the sketch, OK is one
+// undo step (none when nothing changed).
+void addSimplifySpline(CommandRegistry& registry, SketchController& c) {
+  CommandDef def = sketchCommand("sketch.simplify_spline", QObject::tr("Simplify Spline…"), "simplify-spline",
+                                 CommandDef::Kind::Feature);
+  def.sketchCommand = true;
+  def.tooltip = QObject::tr("Removes the points a spline does not need to keep its shape");
+  def.keywords = {QStringLiteral("spline"), QStringLiteral("points"), QStringLiteral("reduce"),
+                  QStringLiteral("fewer"), QStringLiteral("smooth"), QStringLiteral("tolerance")};
+  def.inputs = {
+      selectionInput(QStringLiteral("curve"), QObject::tr("Spline"), SelectKind::SketchCurve, 1, 1)
+          .withAccepts([&c](const SelectionItem& item) { return simplifiable(c, item); })
+          .withRefusedHint([](const SelectionItem&, const CommandState&) {
+            return QObject::tr("Simplify Spline takes a spline of this sketch.");
+          })
+          .withTooltip(QObject::tr("The spline to simplify")),
+      valueInput(QStringLiteral("tolerance"), QObject::tr("Tolerance"), ValueKind::Length, QStringLiteral("0.01 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far the simplified spline may be from the original")),
+      checkInput(QStringLiteral("keep_constrained"), QObject::tr("Keep Constrained Points"), true)
+          .withTooltip(QObject::tr("Keep points with constraints or dimensions, fixed points and own tangents")),
+      checkInput(QStringLiteral("keep_end_directions"), QObject::tr("Keep End Directions"), true)
+          .withTooltip(QObject::tr("Keep the directions at the ends of an open spline")),
+      checkInput(QStringLiteral("show_curvature"), QObject::tr("Show Curvature"))
+          .withTooltip(QObject::tr("Draw the Curvature Comb of the previewed spline")),
+  };
+  def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
+    const Selection& picked = s.items(QStringLiteral("curve"));
+    if (picked.isEmpty()) {
+      return Built::failure(QObject::tr("Pick a spline."), QStringLiteral("curve"));
+    }
+    const double tolerance = s.value(QStringLiteral("tolerance"));
+    if (!(tolerance > 0.0) || !std::isfinite(tolerance)) {
+      return Built::failure(QObject::tr("The tolerance must be greater than 0."), QStringLiteral("tolerance"));
+    }
+    QJsonObject cmd = base(c, "sketch.simplify_spline");
+    cmd.insert(QStringLiteral("curve"), picked.first().name);
+    cmd.insert(QStringLiteral("tolerance"), tolerance);
+    cmd.insert(QStringLiteral("keep_constrained"), s.checked(QStringLiteral("keep_constrained")));
+    cmd.insert(QStringLiteral("keep_end_directions"), s.checked(QStringLiteral("keep_end_directions")));
+    return Built::of(cmd);
+  };
+  def.undoLabel = [&c](const CommandState&, const CommandContext& context) {
+    return QObject::tr("Simplify Spline in %1").arg(context.featureName(c.uid()));
+  };
+  // The last answer of a preview that applied: the readout, the original
+  // behind it and the spline Show Curvature combs.
+  struct Shown {
+    QJsonObject answer;
+    bool comb = false;
+  };
+  const auto shown = std::make_shared<Shown>();
+  const auto curveOf = [](const QJsonObject& answer) {
+    return answer.value(QStringLiteral("simplify")).toObject().value(QStringLiteral("curve")).toString();
+  };
+  const auto combNow = [&c, shown, curveOf] {
+    const QString curve = curveOf(shown->answer);
+    c.setPreviewCurvatureComb(shown->comb && !curve.isEmpty() ? QStringList{curve} : QStringList());
+  };
+  def.sketchPreviewShown = [&c, shown, combNow, curveOf](const QJsonObject& answer) {
+    shown->answer = answer;
+    const QJsonObject original =
+        answer.value(QStringLiteral("simplify")).toObject().value(QStringLiteral("original")).toObject();
+    if (original.isEmpty()) {
+      c.setPreviewOriginal(std::nullopt, QString());
+    } else {
+      c.setPreviewOriginal(sketch::curveFromJson(original.value(QStringLiteral("type")).toString(),
+                                                 original.value(QStringLiteral("geometry")).toObject()),
+                           curveOf(answer));
+    }
+    combNow();
+  };
+  for (InputDef& input : def.inputs) {
+    if (input.id == QStringLiteral("show_curvature")) {
+      input.withOnChange([shown, combNow](CommandState& s, const CommandContext&) {
+        shown->comb = s.checked(QStringLiteral("show_curvature"));
+        combNow();
+      });
+    }
+  }
+  def.note = [shown](const CommandState&, const CommandContext& context) {
+    return simplifyReadout(context, shown->answer);
+  };
+  def.ended = [&c, shown](bool) {
+    *shown = Shown();
+    c.setPreviewCurvatureComb(QStringList());
+    c.setPreviewOriginal(std::nullopt, QString());
+  };
+  // "Simplify Spline c12: tolerance 0.01 mm, keep constrained points on,
+  // keep end directions on", for the UI tests.
+  def.describe = [](const CommandState& s, const CommandContext&) {
+    const Selection& picked = s.items(QStringLiteral("curve"));
+    const auto onOff = [&s](const char* key) {
+      return s.checked(QString::fromLatin1(key)) ? QStringLiteral("on") : QStringLiteral("off");
+    };
+    return QStringLiteral("Simplify Spline %1: tolerance %2, keep constrained points %3, keep end directions %4")
+        .arg(picked.isEmpty() ? QString() : picked.first().name, s.expression(QStringLiteral("tolerance")),
+             onOff("keep_constrained"), onOff("keep_end_directions"));
+  };
+  registry.add(def);
+}
+
 } // namespace
 
 QStringList sketchConstraintCommands() {
@@ -4824,6 +5050,8 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   addConvertToCurve(registry, c);
   // Edit Convert to Curve of a linked one (mitcad#4153).
   addEditConvertToCurve(registry, c);
+  // Simplify Spline (mitcad#5550).
+  addSimplifySpline(registry, c);
   add({"sketch.delete", QObject::tr("Delete"), "delete", [&c] { c.deleteSelection(); },
        QKeySequence(Qt::Key_Delete),
        QObject::tr("Deletes the selected sketch geometry, constraints and dimensions")},

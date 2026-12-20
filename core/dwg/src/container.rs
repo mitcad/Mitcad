@@ -232,7 +232,7 @@ pub fn r2004_header(file: &[u8]) -> Result<R2004Header, DwgError> {
 
 /// A system page (the page map, the section map): its 0x14-byte header,
 /// then its compressed data.
-fn system_page(file: &[u8], address: usize, kind: u32) -> Result<Vec<u8>, DwgError> {
+pub(crate) fn system_page(file: &[u8], address: usize, kind: u32) -> Result<Vec<u8>, DwgError> {
     let found = le32(file, address)?;
     if found != kind {
         return Err(corrupt(format!(
@@ -274,7 +274,7 @@ pub struct SectionInfo {
 }
 
 /// The section map's entries.
-fn section_map(data: &[u8]) -> Result<Vec<SectionInfo>, DwgError> {
+pub(crate) fn section_map(data: &[u8]) -> Result<Vec<SectionInfo>, DwgError> {
     let count = le32(data, 0)? as usize;
     let mut at = 0x14;
     let mut out = Vec::new();

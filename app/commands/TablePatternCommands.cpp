@@ -4,7 +4,9 @@
 // parameter values. The table, the place columns and the row values (a
 // column → a parameter, one line each) are picked from the design's
 // tables and parameters; the rows left out are chosen by the dots at their
-// places in the view, as a pattern's copies are.
+// places in the view, as a pattern's copies are. Pattern Type Bodies
+// copies bodies as they are, with the Operation New Body or Join
+// (mitcad#5483).
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -20,12 +22,18 @@
 #include "../framework/LengthUnits.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
+#include "PatternOptions.hpp"
 #include "PatternPlaces.hpp"
 
 namespace mitcad::cmd {
 namespace {
 
 const QString kVariables = QStringLiteral("variables");
+
+// Whether the Pattern Type is Bodies (mitcad#5483); Features otherwise.
+bool copiesBodies(const CommandState& state) {
+  return state.choice(QStringLiteral("object_type")) == QStringLiteral("bodies");
+}
 
 using Choices = QVector<QPair<QString, QString>>;
 
@@ -243,17 +251,30 @@ CommandDef tablePatternCommand(const CommandContext& context) {
   def.id = QStringLiteral("solid.table_pattern");
   def.name = QObject::tr("Table Pattern");
   def.icon = QStringLiteral("table-pattern");
-  def.tooltip = QObject::tr("Copies features to each row of a table, with the row's sizes");
+  def.tooltip = QObject::tr("Copies features or bodies to each row of a table, features with the row's sizes");
   def.keywords = {QStringLiteral("array"), QStringLiteral("table"), QStringLiteral("rows"),
                   QStringLiteral("variable"), QStringLiteral("driven")};
   def.featureType = QStringLiteral("table_pattern");
+  // Features (the default, as before) or bodies (mitcad#5483): bodies are
+  // copied as they are, so the row values are for features only.
+  const auto ofFeatures = [](const CommandState& state) { return !copiesBodies(state); };
   def.inputs = {
+      choiceInput(QStringLiteral("object_type"), QObject::tr("Pattern Type"),
+                  {{QStringLiteral("features"), QStringLiteral("Features")},
+                   {QStringLiteral("bodies"), QStringLiteral("Bodies")}},
+                  QStringLiteral("features"))
+          .withTooltip(QObject::tr("Features are built again with each row's values; bodies are copied as "
+                                   "they are")),
       selectionInput(QStringLiteral("features"), QObject::tr("Objects"), SelectKind::Feature | SelectKind::Face, 1, 0)
           .withTooltip(QObject::tr("Features in the timeline, or a face a feature made"))
           .withAccepts([](const SelectionItem& item) { return !item.creatingFeature().isEmpty(); })
           .withConvert([](const SelectionItem& item) {
             return SelectionItem{SelectKind::Feature, item.creatingFeature(), QString(), QString(), item.occurrence};
-          }),
+          })
+          .withVisible(ofFeatures),
+      selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0)
+          .withTooltip(QObject::tr("The bodies to copy to each row's place"))
+          .withVisible(copiesBodies),
       choiceInput(QStringLiteral("table"), QObject::tr("Table"), {}, QString())
           .withChoices([tables, &context](const CommandState&) {
             // Each table with its rows' count (mitcad#2691: Pockets (4 rows)),
@@ -277,6 +298,8 @@ CommandDef tablePatternCommand(const CommandContext& context) {
             state.setChoice(QStringLiteral("y"), columnNamed(tables, table, QStringLiteral("Y")));
             state.setChoice(QStringLiteral("angle"), QString());
           }),
+      // Join (mitcad#5483): as the other patterns'.
+      patternOperationInput(QObject::tr("Join the copies to their original body where they touch")),
       textInput(QStringLiteral("suppressed"), QObject::tr("Suppressed"), QString())
           .withTooltip(QObject::tr("Rows left out, by number (2, 5): click the dots in the view"))
           .withPlaceholder(QObject::tr("None (click a dot)"))
@@ -309,7 +332,8 @@ CommandDef tablePatternCommand(const CommandContext& context) {
                 QObject::tr("Add Parameter"), QObject::tr("Parameter %1"), 0)
           .withHeading(QObject::tr("Row values"))
           .withRowsOnOneLine(QStringLiteral("→"))
-          .withTooltip(QObject::tr("Parameters each copy takes from its row")),
+          .withTooltip(QObject::tr("Parameters each copy takes from its row"))
+          .withVisible(ofFeatures),
   };
   // The dots also before any object is picked (mitcad#2691): the rows'
   // places come from the table.
@@ -323,6 +347,10 @@ CommandDef tablePatternCommand(const CommandContext& context) {
   def.enabled = [&context] { return hasBodies(context); };
   def.init = [tables](CommandState& state, const CommandContext& model) {
     readTables(tables, model);
+    // A body picked before the command: Pattern Type Bodies (mitcad#5483).
+    if (state.items(QStringLiteral("features")).isEmpty() && !state.items(QStringLiteral("bodies")).isEmpty()) {
+      state.setChoice(QStringLiteral("object_type"), QStringLiteral("bodies"));
+    }
     if (state.choice(QStringLiteral("table")).isEmpty() && !tables->isEmpty()) {
       const QString table = tables->first().toObject().value(QStringLiteral("name")).toString();
       state.setChoice(QStringLiteral("table"), table);
@@ -337,10 +365,14 @@ CommandDef tablePatternCommand(const CommandContext& context) {
       return Built::failure(QObject::tr("The design has no table: add one in Edit Parameters."),
                             QStringLiteral("table"));
     }
-    QJsonArray features;
-    for (const SelectionItem& item : state.items(QStringLiteral("features"))) {
-      if (!features.contains(item.owner)) {
-        features.append(item.owner);
+    // The objects of the Pattern Type (mitcad#5483): features or bodies by
+    // their uids (a picked body's owner, as Pattern at Points takes it).
+    const bool bodies = copiesBodies(state);
+    const QString objectType = bodies ? QStringLiteral("bodies") : QStringLiteral("features");
+    QJsonArray objects;
+    for (const SelectionItem& item : state.items(objectType)) {
+      if (!objects.contains(item.owner)) {
+        objects.append(item.owner);
       }
     }
     QJsonObject placement;
@@ -356,8 +388,10 @@ CommandDef tablePatternCommand(const CommandContext& context) {
     if (!state.items(QStringLiteral("anchor")).isEmpty()) {
       placement.insert(QStringLiteral("anchor"), state.items(QStringLiteral("anchor")).first().reference());
     }
+    // Row values are for features only: bodies are copied as they are
+    // (their rows are hidden then).
     QJsonObject variables;
-    for (int i = 0; i < state.rows(kVariables); ++i) {
+    for (int i = 0; !bodies && i < state.rows(kVariables); ++i) {
       const CommandState row = state.row(kVariables, i);
       const QString column = row.choice(QStringLiteral("column"));
       const QString parameter = row.choice(QStringLiteral("parameter"));
@@ -372,8 +406,8 @@ CommandDef tablePatternCommand(const CommandContext& context) {
       variables.insert(column, parameter);
     }
     result.def = {{QStringLiteral("type"), QStringLiteral("table_pattern")},
-                  {QStringLiteral("objects"), QJsonObject{{QStringLiteral("type"), QStringLiteral("features")},
-                                                          {QStringLiteral("features"), features}}},
+                  {QStringLiteral("objects"),
+                   QJsonObject{{QStringLiteral("type"), objectType}, {objectType, objects}}},
                   {QStringLiteral("table"), table}};
     if (!placement.isEmpty()) {
       result.def.insert(QStringLiteral("placement"), placement);
@@ -388,16 +422,25 @@ CommandDef tablePatternCommand(const CommandContext& context) {
     if (!suppressed.isEmpty()) {
       result.def.insert(QStringLiteral("suppressed_elements"), suppressed);
     }
+    // Join of bodies writes `combine` (mitcad#5483), as the other
+    // patterns' Operation does.
+    setPatternOperation(result.def, objectType, state.choice(QStringLiteral("operation")));
     return result;
   };
   def.load = [tables](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
     readTables(tables, model);
     Selection sources;
     const QJsonObject objects = feature.value(QStringLiteral("objects")).toObject();
-    for (const QJsonValue& value : objects.value(QStringLiteral("features")).toArray()) {
-      sources.append(SelectionItem{SelectKind::Feature, value.toString(), QString(), QString(), QString()});
+    // Features or bodies (mitcad#5483).
+    const bool bodies = objects.value(QStringLiteral("type")).toString() == QStringLiteral("bodies");
+    const QString objectType = bodies ? QStringLiteral("bodies") : QStringLiteral("features");
+    state.setChoice(QStringLiteral("object_type"), objectType);
+    for (const QJsonValue& value : objects.value(objectType).toArray()) {
+      sources.append(SelectionItem{bodies ? SelectKind::Body : SelectKind::Feature, value.toString(), QString(),
+                                   QString(), QString()});
     }
-    state.setItems(QStringLiteral("features"), sources);
+    state.setItems(objectType, sources);
+    state.setChoice(QStringLiteral("operation"), patternOperationOf(feature));
     state.setChoice(QStringLiteral("table"), feature.value(QStringLiteral("table")).toString());
     const QJsonObject placement = feature.value(QStringLiteral("placement")).toObject();
     for (const char* id : {"x", "y", "angle"}) {
@@ -427,8 +470,10 @@ CommandDef tablePatternCommand(const CommandContext& context) {
     if (placement.contains(QStringLiteral("sketch"))) {
       return false;
     }
-    if (feature.value(QStringLiteral("objects")).toObject().value(QStringLiteral("type")).toString() !=
-        QStringLiteral("features")) {
+    // Features or bodies (mitcad#5483).
+    const QString objectType =
+        feature.value(QStringLiteral("objects")).toObject().value(QStringLiteral("type")).toString();
+    if (objectType != QStringLiteral("features") && objectType != QStringLiteral("bodies")) {
       return false;
     }
     for (const char* id : {"plane", "anchor"}) {
@@ -440,6 +485,12 @@ CommandDef tablePatternCommand(const CommandContext& context) {
     return true;
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
+    // Of bodies (mitcad#5483): their count and the Operation.
+    if (copiesBodies(state)) {
+      return QStringLiteral("Added table pattern of %1 bodies over table %2, operation %3")
+          .arg(state.items(QStringLiteral("bodies")).size())
+          .arg(state.choice(QStringLiteral("table")), state.choice(QStringLiteral("operation")));
+    }
     return QStringLiteral("Added table pattern of %1 feature(s) over table %2 with %3 variable(s)")
         .arg(state.items(QStringLiteral("features")).size())
         .arg(state.choice(QStringLiteral("table")))

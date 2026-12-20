@@ -138,7 +138,10 @@ QImage matte(const QImage& black, const QImage& white) {
 } // namespace
 
 QImage OcctViewer::snapshot(const QSize& size, bool transparent, bool withMeasurements, const QString& group) {
-  if (m_view.IsNull() || m_view->Window().IsNull() || size.width() <= 0 || size.height() <= 0) {
+  // No picture after a graphics reset the view could not recover from
+  // (mitcad#5587): its context is lost until MitCad restarts.
+  if (m_glLostForGood || m_view.IsNull() || m_view->Window().IsNull() || size.width() <= 0 ||
+      size.height() <= 0) {
     return QImage();
   }
   makeCurrent();
@@ -247,8 +250,8 @@ QImage OcctViewer::snapshotFrom(const occ::handle<Graphic3d_Camera>& camera, con
 }
 
 QImage OcctViewer::closeUpPicture(const QRectF& source, double zoom, QRectF* drawn) {
-  if (m_view.IsNull() || m_view->Window().IsNull() || source.isEmpty() || zoom <= 0.0 || width() <= 0 ||
-      height() <= 0) {
+  if (m_glLostForGood || m_view.IsNull() || m_view->Window().IsNull() || source.isEmpty() || zoom <= 0.0 ||
+      width() <= 0 || height() <= 0) {
     return QImage();
   }
   // In device pixels: the view as large as `zoom` times its frame (the

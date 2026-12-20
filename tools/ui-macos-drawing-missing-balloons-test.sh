@@ -26,7 +26,7 @@ for layout in floating docked; do
   MITCAD_TEST_INPUT=$here/ui-scripts/drawing-missing-balloons.mitcad-ui MITCAD_TEST_STEP_MS=100 \
     ui_run_app "drawing-missing-balloons-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout" \
     --open "$MITCAD_TEST_WORK/balloons-$layout.mitcad"
-  ui_expect_log '^Context menu: Add Missing Balloons [|] Hide [|] Delete' "the list's menu ($layout)"
+  ui_expect_log '^Context menu: Save Format to Template [|] Apply Template Format [(]disabled[)] [|] Add Missing Balloons [|] Hide [|] Delete' "the list's menu ($layout)"
   ui_expect_log '^Drawing missing balloons of 1: added 4; unfilled none' "one balloon for the row without one ($layout)"
   ui_expect_log '^Drawing missing balloons of 1: added none; unfilled none' "none a second time ($layout)"
   ui_expect_log '^TestDriver: done' "the script ran to its end ($layout)"

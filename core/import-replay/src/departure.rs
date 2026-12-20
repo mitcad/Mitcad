@@ -19,6 +19,19 @@
 //! file, and the face the file has there, read in the check that runs the
 //! design anyway.
 //!
+//! An item may lie within the tolerance of its state and still leave the
+//! bodies with more faces than the state's: pieces of a face the file
+//! keeps whole, or faces the file does not have (mitcad#5658). The same
+//! trace therefore counts each item's faces against its state's, and each
+//! item after which the replay has more faces than its state, by another
+//! number than after the item before, names the faces only one side has
+//! as a departure does (`<item>: more faces than its history state`, then
+//! `<item>: more faces: only in the replay: …`), at most
+//! [`SURPLUS_ITEMS`] items: the first item with extra faces, and each item
+//! that changes them. Faces of one area and place on surfaces of another
+//! kind (a rounding's B-spline face where the file has a torus) are
+//! paired and counted apart, so that the faces listed are the extra ones.
+//!
 //! Only reads the shapes.
 
 use mitcad_model::Kernel;
@@ -146,12 +159,21 @@ pub(crate) fn trace_departing_faces<K: Kernel>(
         departure.stored.len(),
         departure.within
     );
+    print_faces(name, false, &departure, DEPARTING_FACES);
+}
+
+/// Prints the faces of `departure` only one side has, `limit` a side, each
+/// line `import: <name>: departing: only in the replay: …` (or `only in
+/// the state`; `more faces` in place of `departing` for an item's extra
+/// faces, `extra`), and how many more each side has.
+fn print_faces(name: &str, extra: bool, departure: &Departure, limit: usize) {
     for (in_state, faces) in [(false, &departure.replay), (true, &departure.stored)] {
-        for (distance, f) in faces.iter().take(DEPARTING_FACES) {
-            if in_state {
-                eprint!("import: {name}: departing: only in the state: ");
-            } else {
-                eprint!("import: {name}: departing: only in the replay: ");
+        for (distance, f) in faces.iter().take(limit) {
+            match (extra, in_state) {
+                (false, false) => eprint!("import: {name}: departing: only in the replay: "),
+                (false, true) => eprint!("import: {name}: departing: only in the state: "),
+                (true, false) => eprint!("import: {name}: more faces: only in the replay: "),
+                (true, true) => eprint!("import: {name}: more faces: only in the state: "),
             }
             eprint!("{} of {:.4} mm²", f.kind, f.area);
             if let Some(b) = &f.bounds {
@@ -203,11 +225,23 @@ pub(crate) fn trace_departing_faces<K: Kernel>(
                 Some(SurfaceGeometry::Other { .. }) | None => eprintln!(),
             }
         }
-        let left = faces.len().saturating_sub(DEPARTING_FACES);
-        if left > 0 && in_state {
-            eprintln!("import: {name}: departing: {left} more faces only in the state");
-        } else if left > 0 {
-            eprintln!("import: {name}: departing: {left} more faces only in the replay");
+        let left = faces.len().saturating_sub(limit);
+        if left == 0 {
+            continue;
+        }
+        match (extra, in_state) {
+            (false, false) => {
+                eprintln!("import: {name}: departing: {left} more faces only in the replay")
+            }
+            (false, true) => {
+                eprintln!("import: {name}: departing: {left} more faces only in the state")
+            }
+            (true, false) => {
+                eprintln!("import: {name}: more faces: {left} more faces only in the replay")
+            }
+            (true, true) => {
+                eprintln!("import: {name}: more faces: {left} more faces only in the state")
+            }
         }
     }
 }
@@ -221,6 +255,9 @@ pub(crate) struct Departure {
     pub stored: Vec<(f64, DepartingFace)>,
     /// How many faces were paired within the tolerance only.
     pub within: usize,
+    /// How many faces were paired with a face of another surface kind
+    /// ([`extra_faces`] only; 0 for a departure).
+    pub other_kind: usize,
 }
 
 /// The departure's faces for the faces of the replay and of the history
@@ -259,6 +296,7 @@ pub(crate) fn departing_faces(
         replay: ordered(replay),
         stored: ordered(stored),
         within: within.len(),
+        other_kind: 0,
     }
 }
 
@@ -276,6 +314,122 @@ fn box_distance(b: &[Vec3; 2], p: &Vec3) -> f64 {
 /// A point with four decimals.
 fn point(p: &Vec3) -> String {
     format!("[{:.4}, {:.4}, {:.4}]", p[0], p[1], p[2])
+}
+
+/// The most items whose extra faces the trace names (mitcad#5658).
+pub(crate) const SURPLUS_ITEMS: usize = 6;
+
+/// The most faces of each side an item with extra faces lists; the rest
+/// are counted.
+pub(crate) const SURPLUS_FACES: usize = 40;
+
+/// Whether an item has its extra faces traced (see the module): the replay
+/// has `now` more faces than the item's history state (fewer where it is
+/// negative), and had `before` more after the item traced before it.
+pub(crate) fn surplus_changes(before: i64, now: i64) -> bool {
+    now > 0 && now != before
+}
+
+/// The faces of `shapes` in all (none of a shape the kernel cannot read).
+pub(crate) fn face_total<K: Kernel>(kernel: &K, shapes: &[&K::Shape]) -> usize {
+    shapes
+        .iter()
+        .map(|s| kernel.face_count(s).unwrap_or(0))
+        .sum()
+}
+
+/// The face counts of an item with extra faces: its history state, the
+/// replay's faces and the state's, and how many more the replay had after
+/// the item traced before it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FaceCounts {
+    pub state: usize,
+    pub replay: usize,
+    pub stored: usize,
+    pub before: i64,
+}
+
+/// Prints the extra faces of item `name` (see the module): the replay's
+/// bodies `replay` against its history state's bodies `stored`, as
+/// measured in `comparison`, with their face counts `counts`.
+pub(crate) fn trace_extra_faces<K: Kernel>(
+    kernel: &K,
+    name: &str,
+    replay: &[&K::Shape],
+    stored: &[&K::Shape],
+    comparison: &Comparison,
+    tolerance: f64,
+    counts: FaceCounts,
+) {
+    let replay_faces: Vec<DepartingFace> =
+        replay.iter().flat_map(|s| faces_of(kernel, s)).collect();
+    let stored_faces: Vec<DepartingFace> =
+        stored.iter().flat_map(|s| faces_of(kernel, s)).collect();
+    let points = [comparison.a_to_b.at, comparison.b_to_a.at];
+    let extra = extra_faces(replay_faces, stored_faces, points, tolerance);
+    // (Trace lines, written by the log macros: no message a person sees.)
+    eprintln!(
+        "import: {name}: more faces than its history state {}: {} against {}, {} more ({} after \
+         the item before); faces only in the replay {}, only in the state {}, the same within the \
+         geometric tolerance {}, the same on a surface of another kind {}; the faces nearest the \
+         farthest points first",
+        counts.state,
+        counts.replay,
+        counts.stored,
+        counts.replay as i64 - counts.stored as i64,
+        counts.before,
+        extra.replay.len(),
+        extra.stored.len(),
+        extra.within,
+        extra.other_kind
+    );
+    print_faces(name, true, &extra, SURPLUS_FACES);
+}
+
+/// The faces only one side has for an item with extra faces: those of
+/// [`departing_faces`], less each face of the replay paired with a face of
+/// the state on a surface of another kind, of its area (1e-3 of it, at
+/// least 1e-4 mm²) and whose box meets its box within `tolerance` (a
+/// rounding's B-spline face where the file has a torus; counted in
+/// `other_kind`).
+pub(crate) fn extra_faces(
+    replay: Vec<DepartingFace>,
+    stored: Vec<DepartingFace>,
+    points: [Vec3; 2],
+    tolerance: f64,
+) -> Departure {
+    let mut extra = departing_faces(replay, stored, points, tolerance);
+    let mut other_kind = 0;
+    let Departure {
+        replay: replay_left,
+        stored: stored_left,
+        ..
+    } = &mut extra;
+    replay_left.retain(|(_, r)| {
+        let found = stored_left.iter().position(|(_, s)| {
+            s.kind != r.kind
+                && (s.area - r.area).abs() <= 1e-4_f64.max(r.area * 1e-3)
+                && boxes_meet(r.bounds.as_ref(), s.bounds.as_ref(), tolerance)
+        });
+        match found {
+            Some(i) => {
+                stored_left.remove(i);
+                other_kind += 1;
+                false
+            }
+            None => true,
+        }
+    });
+    extra.other_kind = other_kind;
+    extra
+}
+
+/// Whether two boxes meet within `tolerance` (not where either is unknown).
+fn boxes_meet(a: Option<&[Vec3; 2]>, b: Option<&[Vec3; 2]>, tolerance: f64) -> bool {
+    let (Some(a), Some(b)) = (a, b) else {
+        return false;
+    };
+    (0..3).all(|i| a[0][i] <= b[1][i] + tolerance && b[0][i] <= a[1][i] + tolerance)
 }
 
 #[cfg(test)]
@@ -452,5 +606,84 @@ mod tests {
         let b = [[0.0; 3], [1.0; 3]];
         assert_eq!(box_distance(&b, &[0.5, 0.5, 0.5]), 0.0);
         assert!((box_distance(&b, &[4.0, 5.0, 0.5]) - 5.0).abs() < 1e-12);
+    }
+
+    /// The face counts of the ring with fins in a bundle check
+    /// (mitcad#5658), the replay's surplus after each item: the circular
+    /// pattern's 35 halves, then 8 and 29 after the two rim roundings, the
+    /// same 29 after each item that follows. The items whose surplus
+    /// changes to more faces are traced; an item with fewer faces than
+    /// its state, as many, or the same surplus again is not.
+    #[test]
+    fn an_item_is_traced_where_its_extra_faces_change() {
+        let surpluses = [-1, -16, -16, 0, 35, 8, 29, 29, 29, 29];
+        let mut before = 0;
+        let mut traced = Vec::new();
+        for (at, &now) in surpluses.iter().enumerate() {
+            if surplus_changes(before, now) {
+                traced.push(at);
+            }
+            before = now;
+        }
+        assert_eq!(traced, [4, 5, 6]);
+        assert!(!surplus_changes(0, 0));
+        assert!(!surplus_changes(3, -2));
+    }
+
+    /// A rim rounding of the ring with fins (mitcad#5658), made up: the
+    /// replay's face of a span and its two narrow strips where the file has
+    /// the span's rounding in two halves, and a rounding the replay holds
+    /// on a B-spline surface where the file has a torus of its area and
+    /// place. The torus pairs with its B-spline face, counted apart; a face
+    /// of another kind and area elsewhere stays the file's own.
+    #[test]
+    fn a_face_on_a_surface_of_another_kind_is_no_extra_face() {
+        let span = [[60.0, 60.0, 300.0], [70.0, 70.0, 307.0]];
+        let replay = vec![
+            face("bspline", 303.392, span),
+            face("bspline", 0.572, span),
+            face("bspline", 0.572, span),
+            face(
+                "bspline",
+                260.891,
+                [[-95.0, -95.0, 300.0], [95.0, 95.0, 310.0]],
+            ),
+        ];
+        let stored = vec![
+            face("bspline", 151.937, span),
+            face("bspline", 152.581, span),
+            face(
+                "torus",
+                260.885,
+                [[-95.0, -95.0, 300.0], [95.0, 95.0, 310.0]],
+            ),
+            face("plane", 0.5, [[200.0; 3], [201.0; 3]]),
+        ];
+        let extra = extra_faces(replay, stored, [[65.0, 65.0, 305.0]; 2], 0.01);
+        assert_eq!(extra.other_kind, 1);
+        let areas = |faces: &[(f64, DepartingFace)]| -> Vec<f64> {
+            let mut a: Vec<f64> = faces.iter().map(|(_, f)| f.area).collect();
+            a.sort_by(f64::total_cmp);
+            a
+        };
+        assert_eq!(areas(&extra.replay), [0.572, 0.572, 303.392]);
+        assert_eq!(areas(&extra.stored), [0.5, 151.937, 152.581]);
+        // (A departure pairs no faces of other kinds.)
+        let departure = departing_faces(
+            vec![face("bspline", 2.0, span)],
+            vec![face("torus", 2.0, span)],
+            [[0.0; 3]; 2],
+            0.01,
+        );
+        assert_eq!((departure.replay.len(), departure.other_kind), (1, 0));
+    }
+
+    #[test]
+    fn boxes_meet_within_the_tolerance_only_where_both_are_known() {
+        let a = [[0.0; 3], [1.0; 3]];
+        let b = [[1.005, 0.0, 0.0], [2.0, 1.0, 1.0]];
+        assert!(boxes_meet(Some(&a), Some(&b), 0.01));
+        assert!(!boxes_meet(Some(&a), Some(&b), 0.001));
+        assert!(!boxes_meet(Some(&a), None, 0.01));
     }
 }

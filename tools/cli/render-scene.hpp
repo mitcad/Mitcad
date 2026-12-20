@@ -3,21 +3,18 @@
 
 // The scene of mitcad-cli's final renders (render.cpp): `mitcad-cli render`
 // and the MCP server's ray-traced model_render (mitcad#1489,
-// mcp-raytrace.cpp) draw the same bodies with the same looks.
-
-#include <vector>
+// mcp-raytrace.cpp) draw the same bodies with the same looks. The scene
+// itself is the application's (app/render/DocumentScene.hpp, mitcad#5547),
+// which renders a shot's Display State the same way.
 
 #include <QColor>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
-#include <QStringList>
-
-#include <Bnd_Box.hxx>
 
 #include "mitcad_bridge/lib.h"
-#include "render/RenderBatch.hpp"
+#include "render/DocumentScene.hpp"
 
 namespace mitcad::cli {
 
@@ -25,14 +22,8 @@ namespace mitcad::cli {
 QJsonValue renderQuery(const mitcad::Document& document, const QString& name);
 
 // The bodies of `instances` (entries of the `instances` query) as placed,
-// with their appearances and their faces' (mitcad#53), textures with their
-// image files found in `folder` or the design (mitcad#314); their box; and
-// the textures' images that are not drawn (render::missingTextures).
-struct DocumentScene {
-  std::vector<render::SceneBody> bodies;
-  Bnd_Box box;
-  QStringList missingTextures;
-};
+// with their looks (render::documentScene), read from `document`.
+using render::DocumentScene;
 DocumentScene documentScene(const mitcad::Document& document, const QString& folder, const QJsonArray& instances);
 
 // Behind the bodies: the render settings' colour, or the 3D view's default

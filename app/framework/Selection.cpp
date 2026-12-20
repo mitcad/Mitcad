@@ -219,6 +219,36 @@ QString knownComponentName(const QString& uid, const DocumentSnapshot& snapshot)
   return component == nullptr ? QString() : shownComponentName(component->uid, component->name);
 }
 
+// The plane of a coordinate system a sketch's own frame lies on
+// (mitcad#5469): "YZ" for x along the frame's Y and y along its Z, "XZ" for
+// x along its X and y along its Z (Create Sketch on the triad's X or Y
+// line); empty for any other frame and for none (the frame's XY).
+QString coordinateSystemPlaneName(const QJsonObject& frame) {
+  const auto along = [&frame](const char* key, double x, double y, double z) {
+    const QJsonArray axis = frame.value(QLatin1String(key)).toArray();
+    const double want[3] = {x, y, z};
+    if (axis.size() != 3) {
+      return false;
+    }
+    for (int i = 0; i < 3; ++i) {
+      if (std::abs(axis.at(i).toDouble() - want[i]) > 1e-9) {
+        return false;
+      }
+    }
+    return true;
+  };
+  if (!along("y_axis", 0.0, 0.0, 1.0)) {
+    return {};
+  }
+  if (along("x_axis", 0.0, 1.0, 0.0)) {
+    return QStringLiteral("YZ");
+  }
+  if (along("x_axis", 1.0, 0.0, 0.0)) {
+    return QStringLiteral("XZ");
+  }
+  return {};
+}
+
 // Whether a placement value's text is a zero ("0", "0 mm", "-0 deg").
 bool zeroText(const QString& text) {
   bool number = false;
@@ -318,6 +348,15 @@ SketchPlaneText sketchPlaneText(const QJsonObject& definition, const QString& sk
       on = QCoreApplication::translate("Selection", "a plane that is gone");
     } else {
       on = datum->name + elsewhere(datum->component.isEmpty() ? sourceComponent : datum->component);
+      // A coordinate system's YZ or XZ plane (mitcad#5469): the own frame
+      // Create Sketch stores for a pick of its triad's X or Y line.
+      const QString frameName =
+          datum->type == QLatin1String("coordinate_system")
+              ? coordinateSystemPlaneName(definition.value(QStringLiteral("frame")).toObject())
+              : QString();
+      if (!frameName.isEmpty()) {
+        on = QCoreApplication::translate("Selection", "%1 plane of %2").arg(frameName, on);
+      }
     }
   }
   // Redefine Sketch Plane's placement (mitcad#787), the values that are
@@ -432,10 +471,16 @@ QJsonValue SelectionItem::reference() const {
       return QJsonObject{{QStringLiteral("mount"), name}};
     }
     return owner;
+  case SelectKind::Feature:
+    // A curve feature's curve (mitcad#5478): the model's `{"feature"}`, as
+    // a path and a line name it.
+    if (geometry == featureCurveGeometry()) {
+      return QJsonObject{{QStringLiteral("feature"), owner}};
+    }
+    return owner;
   case SelectKind::Axis:
   case SelectKind::Point:
   case SelectKind::Component:
-  case SelectKind::Feature:
     return owner;
   case SelectKind::None:
     break;
@@ -931,8 +976,11 @@ SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sket
   case SelectKind::SketchConstraint: {
     // A fixed entity's lock is "fix:<entity>".
     const bool fix = item.name.startsWith(QStringLiteral("fix:"));
-    const QString type = fix ? QStringLiteral("fix")
-                             : entryWith(sketch, "constraints", "id", item.name).value(QStringLiteral("type")).toString();
+    // A joint's Coincident symbol is "joint:<point>" (mitcad#5551).
+    const bool joint = item.name.startsWith(QStringLiteral("joint:"));
+    const QString type = fix     ? QStringLiteral("fix")
+                         : joint ? QStringLiteral("coincident")
+                                 : entryWith(sketch, "constraints", "id", item.name).value(QStringLiteral("type")).toString();
     const QString kind = fix ? selectionText("Fix")
                          : type.isEmpty() || !constraintName ? QString()
                                                              : constraintName(type);

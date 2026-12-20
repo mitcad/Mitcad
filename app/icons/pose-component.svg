@@ -1,0 +1,10 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. -->
+<!-- Pose Component (mitcad#5573): the component's box (component) with Move's orange arrowheads round it, the component moved for this session; Move/Copy keeps the cross of arrows over a square (move). -->
+<!-- The box fills the middle and the arrowheads stand alone at the edges (mitcad#5602), so that at 16 the box, not a centre of a few pixels, tells it from Move/Copy's cross. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M12 5.2 L18.2 8.5 V15.5 L12 18.8 L5.8 15.5 V8.5 Z" fill="#dbe7f7"/>
+  <path d="M5.8 8.5 L12 11.8 L18.2 8.5 M12 11.8 V18.8"/>
+  <path d="M12 5.2 L18.2 8.5 L12 11.8 L5.8 8.5 Z" fill="#9cc0ec"/>
+  <path d="M10 3.6 L12 1.6 L14 3.6 M10 20.4 L12 22.4 L14 20.4 M3.6 10 L1.6 12 L3.6 14 M20.4 10 L22.4 12 L20.4 14" stroke="#e07b1a" stroke-width="1.6"/>
+</svg>

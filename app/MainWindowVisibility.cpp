@@ -421,11 +421,44 @@ void MainWindow::registerViewShowCommands() {
       tr("Shows or hides the design's origin and the joint origins in every component"),
       {QStringLiteral("origin"), QStringLiteral("joint origin"), QStringLiteral("axes")});
   add("view.show_construction", "construction", tr("Construction"), "construction",
-      tr("Shows or hides the construction planes, axes and points of every component"),
+      tr("Shows or hides the construction planes, axes, points and curves everywhere"),
       {QStringLiteral("construction"), QStringLiteral("plane"), QStringLiteral("axis"), QStringLiteral("point"),
        QStringLiteral("datum")});
   add("view.show_sketches", "sketches", tr("Sketches"), "sketch",
-      tr("Shows or hides the sketches of every component"), {QStringLiteral("sketch"), QStringLiteral("sketches")});
+      tr("Shows or hides the planar and 3D sketches of every component"),
+      {QStringLiteral("sketch"), QStringLiteral("sketches")});
+  // The finer kinds (mitcad#5530, GitHub mitcad/Mitcad#1759): Construction
+  // and Sketches above turn their kinds on and off together.
+  add("view.show_planes", "planes", tr("Planes"), "construction",
+      tr("Shows or hides the construction planes of every component"),
+      {QStringLiteral("plane"), QStringLiteral("planes"), QStringLiteral("datum")});
+  add("view.show_axes", "axes", tr("Axes"), "construction-axis",
+      tr("Shows or hides the construction axes and coordinate systems of every component"),
+      {QStringLiteral("axis"), QStringLiteral("axes"), QStringLiteral("coordinate system"), QStringLiteral("datum")});
+  add("view.show_points", "points", tr("Points"), "construction-point",
+      tr("Shows or hides the construction points of every component"),
+      {QStringLiteral("point"), QStringLiteral("points"), QStringLiteral("datum")});
+  add("view.show_curves", "curves", tr("Curves"), "curve-through-points",
+      tr("Shows or hides the intersection curves and other curve features everywhere"),
+      {QStringLiteral("curve"), QStringLiteral("curves"), QStringLiteral("intersection"), QStringLiteral("helix")});
+  add("view.show_planar_sketches", "planar_sketches", tr("Planar Sketches"), "sketch",
+      tr("Shows or hides the planar sketches of every component"),
+      {QStringLiteral("sketch"), QStringLiteral("planar"), QStringLiteral("2D")});
+  add("view.show_sketches_3d", "sketches_3d", tr("3D Sketches"), "sketch-3d",
+      tr("Shows or hides the 3D sketches of every component"),
+      {QStringLiteral("sketch"), QStringLiteral("3D sketch"), QStringLiteral("spatial")});
+  add("view.show_surface_bodies", "surface_bodies", tr("Surface Bodies"), "surface-body",
+      tr("Shows or hides the surface bodies of every component; the solids stay"),
+      {QStringLiteral("surface"), QStringLiteral("sheet"), QStringLiteral("body"), QStringLiteral("bodies")});
+  add("view.show_mesh_bodies", "mesh_bodies", tr("Mesh Bodies"), "mesh-body",
+      tr("Shows or hides the mesh bodies of every component"),
+      {QStringLiteral("mesh"), QStringLiteral("STL"), QStringLiteral("body"), QStringLiteral("bodies")});
+  add("view.show_joints", "joints", tr("Joints"), "joint",
+      tr("Shows or hides the frames of the joints of every component"),
+      {QStringLiteral("joint"), QStringLiteral("joints"), QStringLiteral("frame")});
+  add("view.show_annotations", "annotations", tr("Model Annotations"), "annotations",
+      tr("Shows or hides the design's annotations"),
+      {QStringLiteral("annotation"), QStringLiteral("annotations"), QStringLiteral("dimension")});
   // Every sketch's light bulb in the design at once (mitcad#1931, GitHub
   // mitcad/Mitcad#355), one undo step; also in the Browser's menus of the
   // root and of components (BrowserController::setAllSketches).
@@ -562,7 +595,10 @@ void MainWindow::registerViewShowCommands() {
 }
 
 void MainWindow::toggleViewShow(const QString& kind) {
-  bool shown = m_snapshot.showSketches;
+  // A finer kind (mitcad#5530) by its own key; Construction and Sketches
+  // checked while every kind of them is shown, so that a partly hidden
+  // group is shown whole.
+  bool shown = !m_snapshot.hiddenKinds.contains(kind);
   const bool origins = kind == QStringLiteral("origins");
   if (origins) {
     // Checked while the design's origin is drawn: also its Origin folder's
@@ -572,6 +608,8 @@ void MainWindow::toggleViewShow(const QString& kind) {
     shown = originsShown();
   } else if (kind == QStringLiteral("construction")) {
     shown = m_snapshot.showConstruction;
+  } else if (kind == QStringLiteral("sketches")) {
+    shown = m_snapshot.showSketches;
   }
   QJsonArray commands;
   if (!origins || shown || !m_snapshot.showOrigins) {
@@ -590,9 +628,21 @@ void MainWindow::toggleViewShow(const QString& kind) {
 }
 
 void MainWindow::syncViewShowChecks() {
+  const auto kind = [this](const char* key) { return !m_snapshot.hiddenKinds.contains(QString::fromLatin1(key)); };
   const std::pair<const char*, bool> checks[] = {{"view.show_origins", originsShown()},
                                                  {"view.show_construction", m_snapshot.showConstruction},
-                                                 {"view.show_sketches", m_snapshot.showSketches}};
+                                                 {"view.show_sketches", m_snapshot.showSketches},
+                                                 // The finer kinds (mitcad#5530).
+                                                 {"view.show_planes", kind("planes")},
+                                                 {"view.show_axes", kind("axes")},
+                                                 {"view.show_points", kind("points")},
+                                                 {"view.show_curves", kind("curves")},
+                                                 {"view.show_planar_sketches", kind("planar_sketches")},
+                                                 {"view.show_sketches_3d", kind("sketches_3d")},
+                                                 {"view.show_surface_bodies", kind("surface_bodies")},
+                                                 {"view.show_mesh_bodies", kind("mesh_bodies")},
+                                                 {"view.show_joints", kind("joints")},
+                                                 {"view.show_annotations", kind("annotations")}};
   for (const auto& [id, on] : checks) {
     if (QAction* action = m_registry->action(QString::fromLatin1(id))) {
       action->setCheckable(true);
@@ -604,6 +654,9 @@ void MainWindow::syncViewShowChecks() {
   if (const auto* menu = findChild<QMenu*>(QStringLiteral("viewShowMenu"))) {
     QStringList entries;
     for (const QAction* entry : menu->actions()) {
+      if (entry->isSeparator()) {
+        continue; // between the groups of kinds (mitcad#5530)
+      }
       entries << QStringLiteral("%1 %2").arg(entry->text().remove(QLatin1Char('&')),
                                              entry->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
     }
@@ -649,7 +702,13 @@ void MainWindow::syncSketchBodyActions() {
 }
 
 bool MainWindow::sketchShown(const QString& sketch) const {
-  return m_commandSketches.shows(sketch, m_snapshot.isDrawn(sketch)); // View › Show too (mitcad#1287)
+  // View › Show too (mitcad#1287), with the kinds hidden in the occurrence
+  // where the sketch is drawn and above it (mitcad#5530).
+  const DocumentSnapshot::Feature* feature = m_snapshot.feature(sketch);
+  const bool drawn = m_snapshot.isShown(sketch) &&
+                     (feature == nullptr ? !m_snapshot.kindHidden(sketch)
+                                         : !m_snapshot.kindHidden(*feature, placingOccurrence(sketch)));
+  return m_commandSketches.shows(sketch, drawn);
 }
 
 } // namespace mitcad

@@ -6,13 +6,13 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
-#include <QComboBox>
 #include <QColor>
 #include <QPainter>
 #include <QPalette>
 #include <QPen>
 #include <QPlainTextEdit>
 #include <QPointF>
+#include <QPolygonF>
 #include <QPushButton>
 #include <QRect>
 #include <QRectF>
@@ -45,12 +45,13 @@ int IconSizeStyle::pixelMetric(PixelMetric metric, const QStyleOption* option, c
 
 namespace {
 
-// A combo box's menu-like list (QComboMenuDelegate: the list of a combo box
-// that is not editable where the style shows it as a menu, Qt's own style's) draws
-// its rows as menu items with the combo box as the widget; a combo box
-// draws no other menu item.
-bool comboMenuRow(QStyle::ControlElement element, const QWidget* widget) {
-  return element == QStyle::CE_MenuItem && qobject_cast<const QComboBox*>(widget) != nullptr;
+// A menu's row (mitcad#5565): a menu's, a context menu's or a submenu's,
+// and a combo box's menu-like list (QComboMenuDelegate: the list of a combo
+// box that is not editable where the style shows it as a menu, Qt's own
+// style's), which draws its rows as menu items with the combo box as the
+// widget. Its separators are no rows.
+bool menuRow(QStyle::ControlElement element, const QStyleOptionMenuItem& item) {
+  return element == QStyle::CE_MenuItem && item.menuItemType != QStyleOptionMenuItem::Separator;
 }
 
 // The band of a highlighted pop-up row in `row`, inset as a panel's
@@ -196,14 +197,19 @@ void IconSizeStyle::drawControl(ControlElement element, const QStyleOption* opti
     }
   }
   if (option != nullptr && option->state.testFlag(State_Selected)) {
-    if (comboMenuRow(element, widget)) {
-      if (const auto* item = qstyleoption_cast<const QStyleOptionMenuItem*>(option)) {
-        paintRowBand(painter, popupRowBand(item->rect, nullptr));
-        QStyleOptionMenuItem plain = *item;
-        plain.state &= ~(State_Selected | State_MouseOver);
-        QProxyStyle::drawControl(element, &plain, painter, widget);
-        return;
+    const auto* menuItem =
+        element == CE_MenuItem ? qstyleoption_cast<const QStyleOptionMenuItem*>(option) : nullptr;
+    if (menuItem != nullptr && menuRow(element, *menuItem)) {
+      // A disabled row a menu highlights (a style's
+      // SH_Menu_AllowActiveAndDisabled) shows no band, as the styles draw
+      // none for it.
+      if (menuItem->state.testFlag(State_Enabled)) {
+        paintRowBand(painter, popupRowBand(menuItem->rect, nullptr));
       }
+      QStyleOptionMenuItem plain = *menuItem;
+      plain.state &= ~(State_Selected | State_MouseOver);
+      QProxyStyle::drawControl(element, &plain, painter, widget);
+      return;
     }
     if (element == CE_ItemViewItem && popupList(widget)) {
       if (const auto* item = qstyleoption_cast<const QStyleOptionViewItem*>(option)) {
@@ -228,6 +234,11 @@ void IconSizeStyle::drawControl(ControlElement element, const QStyleOption* opti
 
 void IconSizeStyle::drawPrimitive(PrimitiveElement element, const QStyleOption* option, QPainter* painter,
                                   const QWidget* widget) const {
+  // The corner between a scroll area's two bars on a card (mitcad#5571):
+  // the card's material, as under the bars.
+  if (element == PE_PanelScrollAreaCorner && cardScrollBarBack(widget) != CardScrollBarBack::None) {
+    return;
+  }
   // A tree's row background (its branch, the room after its last column),
   // which a style fills with the highlight colour on a selected row.
   if (element == PE_PanelItemViewRow && option != nullptr && option->state.testFlag(State_Selected) &&
@@ -278,6 +289,15 @@ void IconSizeStyle::drawPrimitive(PrimitiveElement element, const QStyleOption* 
 
 void IconSizeStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex* option, QPainter* painter,
                                        const QWidget* widget) const {
+  // A scroll bar on a card's material (mitcad#5571): no track of its own.
+  if (control == CC_ScrollBar && painter != nullptr && qstyleoption_cast<const QStyleOptionSlider*>(option) != nullptr &&
+      QProxyStyle::styleHint(SH_ScrollBar_Transient, option, widget) == 0) {
+    const CardScrollBarBack back = cardScrollBarBack(widget);
+    if (back != CardScrollBarBack::None) {
+      drawCardScrollBar(option, painter, widget, back == CardScrollBarBack::Box);
+      return;
+    }
+  }
   QProxyStyle::drawComplexControl(control, option, painter, widget);
   if (control != CC_SpinBox || painter == nullptr || !popupBorderStyle(baseStyle())) {
     return;
@@ -307,7 +327,141 @@ int IconSizeStyle::styleHint(StyleHint hint, const QStyleOption* option, const Q
   if (hint == SH_Menu_SubMenuDontStartSloppyOnLeave) {
     return 1;
   }
+  // A dialog's standard buttons (OK, Cancel, Apply, Close, Yes, No and the
+  // rest of a button box's or a message box's) are text only on every
+  // platform (mitcad#5569, docs/ui-conventions.md, Buttons): Qt's GTK
+  // platform theme otherwise gives them its red cross and green check, a
+  // status colour as decoration. A button box reads the hint as it makes
+  // its buttons, from its own style then.
+  if (hint == SH_DialogButtonBox_ButtonsHaveIcons) {
+    return 0;
+  }
   return QProxyStyle::styleHint(hint, option, widget, returnData);
+}
+
+namespace {
+
+// A scroll bar's arrow on a card (mitcad#5571): a small triangle centred in
+// `rect`, pointing in `direction` (Qt::UpArrow and so on).
+void drawCardArrow(QPainter* painter, const QRectF& rect, Qt::ArrowType direction, const QColor& color) {
+  const qreal half = std::max(2.0, std::min(rect.width(), rect.height()) * 0.22);
+  const QPointF c = rect.center();
+  QPolygonF arrow;
+  switch (direction) {
+  case Qt::UpArrow:
+    arrow << QPointF(c.x() - half, c.y() + half / 2) << QPointF(c.x() + half, c.y() + half / 2)
+          << QPointF(c.x(), c.y() - half / 2);
+    break;
+  case Qt::DownArrow:
+    arrow << QPointF(c.x() - half, c.y() - half / 2) << QPointF(c.x() + half, c.y() - half / 2)
+          << QPointF(c.x(), c.y() + half / 2);
+    break;
+  case Qt::LeftArrow:
+    arrow << QPointF(c.x() + half / 2, c.y() - half) << QPointF(c.x() + half / 2, c.y() + half)
+          << QPointF(c.x() - half / 2, c.y());
+    break;
+  default:
+    arrow << QPointF(c.x() - half / 2, c.y() - half) << QPointF(c.x() - half / 2, c.y() + half)
+          << QPointF(c.x() + half / 2, c.y());
+    break;
+  }
+  painter->setPen(Qt::NoPen);
+  painter->setBrush(color);
+  painter->drawPolygon(arrow);
+}
+
+} // namespace
+
+void IconSizeStyle::drawCardScrollBar(const QStyleOptionComplex* option, QPainter* painter, const QWidget* widget,
+                                      bool box) const {
+  const auto* bar = qstyleoption_cast<const QStyleOptionSlider*>(option);
+  if (bar == nullptr || painter == nullptr) {
+    return;
+  }
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing);
+  // A bare card: the bar's own box of the card's material, as a row's.
+  if (box && bar->rect.width() > 1 && bar->rect.height() > 1) {
+    const qreal hairline = 1.0 / std::max<qreal>(1.0, painter->device()->devicePixelRatioF());
+    const QRectF outline =
+        QRectF(bar->rect).adjusted(hairline / 2, hairline / 2, -hairline / 2, -hairline / 2);
+    const qreal radius = std::min<qreal>(kControlRadius, std::min(outline.width(), outline.height()) / 2);
+    painter->setPen(QPen(cardBorderColor(bar->palette), hairline));
+    painter->setBrush(cardFillColor(bar->palette));
+    painter->drawRoundedRect(outline, radius, radius);
+  }
+  if (!popupBorderStyle(baseStyle())) {
+    // Another style: its own arrows and handle, without the track.
+    painter->restore();
+    QStyleOptionSlider plain = *bar;
+    plain.subControls &= ~(SC_ScrollBarGroove | SC_ScrollBarAddPage | SC_ScrollBarSubPage);
+    QProxyStyle::drawComplexControl(CC_ScrollBar, &plain, painter, widget);
+    return;
+  }
+  const bool enabled = bar->state.testFlag(State_Enabled);
+  const bool horizontal = bar->orientation == Qt::Horizontal;
+  const bool sunken = bar->state.testFlag(State_Sunken);
+  const QColor text = bar->palette.color(QPalette::WindowText);
+  // The arrows, where the style puts them (a click there still steps).
+  const bool reversed = horizontal && bar->direction == Qt::RightToLeft;
+  const struct {
+    SubControl part;
+    Qt::ArrowType direction;
+  } arrows[] = {
+      {SC_ScrollBarSubLine, horizontal ? (reversed ? Qt::RightArrow : Qt::LeftArrow) : Qt::UpArrow},
+      {SC_ScrollBarAddLine, horizontal ? (reversed ? Qt::LeftArrow : Qt::RightArrow) : Qt::DownArrow},
+  };
+  for (const auto& arrow : arrows) {
+    if (!bar->subControls.testFlag(arrow.part)) {
+      continue;
+    }
+    const QRect rect = subControlRect(CC_ScrollBar, bar, arrow.part, widget);
+    if (rect.width() < 2 || rect.height() < 2) {
+      continue;
+    }
+    const QRectF cell = QRectF(rect).adjusted(1, 1, -1, -1);
+    if (enabled && bar->activeSubControls.testFlag(arrow.part)) {
+      const qreal radius = std::min<qreal>(kControlRadius, std::min(cell.width(), cell.height()) / 2);
+      painter->setPen(Qt::NoPen);
+      painter->setBrush(faded(text, sunken ? 0.16 : 0.08));
+      painter->drawRoundedRect(cell, radius, radius);
+    }
+    drawCardArrow(painter, cell, arrow.direction, faded(text, enabled ? 0.65 : 0.3));
+  }
+  // The handle: a rounded bar inset across the scroll bar.
+  if (bar->subControls.testFlag(SC_ScrollBarSlider) && bar->maximum > bar->minimum) {
+    const QRect rect = subControlRect(CC_ScrollBar, bar, SC_ScrollBarSlider, widget);
+    const int across = horizontal ? rect.height() : rect.width();
+    const int inset = std::clamp(across / 4, 1, 4);
+    const QRectF handle = horizontal ? QRectF(rect).adjusted(1, inset, -1, -inset)
+                                     : QRectF(rect).adjusted(inset, 1, -inset, -1);
+    if (handle.width() > 0 && handle.height() > 0) {
+      const bool active = bar->activeSubControls.testFlag(SC_ScrollBarSlider);
+      double alpha = 0.32;
+      if (!enabled) {
+        alpha = 0.16;
+      } else if (active && sunken) {
+        alpha = 0.6;
+      } else if (active && bar->state.testFlag(State_MouseOver)) {
+        alpha = 0.46;
+      }
+      const qreal radius = std::min(handle.width(), handle.height()) / 2;
+      painter->setPen(Qt::NoPen);
+      painter->setBrush(faded(text, alpha));
+      painter->drawRoundedRect(handle, radius, radius);
+    }
+  }
+  painter->restore();
+}
+
+void IconSizeStyle::polish(QPalette& palette) {
+  QProxyStyle::polish(palette);
+#ifndef Q_OS_MACOS
+  // The accent, not the platform's highlight (mitcad#5565): Qt polishes the
+  // platform's palette and its palettes of widget classes with the
+  // application's style. macOS keeps the system's accent (Colors rule 10).
+  setAccentHighlight(palette);
+#endif
 }
 
 bool primaryButton(const QStyleOption* option, const QWidget* widget) {
@@ -355,6 +509,17 @@ bool popupList(const QWidget* widget) {
   }
   const QWidget* window = widget->window();
   return window != nullptr && window->windowType() == Qt::Popup;
+}
+
+CardScrollBarBack cardScrollBarBack(const QWidget* widget) {
+  // Up to the window: a popup (a drop-down's list) paints its own panel.
+  for (const QWidget* each = widget; each != nullptr; each = each->isWindow() ? nullptr : each->parentWidget()) {
+    const QVariant material = each->property(kCardMaterialProperty);
+    if (material.isValid()) {
+      return material.toBool() ? CardScrollBarBack::Material : CardScrollBarBack::Box;
+    }
+  }
+  return CardScrollBarBack::None;
 }
 
 bool popupBorderStyle(const QStyle* style) {
@@ -433,6 +598,20 @@ bool setApplicationStyle(const QString& key) {
     return false;
   }
   QApplication::setStyle(new IconSizeStyle(base));
+#ifndef Q_OS_MACOS
+  // The platform's palettes of widget classes in the accent (mitcad#5565),
+  // also where Qt kept the ones it made under the style before: such a
+  // palette is polished by the new style as it is set again.
+  for (const char* widgetClass : {"QMenu", "QMenuBar", "QLineEdit", "QTextEdit", "QTextControl", "QAbstractItemView",
+                                  "QAbstractButton", "QCheckBox", "QRadioButton", "QToolButton", "QTabBar",
+                                  "QHeaderView", "QComboBox", "QLabel", "QGroupBox", "QMessageBoxLabel"}) {
+    QPalette palette = QApplication::palette(widgetClass);
+    if (!palette.isCopyOf(QApplication::palette()) && !accentHighlightProblem(palette).isEmpty()) {
+      setAccentHighlight(palette);
+      QApplication::setPalette(palette, widgetClass);
+    }
+  }
+#endif
   return true;
 }
 

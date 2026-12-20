@@ -175,6 +175,12 @@ pub struct ExportPlacement {
     /// others left out as hidden; none shown is an error. Not with bodies
     /// listed or with print plates, which have scopes of their own.
     pub visible: bool,
+    /// The visible bodies as the Display State of this name shows them
+    /// (mitcad#5538, [`Document::display_state_view`]), without applying
+    /// it: `visible` by the state's display and light bulbs instead of the
+    /// design's own, which stay as they are. Implies `visible`; a state the
+    /// design does not have is refused.
+    pub display_state: Option<String>,
 }
 
 /// A 3MF model before its slicer's settings (mitcad#1050,
@@ -826,14 +832,20 @@ impl<K: Kernel> Document<K> {
             _ => None,
         };
         // The visible bodies (mitcad#3191): the scope of the bodies left
-        // out, not of a list or of the print plates.
-        if placement.visible && !bodies.is_empty() {
+        // out, not of a list or of the print plates. By a Display State
+        // (mitcad#5538): as the state shows them.
+        let by_state = match placement.display_state.as_deref() {
+            Some(name) => Some(self.display_state_view(name)?),
+            None => None,
+        };
+        let visible = placement.visible || by_state.is_some();
+        if visible && !bodies.is_empty() {
             return Err(invalid(
                 "the visible bodies are written when no bodies are listed: give the bodies or \
                  visible, not both",
             ));
         }
-        if placement.visible && placement.plates.is_some() {
+        if visible && placement.plates.is_some() {
             return Err(invalid(
                 "the print plates write the bodies they hold: leave out visible",
             ));
@@ -901,21 +913,25 @@ impl<K: Kernel> Document<K> {
         };
         // Where the design shows the bodies: the instances of their
         // components (within the occurrence).
-        let instances = if design { self.instances() } else { Vec::new() };
+        // A Display State's (mitcad#5538): every placement with `visible`
+        // as the state puts it, and its isolation.
+        let (state_instances, state_isolation) = by_state.unzip();
+        let all_instances = || state_instances.clone().unwrap_or_else(|| self.instances());
+        let instances = if design { all_instances() } else { Vec::new() };
         let inside = |i: &InstanceView| within.is_none_or(|w| i.path.starts_with(w));
         let placed = |body: BodyUid| instances.iter().any(|i| i.body == body && inside(i));
         // Only the bodies the design shows (mitcad#3191): a body with a
         // shown placement (in the occurrence, when given), visible and,
         // while something is isolated, in the isolation (mitcad#4280); in
         // components' coordinates too, where the placements are not written.
-        let isolation = if placement.visible {
-            self.isolation()
-        } else {
-            Vec::new()
+        let isolation = match state_isolation {
+            Some(isolation) => isolation,
+            None if visible => self.isolation(),
+            None => Vec::new(),
         };
         let shows = |i: &InstanceView| crate::document::instance_shown(&isolation, i);
-        if placement.visible {
-            let listed = if design { None } else { Some(self.instances()) };
+        if visible {
+            let listed = if design { None } else { Some(all_instances()) };
             let views = listed.as_deref().unwrap_or(instances.as_slice());
             chosen.retain(|b| {
                 views

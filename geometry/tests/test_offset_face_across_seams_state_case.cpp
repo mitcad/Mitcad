@@ -15,18 +15,31 @@
 // takes the route across seams: each group of moved faces is thickened by
 // the distance into a cell and the cells are cut from the body. On this
 // body the cells were 67.91 and 67.46 mm³ but the cut took only 0.08 mm³
-// (mitcad#4826). The test finds the ten faces by their shape (a planar wall
-// with two planar neighbours at 45 degrees, each of those meeting a
-// cylinder of radius 3 whose axis runs along their common edge), moves them
-// by -0.1 without the tangent chain, and checks that the body loses the
-// cells: the distance times the faces' area, within the strips at the
-// steps. The offset's trace is on.
+// (mitcad#4826). The test finds the rib's faces by their shape (a planar wall
+// with planar neighbours at 45 degrees, each of those meeting a cylinder of
+// radius 3 whose axis runs along their common edge; a wall in pieces is
+// taken whole). On the file's own state before the offset one end of one
+// wall has no bevel: it meets a rounding of 2 and a spline face there
+// (mitcad#4974), so the test takes both walls, three bevels and their
+// roundings of 3 (1314 mm²; the end's own faces are listed). It moves them
+// by -0.1 without the tangent chain, and checks
+// that the body loses the cells: the distance times the faces' area, within
+// the strips at the steps. The offset's trace is on. Where the faces are
+// not found, it prints each pair of faces at 45 degrees with the bevel's
+// neighbours and the faces facing a wall found, with theirs.
 //
 // `test_geometry_booleans offset_face_across_seams_state_case --probe <dump
 // folder> <item> [<case folder>]` reads every body of an import's dump
-// folder, prints which of them hold the rib's ten faces, runs the offset on
-// the file's stored body and the replay's body before the item, and, with
-// a case folder given, writes the case there.
+// folder, prints which of them hold the rib's faces, runs the offset on
+// the file's stored body (an item's I<item>-stored-<k>, or a fillet's or
+// chamfer's T<item>-<n>-after) and the replay's body before the item, and,
+// with a case folder given, writes the case there.
+//
+// cli.offset_across_seams_rib_state (mitcad#4974,
+// tools/cli/offset-across-seams-rib-state-test.cmake) does all of it on the
+// reported design where MITCAD_F3D_CORPUS has it: the import with the dump,
+// this probe writing the case into its own build folder, and this test on
+// that case, so that the case need not be stored first.
 
 #include <algorithm>
 #include <chrono>
@@ -213,19 +226,81 @@ struct Rib {
   // rounding's times 1 +- |d| / 2r (its radius grows or shrinks by |d|).
   double cells = 0.0;
   std::string listing;
+  // (mitcad#4974) Why the faces round the rib were taken or not: each
+  // planar pair at 45 degrees with the bevel's other neighbours, and the
+  // faces facing a wall found, with their neighbours.
+  std::string diagnosis;
+  // (mitcad#4974) The neighbours of each wall with a bevel at one end only:
+  // on the file's state before the offset one end of one wall meets a
+  // rounding of 2 and a spline face, not a bevel and a rounding of 3.
+  std::string ends;
+  // Two walls facing each other.
+  bool facing = false;
 
-  bool whole() const { return walls == 2 && bevels == 4 && roundings == 4; }
+  // Two walls (or more, where a wall is split), four bevels, four roundings.
+  bool whole() const { return walls >= 2 && bevels == 4 && roundings == 4; }
+  // The reported rib: both walls facing each other, a rounding of 3 beside
+  // each bevel, three bevels or four (on the file's state before the offset
+  // one end of a wall has none), about 1350 mm² of moved faces (the file's
+  // cells were 67.91 and 67.46 mm³ at 0.1; without that end 1314 mm²).
+  bool reported() const {
+    return facing && walls >= 2 && bevels >= 3 && bevels <= 4 && roundings == bevels && area > 1200.0 &&
+           area < 1500.0;
+  }
 };
 
-// A planar wall with at least two planar neighbours at 45 degrees (its
-// bevels), each of which meets a cylinder of radius 3 whose axis runs along
-// their common edge (the rounding to the pocket's side wall).
+// A face in a few words for the diagnosis: its kind, area and sizes.
+std::string described(const TopoDS_Face& face, const std::optional<gp_Dir>& height) {
+  std::ostringstream out;
+  out.setf(std::ios::fixed);
+  out.precision(4);
+  const BRepAdaptor_Surface surface(face);
+  out << "area " << area_of(face);
+  switch (surface.GetType()) {
+  case GeomAbs_Plane: {
+    gp_Pnt point;
+    gp_Dir normal;
+    middle(face, point, normal);
+    out << ", plane, normal (" << normal.X() << ", " << normal.Y() << ", " << normal.Z() << ")";
+    break;
+  }
+  case GeomAbs_Cylinder: {
+    const gp_Cylinder cylinder = surface.Cylinder();
+    out << ", cylinder, radius " << cylinder.Radius();
+    if (height) {
+      out.precision(8);
+      out << ", |axis . edge| " << std::abs(cylinder.Axis().Direction().Dot(*height));
+    }
+    break;
+  }
+  case GeomAbs_BSplineSurface:
+    out << ", spline";
+    break;
+  case GeomAbs_Torus:
+    out << ", torus";
+    break;
+  default:
+    out << ", surface type " << static_cast<int>(surface.GetType());
+    break;
+  }
+  return out.str();
+}
+
+// A planar wall with planar neighbours at 45 degrees (its bevels), each of
+// which meets a cylinder of radius 3 whose axis runs along their common edge
+// (the rounding to the pocket's side wall). A wall split in pieces has a
+// bevel at one end of each piece (mitcad#4974: on the reported plate the
+// finder that asked for two bevels on one face found only one of the rib's
+// two walls).
 Rib rib_faces(const Shape& body) {
   const std::vector<std::set<int>> around = neighbours(body);
   const double cos45 = std::sqrt(0.5);
   std::set<int> walls;
   std::set<int> bevels;
   std::set<int> roundings;
+  std::ostringstream diagnosis;
+  std::ostringstream ends;
+  int pairs = 0;
   for (int w = 0; w < body.face_count(); ++w) {
     const std::optional<gp_Dir> wall = plane_normal(body.face(w));
     if (!wall) {
@@ -244,17 +319,19 @@ Rib rib_faces(const Shape& body) {
       }
       const gp_Dir height(along);
       std::vector<int> beside;
+      std::ostringstream others;
       for (int r : around[static_cast<std::size_t>(b)]) {
         if (r == w) {
           continue;
         }
+        others << "\n      face " << r << ": " << described(body.face(r), height);
         const BRepAdaptor_Surface surface(body.face(r));
         if (surface.GetType() != GeomAbs_Cylinder) {
           continue;
         }
         const gp_Cylinder cylinder = surface.Cylinder();
         if (std::abs(cylinder.Radius() - kRounding) > 1e-3 ||
-            std::abs(cylinder.Axis().Direction().Dot(height)) < 1.0 - 1e-6) {
+            std::abs(cylinder.Axis().Direction().Dot(height)) < 1.0 - 1e-5) {
           continue;
         }
         beside.push_back(r);
@@ -263,14 +340,68 @@ Rib rib_faces(const Shape& body) {
         own_bevels.push_back(b);
         own_roundings.insert(own_roundings.end(), beside.begin(), beside.end());
       }
+      if (++pairs <= 40) {
+        diagnosis << "  45 degree pair: wall face " << w << " (" << described(body.face(w), std::nullopt)
+                  << "), bevel face " << b << " (" << described(body.face(b), std::nullopt) << "), "
+                  << (beside.empty() ? "no rounding of 3 along their edge" : "taken")
+                  << "; the bevel's other neighbours:" << others.str() << "\n";
+      }
     }
-    if (own_bevels.size() >= 2) {
+    if (!own_bevels.empty()) {
       walls.insert(w);
       bevels.insert(own_bevels.begin(), own_bevels.end());
       roundings.insert(own_roundings.begin(), own_roundings.end());
     }
+    if (own_bevels.size() == 1) {
+      ends << "  wall face " << w << " (" << described(body.face(w), std::nullopt) << ") has one bevel, face "
+           << own_bevels.front() << "; its neighbours:";
+      for (int n : around[static_cast<std::size_t>(w)]) {
+        ends << "\n      face " << n << ": " << described(body.face(n), std::nullopt);
+      }
+      ends << "\n";
+    }
+  }
+  bool facing = false;
+  for (int a : walls) {
+    for (int b : walls) {
+      const std::optional<gp_Dir> na = plane_normal(body.face(a));
+      const std::optional<gp_Dir> nb = plane_normal(body.face(b));
+      facing = facing || (na && nb && na->Dot(*nb) < -1.0 + 1e-6);
+    }
+  }
+  if (pairs > 40) {
+    diagnosis << "  (" << pairs - 40 << " more 45 degree pairs)\n";
+  }
+  // The faces facing a wall found (the rib's other wall), with their
+  // neighbours: where the finder missed it, which neighbour is not as it
+  // expects.
+  for (int w : walls) {
+    const std::optional<gp_Dir> wall = plane_normal(body.face(w));
+    const double area = area_of(body.face(w));
+    for (int o = 0; o < body.face_count(); ++o) {
+      const std::optional<gp_Dir> other = plane_normal(body.face(o));
+      if (walls.count(o) != 0 || !other || wall->Dot(*other) > -1.0 + 1e-6) {
+        continue;
+      }
+      const double other_area = area_of(body.face(o));
+      if (other_area < 0.25 * area || other_area > 4.0 * area) {
+        continue;
+      }
+      diagnosis << "  facing wall face " << w << ": face " << o << " (" << described(body.face(o), std::nullopt)
+                << "), its neighbours:";
+      for (int n : around[static_cast<std::size_t>(o)]) {
+        diagnosis << "\n      face " << n << ": " << described(body.face(n), std::nullopt);
+        if (const std::optional<gp_Dir> beside = plane_normal(body.face(n))) {
+          diagnosis << ", cos to it " << other->Dot(*beside);
+        }
+      }
+      diagnosis << "\n";
+    }
   }
   Rib rib;
+  rib.diagnosis = diagnosis.str();
+  rib.ends = ends.str();
+  rib.facing = facing;
   rib.walls = static_cast<int>(walls.size());
   rib.bevels = static_cast<int>(bevels.size());
   rib.roundings = static_cast<int>(roundings.size());
@@ -359,18 +490,28 @@ void test_reported_state() {
   const ShapePtr body = named(file->occt());
   CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
   const Rib rib = rib_faces(*body);
-  std::printf("the rib's faces:\n%s", rib.listing.c_str());
-  CHECK(rib.walls == 2);
-  CHECK(rib.bevels == 4);
-  CHECK(rib.roundings == 4);
-  CHECK(rib.names.size() == 10);
-  // About 1350 mm² of moved faces (the file's cells were 67.91 and 67.46).
-  CHECK(rib.area > 1200.0 && rib.area < 1500.0);
+  std::printf("the rib's faces:\n%s%s", rib.listing.c_str(), rib.ends.c_str());
+  if (!rib.reported()) {
+    std::printf("the faces round the rib:\n%s", rib.diagnosis.c_str());
+  }
+  CHECK(rib.walls >= 2);
+  CHECK(rib.bevels >= 3);
+  CHECK(rib.roundings == rib.bevels);
+  CHECK(rib.names.size() == static_cast<std::size_t>(rib.walls + rib.bevels + rib.roundings));
+  // Both walls, about 1350 mm² of moved faces (the file's cells were 67.91
+  // and 67.46).
+  CHECK(rib.reported());
   const ShapePtr result = offset_rib("the stored body", *body, rib);
   CHECK(result != nullptr);
   if (!result) {
     return;
   }
+  // The cells cut with their whole volume (port patch 4974) and the five
+  // walls at sharp edges taken away. Two of those walls stand at the top
+  // ends of one rib wall, against the torus rounding the rib's top; that
+  // torus is tangent to a moved rounding of 3, and the defeaturing closes
+  // the gap there only when it does not grow the torus across that tangent
+  // side (port patch 5018, mitcad#5018): without it this check fails.
   CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
   CHECK_NEAR_TOL(volume_of(result->occt()) - volume_of(body->occt()), -rib.cells, kStrips);
   // For comparison only: the file's own offset carries its tangent chain
@@ -426,9 +567,17 @@ int probe(int argc, char** argv) {
     bodies.push_back(d);
   }
   std::sort(bodies.begin(), bodies.end(), [](const Dumped& a, const Dumped& b) { return a.file < b.file; });
+  // The file's own states after an item: an item taken writes them as
+  // I<item>-stored-<k>, a fillet or chamfer as T<item>-<n>-after (mitcad#4974:
+  // on the reported plate the state after item 68, the one before the
+  // offset, was there only as T68-…-after).
+  const auto file_state = [](const Dumped& d) { return d.kind == "stored" || d.kind == "failed-after"; };
   const Dumped* stored_before = nullptr;
   const Dumped* replay_before = nullptr;
   const Dumped* failed_before = nullptr;
+  // The newest of the file's states before the item, the largest body
+  // (its rib's faces in words where none holds the whole rib).
+  const Dumped* nearest = nullptr;
   for (Dumped& d : bodies) {
     const ShapePtr file = stored(d.file);
     if (!file) {
@@ -441,16 +590,25 @@ int probe(int argc, char** argv) {
                 d.file.filename().string().c_str(), d.item, d.kind.c_str(), d.body->face_count(),
                 volume_of(d.body->occt()), BRepCheck_Analyzer(d.body->occt()).IsValid() ? "yes" : "no", d.rib.walls,
                 d.rib.bevels, d.rib.roundings, d.rib.area);
-    if (!d.rib.whole()) {
+    if (file_state(d) && d.item < item &&
+        (!nearest || d.item > nearest->item ||
+         (d.item == nearest->item && d.body->face_count() > nearest->body->face_count()))) {
+      nearest = &d;
+    }
+    if (!d.rib.reported()) {
       continue;
     }
-    if (d.kind == "stored" && d.item < item && (!stored_before || d.item >= stored_before->item)) {
+    if (file_state(d) && d.item < item && (!stored_before || d.item >= stored_before->item)) {
       stored_before = &d;
     } else if (d.kind == "replay" && d.item < item && (!replay_before || d.item >= replay_before->item)) {
       replay_before = &d;
     } else if (d.kind == "failed-before" && d.item == item) {
       failed_before = &d;
     }
+  }
+  if (!stored_before && !failed_before && nearest) {
+    std::printf("no state before item %ld holds the rib's faces; the faces round the rib in %s:\n%s", item,
+                nearest->file.filename().string().c_str(), nearest->rib.diagnosis.c_str());
   }
   // The file's stored body after the item: of the item's stored bodies, the
   // one nearest in volume to the body before it.
@@ -459,7 +617,7 @@ int probe(int argc, char** argv) {
   if (before_any) {
     const double v = volume_of(before_any->body->occt());
     for (const Dumped& d : bodies) {
-      if (d.body && d.kind == "stored" && d.item == item &&
+      if (d.body && file_state(d) && d.item == item &&
           (!stored_after || std::abs(volume_of(d.body->occt()) - v) <
                                 std::abs(volume_of(stored_after->body->occt()) - v))) {
         stored_after = &d;
@@ -471,8 +629,8 @@ int probe(int argc, char** argv) {
       continue;
     }
     const std::string what = d->file.filename().string();
-    std::printf("== %s (%s before item %ld): the rib's faces\n%s", what.c_str(), d->kind.c_str(), item,
-                d->rib.listing.c_str());
+    std::printf("== %s (%s before item %ld): the rib's faces\n%s%s", what.c_str(), d->kind.c_str(), item,
+                d->rib.listing.c_str(), d->rib.ends.c_str());
     std::fflush(stdout);
     offset_rib(what.c_str(), *d->body, d->rib);
     std::fflush(stdout);

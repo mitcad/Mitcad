@@ -100,6 +100,8 @@ std::optional<TitleBlockEditor> TitleBlockEditor::fromSheet(const QJsonObject& s
     field.height = f.value(QStringLiteral("height")).toDouble(0.0);
     field.labelHeight = f.value(QStringLiteral("label_height")).toDouble(0.0);
     field.align = fieldAlignOf(f.value(QStringLiteral("align")).toString());
+    field.style = fieldStyleOf(f.value(QStringLiteral("style")).toObject());
+    field.labelStyle = fieldStyleOf(f.value(QStringLiteral("label_style")).toObject());
     editor.m_fields.append(field);
   }
   // The template's own properties (mitcad#4505).
@@ -145,6 +147,13 @@ QJsonObject TitleBlockEditor::toJson() const {
     }
     if (f.align != FieldAlign::Left) {
       field.insert(QStringLiteral("align"), fieldAlignName(f.align));
+    }
+    // Normal left out as the model leaves it out (mitcad#5430).
+    if (!f.style.normal()) {
+      field.insert(QStringLiteral("style"), fieldStyleJson(f.style));
+    }
+    if (!f.labelStyle.normal()) {
+      field.insert(QStringLiteral("label_style"), fieldStyleJson(f.labelStyle));
     }
     fields.append(field);
   }
@@ -824,6 +833,41 @@ bool TitleBlockEditor::setFieldLabelHeight(double value) {
   m_fields[m_selectedIndex].labelHeight = h;
   m_changed = true;
   return true;
+}
+
+bool TitleBlockEditor::setFieldStyle(bool label, const FieldStyle& style) {
+  if (m_selectedKind != Kind::Field || !selectionValid()) {
+    return false;
+  }
+  FieldStyle& own = label ? m_fields[m_selectedIndex].labelStyle : m_fields[m_selectedIndex].style;
+  if (own == style) {
+    return false;
+  }
+  own = style;
+  m_changed = true;
+  return true;
+}
+
+QJsonObject fieldStyleJson(const FieldStyle& style) {
+  QJsonObject out;
+  if (style.bold) {
+    out.insert(QStringLiteral("bold"), true);
+  }
+  if (style.italic) {
+    out.insert(QStringLiteral("italic"), true);
+  }
+  if (style.underline) {
+    out.insert(QStringLiteral("underline"), true);
+  }
+  return out;
+}
+
+FieldStyle fieldStyleOf(const QJsonObject& json) {
+  FieldStyle style;
+  style.bold = json.value(QStringLiteral("bold")).toBool();
+  style.italic = json.value(QStringLiteral("italic")).toBool();
+  style.underline = json.value(QStringLiteral("underline")).toBool();
+  return style;
 }
 
 bool TitleBlockEditor::setFieldAlign(FieldAlign align) {

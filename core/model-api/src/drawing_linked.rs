@@ -189,7 +189,8 @@ fn draw_in_source<K: Kernel>(
         }
     }
     alone.notes.clear();
-    alone.sketch.clear();
+    alone.legacy_sketch.clear();
+    alone.paper = None;
     alone.linked.clear();
     alone.template = None;
     alone.annotations.hole_table = false;

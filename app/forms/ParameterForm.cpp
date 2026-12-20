@@ -287,6 +287,38 @@ int comboNeed(const QComboBox* combo, bool every) {
   return most;
 }
 
+// The least width a box layout gives `widget` (as Qt's layouts take it:
+// its minimum width when one is set, else its minimum size hint, or its
+// size hint where its policy does not let it shrink).
+int leastWidth(const QWidget* widget) {
+  if (widget == nullptr) {
+    return 0;
+  }
+  const QSizePolicy::Policy policy = widget->sizePolicy().horizontalPolicy();
+  int least = 0;
+  if (policy != QSizePolicy::Ignored) {
+    least = (policy & QSizePolicy::ShrinkFlag) != 0
+                ? widget->minimumSizeHint().width()
+                : std::max(widget->sizeHint().width(), widget->minimumSizeHint().width());
+  }
+  if (widget->minimumWidth() > 0) {
+    least = widget->minimumWidth();
+  }
+  return std::min(least, widget->maximumWidth());
+}
+
+// The drop-down an owner's leading row holds: the control itself or one in
+// it (Insert from Library's Version, in a holder it moves between places).
+const QComboBox* comboIn(const QWidget* control) {
+  if (control == nullptr) {
+    return nullptr;
+  }
+  if (const auto* combo = qobject_cast<const QComboBox*>(control); combo != nullptr) {
+    return combo;
+  }
+  return control->findChild<QComboBox*>();
+}
+
 // An integer's spin box whose arrows (and Up, Down, the wheel) send at
 // once, as a step is a whole edit; typed digits wait for Enter or for the
 // keyboard to leave.
@@ -330,15 +362,26 @@ public:
 
 } // namespace
 
-// A row of the form (mitcad#2868): its label in the form's label column
-// on its line (the label, the control, the row's buttons), or above the
-// line when the label and the control do not both fit there.
+// How a row is laid out (mitcad#2868, mitcad#5566): its label in the form's
+// label column on its line (the label, the control, the row's buttons);
+// its label above the line (Stacked); or its label and its buttons above
+// the control, the control across the row's whole width (ButtonsAbove: a
+// value that does not show whole even under its label beside the buttons).
+enum class RowLayout { InLine, Stacked, ButtonsAbove };
+
+// A row of the form (mitcad#2868): laid out as RowLayout says. The head
+// line above the control's line is empty (and takes no room) while the
+// row is in line.
 class LabelledRow : public QWidget {
 public:
   explicit LabelledRow(QWidget* parent) : QWidget(parent) {
     m_outer = new QVBoxLayout(this);
     m_outer->setContentsMargins(0, 0, 0, 0);
     m_outer->setSpacing(kStackSpacing);
+    m_head = new QHBoxLayout();
+    m_head->setContentsMargins(0, 0, 0, 0);
+    m_head->setSpacing(kRowSpacing);
+    m_outer->addLayout(m_head);
     m_line = new QHBoxLayout();
     m_line->setContentsMargins(0, 0, 0, 0);
     m_line->setSpacing(kRowSpacing);
@@ -349,37 +392,64 @@ public:
 
   ColumnLabel* label() const { return m_label; }
   QHBoxLayout* line() const { return m_line; }
-  bool stacked() const { return m_stacked; }
+  bool stacked() const { return m_layout != RowLayout::InLine; }
+  RowLayout rowLayout() const { return m_layout; }
+  // A button (or the room of the fields' buttons) after the control, at
+  // the line's end; above the control with the label in ButtonsAbove.
+  void addTrailing(QWidget* widget) {
+    m_line->addWidget(widget);
+    m_trailing << widget;
+  }
   // Where the label sits on the line (a leading row's: at its top).
   void setLabelAlignment(Qt::Alignment alignment) {
     m_alignment = alignment;
-    if (!m_stacked) {
+    if (m_layout == RowLayout::InLine) {
       m_line->setAlignment(m_label, alignment);
     }
   }
-  // The label above the line, or back in the label column; a row without
-  // a label's text (a check box's) has none above it.
-  void setStacked(bool stacked) {
-    if (stacked == m_stacked) {
+  // The label (and the buttons) where `layout` puts them; a row without a
+  // label's text (a check box's) has no head line: stacked, its label
+  // column is only left out.
+  void setRowLayout(RowLayout layout) {
+    if (layout == RowLayout::ButtonsAbove && m_label->text().isEmpty()) {
+      layout = RowLayout::Stacked;
+    }
+    if (layout == m_layout) {
       return;
     }
-    m_stacked = stacked;
-    if (stacked) {
-      m_line->removeWidget(m_label);
-      m_outer->insertWidget(0, m_label);
-    } else {
-      m_outer->removeWidget(m_label);
-      m_line->insertWidget(0, m_label, 0, m_alignment);
+    m_layout = layout;
+    m_head->removeWidget(m_label);
+    m_line->removeWidget(m_label);
+    for (QWidget* widget : std::as_const(m_trailing)) {
+      m_head->removeWidget(widget);
+      m_line->removeWidget(widget);
     }
-    m_label->setVisible(!stacked || !m_label->text().isEmpty());
+    switch (layout) {
+    case RowLayout::InLine:
+      m_line->insertWidget(0, m_label, 0, m_alignment);
+      break;
+    case RowLayout::Stacked:
+      m_head->addWidget(m_label);
+      break;
+    case RowLayout::ButtonsAbove:
+      m_head->addWidget(m_label, 1);
+      break;
+    }
+    QHBoxLayout* buttons = layout == RowLayout::ButtonsAbove ? m_head : m_line;
+    for (QWidget* widget : std::as_const(m_trailing)) {
+      buttons->addWidget(widget);
+    }
+    m_label->setVisible(layout == RowLayout::InLine || !m_label->text().isEmpty());
   }
 
 private:
   QVBoxLayout* m_outer = nullptr;
+  QHBoxLayout* m_head = nullptr; // the label (and the buttons) above the line
   QHBoxLayout* m_line = nullptr;
   ColumnLabel* m_label = nullptr;
+  QList<QWidget*> m_trailing;
   Qt::Alignment m_alignment;
-  bool m_stacked = false;
+  RowLayout m_layout = RowLayout::InLine;
 };
 
 // One field of the form, from the left: its label (in the form's label
@@ -415,7 +485,7 @@ public:
       qDebug().noquote() << QStringLiteral("%1 reset: %2").arg(m_form->m_logName, m_field.name);
       m_form->send(resetCommand(m_field.name));
     });
-    layout->addWidget(m_reset);
+    addTrailing(m_reset);
     if (m_form->m_bindable) {
       // The fx affordance: on every row of such a form, shown on those that
       // offer it, so that the controls line up.
@@ -434,7 +504,7 @@ public:
           m_form->edited(m_field.name, QString());
         }
       });
-      layout->addWidget(m_fx);
+      addTrailing(m_fx);
     }
     m_help = rowButton(QStringLiteral("help-mark"), QStringLiteral("parameterFormHelp_%1").arg(field.name), this);
     m_help->setFocusPolicy(Qt::NoFocus);
@@ -444,7 +514,7 @@ public:
       // pointer resting on the mark.
       QToolTip::showText(m_help->mapToGlobal(QPoint(0, m_help->height())), m_field.help, m_help);
     });
-    layout->addWidget(m_help);
+    addTrailing(m_help);
     // The texts that do not change with the value.
     const bool box = field.control() == Control::CheckBox;
     m_label->setText(box ? QString() : field.shownLabel());
@@ -482,6 +552,15 @@ public:
       return m_control != nullptr ? m_control->minimumSizeHint().width() : 0;
     }
     return 0;
+  }
+  // The least width the row's line gives its control (mitcad#5566: a spin
+  // box's 64 px, wider than its number, took the room from its label,
+  // which showed "W…" while the spin box and its buttons kept a gap).
+  int leastWidth() const {
+    if (m_slider != nullptr && m_field.binding.isEmpty()) {
+      return forms::leastWidth(m_slider) + kRowSpacing + forms::leastWidth(m_edit);
+    }
+    return m_control != nullptr ? forms::leastWidth(m_control) : 0;
   }
   QToolButton* reset() const { return m_reset; }
   QToolButton* help() const { return m_help; }
@@ -1160,12 +1239,18 @@ ParameterForm::ParameterForm(Sink sink, QWidget* parent) : QWidget(parent), m_si
   m_rows->setToolTip(forms::rowChooserTip(forms::RowChoice::Preset));
   m_rows->setPlaceholderText(forms::noRowText(forms::RowChoice::Preset));
   forms::normalSize(m_rows);
+  // As narrow as the fields' drop-downs may be, not as its longest row
+  // when it was first shown (mitcad#5566): whether its value shows whole is
+  // updateLabelColumn's, which puts its label above it when it does not.
+  m_rows->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  m_rows->setMinimumContentsLength(6);
+  m_rows->setMinimumWidth(uiRoomSize(forms::kControlLeast));
   rowLabel->setBuddy(m_rows);
   rowLayout->addWidget(m_rows, 1);
   // The fields' buttons' room after it, so that it ends where the fields'
   // controls end (updateLabelColumn sets its width).
   auto* rowRoom = new QWidget(m_rowLine);
-  rowLayout->addWidget(rowRoom);
+  m_rowLine->addTrailing(rowRoom);
   m_trailing << rowRoom;
   connect(m_rows, &QComboBox::activated, this, [this](int index) {
     const QString row = m_rows->itemData(index).toString();
@@ -1263,15 +1348,24 @@ QWidget* ParameterForm::addLeadingRow(const QString& label, QWidget* control) {
   rowLayout->addWidget(control, 1);
   // The fields' buttons' room after it, as the rows' drop-down's.
   auto* room = new QWidget(row);
-  rowLayout->addWidget(room);
+  row->addTrailing(room);
   m_trailing << room;
   m_ownerLayout->addWidget(row);
   m_ownerLabels << text;
   m_ownerLines << row;
   m_ownerRows->show();
+  if (auto* combo = qobject_cast<QComboBox*>(control); combo != nullptr) {
+    // Its choices and its value decide whether it shows whole on its line.
+    connect(combo, &QComboBox::currentTextChanged, this, &ParameterForm::relayout);
+    connect(combo->model(), &QAbstractItemModel::rowsInserted, this, &ParameterForm::relayout);
+    connect(combo->model(), &QAbstractItemModel::rowsRemoved, this, &ParameterForm::relayout);
+    connect(combo->model(), &QAbstractItemModel::modelReset, this, &ParameterForm::relayout);
+  }
   updateLabelColumn();
   return row;
 }
+
+void ParameterForm::relayout() { updateLabelColumn(); }
 
 ParameterForm::~ParameterForm() = default;
 
@@ -1516,47 +1610,79 @@ void ParameterForm::updateLabelColumn() {
     trailing->setFixedWidth(room);
   }
   // Every row with a label: the owner's, the rows' drop-down, the fields
-  // (hidden ones too, so that a row shown or hidden moves nothing).
+  // (hidden ones too, so that a row shown or hidden moves nothing), each
+  // in its group, which is laid out as one (mitcad#5566: one section's
+  // rows were in line, stacked and elided by a pixel or two): the leading
+  // rows with the rows' drop-down, the fields of no group, and each
+  // section's own fields.
   struct Line {
     LabelledRow* row;
     int depth;
     QString name;
-    int need;  // the control's width that shows its value whole
+    int need;  // the control's width that shows its value whole, and at least the width the line gives it
     int value; // the width of the value shown now
+    int group;
   };
   QVector<Line> lines;
+  QVector<const QWidget*> containers; // each group's
+  const auto groupOf = [&containers](const QWidget* container) {
+    qsizetype at = containers.indexOf(container);
+    if (at < 0) {
+      at = containers.size();
+      containers << container;
+    }
+    return static_cast<int>(at);
+  };
   for (LabelledRow* row : std::as_const(m_ownerLines)) {
     const QWidget* owned = row->label()->buddy();
-    int need = 0;
-    if (const auto* combo = qobject_cast<const QComboBox*>(owned); combo != nullptr) {
-      need = forms::comboNeed(combo, false);
+    int need = forms::leastWidth(owned);
+    int value = need;
+    if (const QComboBox* combo = forms::comboIn(owned); combo != nullptr) {
+      // Its longest choice whole, as a field's drop-down (mitcad#5566:
+      // Insert from Library's Version was measured by its holder, whose
+      // size was its drop-down's of an earlier component).
+      need = std::max(need, forms::comboNeed(combo, true));
+      value = forms::comboNeed(combo, false);
     } else if (owned != nullptr) {
-      need = owned->minimumSizeHint().width();
+      need = std::max(need, owned->minimumSizeHint().width());
+      value = need;
     }
-    lines.append({row, 0, row->label()->text(), need, need});
+    lines.append({row, 0, row->label()->text(), need, value, groupOf(m_page)});
   }
-  lines.append({m_rowLine, 0, m_rowLabel->text(), forms::comboNeed(m_rows, true), forms::comboNeed(m_rows, false)});
+  lines.append({m_rowLine, 0, m_rowLabel->text(),
+                std::max(forms::comboNeed(m_rows, true), forms::leastWidth(m_rows)), forms::comboNeed(m_rows, false),
+                groupOf(m_page)});
   QVector<FieldRow*> ordered;
   forms::rowsInOrder(m_fieldRows, m_form.fields, m_form.sections, ordered);
   for (FieldRow* row : std::as_const(ordered)) {
-    lines.append({row, row->depth(), row->field().name, row->wholeWidth(true), row->wholeWidth(false)});
+    lines.append({row, row->depth(), row->field().name, std::max(row->wholeWidth(true), row->leastWidth()),
+                  row->wholeWidth(false), groupOf(row->parentWidget())});
   }
+  const std::size_t groupCount = static_cast<std::size_t>(containers.size());
   // The form's width once it has one (shown); before, every label in the
   // column as wide as the longest up to its most, as the form starts.
   const int indent = forms::sectionIndent();
   const int most = m_compact ? kCompactLabelMost : kLabelMost;
   const int across = isVisible() ? std::min(width(), kWidth) : 0;
-  const int cap = across > 0 ? std::min(most, static_cast<int>(across * kLabelShare)) : most;
+  // The label column's share of a narrow form (below).
+  const int share = across > 0 ? std::min(most, static_cast<int>(across * kLabelShare)) : most;
   // After the control: the spacing and the row's buttons.
   const int after = kRowSpacing + room;
   const auto natural = [](const Line& entry) { return entry.row->label()->naturalWidth(); };
   const auto labelled = [](const Line& entry) { return !entry.row->label()->text().isEmpty(); };
-  // The label column: the longest label of the rows on their line.
+  // How far a row's label reaches from the form's left.
+  const auto reach = [&](const Line& entry) { return entry.depth * indent + natural(entry); };
+  // The owner's rows lined up with the form (mitcad#5567): their controls'
+  // start, as a label column, while the column may be that wide (its share
+  // of a narrow form).
+  const int outer = std::max(0, m_outerControlsStart - kRowSpacing);
+  const int outerColumn = outer <= share ? outer : 0;
+  // The label column: the longest label of the groups on their lines.
   const auto columnOf = [&](const std::vector<bool>& inLine) {
-    int column = 0;
-    for (int i = 0; i < lines.size(); ++i) {
-      if (inLine[static_cast<std::size_t>(i)] && labelled(lines[i])) {
-        column = std::max(column, lines[i].depth * indent + std::min(natural(lines[i]), most));
+    int column = outerColumn;
+    for (const Line& entry : std::as_const(lines)) {
+      if (inLine[static_cast<std::size_t>(entry.group)] && labelled(entry)) {
+        column = std::max(column, entry.depth * indent + std::min(natural(entry), most));
       }
     }
     return column;
@@ -1564,56 +1690,131 @@ void ParameterForm::updateLabelColumn() {
   // Whether a row's control has the room on its line, past the column and
   // the spacing between the label and the control (the width the row gives
   // it, as logged below: mitcad#3060, a drop-down 1-8 px narrower than its
-  // value was kept on the line, cut).
+  // value was kept on the line, cut). `need` counts the least width the
+  // line gives the control, so that the label keeps the column's width.
   const auto fits = [&](const Line& entry, int column) {
     return across - column - kRowSpacing - after >= entry.need;
   };
-  std::vector<bool> inLine(static_cast<std::size_t>(lines.size()), true);
-  int start = 0;
-  if (across > 0) {
-    // A label longer than the column's share goes above its control (a
-    // row without one keeps its place); then a control without the room
-    // for its value; the column then only as wide as the labels left need,
-    // and a row whose control fits there again comes back.
-    for (int i = 0; i < lines.size(); ++i) {
-      inLine[static_cast<std::size_t>(i)] = !labelled(lines[i]) || lines[i].depth * indent + natural(lines[i]) <= cap;
+  // Whether a group's rows are all on their lines at `column`: each label
+  // within `limit` and the column, each control with its room.
+  const auto groupFits = [&](std::size_t group, int column, int limit) {
+    for (const Line& entry : std::as_const(lines)) {
+      if (static_cast<std::size_t>(entry.group) != group) {
+        continue;
+      }
+      if ((labelled(entry) && reach(entry) > std::min(limit, column)) || !fits(entry, column)) {
+        return false;
+      }
     }
-    start = columnOf(inLine);
-    for (int pass = 0; pass <= lines.size(); ++pass) {
+    return true;
+  };
+  // The groups on their lines with labels of at most `limit`: a group with
+  // a longer label goes above its controls, then a group with a control
+  // that has not the room for its value; the column then only as wide as
+  // the labels left need, and a group whose rows fit there comes back.
+  const auto layOut = [&](int limit, std::vector<bool>& inLine) {
+    for (std::size_t group = 0; group < groupCount; ++group) {
+      inLine[group] = true;
+    }
+    for (const Line& entry : std::as_const(lines)) {
+      if (labelled(entry) && reach(entry) > limit) {
+        inLine[static_cast<std::size_t>(entry.group)] = false;
+      }
+    }
+    int column = columnOf(inLine);
+    for (std::size_t pass = 0; pass <= groupCount; ++pass) {
       bool changed = false;
-      for (int i = 0; i < lines.size(); ++i) {
-        if (inLine[static_cast<std::size_t>(i)] && !fits(lines[i], start)) {
-          inLine[static_cast<std::size_t>(i)] = false;
+      for (std::size_t group = 0; group < groupCount; ++group) {
+        if (inLine[group] && !groupFits(group, column, limit)) {
+          inLine[group] = false;
           changed = true;
         }
       }
       const int narrower = columnOf(inLine);
-      for (int i = 0; i < lines.size(); ++i) {
-        const Line& entry = lines[i];
-        if (!inLine[static_cast<std::size_t>(i)] && entry.depth * indent + natural(entry) <= narrower &&
-            fits(entry, narrower)) {
-          inLine[static_cast<std::size_t>(i)] = true;
+      for (std::size_t group = 0; group < groupCount; ++group) {
+        if (!inLine[group] && groupFits(group, narrower, limit)) {
+          inLine[group] = true;
           changed = true;
         }
       }
-      start = narrower;
+      column = narrower;
       if (!changed) {
         break;
+      }
+    }
+    // Whatever the passes left: no group on its lines that does not fit.
+    for (std::size_t group = 0; group < groupCount; ++group) {
+      if (inLine[group] && !groupFits(group, column, limit)) {
+        inLine[group] = false;
+      }
+    }
+    return columnOf(inLine);
+  };
+  // The labelled rows a layout keeps on their lines.
+  const auto rowsInLine = [&](const std::vector<bool>& inLine) {
+    int count = 0;
+    for (const Line& entry : std::as_const(lines)) {
+      count += inLine[static_cast<std::size_t>(entry.group)] && labelled(entry) ? 1 : 0;
+    }
+    return count;
+  };
+  std::vector<bool> inLine(groupCount, true);
+  int start = 0;
+  if (across > 0) {
+    // One decision for the form's column (mitcad#5566): the labels up to
+    // the column's most, so that a room wide enough for every label and
+    // control (Insert from Library) stacks no row; in a narrow form the
+    // column at most its share of the form's width instead, when that
+    // keeps more rows on their lines.
+    start = layOut(most, inLine);
+    if (share < most) {
+      std::vector<bool> narrow(groupCount, true);
+      const int narrowStart = layOut(share, narrow);
+      if (rowsInLine(narrow) > rowsInLine(inLine)) {
+        inLine = narrow;
+        start = narrowStart;
       }
     }
   } else {
     start = columnOf(inLine);
   }
+  // A row with its label above whose value does not show whole beside the
+  // row's buttons either: every row with its label above has its buttons
+  // above with it, the controls taking the rows' whole width (the
+  // Configuration panel's Holes, mitcad#5566), so that the form's stacked
+  // rows are all laid out alike.
+  bool buttonsAbove = false;
+  if (across > 0) {
+    for (const Line& entry : std::as_const(lines)) {
+      if (!inLine[static_cast<std::size_t>(entry.group)] && labelled(entry) &&
+          across - entry.depth * indent - after < entry.need) {
+        buttonsAbove = true;
+      }
+    }
+  }
   m_labelColumn = start;
+  // The controls' columns as the owner's rows line up with them
+  // (mitcad#5567): a row on its line has its control after the column and
+  // the spacing; every control ends before the rows' buttons.
+  const int controlsStart = across > 0 ? start + kRowSpacing : -1;
+  const int controlsEnd = across > 0 ? across - after : -1;
+  const bool columnsMoved = controlsStart != m_controlsStart || controlsEnd != m_controlsEnd;
+  m_controlsStart = controlsStart;
+  m_controlsEnd = controlsEnd;
   QStringList logged;
-  for (int i = 0; i < lines.size(); ++i) {
-    const Line& entry = lines[i];
+  for (const Line& entry : std::as_const(lines)) {
     ColumnLabel* label = entry.row->label();
-    const bool stacked = !inLine[static_cast<std::size_t>(i)];
-    entry.row->setStacked(stacked);
+    const auto group = static_cast<std::size_t>(entry.group);
+    const bool stacked = !inLine[group];
+    entry.row->setRowLayout(!stacked       ? forms::RowLayout::InLine
+                            : buttonsAbove ? forms::RowLayout::ButtonsAbove
+                                           : forms::RowLayout::Stacked);
+    const bool above = entry.row->rowLayout() == forms::RowLayout::ButtonsAbove;
+    const int rowWidth = across - entry.depth * indent;
     // On the line, the label reaches the column; above the control, it is
-    // as wide as it needs, elided only where the row is narrower still.
-    const int labelRoom = stacked ? (across > 0 ? across - entry.depth * indent : natural(entry))
+    // as wide as it needs (beside the buttons when they are above too),
+    // elided only where the row is narrower still.
+    const int labelRoom = stacked ? (across > 0 ? std::max(0, rowWidth - (above ? after : 0)) : natural(entry))
                                   : std::max(0, start - entry.depth * indent);
     label->setColumn(stacked ? std::min(natural(entry), labelRoom) : labelRoom);
     const bool elided = labelled(entry) && natural(entry) > labelRoom;
@@ -1622,7 +1823,7 @@ void ParameterForm::updateLabelColumn() {
       continue;
     }
     // The control's width as the row gives it.
-    const int given = stacked ? across - entry.depth * indent - after : across - start - kRowSpacing - after;
+    const int given = !stacked ? across - start - kRowSpacing - after : above ? rowWidth : rowWidth - after;
     logged << QStringLiteral("%1 layout: %2 label %3, value %4")
                   .arg(m_logName, entry.name,
                        elided    ? QStringLiteral("elided")
@@ -1639,6 +1840,16 @@ void ParameterForm::updateLabelColumn() {
     }
   }
   m_layingOut = false;
+  if (columnsMoved) {
+    emit columnsChanged();
+  }
+}
+
+void ParameterForm::setOuterControlsStart(int x) {
+  if (x != m_outerControlsStart) {
+    m_outerControlsStart = std::max(0, x);
+    updateLabelColumn();
+  }
 }
 
 void ParameterForm::resizeEvent(QResizeEvent* event) {

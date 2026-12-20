@@ -42,6 +42,7 @@
 #include <QEvent>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
 #include <QFormLayout>
 #include <QHash>
 #include <QHeaderView>
@@ -160,6 +161,12 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // (mitcad#3871); the script waits for Qt to present it.
     {"view-repaint-now", 0, 0, TestDriver::kPlain},
     {"start-page-opaque", 1, 1, TestDriver::kPlain},
+    // The application font changed at a step, in percent of the run's
+    // first (mitcad#5570).
+    {"application-font", 1, 1, TestDriver::kPlain},
+    // A picture for a look review (mitcad#5347): nothing unless
+    // MITCAD_TEST_LOOK_DIR names a folder.
+    {"look-picture", 1, 2, TestDriver::kIdle},
 };
 
 } // namespace
@@ -328,6 +335,49 @@ void TestDriver::runEnvironmentStep(const QString& name, const QStringList& a, i
     }
     page->setAttribute(Qt::WA_OpaquePaintEvent, a.at(0) == QLatin1String("on"));
     qInfo().noquote() << QStringLiteral("TestDriver: Start page declared opaque: %1").arg(a.at(0));
+  } else if (name == QLatin1String("application-font")) {
+    // The application font changed while the app runs (mitcad#5570), as
+    // the system's font changes: <percent> of the font the run had at its
+    // first such step, 100 for that font again.
+    double percent = 0;
+    if (!toNumber(a.at(0), percent) || percent < 50 || percent > 300) {
+      fail(line, QStringLiteral("application-font <50..300 %>, not '%1'").arg(a.at(0)));
+      return;
+    }
+    static const QFont first = QApplication::font();
+    QFont font = first;
+    if (first.pointSizeF() > 0.0) {
+      font.setPointSizeF(first.pointSizeF() * percent / 100.0);
+    } else if (first.pixelSize() > 0) {
+      font.setPixelSize(std::max(1, static_cast<int>(std::lround(first.pixelSize() * percent / 100.0))));
+    }
+    QApplication::setFont(font);
+    qInfo().noquote() << QStringLiteral("TestDriver: application font %1 % of the first, %2 pt")
+                             .arg(percent)
+                             .arg(QApplication::font().pointSizeF());
+  } else if (name == QLatin1String("look-picture")) {
+    // look <name> [dialog|popup|<widget>]: <name>.png in MITCAD_TEST_LOOK_DIR,
+    // the main window (as `screenshot`), the window the steps go to, the
+    // open popup or the main window cut to a widget; a step that does
+    // nothing without the folder, so that a test's own run is unchanged.
+    const QString folder = qEnvironmentVariable("MITCAD_TEST_LOOK_DIR");
+    if (folder.isEmpty()) {
+      return;
+    }
+    const QString path = QDir(folder).filePath(a.at(0) + QStringLiteral(".png"));
+    QDir().mkpath(folder);
+    const QString what = a.size() > 1 ? a.at(1) : QString();
+    bool saved = false;
+    if (what == QLatin1String("dialog") || what == QLatin1String("popup")) {
+      QWidget* window = what == QLatin1String("popup") ? QApplication::activePopupWidget() : targetWindow();
+      saved = window != nullptr && window->grab().save(path);
+    } else {
+      QWidget* crop = what.isEmpty() ? nullptr : namedWidget(m_main.data(), what);
+      saved = (what.isEmpty() || (crop != nullptr && crop->isVisible())) && saveScreenshot(path, false, crop);
+    }
+    // A picture missed is logged, not a failure: the look is reviewed, the
+    // test's own checks decide.
+    qInfo().noquote() << QStringLiteral("TestDriver: look-picture %1 %2").arg(a.at(0), saved ? path : QStringLiteral("not saved"));
   }
 }
 

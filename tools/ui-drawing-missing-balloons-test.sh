@@ -42,7 +42,7 @@ run_layout() {
   kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "missing balloons driver timed out ($layout)"; exit 1; }
   wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
   UI_RUNNER=""
-  ui_expect_log 'Context menu: Add Missing Balloons | Hide | Delete' "$layout: the list's menu"
+  ui_expect_log 'Context menu: Save Format to Template | Apply Template Format (disabled) | Add Missing Balloons | Hide | Delete' "$layout: the list's menu"
   ui_expect_log 'Drawing missing balloons of 1: added 4; unfilled none' "$layout: one balloon for the row without one"
   ui_expect_log 'Drawing missing balloons of 1: added none; unfilled none' "$layout: none a second time"
   ui_expect_log 'TestDriver: done' "$layout: the script ran to its end"

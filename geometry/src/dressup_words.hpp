@@ -13,13 +13,32 @@
 namespace mitcad::geometry::detail {
 
 // A fillet's `result` of the sets on `given` that still has selected edges
-// sharp between the two faces they lay between (mitcad#5276): throws the
+// sharp between the two faces they lay between (mitcad#5276), where the
+// roundings of two selected edges reach across a face too narrow for them
+// and the edge is a rim of a strip between parallel faces: throws the
 // fillet's failure in words (std::runtime_error, "fillet failed; " and the
-// placed error: the face the roundings of two edges reach across where
-// there is one, the largest radius that fits both, the edges left sharp);
-// returns where every selected edge was rounded. The fillet checks its
-// result with it; for its tests too.
+// placed error: the face the roundings of two edges reach across, the
+// largest radius that fits both, the edges left sharp); returns otherwise.
+// The fillet checks its result with it; for its tests too. A selected edge
+// counts as left sharp, wherever it lies, also where the result has a
+// crease along it at a quarter, a half and three quarters along it, an
+// edge of another name (mitcad#5310: a rounding that rolls on it).
 void refuse_fillet_edges_left_sharp(const Shape& given, const std::vector<FilletSet>& sets, const Shape& result);
+
+// While one lives on this thread, the outermost fillet returns its result
+// without the check of refuse_fillet_edges_left_sharp: only for the tests
+// of what the geometry kernel builds where the fillet refuses it (the roof
+// slab of geometry.fillet_roof_slab, mitcad#5310).
+class LeftSharpUncheckedScope {
+public:
+  LeftSharpUncheckedScope();
+  ~LeftSharpUncheckedScope();
+  LeftSharpUncheckedScope(const LeftSharpUncheckedScope&) = delete;
+  LeftSharpUncheckedScope& operator=(const LeftSharpUncheckedScope&) = delete;
+
+private:
+  bool m_previous;
+};
 
 // The refusal of a dressup wider than a face beside its edge: `where`, the
 // narrow face's words (overflow_failure), after the opening clause of the

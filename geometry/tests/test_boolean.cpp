@@ -1132,6 +1132,30 @@ void test_cut_away_completely_within_the_tolerance() {
   CHECK(!detail::lies_within(tool, tiny_tool));
 }
 
+void test_cut_away_round_body_proud_of_the_tool_by_a_micrometre_film() {
+  // (mitcad#5505) A stored body and the replay's, round with radial bores,
+  // the stored one 0.00014 mm proud of the replay's at the rims where its
+  // bores meet its round wall: its vertices there lie that far outside
+  // the replay's body. The solid classifier, even with a tolerance of
+  // 0.01 mm, put such points outside, and the trace's cut of the stored
+  // body by the replay's, which rightly left nothing, was refused as a
+  // loss of the body's faces. Each point the classifier puts outside is
+  // now measured to the tool's faces.
+  const auto bored = [](double outer, double bore) {
+    const TopoDS_Shape drum =
+        BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)), outer, 100).Shape();
+    const TopoDS_Shape hole =
+        BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 50, -60), gp_Dir(0, 0, 1)), bore, 120).Shape();
+    return BRepAlgoAPI_Cut(drum, hole).Shape();
+  };
+  const Shape tool(bored(50.8, 8.7375));
+  const Shape proud(bored(50.80014, 8.7376));
+  CHECK(detail::lies_within(proud, tool));
+  // 0.05 mm proud: past the tolerance's film.
+  const Shape beyond(bored(50.85, 8.7376));
+  CHECK(!detail::lies_within(beyond, tool));
+}
+
 } // namespace
 
 void boolean_tests() {
@@ -1169,6 +1193,9 @@ void boolean_tests() {
   // A cut that leaves nothing of a target within the tool to the import's
   // tolerance (mitcad#5280).
   test_cut_away_completely_within_the_tolerance();
+  // Points 0.00014 mm outside a round tool count as within the tolerance
+  // (mitcad#5505).
+  test_cut_away_round_body_proud_of_the_tool_by_a_micrometre_film();
 }
 
 } // namespace test

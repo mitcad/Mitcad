@@ -75,9 +75,20 @@ $shown = 'Paint check after the window was shown: '
 # What is wrong with a paint check line for the Start page at that scale
 # ($Strict: nothing shown may be left unpainted or not presented); empty
 # when it is right.
+#
+# Session 0 (the tests' SSH session) never exposes a window: Qt paints no
+# widget of it, so every paint check there ends "(the window not exposed,
+# platform windows, scale N)" and names the widgets not painted. Such a line
+# is checked for its scale and the opaque widgets only; the painting itself
+# is checked where the window is exposed (the Linux test on Xvfb, an
+# interactive Windows session).
 function Round-Problem([string]$Line, [string]$Scale, [bool]$Strict) {
   if (-not $Line) { return 'no paint check' }
   $problems = @()
+  if ($Line -like "*(the window not exposed, platform windows, scale $Scale)") {
+    if ($Line.Contains('opaque widgets cover the whole window')) { $problems += 'opaque widgets cover the whole window' }
+    return ($problems -join '; ')
+  }
   if (-not ($Line -like "*(the window exposed, platform *, scale $Scale)")) {
     $problems += "not the exposed window at scale $Scale"
   }

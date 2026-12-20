@@ -12,4 +12,5 @@ expect-setting documents/startAction new_design
 expect-never '^Start action'
 expect-never '^New document$'
 expect-document-windows 1
+set-setting documents/startAction start_page
 expect-never 'TestDriver: FAIL'

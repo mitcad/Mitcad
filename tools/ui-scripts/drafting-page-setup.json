@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-page-setup.mitcad-ui (mitcad#5225): Drawing1 (D1) with one blank A3 sheet holding a red line (color 1) on its paper space from 50,40 to 350,40, plotted without a plot style table: a polyline, which is plotted with the drafting (a plain line of a paper space is the sheet's own item, drawn in the sheet's ink)."},
+  {"cmd": "add_drawing", "size": "A3", "template": "blank"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0, "entities": [{"type": "LWPOLYLINE", "vertices": [{"at": [50, 40]}, {"at": [350, 40]}], "color": 1}]}
+]

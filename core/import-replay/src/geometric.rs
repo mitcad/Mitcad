@@ -666,40 +666,57 @@ fn dump_shapes<K: Kernel>(
 
 /// For traces ([`crate::Importer::dump_item`]'s folder): a final body of
 /// the replay and the stored body it is compared with, as
-/// `final-<file's body>.replay.0.bin` and `final-<file's body>.file.0.bin`
-/// (the file's body name, characters other than ASCII letters and digits
-/// as `_`), so that their comparison can be run again on the two alone
-/// (mitcad#5280: geometry/analysis's `test_probe_compare_booleans`).
-/// `MITCAD_IMPORT_DUMP_FINAL` (a folder, with `MITCAD_IMPORT_TRACE`)
-/// writes these only, not the items' bodies; with `MITCAD_IMPORT_DUMP`
-/// and `MITCAD_IMPORT_DUMP_ITEMS` a pair is written only when the list
-/// names the file's body. Nothing is written without either variable.
+/// `final-<file's body>-<replay's body>.replay.0.bin` and
+/// `final-<file's body>-<replay's body>.file.0.bin` (the file's body name
+/// and the replay's body, `F2.b0`, characters other than ASCII letters
+/// and digits as `_`: the components of one design often name their
+/// bodies alike, and with the file's name alone the last one's pair was
+/// left, mitcad#5505), so that their comparison can be run again on the
+/// two alone (mitcad#5280: geometry/analysis's
+/// `test_probe_compare_booleans`; mitcad#5505: geometry's
+/// `test_probe_trace_cut`). `MITCAD_IMPORT_DUMP_FINAL` (a folder, with
+/// `MITCAD_IMPORT_TRACE`) writes these only, not the items' bodies; with
+/// `MITCAD_IMPORT_DUMP` and `MITCAD_IMPORT_DUMP_ITEMS` a pair is written
+/// only when the list names the file's body or the replay's. Nothing is
+/// written without either variable.
 pub(crate) fn dump_final_pair<K: Kernel>(
     kernel: &K,
     file_body: &str,
+    replay_body: &str,
     replay: &K::Shape,
     file: &K::Shape,
 ) {
     let finals = std::env::var_os("MITCAD_IMPORT_DUMP_FINAL")
         .filter(|_| tracing())
         .map(std::path::PathBuf::from);
-    let Some(dir) = finals.or_else(|| dump_folder(file_body)) else {
+    let Some(dir) = finals
+        .or_else(|| dump_folder(file_body))
+        .or_else(|| dump_folder(replay_body))
+    else {
         return;
     };
     if std::fs::create_dir_all(&dir).is_err() {
         return;
     }
-    let name: String = file_body
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect();
-    let stem = format!("final-{name}");
+    let stem = final_pair_stem(file_body, replay_body);
     dump_shapes(kernel, &dir, &stem, "replay", std::slice::from_ref(replay));
     dump_shapes(kernel, &dir, &stem, "file", std::slice::from_ref(file));
     trace!(
         "{file_body}: the final body and the file's written to {} as {stem}",
         dir.display()
     );
+}
+
+/// The file name stem of a final pair ([`dump_final_pair`]):
+/// `final-<file's body>-<replay's body>`, characters other than ASCII
+/// letters and digits as `_`.
+fn final_pair_stem(file_body: &str, replay_body: &str) -> String {
+    let plain = |text: &str| -> String {
+        text.chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect()
+    };
+    format!("final-{}-{}", plain(file_body), plain(replay_body))
 }
 
 /// The file's states an item's change is checked against: the state the
@@ -895,10 +912,31 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
         let target = state(states.after)?;
         let theirs_before: Vec<&K::Shape> = reference.iter().collect();
         let theirs_after: Vec<&K::Shape> = target.iter().collect();
-        let (theirs, their_slack) = kernel.changed_volume(&theirs_before, &theirs_after).ok()?;
+        // (The file's widest edge only for the trace, beside the item's.)
+        let (theirs, their_slack, their_widest) = match kernel
+            .changed_volume_and_widest_edge(&theirs_before, &theirs_after)
+        {
+            Ok((volume, slack, widest)) => (volume, slack, Some(widest)),
+            Err(KernelError::Unsupported(_)) => {
+                let (volume, slack) = kernel.changed_volume(&theirs_before, &theirs_after).ok()?;
+                (volume, slack, None)
+            }
+            Err(_) => return None,
+        };
+        // The widest edge the item's change added and the file's, NaN where
+        // the kernel does not tell: an edge the geometry kernel widened to
+        // cover a gap stays in the body, and a later boolean of that body
+        // with a nearly coincident one, the final comparison's, spends its
+        // time along it (mitcad#5280: the final plate's edges of 0.084 mm
+        // and vertices of 0.168 mm against the file's 0.007 mm, the item
+        // that left them not known).
+        let mm = |w: Option<f64>| w.unwrap_or(f64::NAN);
         trace!(
             "{name}: by the faces each changed, {ours:.4} mm³ against the file's {theirs:.4} \
-             (slack {our_slack:.4} and {their_slack:.4})"
+             (slack {our_slack:.4} and {their_slack:.4}); the widest edge it added {:.4} mm, \
+             the file's {:.4} mm",
+            mm(widest),
+            mm(their_widest)
         );
         Some(ChangedFaces {
             ours,
@@ -1299,6 +1337,17 @@ mod tests {
         assert!(dumps_item(Some(" "), "Fillet2"));
         assert!(dumps_item(Some("Fillet1, Fillet2"), "Fillet2"));
         assert!(!dumps_item(Some("Fillet1,Fillet22"), "Fillet2"));
+    }
+
+    #[test]
+    fn a_final_pair_is_named_by_both_bodies() {
+        // (mitcad#5505: the components' bodies of one design are often all
+        // named Body1; the replay's body keeps their pairs apart.)
+        assert_eq!(final_pair_stem("Body1", "F2.b0"), "final-Body1-F2_b0");
+        assert_ne!(
+            final_pair_stem("Body1", "F2.b0"),
+            final_pair_stem("Body1", "F39.b0")
+        );
     }
 
     fn face(area: f64, largest: f64) -> Deviation {

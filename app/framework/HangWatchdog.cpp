@@ -11,10 +11,13 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <ctime>
+#include <functional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <QByteArray>
@@ -42,6 +45,17 @@ QString g_activity;
 // The graphics call the UI thread is in (noteGraphicsStep), "" none; under
 // g_activityMutex.
 QString g_graphicsStep;
+// The UI thread's own step (UiStep), "" none; under g_activityMutex.
+QString g_uiStep;
+// The message of a graphics failure the 3D view cannot recover from
+// (noteGraphicsLost), "" none; under g_activityMutex.
+QString g_graphicsLost;
+
+// How far the hang dump got (mitcad#5587).
+enum DumpState : int { kDumpNone = 0, kDumpAsked = 1, kDumpWriting = 2, kDumpEnded = 3 };
+std::atomic<int> g_dumpState{kDumpNone};
+// A dump not ended this long after it was asked for is logged once.
+constexpr qint64 kDumpLateMs = 30000;
 
 qint64 steadyMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
@@ -79,11 +93,16 @@ void writeHangDump(const QString& folder) {
   const HANDLE file =
       CreateFileW(wide.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (file == INVALID_HANDLE_VALUE) {
+    g_dumpState = kDumpEnded;
     qWarning().noquote() << QStringLiteral("Hang dump not written: %1 could not be made (error %2)")
                                 .arg(shown)
                                 .arg(static_cast<qulonglong>(GetLastError()));
     return;
   }
+  // Said before Windows is asked (mitcad#5587): a dump that waits itself
+  // is then told apart from one whose thread never ran.
+  g_dumpState = kDumpWriting;
+  qWarning().noquote() << QStringLiteral("Hang dump: writing %1").arg(shown);
   // Every thread's stack and state and the modules: what a debugger needs
   // to tell where the UI thread waits.
   const auto type = static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo);
@@ -91,6 +110,7 @@ void writeHangDump(const QString& folder) {
       MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file, type, nullptr, nullptr, nullptr);
   const DWORD error = written ? 0 : GetLastError();
   CloseHandle(file);
+  g_dumpState = kDumpEnded;
   if (!written) {
     DeleteFileW(wide.c_str());
     qWarning().noquote() << QStringLiteral("Hang dump not written: MiniDumpWriteDump failed (error %1)")
@@ -99,9 +119,72 @@ void writeHangDump(const QString& folder) {
   }
   qWarning().noquote() << QStringLiteral("Hang dump written: %1").arg(shown);
 }
+
+// The graphics failure's words in a system message box (mitcad#5587),
+// drawn by Windows, not by the window that does not answer; on its own
+// thread, which waits until the user closes it.
+void showGraphicsLostBox(const QString& message) {
+  const std::wstring text = message.toStdWString();
+  MessageBoxW(nullptr, text.c_str(), L"MitCad", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+}
 #endif
 
 } // namespace
+
+#ifdef _WIN32
+// A thread started with the watchdog that waits for one errand at a time
+// (mitcad#5587): the hang dump, the graphics failure's message box. A
+// thread started only once the UI thread hangs inside a graphics driver
+// may not get to run at all (on Windows a new thread's start takes the
+// loader lock, which a driver's code may hold). Never waited for: an
+// errand may not return (a dump that waits, a box the user leaves open).
+class HangStandby {
+public:
+  static std::shared_ptr<HangStandby> start() {
+    auto standby = std::make_shared<HangStandby>();
+    std::thread([standby] { standby->serve(); }).detach();
+    return standby;
+  }
+  // Hands the errand over and returns at once.
+  void run(std::function<void()> errand) {
+    {
+      const std::lock_guard<std::mutex> lock(m_mutex);
+      m_errand = std::move(errand);
+    }
+    m_wake.notify_one();
+  }
+  // The thread ends once its errand, if any, is done.
+  void stop() {
+    {
+      const std::lock_guard<std::mutex> lock(m_mutex);
+      m_stopping = true;
+    }
+    m_wake.notify_one();
+  }
+
+private:
+  void serve() {
+    std::unique_lock<std::mutex> lock(m_mutex);
+    for (;;) {
+      m_wake.wait(lock, [this] { return m_stopping || static_cast<bool>(m_errand); });
+      if (m_errand) {
+        std::function<void()> errand = std::move(m_errand);
+        m_errand = nullptr;
+        lock.unlock();
+        errand();
+        lock.lock();
+        continue;
+      }
+      return;
+    }
+  }
+
+  std::mutex m_mutex;
+  std::condition_variable m_wake;
+  std::function<void()> m_errand;
+  bool m_stopping = false;
+};
+#endif
 
 int HangWatchdog::thresholdFromEnvironment() {
   const QByteArray set = qgetenv("MITCAD_HANG_WATCHDOG_MS").trimmed();
@@ -136,7 +219,9 @@ HangWatchdog::HangWatchdog(int thresholdMs, QObject* parent) : QObject(parent), 
   // MITCAD_HANG_DUMP=0 or no session log is written.
   if (qgetenv("MITCAD_HANG_DUMP").trimmed() != "0" && SessionLog::instance().running()) {
     m_dumpFolder = SessionLog::instance().folder();
+    m_dumpStandby = HangStandby::start();
   }
+  m_noticeStandby = HangStandby::start();
 #endif
   m_thread->start();
   qInfo().noquote() << QStringLiteral("Hang watchdog: %1 ms").arg(m_threshold);
@@ -159,6 +244,17 @@ void HangWatchdog::stop() {
   m_thread->wait();
   delete m_thread;
   m_thread = nullptr;
+#ifdef _WIN32
+  // Ended once their errand is done, never waited for.
+  if (m_dumpStandby) {
+    m_dumpStandby->stop();
+  }
+  if (m_noticeStandby) {
+    m_noticeStandby->stop();
+  }
+#endif
+  m_dumpStandby.reset();
+  m_noticeStandby.reset();
 }
 
 void HangWatchdog::watchShutdown() {
@@ -233,6 +329,21 @@ void HangWatchdog::noteGraphicsStep(const QString& step) {
   g_graphicsStep = step;
 }
 
+HangWatchdog::UiStep::UiStep(const QString& step) {
+  const std::lock_guard<std::mutex> lock(g_activityMutex);
+  m_outer = std::exchange(g_uiStep, step);
+}
+
+HangWatchdog::UiStep::~UiStep() {
+  const std::lock_guard<std::mutex> lock(g_activityMutex);
+  g_uiStep = m_outer;
+}
+
+void HangWatchdog::noteGraphicsLost(const QString& message) {
+  const std::lock_guard<std::mutex> lock(g_activityMutex);
+  g_graphicsLost = message;
+}
+
 void HangWatchdog::beat() {
   const qint64 now = steadyMs();
   qint64 before = 0;
@@ -265,6 +376,16 @@ void HangWatchdog::watch() {
       }
       continue;
     }
+    // A hang dump that has not ended in time says so once (mitcad#5587),
+    // whether the UI answers again meanwhile or not.
+    if (m_dumped && !m_dumpLateTold && g_dumpState != kDumpEnded && steadyMs() - m_dumpAskedAt >= kDumpLateMs) {
+      m_dumpLateTold = true;
+      qWarning().noquote() << QStringLiteral("Hang dump not finished after %1 s: %2")
+                                  .arg((steadyMs() - m_dumpAskedAt) / 1000)
+                                  .arg(g_dumpState == kDumpWriting
+                                           ? QStringLiteral("MiniDumpWriteDump has not returned")
+                                           : QStringLiteral("its thread has not started writing"));
+    }
     if (m_lastBeat == 0) {
       continue;
     }
@@ -278,16 +399,24 @@ void HangWatchdog::watch() {
       m_nextReport = hung + kRepeatMs;
       QString activity;
       QString graphicsStep;
+      QString uiStep;
+      QString graphicsLost;
       {
         const std::lock_guard<std::mutex> activityLock(g_activityMutex);
         activity = g_activity;
         graphicsStep = g_graphicsStep;
+        uiStep = g_uiStep;
+        graphicsLost = g_graphicsLost;
       }
       QStringList known;
       known << QStringLiteral("last action: %1").arg(activity.isEmpty() ? QStringLiteral("none") : quoted(activity));
       // Inside a graphics call that has not returned (mitcad#2406).
       if (!graphicsStep.isEmpty()) {
         known << QStringLiteral("in graphics step: %1").arg(quoted(graphicsStep));
+      }
+      // Inside a step of the UI thread's own (mitcad#5587).
+      if (!uiStep.isEmpty()) {
+        known << QStringLiteral("in UI step: %1").arg(quoted(uiStep));
       }
       const QString line = lastUiLine();
       if (!line.isEmpty()) {
@@ -305,12 +434,28 @@ void HangWatchdog::watch() {
       }
       text = QStringLiteral("UI not responding for %1 s (%2)").arg(hung / 1000).arg(known.join(QStringLiteral("; ")));
 #ifdef _WIN32
-      if (!m_dumpFolder.isEmpty() && !m_dumped) {
+      if (!m_dumpFolder.isEmpty() && !m_dumped && m_dumpStandby) {
         m_dumped = true;
-        // Detached: it may outlive this object (a hang that ends the run).
-        std::thread([folder = m_dumpFolder] { writeHangDump(folder); }).detach();
+        m_dumpAskedAt = steadyMs();
+        g_dumpState = kDumpAsked;
+        // On the thread started with the watchdog, which may outlive this
+        // object (a hang that ends the run).
+        m_dumpStandby->run([folder = m_dumpFolder] { writeHangDump(folder); });
       }
 #endif
+      // The window cannot be drawn while the UI thread waits: the graphics
+      // failure's words where the user sees them (mitcad#5587), once.
+      if (!graphicsLost.isEmpty() && !m_lostTold) {
+        m_lostTold = true;
+#ifdef _WIN32
+        if (m_noticeStandby) {
+          // After the hang's own line.
+          qWarning().noquote() << text;
+          text = QStringLiteral("Graphics failure told in a system message box: the window does not answer");
+          m_noticeStandby->run([graphicsLost] { showGraphicsLostBox(graphicsLost); });
+        }
+#endif
+      }
     } else if (hung >= m_nextReport) {
       m_nextReport += kRepeatMs;
       text = QStringLiteral("UI not responding for %1 s").arg(hung / 1000);

@@ -56,4 +56,13 @@ void addFrameLink(const QJsonObject& frame, const QJsonObject& keptLinks, QJsonO
   }
 }
 
+QJsonObject keptFrame(const QJsonObject& frame, bool perpendicular, const QJsonObject& keptLinks,
+                      QJsonObject& datumLinks) {
+  if (!perpendicular || frame.isEmpty()) {
+    return QJsonObject();
+  }
+  addFrameLink(frame, keptLinks, datumLinks);
+  return frame;
+}
+
 } // namespace mitcad::cmd

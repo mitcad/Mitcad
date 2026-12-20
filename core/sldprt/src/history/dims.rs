@@ -91,7 +91,18 @@
 //! curves (kind 47, [`offset_chains`]) or of curves converted from the
 //! body's edges (kind 16, [`offset_relations`]) as an offset whose
 //! dimension drives its distance; and a driven dimension as a reference
-//! (`isDriving` false), never as one that drives.
+//! (`isDriving` false), never as one that drives. Since mitcad#5509 a
+//! kind-47 offset whose data keeps no chains is named by the points its
+//! loop data stores ([`super::offset_loop`]).
+//!
+//! Since mitcad#5537 a distance between two points takes its orientation
+//! from its dimension's class, the object the node is the parameter of
+//! ([`dimension_classes`]: `sgPntPntDist` aligned, `sgPntPntHorDist`
+//! horizontal, `sgPntPntVertDist` vertical), no longer from its value
+//! alone; a horizontal and a vertical distance of one value between the
+//! same points both come in *(the private corpus: four sketches keep such
+//! a pair at 45 degrees, both driving; the value node's bytes are the
+//! same in both)*.
 
 use serde_json::{Value, json};
 
@@ -494,11 +505,14 @@ pub fn older_sketch(
 
 /// The classes of the handles of a feature stream's dimensions and
 /// relations, by their class tags ([`tags`]).
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct HandleTags {
     pub point: Option<u16>,
     pub line: Option<u16>,
     pub round: Option<u16>,
+    /// The class of each dimension node's own object, by where the node
+    /// starts, sorted ([`dimension_classes`]).
+    pub classes: Vec<(usize, String)>,
 }
 
 /// What a handle names.
@@ -520,6 +534,15 @@ impl HandleTags {
         } else {
             None
         }
+    }
+
+    /// The class of the dimension whose node starts at `start`
+    /// ([`dimension_classes`]).
+    fn dimension_class(&self, start: usize) -> Option<&str> {
+        self.classes
+            .binary_search_by_key(&start, |(at, _)| *at)
+            .ok()
+            .map(|k| self.classes[k].1.as_str())
     }
 }
 
@@ -578,24 +601,33 @@ struct ValueNode {
 /// distance 133.35 mm to a circle's nearest and 57.15 mm to another's
 /// farthest point)*.
 ///
-/// A driven dimension is told by the u16 1 two words after the flag in a
-/// compound file's stream (where the kind is 29 bytes after the value),
-/// by the u16 1 29 bytes after the value, before the kind, in the record
-/// container's *(the private corpus and NIST's models: the values of nodes
-/// so marked are round numbers (0.01 mm, 0.001 in, 0.01°) far less often,
-/// 72 % of 816 in compound files and 86 % of 135 in the record container,
-/// against 97 % of 32,833 and 5,211 of the others: a driven dimension
-/// shows what the geometry measures, a driving one the value typed; NIST's
-/// FTC 6 keeps its 3 in distance from a point to a line so)*. None where
-/// the node is not laid out so.
+/// A driven dimension is told by its mark, the u16 1 two words after the
+/// flag in a compound file's stream (where the kind is 29 bytes after the
+/// value), 29 bytes after the value, before the kind, in the record
+/// container's (mitcad#5462); every node whose schema word, the u16 after
+/// the kind, is 3 keeps the mark, and such a node is driven too
+/// (mitcad#5506). Nodes of schema 2 with the mark are driven as well
+/// (mitcad#5535) *(the private corpus and NIST's models: a typed value is
+/// kept as the double nearest to a short decimal, 38 mm as 0.038, a driven
+/// one as the geometry measures it, 0.03800000000000002 where the points'
+/// coordinates are sums. Of the lengths in the record container 92 % of
+/// the 4,901 nodes without the mark keep a typed value, 7 % of the 99 of
+/// schema 3 and 6 % of the 34 of schema 2 with the mark; in compound files
+/// 97 % of 32,464 without it, 19 % of 781 of schema 3, and of the 6 of
+/// schema 2 with it 4 keep measured values (0.5192160314845926 m). One of
+/// those 34 repeats a dimension without the mark: two distances of 1 m
+/// between the same two points on one horizontal line, which cannot both
+/// drive. NIST's FTC 6 keeps its 3 in distance from a point to a line with
+/// the mark and schema 3)*. None where the node is not laid out so.
 fn feature_value_node(d: &[u8], node: &Node) -> Option<ValueNode> {
     let value = archive::dimension_value(d, node)?;
     let v = archive::value_offset(d, node)?;
-    let (kind_at, kind, flag) = [v + 29, v + 31].into_iter().find_map(|at| {
+    let (kind_at, kind, schema, flag) = [v + 29, v + 31].into_iter().find_map(|at| {
         let kind = u32_at(d, at)?;
+        let schema = u16_at(d, at + 4)?;
         let flag = u16_at(d, at + 6)?;
-        ((1..256).contains(&kind) && matches!(u16_at(d, at + 4)?, 2 | 3) && flag <= 1)
-            .then_some((at, kind, flag))
+        ((1..256).contains(&kind) && matches!(schema, 2 | 3) && flag <= 1)
+            .then_some((at, kind, schema, flag))
     })?;
     let mark = if kind_at == v + 29 { v + 39 } else { v + 29 };
     let (handles, end) = handles_to(d, v + 43, 3);
@@ -604,7 +636,7 @@ fn feature_value_node(d: &[u8], node: &Node) -> Option<ValueNode> {
         value,
         kind,
         flag,
-        driven: u16_at(d, mark) == Some(1),
+        driven: schema == 3 || u16_at(d, mark) == Some(1),
         handles,
         ends,
         at: v,
@@ -651,6 +683,9 @@ fn declared_dimension(d: &[u8], node: &Node) -> Option<String> {
 /// edge of the body) and is not read *(the private corpus's 250 first
 /// compound parts: lines told in 225, points in 218, circles in all 143
 /// that dimension one; mitcad#5443)*.
+///
+/// With them, the class of each dimension node's own object
+/// ([`dimension_classes`], mitcad#5537).
 pub fn tags(d: &[u8], nodes: &[Node]) -> HandleTags {
     let mut lines: Vec<(u16, usize)> = Vec::new();
     let mut coincident: Vec<(u16, usize)> = Vec::new();
@@ -715,7 +750,160 @@ pub fn tags(d: &[u8], nodes: &[Node]) -> HandleTags {
                 .collect();
             commonest(&others)
         });
-    HandleTags { point, line, round }
+    HandleTags {
+        point,
+        line,
+        round,
+        classes: dimension_classes(d, nodes),
+    }
+}
+
+/// The kinds of the nodes of a dimension class, where the class is known
+/// *(the private corpus: every node of a declared class is of these
+/// kinds; mitcad#5537)*; None for another class, whose nodes may be of
+/// any kind.
+fn class_kinds(class: &str) -> Option<&'static [u32]> {
+    Some(match class {
+        "sgPntPntDist" | "sgPntPntHorDist" | "sgPntPntVertDist" | "sgSplineLengthDim" => &[1],
+        "sgPntLineDist" | "sgLLDist" => &[1, 41],
+        "sgCircleDim" => &[3, 15],
+        "sgAnglDim" => &[2],
+        "sgSkOffsetDim" => &[47],
+        "sgOffsetDim" => &[16],
+        _ => return None,
+    })
+}
+
+/// The declarations of dimension classes in a stream (`ff ff`, a u16
+/// schema, a u16 length and a name `sg…Dim` or `sg…Dist`), where each
+/// starts, in the stream's order.
+fn dimension_declarations(d: &[u8]) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut q = 0;
+    while q + 6 < d.len() {
+        if d[q] == 0xff && d[q + 1] == 0xff {
+            let len = usize::from(u16_at(d, q + 4).unwrap_or(0));
+            if let Some(name) = d.get(q + 6..q + 6 + len)
+                && name.len() > 4
+                && name.starts_with(b"sg")
+                && (name.ends_with(b"Dim") || name.ends_with(b"Dist"))
+                && name.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_')
+            {
+                out.push((q, String::from_utf8_lossy(name).into_owned()));
+                q += 6 + len;
+                continue;
+            }
+        }
+        q += 1;
+    }
+    out
+}
+
+/// The class of each dimension node's own object, by where the node
+/// starts (mitcad#5537). A dimension node is the parameter of its
+/// dimension's object, which starts right before it: its class (declared,
+/// or a reference to a class declared earlier, [`archive`]'s module docs),
+/// then a u32 0. The class tells a distance between two points from its
+/// orientation: `sgPntPntDist` aligned, `sgPntPntHorDist` horizontal,
+/// `sgPntPntVertDist` vertical; the others `sgLLDist`, `sgPntLineDist`,
+/// `sgCircleDim`, `sgAnglDim` and more.
+///
+/// A class is declared once in a stream, at its first object; later ones
+/// refer to it by its index, and the archive numbers classes and objects in
+/// the order it writes them. The references are tied to the stream's
+/// declarations of dimension classes so that the larger index takes the
+/// later declaration, each reference one declared before its first node and
+/// fitting its nodes' kinds ([`class_kinds`]); a reference whose class is
+/// the same in every such tie takes it ([`settled`]), the others none
+/// *(the private corpus: of the 31,424 value nodes of a distance by a
+/// reference, 31,166 so tied; tied by the order alone, none of the 5,257
+/// references settled so takes a class that does not fit its kinds)*. A
+/// reference no declaration fits is left out of the tie.
+pub fn dimension_classes(d: &[u8], nodes: &[Node]) -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = Vec::new();
+    // Per reference: its index, where its first node starts, its nodes'
+    // kinds.
+    let mut refs: Vec<(u32, usize, Vec<u32>)> = Vec::new();
+    // Where each node of a reference starts, and the reference.
+    let mut users: Vec<(usize, u32)> = Vec::new();
+    for node in nodes.iter().filter(|n| n.is_dimension_name()) {
+        let Some(at) = node.start.checked_sub(4) else {
+            continue;
+        };
+        if u32_at(d, at) != Some(0) {
+            continue;
+        }
+        if let Some(class) = archive::declaration_before(d, at) {
+            out.push((node.start, class));
+            continue;
+        }
+        let Some(index) = archive::reference_before(d, at).filter(|&r| r != 0x7fff) else {
+            continue;
+        };
+        let kind = feature_value_node(d, node).map(|n| n.kind);
+        match refs.iter_mut().find(|r| r.0 == index) {
+            Some(r) => {
+                if let Some(k) = kind
+                    && !r.2.contains(&k)
+                {
+                    r.2.push(k);
+                }
+            }
+            None => refs.push((index, node.start, kind.into_iter().collect())),
+        }
+        users.push((node.start, index));
+    }
+    let declared = dimension_declarations(d);
+    let fits = |r: &(u32, usize, Vec<u32>), (at, class): &(usize, String)| {
+        *at < r.1 && class_kinds(class).is_none_or(|ks| r.2.iter().all(|k| ks.contains(k)))
+    };
+    refs.retain(|r| declared.iter().any(|c| fits(r, c)));
+    refs.sort_unstable_by_key(|r| r.0);
+    let tie = settled(refs.len(), declared.len(), |i, j| {
+        fits(&refs[i], &declared[j])
+    });
+    for (start, index) in users {
+        if let Ok(k) = refs.binary_search_by_key(&index, |r| r.0)
+            && let Some(j) = tie[k]
+        {
+            out.push((start, declared[j].1.clone()));
+        }
+    }
+    out.sort_unstable_by_key(|c| c.0);
+    out
+}
+
+/// Which declaration each of `m` references (in the order of their
+/// indices) takes in every tie of them to `n` declarations (in the
+/// stream's order) that keeps their order, each reference to one
+/// declaration it `fits`; None where the ties differ or there is none.
+fn settled(m: usize, n: usize, fits: impl Fn(usize, usize) -> bool) -> Vec<Option<usize>> {
+    // ahead[i][j]: the first i references tie within the first j
+    // declarations; behind[i][j]: the references from i on within the
+    // declarations from j on.
+    let mut ahead = vec![vec![false; n + 1]; m + 1];
+    ahead[0].fill(true);
+    for i in 0..m {
+        for j in 0..n {
+            ahead[i + 1][j + 1] = ahead[i + 1][j] || (ahead[i][j] && fits(i, j));
+        }
+    }
+    let mut behind = vec![vec![false; n + 1]; m + 1];
+    behind[m].fill(true);
+    for i in (0..m).rev() {
+        for j in (0..n).rev() {
+            behind[i][j] = behind[i][j + 1] || (fits(i, j) && behind[i + 1][j + 1]);
+        }
+    }
+    (0..m)
+        .map(|i| {
+            let mut options = (0..n).filter(|&j| ahead[i][j] && fits(i, j) && behind[i + 1][j + 1]);
+            match (options.next(), options.next()) {
+                (Some(j), None) => Some(j),
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 /// A feature stream's sketch entity a handle names, as the dump names it:
@@ -782,12 +970,19 @@ const SAME_ANGLE: f64 = 1e-8;
 /// arc a distance measures ([`ValueNode::ends`]): one measured to its
 /// nearest or farthest point gives a distance to its rim
 /// ([`rim_distance`]), in no other kind.
+///
+/// A distance between two points takes the orientation its dimension's
+/// `class` keeps ([`dimension_classes`], mitcad#5537), and comes in only
+/// where the points measure the value in it; where the class is not known,
+/// the orientation in which they measure it: aligned, else horizontal,
+/// else vertical.
 fn feature_measured(
     s: &Sketch,
     value: f64,
     kind: u32,
     entities: &[Entity],
     ends: &[u16],
+    class: Option<&str>,
 ) -> Option<(&'static str, Value)> {
     let end = |i: usize| ends.get(i).copied().unwrap_or(1);
     if let [a, b] = entities
@@ -848,14 +1043,19 @@ fn feature_measured(
         (1, [a, b]) => {
             let (i, j) = (point(*a)?, point(*b)?);
             let (p, q) = (at(i)?, at(j)?);
-            let orientation = if near(distance(p, q), value) {
-                "AlignedDimensionOrientation"
-            } else if near((p.x - q.x).abs(), value) {
-                "HorizontalDimensionOrientation"
-            } else if near((p.y - q.y).abs(), value) {
-                "VerticalDimensionOrientation"
-            } else {
-                return None;
+            let aligned = near(distance(p, q), value);
+            let horizontal = near((p.x - q.x).abs(), value);
+            let vertical = near((p.y - q.y).abs(), value);
+            let orientation = match class {
+                Some("sgPntPntDist") => aligned.then_some("AlignedDimensionOrientation")?,
+                Some("sgPntPntHorDist") => {
+                    horizontal.then_some("HorizontalDimensionOrientation")?
+                }
+                Some("sgPntPntVertDist") => vertical.then_some("VerticalDimensionOrientation")?,
+                _ if aligned => "AlignedDimensionOrientation",
+                _ if horizontal => "HorizontalDimensionOrientation",
+                _ if vertical => "VerticalDimensionOrientation",
+                _ => return None,
             };
             Some((
                 "SketchLinearDimension",
@@ -1040,7 +1240,7 @@ fn line_middle(s: &Sketch, k: usize) -> Option<Point> {
 /// curves are not all lines, arcs and circles, whose results are more or
 /// fewer than its sources (round corners added, curves that vanished) or
 /// that shares a curve between its sides is not.
-fn offset_pairs(s: &Sketch, parents: &[usize], children: &[usize], gap: f64) -> bool {
+pub(super) fn offset_pairs(s: &Sketch, parents: &[usize], children: &[usize], gap: f64) -> bool {
     if parents.is_empty()
         || parents.len() != children.len()
         || gap <= SAME
@@ -1081,7 +1281,17 @@ fn offset_pairs(s: &Sketch, parents: &[usize], children: &[usize], gap: f64) -> 
 /// of its results *(the private corpus and NIST's models: 132 of the
 /// stored distances of kind-47 offsets are followed by a chain within 500
 /// bytes, 51 by two, the sources first; the others keep other data, not
-/// read)*. The first such distance in the sketch's span `from..to` whose
+/// read; mitcad#5506: of the 162 kind-47 value nodes of the corpus and
+/// NIST's models, 131 keep no chain after any copy of their distance: in
+/// a compound file the loop data ends in a count and the offset's loop as
+/// an XT wire body in a compressed block, its edges marked by an `EDGE_ID_`
+/// attribute of small numbers, no segment ids; in the record container
+/// the count is followed by 6-byte references (a class tag, a u16 and a
+/// u16 segment id) whose curves were checked on one part to lie at the
+/// distance from none of the sketch's curves. Chains further on belong to
+/// other objects: a mirror copy of the source chain, a slot with its ends
+/// capped, another feature's single circles)*. The first such distance in
+/// the sketch's span `from..to` whose
 /// two chains name the sketch's curves and pair at the distance
 /// ([`offset_pairs`]), and that an offset already given (`given`) does not
 /// take: (sources, results).
@@ -1293,7 +1503,11 @@ pub fn feature_sketch(
             let curves = if n.driven {
                 None
             } else if n.kind == 47 {
-                offset_chains(d, from, to, s, n.value, &given)
+                // Where no chains name its curves, the points its loop data
+                // stores do (mitcad#5509).
+                offset_chains(d, from, to, s, n.value, &given).or_else(|| {
+                    super::offset_loop::named(d, from, to, s, n.value, &given, offset_pairs)
+                })
             } else {
                 offset_relations(d, n.at, next, s, tags, n.value)
             };
@@ -1324,22 +1538,32 @@ pub fn feature_sketch(
         else {
             continue;
         };
+        let class = tags.dimension_class(node.start);
         let Some((kind_name, mut detail)) =
-            feature_measured(s, n.value, n.kind, &entities, &n.ends)
+            feature_measured(s, n.value, n.kind, &entities, &n.ends, class)
         else {
             continue;
         };
-        if out
-            .iter()
-            .any(|o| o["type"] == kind_name && o["refs"] == detail["refs"])
-        {
-            continue;
-        }
         let (v, unit) = if n.kind == 2 {
             (n.value, "rad")
         } else {
             (n.value * CM, "cm")
         };
+        // The same measure twice: one drives, the other is a driven copy of
+        // it (mitcad#5535: two distances of 1 m between the same two
+        // points, the driven one first in the stream). The driving one is
+        // kept. A horizontal and a vertical distance between the same
+        // points are two measures; both come in (mitcad#5537).
+        if let Some(o) = out.iter_mut().find(|o| {
+            o["type"] == kind_name && o["refs"] == detail["refs"] && o["props"] == detail["props"]
+        }) {
+            if !n.driven && o["isDriving"] == false {
+                o["isDriving"] = json!(true);
+                o["value"] = json!(v);
+                o["parameter"] = parameter(v, unit);
+            }
+            continue;
+        }
         detail["id"] = json!(format!("d{}", out.len()));
         detail["type"] = json!(kind_name);
         // A driven dimension comes in as a reference, never as one that
@@ -1714,6 +1938,7 @@ mod tests {
             point: Some(POINT),
             line: Some(LINE),
             round: Some(ROUND),
+            classes: Vec::new(),
         }
     }
 
@@ -1918,7 +2143,19 @@ mod tests {
         d.extend_from_slice(&LINE.to_le_bytes());
         d.extend_from_slice(&[1, 0, 0xff, 0xff, 0xff, 0xff]);
         d.extend_from_slice(&[0; 16]);
-        assert_eq!(tags(&d, &[node.clone(), circle.clone()]), feature_tags());
+        // The distance's class declared before its node (mitcad#5537); the
+        // circle's reference fits no declared class and has none.
+        let with_classes = |classes: Vec<(usize, &str)>| HandleTags {
+            classes: classes
+                .into_iter()
+                .map(|(at, c)| (at, c.to_owned()))
+                .collect(),
+            ..feature_tags()
+        };
+        assert_eq!(
+            tags(&d, &[node.clone(), circle.clone()]),
+            with_classes(vec![(node.start, "sgPntPntDist")])
+        );
         // Without the relation, the lines' tag from a distance between two
         // lines declared before its node.
         let (lines, mut ll) =
@@ -1931,7 +2168,8 @@ mod tests {
         let mut e = lines.clone();
         e.extend_from_slice(&d[..d.len() - 40]);
         ll.name = "D2".to_owned();
-        assert_eq!(tags(&e, &[ll, node, circle]), feature_tags());
+        let expected = with_classes(vec![(ll.start, "sgLLDist"), (node.start, "sgPntPntDist")]);
+        assert_eq!(tags(&e, &[ll, node, circle]), expected);
     }
 
     /// A feature stream's relations by the line records' places
@@ -2109,9 +2347,9 @@ mod tests {
             "S",
         );
         assert!(dims.is_empty() && constraints.is_empty());
-        // Driven (the record container's mark before the kind): left out.
+        // Driven (its schema word 3, after the kind): left out.
         let mut driven = d.clone();
-        driven[42 + 29] = 1;
+        driven[42 + 35] = 3;
         let s = sketch(0.008);
         let (dims, _) = feature_sketch(
             &driven,
@@ -2181,12 +2419,14 @@ mod tests {
     }
 
     /// NIST's public FTC 6 (2018): its 3 in distance `D3` from a point to a
-    /// line, kept driven (the u16 1 before the kind).
+    /// line, kept driven (its schema word 3 after the kind, and the u16 1
+    /// before the kind).
     const FTC_6_DRIVEN: &str = "0000438700000000db840480fffeff02440033000000000000000040ffffffff00000000fffeff000000fd87f4dbd781b33f000000710000000000000000000000000000000000010001000000030000000000000091840000ffffffff0000000026840000ffffffff000000000100010001";
 
-    /// A driven dimension (mitcad#5462) on NIST FTC 6's bytes: it comes in
-    /// as a reference (not driving) where the sketch measures it; without
-    /// the mark the same node drives.
+    /// A driven dimension (mitcad#5462, mitcad#5506, mitcad#5535) on NIST
+    /// FTC 6's bytes: it comes in as a reference (not driving) where the
+    /// sketch measures it; of schema 2 with the mark before its kind it is
+    /// still driven; of schema 2 without the mark the same node drives.
     #[test]
     fn a_driven_dimension() {
         let mut d = hex(FTC_6_DRIVEN);
@@ -2198,6 +2438,7 @@ mod tests {
             point: Some(0x8491),
             line: Some(0x8426),
             round: None,
+            classes: Vec::new(),
         };
         let mut s = Sketch {
             points: vec![Point { x: 0.0762, y: 0.01 }],
@@ -2211,9 +2452,131 @@ mod tests {
         assert_eq!(dims[0]["refs"]["entityOne"], "p0");
         assert_eq!(dims[0]["refs"]["entityTwo"], "c0");
         assert_eq!(dims[0]["isDriving"], false);
+        assert_eq!(u16_at(&d, 42 + 29), Some(1));
+        d[42 + 35] = 2;
+        let dims = feature_sketch(&d, &tags, std::slice::from_ref(&node), 0, 0, &s, "S").0;
+        assert_eq!(dims[0]["isDriving"], false);
         d[42 + 29] = 0;
         let dims = feature_sketch(&d, &tags, &[node], 0, 0, &s, "S").0;
         assert_eq!(dims[0]["isDriving"], true);
+    }
+
+    /// A part of the private corpus saved in the record container: its
+    /// distance `D1` between two points, of schema 2 (the u16 after its
+    /// kind) with the mark, the u16 1 29 bytes after its value, before its
+    /// kind. Its value is 0.0011800000000000005 m, not 1.18 mm's double
+    /// 0.00118 that a typed value keeps: the geometry's measure
+    /// *(34 such nodes in the corpus, 2 of them with a typed value)*.
+    const MEASURED_WITH_THE_MARK: &str = "0000ce810000000024810480fffeff02440031000000000000000040ffffffff00000000fffeff000000c0a4315a4755533f000000f200000000000000000000000000000000000100010000000200000000000000f2800100ffffffff00000000fc800100ffffffff00000000010001000100";
+
+    /// The mark tells a driven dimension of schema 2 (mitcad#5535): the
+    /// corpus's measured 1.18 mm distance comes in driven; without the
+    /// mark it drives; of schema 3 without the mark it is driven again.
+    #[test]
+    fn the_mark_tells_a_driven_dimension_of_schema_2() {
+        let mut d = hex(MEASURED_WITH_THE_MARK);
+        let node = excerpt_node("D1");
+        assert_eq!(u16_at(&d, 42 + 29), Some(1));
+        assert_eq!(u16_at(&d, 42 + 35), Some(2));
+        let n = feature_value_node(&d, &node).expect("a value node");
+        assert_eq!((n.kind, n.flag, n.driven), (1, 0, true));
+        assert!((n.value - 0.00118).abs() < 1e-12);
+        assert_ne!(n.value, 0.00118);
+        assert_eq!(n.handles, [(0x80f2, 1), (0x80fc, 1)]);
+        assert_eq!(n.ends, [1, 1]);
+        let tags = HandleTags {
+            point: Some(0x80f2),
+            line: None,
+            round: None,
+            classes: Vec::new(),
+        };
+        let s = Sketch {
+            points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 0.00118, y: 0.0 }],
+            ..Sketch::default()
+        };
+        // Both handles name points of one tag here, 0 and 1 (the file's
+        // second handle is of another class; its value is what counts).
+        d[42 + 43 + 12] = 0xf2;
+        d[42 + 43 + 14] = 0;
+        let dims = feature_sketch(&d, &tags, std::slice::from_ref(&node), 0, 0, &s, "S").0;
+        assert_eq!(dims.len(), 1, "{dims:?}");
+        assert_eq!(dims[0]["type"], "SketchLinearDimension");
+        assert_eq!(dims[0]["isDriving"], false);
+        d[42 + 29] = 0;
+        let dims = feature_sketch(&d, &tags, std::slice::from_ref(&node), 0, 0, &s, "S").0;
+        assert_eq!(dims[0]["isDriving"], true);
+        d[42 + 35] = 3;
+        let dims = feature_sketch(&d, &tags, &[node], 0, 0, &s, "S").0;
+        assert_eq!(dims[0]["isDriving"], false);
+    }
+
+    /// A part of the private corpus saved in the record container: two
+    /// distances of 1 m between the same two points (its sketch's points 8
+    /// and 13, at x -1.35 and -0.35 m on one horizontal line), `D4` first in
+    /// the stream with the mark before its kind, `D6` without it; both of
+    /// schema 2 *(the one such repeat among the 34 nodes of schema 2 with
+    /// the mark)*. Two distances of one measure cannot both drive.
+    const REPEATED_WITH_THE_MARK: &str = "000084810000000086810480fffeff02440034000000000000000040ffffffff00000000fffeff000000000000000000f03f0000006b0000000000000000000000000000000000010001000000020000000000000044810800ffffffff0000000044810d00ffffffff000000000100010001";
+    const REPEATED_WITHOUT_IT: &str = "000084810000000086810480fffeff02440036000000000000000040ffffffff00000000fffeff000000000000000000f03f000000e70000000000000000000000000000000000000001000000020000000000000044810800ffffffff0000000044810d00ffffffff000000000100010001";
+
+    /// A dimension known to be driven (mitcad#5535): of the corpus part's
+    /// two distances of 1 m between the same two points, the one with the
+    /// mark is driven, the other drives; the sketch keeps one distance
+    /// between them, the driving one, though the driven one comes first.
+    #[test]
+    fn a_repeated_distance_is_driven_by_its_mark() {
+        let mut d = hex(REPEATED_WITH_THE_MARK);
+        let other = d.len();
+        d.extend_from_slice(&hex(REPEATED_WITHOUT_IT));
+        let first = excerpt_node("D4");
+        let second = Node {
+            name: "D6".to_owned(),
+            start: other + first.start,
+            end: other + first.end,
+            ..first.clone()
+        };
+        let a = feature_value_node(&d, &first).expect("a value node");
+        let b = feature_value_node(&d, &second).expect("a value node");
+        assert_eq!((a.kind, a.flag, a.value), (1, 0, 1.0));
+        assert_eq!((b.kind, b.flag, b.value), (1, 0, 1.0));
+        assert_eq!(a.handles, [(0x8144, 8), (0x8144, 13)]);
+        assert_eq!(b.handles, a.handles);
+        assert_eq!(u16_at(&d, 42 + 35), Some(2));
+        assert_eq!(u16_at(&d, other + 42 + 35), Some(2));
+        assert_eq!(u16_at(&d, 42 + 29), Some(1));
+        assert_eq!(u16_at(&d, other + 42 + 29), Some(0));
+        assert!(a.driven);
+        assert!(!b.driven);
+        let tags = HandleTags {
+            point: Some(0x8144),
+            line: None,
+            round: None,
+            classes: Vec::new(),
+        };
+        let mut s = Sketch {
+            points: (0..14)
+                .map(|k| Point {
+                    x: k as f64,
+                    y: 1.0,
+                })
+                .collect(),
+            ..Sketch::default()
+        };
+        s.points[8] = Point {
+            x: -1.35,
+            y: -1.3875000000000006,
+        };
+        s.points[13] = Point {
+            x: -0.3500000000000001,
+            y: -1.3875000000000006,
+        };
+        let dims = feature_sketch(&d, &tags, &[first, second], 0, 0, &s, "S").0;
+        assert_eq!(dims.len(), 1, "{dims:?}");
+        assert_eq!(dims[0]["type"], "SketchLinearDimension");
+        assert_eq!(dims[0]["refs"]["entityOne"], "p8");
+        assert_eq!(dims[0]["refs"]["entityTwo"], "p13");
+        assert_eq!(dims[0]["isDriving"], true);
+        assert_eq!(dims[0]["parameter"]["name"], "D6@S");
     }
 
     /// NIST's public FTC 6: a point's distance `D1` to a circle's nearest
@@ -2232,6 +2595,7 @@ mod tests {
             point: Some(0x8526),
             line: None,
             round: Some(0x8cdb),
+            classes: Vec::new(),
         };
         let p = |x: f64| Point { x, y: 0.0 };
         let s = Sketch {
@@ -2284,5 +2648,145 @@ mod tests {
             .is_some()
         );
         assert!(rim_distance(&s, 0.1, (Entity::Round(0), 2), (Entity::Round(1), 2)).is_none());
+    }
+
+    /// A part of the private corpus (a compound file): a sketch's vertical
+    /// distance `D1` and horizontal distance `D2`, both 31.75 mm between
+    /// the same two points, which lie at 45 degrees, both driving (schema
+    /// 2): each node from 8 bytes before its dimension's class, declared
+    /// there (`sgPntPntVertDist`, `sgPntPntHorDist`), to 80 bytes past its
+    /// value. Its handles: points 3 and 0, and 0 and 3, of the tag 0x8124.
+    const VERTICAL_AT_45: &str = "0100010000000000ffff010010007367506e74506e7456657274446973740000000041816980fffeff02440031000000000000000040ffffffff000000000000a8c64b378941a03f0000003e0000000000000000000000000000000000010000000200000000000000000024810300ffffffff0000000024810000ffffffff00000000010001000100000000003f8100";
+    const HORIZONTAL_AT_45: &str = "0100010000000000ffff01000f007367506e74506e74486f72446973740000000041816980fffeff02440032000000000000000040ffffffff000000000000a8c64b378941a03f000000400000000000000000000000000000000000010000000200000000000000000024810000ffffffff0000000024810300ffffffff0000000001000100010000000000000000";
+
+    /// The excerpt's points: 0 at the origin, 3 at (31.75, 31.75) mm.
+    fn points_at_45() -> Sketch {
+        let p = |x: f64, y: f64| Point { x, y };
+        Sketch {
+            points: vec![p(0.0, 0.0), p(0.1, 0.0), p(0.0, 0.1), p(0.03175, 0.03175)],
+            ..Sketch::default()
+        }
+    }
+
+    /// The excerpt's node whose dimension's class is instead a reference
+    /// to `index`: 8 bytes, the class tag, a u32 0, then the node.
+    fn referring(excerpt: &str, index: u16) -> Vec<u8> {
+        let d = hex(excerpt);
+        let start = archive::nodes(&d)[0].start;
+        let mut out = vec![0u8; 8];
+        out.extend_from_slice(&(0x8000 | index).to_le_bytes());
+        out.extend_from_slice(&[0; 4]);
+        out.extend_from_slice(&d[start..]);
+        out
+    }
+
+    /// A distance's orientation is its dimension's class (mitcad#5537), on
+    /// the corpus's bytes: of the two distances of one value between the
+    /// same points at 45 degrees, `D1` comes in vertical and `D2`
+    /// horizontal, both driving; before, both were taken for horizontal
+    /// distances from the value.
+    #[test]
+    fn a_horizontal_and_a_vertical_distance_at_45_degrees() {
+        let d = [hex(VERTICAL_AT_45), hex(HORIZONTAL_AT_45)].concat();
+        let nodes = archive::nodes(&d);
+        let names: Vec<&str> = nodes.iter().map(|n| n.name.as_str()).collect();
+        assert_eq!(names, ["D1", "D2"]);
+        for node in &nodes {
+            let n = feature_value_node(&d, node).expect("a value node");
+            assert_eq!((n.kind, n.flag, n.driven), (1, 0, false));
+            assert!((n.value - 0.03175).abs() < 1e-12);
+        }
+        let tags = tags(&d, &nodes);
+        assert_eq!(tags.point, Some(0x8124));
+        assert_eq!(
+            tags.dimension_class(nodes[0].start),
+            Some("sgPntPntVertDist")
+        );
+        assert_eq!(
+            tags.dimension_class(nodes[1].start),
+            Some("sgPntPntHorDist")
+        );
+        let s = points_at_45();
+        let (dims, _) = feature_sketch(&d, &tags, &nodes, 0, d.len(), &s, "S");
+        assert_eq!(dims.len(), 2, "{dims:?}");
+        for (dim, (one, two, orientation)) in dims.iter().zip([
+            ("p3", "p0", "VerticalDimensionOrientation"),
+            ("p0", "p3", "HorizontalDimensionOrientation"),
+        ]) {
+            assert_eq!(dim["type"], "SketchLinearDimension");
+            assert_eq!(dim["refs"]["entityOne"], one);
+            assert_eq!(dim["refs"]["entityTwo"], two);
+            assert_eq!(dim["props"]["orientation"], orientation);
+            assert_eq!(dim["isDriving"], true);
+            assert!((dim["value"].as_f64().expect("a value") - 3.175).abs() < 1e-12);
+        }
+        // Where the points do not measure the value in the class's
+        // orientation, the distance is left out.
+        let mut off = s.clone();
+        off.points[3].y = 0.04;
+        let (dims, _) = feature_sketch(&d, &tags, &nodes, 0, d.len(), &off, "S");
+        assert_eq!(dims.len(), 1, "{dims:?}");
+        assert_eq!(
+            dims[0]["props"]["orientation"],
+            "HorizontalDimensionOrientation"
+        );
+    }
+
+    /// Later dimensions of a class refer to it by its index (mitcad#5537):
+    /// the larger index takes the later declaration. One reference after
+    /// two declarations it fits is not settled: its orientation is taken
+    /// from the value.
+    #[test]
+    fn a_distance_s_class_by_its_reference() {
+        let declared = [hex(VERTICAL_AT_45), hex(HORIZONTAL_AT_45)].concat();
+        let d = [
+            declared.clone(),
+            referring(HORIZONTAL_AT_45, 0x150),
+            referring(VERTICAL_AT_45, 0x160),
+        ]
+        .concat();
+        let nodes = archive::nodes(&d);
+        assert_eq!(nodes.len(), 4);
+        let tags = super::tags(&d, &nodes);
+        assert_eq!(
+            tags.dimension_class(nodes[2].start),
+            Some("sgPntPntVertDist")
+        );
+        assert_eq!(
+            tags.dimension_class(nodes[3].start),
+            Some("sgPntPntHorDist")
+        );
+        let (dims, _) = feature_sketch(&d, &tags, &nodes, 0, d.len(), &points_at_45(), "S");
+        let read: Vec<(&str, &str)> = dims
+            .iter()
+            .map(|x| {
+                (
+                    x["refs"]["entityOne"].as_str().unwrap_or(""),
+                    x["props"]["orientation"].as_str().unwrap_or(""),
+                )
+            })
+            .collect();
+        assert_eq!(
+            read,
+            [
+                ("p3", "VerticalDimensionOrientation"),
+                ("p0", "HorizontalDimensionOrientation"),
+                ("p0", "VerticalDimensionOrientation"),
+                ("p3", "HorizontalDimensionOrientation"),
+            ]
+        );
+        let d = [declared, referring(HORIZONTAL_AT_45, 0x150)].concat();
+        let nodes = archive::nodes(&d);
+        let tags = super::tags(&d, &nodes);
+        assert_eq!(tags.dimension_class(nodes[2].start), None);
+        let (dims, _) = feature_sketch(&d, &tags, &nodes, 0, d.len(), &points_at_45(), "S");
+        // Taken for horizontal, a repeat of `D2`.
+        assert_eq!(dims.len(), 2, "{dims:?}");
+        // The tie: each reference in order, to a declaration it fits.
+        assert_eq!(settled(2, 2, |_, _| true), [Some(0), Some(1)]);
+        assert_eq!(settled(1, 2, |_, _| true), [None]);
+        assert_eq!(settled(1, 2, |_, j| j == 1), [Some(1)]);
+        assert_eq!(settled(2, 3, |i, j| i != 0 || j == 1), [Some(1), Some(2)]);
+        assert_eq!(settled(1, 1, |_, _| false), [None]);
     }
 }

@@ -5,7 +5,8 @@
 # how the input is posted), as tools/ui-drawing-panel-width-test.sh does on
 # Linux, on Plate (a 40 x 30 x 5 body) placed twice, with a drawing whose
 # base view draws both, that mitcad-cli makes:
-#   1. Floating, the test's own settings: the panel is 230 px wide, or as
+#   1. Floating, the test's own settings: the panel is 280 px wide (its first
+#      width, mitcad#5543), or as
 #      wide as the Shows names need when that is more (mitcad#5377: in
 #      session 0's 1024x768 desktop the page's scroll bar takes 17 px of
 #      it); the base view's Shows spans it under its heading, and Update
@@ -90,30 +91,30 @@ function Wait-Width([string]$What, [int]$Width, [string]$Why) {
   Ui-Fail "${Why}: $What is $got px wide, not $Width"
 }
 
-# Wait-Narrowest: until the panel is at its narrowest, 230 px or, when the
+# Wait-Narrowest: until the panel is at its first width, 280 px or, when the
 # Shows names need more (mitcad#5377), the width it was widened to for
 # them, which is what they need; that width is returned.
 function Wait-Narrowest {
   $clock = [Diagnostics.Stopwatch]::StartNew()
   do {
-    $expected = 230
+    $expected = 280
     $needs = $null
     foreach ($line in @(Ui-NewLines)) {
-      $match = [regex]::Match($line, '^Drawing panel widened to (\d+) for the Shows names [(]chosen 230[)]$')
+      $match = [regex]::Match($line, '^Drawing panel widened to (\d+) for the Shows names [(]chosen 280[)]$')
       if ($match.Success) { $expected = [int]$match.Groups[1].Value }
       $match = [regex]::Match($line, '^Drawing view 1 Shows names need a panel (\d+) px wide$')
       if ($match.Success) { $needs = [int]$match.Groups[1].Value }
     }
     $got = Last-Width 'Drawing panel'
-    if ($got -eq $expected -and ($expected -eq 230 -or $expected -eq $needs)) {
-      Write-Host "ok   the panel at its narrowest at first (Drawing panel width $expected)"
+    if ($got -eq $expected -and ($expected -eq 280 -or $expected -eq $needs)) {
+      Write-Host "ok   the panel at its first width (Drawing panel width $expected)"
       return $expected
     }
     # Only the width goes to the caller.
     Ui-Sync | Out-Null
     Start-Sleep -Milliseconds 200
   } while ($clock.ElapsedMilliseconds -lt 10000)
-  Ui-Fail "the panel at its narrowest at first: Drawing panel is $got px wide, not $expected (the Shows names need $needs)"
+  Ui-Fail "the panel at its first width: Drawing panel is $got px wide, not $expected (the Shows names need $needs)"
 }
 
 # Remembered: the width of the last "Drawing panel width N remembered" line
@@ -202,7 +203,7 @@ function Open-Drawing {
   Ui-ExpectNew 'Drawing sheet drawn: ' 'its sheet drawn'
 }
 
-Write-Host '--- 1. Floating: the panel at its narrowest'
+Write-Host '--- 1. Floating: the panel at its first width'
 Ui-StartApp 'drawing-panel-width' @('--chrome=floating', '--open', $design)
 Ui-ExpectLog 'plates.mitcad' 'the design opened'
 Drawings-In-Sight
@@ -215,9 +216,9 @@ if ($null -eq $shows) { Ui-Fail 'the Shows list''s width was not logged' }
 # than its part in sight, so it scrolls (mitcad#2498) and Windows' scroll
 # bar (17 px, not an overlay) takes its width from the page: Shows then
 # spans what is left, as wide as Update from Model, which spans it too.
-$across = 200
+$across = 250
 if (@(Ui-NewLines | Where-Object { $_.StartsWith('Drawing panel page bar at ') }).Count -gt 0) {
-  $across = 180
+  $across = 230
   $update = Last-Width 'Drawing panel drawingViewUpdate'
   if ($null -ne $update -and $shows -ne $update) {
     Ui-Fail "Shows is $shows px wide, Update from Model $update px: not across the scrolled page"
@@ -225,7 +226,7 @@ if (@(Ui-NewLines | Where-Object { $_.StartsWith('Drawing panel page bar at ') }
 }
 if ($shows -lt $across) { Ui-Fail "Shows is $shows px wide in a $narrowest px panel: not across the panel" }
 Write-Host "ok   Shows spans the panel ($shows px)"
-Button-Fits 'at the narrowest panel'
+Button-Fits 'at the panel''s first width'
 
 Write-Host '--- 2. The panel''s edge dragged toward the sheet'
 Ui-Mark

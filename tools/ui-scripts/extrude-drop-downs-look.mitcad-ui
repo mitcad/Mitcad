@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+# Extrude's drop-downs (Preferences › Display › Use drop-down lists for
+# Extrude options, mitcad#5705) in the dark theme at Text size and Icon
+# size 200 % in the narrow panel (mitcad#5716), the third run of
+# tools/ui-extrude-drop-downs-test.sh (Docked and Floating), MitCad started
+# with appearance/theme dark, appearance/textSize and appearance/iconSize
+# 200, panels/extrudeDropDowns on and no panel width remembered, on
+# extrude-icon-rows.json (the block, F2.b0; the free 20 x 20 rectangle of
+# Sketch2, F3):
+#   1. Box's panel: the narrow panel (the Docked panel's or the Floating
+#      card's least width at these sizes); the runner reads its width.
+#   2. A new Extrude, Two Sides: Start, Direction, Extent and Extent 2 are
+#      drop-downs. Each in sight shows its option whole (no input of the
+#      panel clipped, "Panel Extrude inputs: none clipped"), apart from its
+#      label and the next rows, in their order, whole within the panel, its
+#      text readable on its field in the theme's text color
+#      (expect-choice-readable, at least 4.5:1) and its field dark. The
+#      runner checks that the panel or card is no wider than Box's.
+#   3. Extent To Object (its Object pick shown), checked again; back to
+#      Distance, Esc cancels.
+expect-ever '^Text and icon size: Text size 200%, Icon size 200%, ' 30
+expect-ever '^Theme: dark [(]preference' 30
+expect-ever 'View area' 30
+wait-idle
+window-resize 1500 950
+wait-idle
+expect-setting panels/extrudeDropDowns true
+command view.fit
+wait-idle
+
+# 1. Box's panel: the narrow panel.
+mark
+command solid.box
+wait-log '^Command Box started'
+wait-idle
+sleep 300
+focus-main
+mark
+key Escape
+wait-log '^Command Box cancelled'
+wait-idle
+
+# 2. A new Extrude, Two Sides.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Panel Extrude input start: drop-down [(]preference[)]$'
+wait-log '^Panel Extrude input direction: drop-down [(]preference[)]$'
+wait-log '^Panel Extrude input extent: drop-down [(]preference[)]$'
+wait-log '^Panel Extrude input extent2: drop-down [(]preference[)]$'
+wait-log '^Extrude Profiles: 1 profile '
+wait-idle
+expect-no-log '^Panel Extrude input (start|direction|extent2?)=[a-z_]+ at '
+expect-choice-text start '^Profile Plane$'
+mark
+qt-choice input_direction 'Two Sides'
+wait-log '^Extrude: Direction = Two Sides'
+wait-idle
+sleep 300
+expect-widget-property input_extent2 visible true
+wait-log '^Panel Extrude inputs: none clipped$' 10
+expect-no-log '^Panel Extrude inputs clipped: '
+expect-widgets-in-order input_start input_direction input_extent input_extent2
+expect-widgets-disjoint input_start input_direction
+expect-widgets-disjoint input_direction input_extent
+expect-widgets-disjoint input_extent input_extent2
+reveal-widget input_start
+wait-idle
+expect-widgets-disjoint label_start input_start
+expect-widget-whole input_start
+expect-choice-readable input_start 4.5
+expect-widget-theme input_start dark
+reveal-widget input_direction
+wait-idle
+expect-widgets-disjoint label_direction input_direction
+expect-widget-whole input_direction
+expect-choice-readable input_direction 4.5
+reveal-widget input_extent
+wait-idle
+expect-widgets-disjoint label_extent input_extent
+expect-widget-whole input_extent
+expect-choice-readable input_extent 4.5
+reveal-widget input_extent2
+wait-idle
+expect-widgets-disjoint label_extent2 input_extent2
+expect-widget-whole input_extent2
+expect-choice-readable input_extent2 4.5
+expect-widget-theme input_extent2 dark
+screenshot '${MITCAD_TEST_WORK}/extrude-drop-downs-look-${MITCAD_TEST_LAYOUT}.png'
+
+# 3. Extent To Object: its pick shown, the drop-downs still whole.
+mark
+qt-choice input_extent 'To Object'
+wait-log '^Extrude: Extent = To Object'
+wait-idle
+sleep 300
+expect-widget-property input_object visible true
+wait-log '^Panel Extrude inputs: none clipped$' 10
+expect-no-log '^Panel Extrude inputs clipped: '
+expect-widgets-in-order input_extent input_object input_extent2
+reveal-widget input_extent
+wait-idle
+expect-widget-whole input_extent
+expect-choice-readable input_extent 4.5
+qt-choice input_extent 'Distance'
+wait-log '^Extrude: Extent = Distance'
+wait-idle
+focus-main
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

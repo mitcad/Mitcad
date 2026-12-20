@@ -1,0 +1,228 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the rounding over slot mouths (patch 1210) cuts what lies past
+each blend's end in a slab with the blend's own surface, so that the
+pieces it leaves there lie on the blend's surface and go on from its face
+as one surface (mitcad#5660, follow-up of mitcad#5658). On a periodic
+surface (a torus) the pieces lie on a copy of it, so that the edge between
+a piece and its blend keeps one curve on each; past the contact away from
+the top an exact B-spline copy of that part, prolonged, closes the cut.
+Where the surface does not reach far enough past the end, the prolonged
+copy is the tool as before.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
+index 36d03d99..b49d193d 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
+@@ -29,6 +29,7 @@
+ #include <BRep_TVertex.hxx>
+ #include <BRep_Tool.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
++#include <GeomConvert.hxx>
+ #include <GeomLib.hxx>
+ #include <Message_ProgressIndicator.hxx>
+ #include <Message_ThreadUserBreak.hxx>
+@@ -52,6 +53,7 @@
+ #include <TopExp_Explorer.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <TopoDS.hxx>
++#include <TopoDS_Compound.hxx>
+ #include <TopoDS_Iterator.hxx>
+ #include <gp_Ax2.hxx>
+ #include <gp_Cylinder.hxx>
+@@ -280,6 +282,151 @@ static occ::handle<Geom_Surface> BasisOf(const TopoDS_Face& theF)
+   return aT.IsNull() ? aS : aT->BasisSurface();
+ }
+ 
++// The tool that cuts what lies past a blend's end at a slab's wall, on the
++// blend's own surface (mitcad#5660): the surface of theBlend (at no
++// location) over the face's parameters across the rounding and, along it,
++// from twice theRho past the face's end at theWall back to eight times
++// theRho from there (within the face), and a copy of that part prolonged
++// across past the contact away from the top (the plane through theTop
++// normal to theUp) by six times theRho, the prolongation alone a face
++// meeting the first along the contact (a compound of the two faces). A
++// fillet's surface runs on past the ends of its face, so the pieces the
++// tool cuts lie on the blend's surface (on a periodic one, a copy of it)
++// and go on from its face as one surface. Null where the surface does not
++// reach that far past the end (within its bounds, unless periodic that
++// way) or a face of the two cannot be made. The surfaces of the tool's
++// faces other than the blend's own are bound to theOrigin in theToolOrigin.
++static TopoDS_Shape ToolOnOwnSurface(const TopoDS_Face&                                                  theBlend,
++                                     const gp_Pln&                                                       theWall,
++                                     const gp_Pnt&                                                       theTop,
++                                     const gp_Dir&                                                       theUp,
++                                     const double                                                        theRho,
++                                     NCollection_DataMap<occ::handle<Standard_Transient>, TopoDS_Shape>& theToolOrigin,
++                                     const TopoDS_Shape&                                                 theOrigin)
++{
++  TopLoc_Location                 aLoc;
++  const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(theBlend, aLoc);
++  if (aS.IsNull() || !aLoc.IsIdentity() || !occ::down_cast<Geom_RectangularTrimmedSurface>(aS).IsNull())
++  {
++    return TopoDS_Shape();
++  }
++  double u0, u1, v0, v1;
++  BRepTools::UVBounds(theBlend, u0, u1, v0, v1);
++  // Which way runs along the rounding, which of the face's ends lies at the
++  // wall, and which end of its sections lies away from the top.
++  const gp_Pnt aPu0 = aS->Value(u0, 0.5 * (v0 + v1)), aPu1 = aS->Value(u1, 0.5 * (v0 + v1));
++  const gp_Pnt aPv0 = aS->Value(0.5 * (u0 + u1), v0), aPv1 = aS->Value(0.5 * (u0 + u1), v1);
++  const bool   aAlongU      = aPu0.Distance(aPu1) > aPv0.Distance(aPv1);
++  const bool   aWallAtFirst = aAlongU ? theWall.Distance(aPu0) < theWall.Distance(aPu1)
++                                      : theWall.Distance(aPv0) < theWall.Distance(aPv1);
++  const gp_Pln aTopPlane(theTop, theUp);
++  const double aDFirst    = aAlongU ? aTopPlane.Distance(aPv0) : aTopPlane.Distance(aPu0);
++  const double aDLast     = aAlongU ? aTopPlane.Distance(aPv1) : aTopPlane.Distance(aPu1);
++  const bool   aAwayAfter = aDFirst < aDLast;
++  // Along the rounding: the face's end at the wall and its other end, and
++  // the parameter's length per unit there.
++  const double aEnd   = aAlongU ? (aWallAtFirst ? u0 : u1) : (aWallAtFirst ? v0 : v1);
++  const double aOther = aAlongU ? (aWallAtFirst ? u1 : u0) : (aWallAtFirst ? v1 : v0);
++  const double aMid   = aAlongU ? 0.5 * (v0 + v1) : 0.5 * (u0 + u1);
++  gp_Pnt       aP;
++  gp_Vec       aDu, aDv;
++  aS->D1(aAlongU ? aEnd : aMid, aAlongU ? aMid : aEnd, aP, aDu, aDv);
++  const double aSpeed = (aAlongU ? aDu : aDv).Magnitude();
++  if (aSpeed <= gp::Resolution())
++  {
++    return TopoDS_Shape();
++  }
++  const double aOut  = aWallAtFirst ? -1. : 1.;
++  const double aPast = aEnd + aOut * 2. * theRho / aSpeed;
++  const double aBack = aWallAtFirst ? std::min(aPast + 8. * theRho / aSpeed, aOther)
++                                    : std::max(aPast - 8. * theRho / aSpeed, aOther);
++  const double aLo   = std::min(aPast, aBack);
++  const double aHi   = std::max(aPast, aBack);
++  double       su0, su1, sv0, sv1;
++  aS->Bounds(su0, su1, sv0, sv1);
++  const bool   aPeriodic = aAlongU ? aS->IsUPeriodic() : aS->IsVPeriodic();
++  const double aB0       = aAlongU ? su0 : sv0;
++  const double aB1       = aAlongU ? su1 : sv1;
++  if (aHi - aLo <= Precision::PConfusion()
++      || (!aPeriodic && (aLo < aB0 - Precision::PConfusion() || aHi > aB1 + Precision::PConfusion())))
++  {
++    return TopoDS_Shape();
++  }
++  const double t0u = aAlongU ? aLo : u0, t1u = aAlongU ? aHi : u1;
++  const double t0v = aAlongU ? v0 : aLo, t1v = aAlongU ? v1 : aHi;
++  // A copy of that part prolonged across past the contact away from the top:
++  // on its own part the same surface as a B-spline (segmented to it, or any
++  // other surface trimmed to it and converted exactly), so that its own
++  // bounds before the prolongation are that part's edges. (The prolongation
++  // would otherwise convert a trimmed torus by an approximation with
++  // parameters of its own, and the part past the contact would not be found
++  // by the blend's parameters.)
++  occ::handle<Geom_BSplineSurface> aSpline = occ::down_cast<Geom_BSplineSurface>(aS);
++  if (!aSpline.IsNull())
++  {
++    aSpline = occ::down_cast<Geom_BSplineSurface>(aSpline->Copy());
++    aSpline->Segment(t0u, t1u, t0v, t1v);
++  }
++  else
++  {
++    aSpline = GeomConvert::SurfaceToBSplineSurface(new Geom_RectangularTrimmedSurface(aS, t0u, t1u, t0v, t1v));
++  }
++  if (aSpline.IsNull())
++  {
++    return TopoDS_Shape();
++  }
++  double o0u, o1u, o0v, o1v;
++  aSpline->Bounds(o0u, o1u, o0v, o1v);
++  occ::handle<Geom_BoundedSurface> aCopy = aSpline;
++  GeomLib::ExtendSurfByLength(aCopy, 6. * theRho, 2, !aAlongU, aAwayAfter);
++  double c0u, c1u, c0v, c1v;
++  aCopy->Bounds(c0u, c1u, c0v, c1v);
++  double p0u = o0u, p1u = o1u, p0v = o0v, p1v = o1v;
++  if (aAlongU)
++  {
++    p0v = aAwayAfter ? o1v : c0v;
++    p1v = aAwayAfter ? c1v : o0v;
++  }
++  else
++  {
++    p0u = aAwayAfter ? o1u : c0u;
++    p1u = aAwayAfter ? c1u : o0u;
++  }
++  if (p1u - p0u <= Precision::PConfusion() || p1v - p0v <= Precision::PConfusion())
++  {
++    return TopoDS_Shape();
++  }
++  // On a periodic surface (a torus, a cylinder) the pieces lie on a copy of
++  // it: an edge holds one curve on each surface, so a piece and the blend on
++  // the very surface would share the curve of the edge between them, which
++  // the booleans may put a period apart for one of them (the face then not
++  // closed). A copy is the same surface to the faces' merge (it compares
++  // analytic surfaces by their geometry).
++  const occ::handle<Geom_Surface> aOn =
++    aS->IsUPeriodic() || aS->IsVPeriodic() ? occ::down_cast<Geom_Surface>(aS->Copy()) : aS;
++  if (aOn != aS)
++  {
++    theToolOrigin.Bind(aOn, theOrigin);
++  }
++  BRepBuilderAPI_MakeFace aOwn(aOn, t0u, t1u, t0v, t1v, Precision::Confusion());
++  BRepBuilderAPI_MakeFace aProlonged(aCopy, p0u, p1u, p0v, p1v, Precision::Confusion());
++  if (!aOwn.IsDone() || !aProlonged.IsDone())
++  {
++    return TopoDS_Shape();
++  }
++  // The two faces meet along the contact's line, where the copy's surface
++  // runs on from the blend's: the splitter they cut with makes that line
++  // one edge of both (a compound of the two, not sewn: sewing them rebuilt
++  // their curves on the line and could fail there).
++  TopoDS_Compound aTool;
++  BRep_Builder    aBB;
++  aBB.MakeCompound(aTool);
++  aBB.Add(aTool, aOwn.Face());
++  aBB.Add(aTool, aProlonged.Face());
++  theToolOrigin.Bind(aCopy, theOrigin);
++  return aTool;
++}
++
+ // Whether the point of theF at the middle of its parameters lies on theS
+ // (within theTol).
+ static bool LiesOn(const TopoDS_Face& theF, const occ::handle<Geom_Surface>& theS, const double theTol)
+@@ -636,12 +783,26 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+         {
+           return false;
+         }
++        const occ::handle<Geom_Surface> aS = BasisOf(aBlend);
++        // The tool on the blend's own surface (mitcad#5660): the rounding's
++        // surface itself where it reaches past the wall by twice the slot's
++        // half width (a fillet's surface runs on past the ends of its face),
++        // with a copy of it prolonged across past the contact away from the
++        // top by six times that, meeting it along the contact. The pieces in
++        // the slabs then lie on the blend's surface and go on from its face
++        // as one surface, as the rounding past a mouth does; on a prolonged
++        // copy they were faces of a surface of their own (other degrees and
++        // parameters) beside each blend face, which the faces' merge left
++        // apart (a reported design's rim rounding with two strips at each
++        // mouth). Null where the surface does not reach that far: the tool is
++        // then the prolonged copy alone, as before.
++        const TopoDS_Shape aOwnTool =
++          ToolOnOwnSurface(aBlend, aWall, aPV, aM.Up, aM.Rho, aToolOrigin, aBlendOrigin.Find(aBlend));
+         // Its surface prolonged along the rounding both ways, by twice the
+         // slot's half width, and across it past the contact away from the
+         // top by six times that (the top's own plane closes the other).
+         // (The face's own part of it: a B-spline segmented to the face's
+         // parameters, any other surface trimmed to them.)
+-        const occ::handle<Geom_Surface> aS = BasisOf(aBlend);
+         occ::handle<Geom_BoundedSurface> aBS;
+         {
+           double u0, u1, v0, v1;
+@@ -701,8 +862,12 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+             }
+           }
+         }
+-        const TopoDS_Face aTool = BRepBuilderAPI_MakeFace(aBS, a0, a1, b0, b1, Precision::Confusion()).Face();
+-        aToolOrigin.Bind(aBS, aBlendOrigin.Find(aBlend));
++        TopoDS_Shape aTool = aOwnTool;
++        if (aTool.IsNull())
++        {
++          aTool = BRepBuilderAPI_MakeFace(aBS, a0, a1, b0, b1, Precision::Confusion()).Face();
++          aToolOrigin.Bind(aBS, aBlendOrigin.Find(aBlend));
++        }
+         // The half slab round the end section, a margin of the half width,
+         // split by the prolonged blend and the top's plane.
+         const double aMg   = aM.Rho;

@@ -57,6 +57,9 @@ mitcad-pcb = { path = "../pcb" }
 # Trace Image: image references' pixels decoded and traced into paths
 # (mitcad#2674), re-exported as `mitcad_model::image_trace`.
 mitcad-image-trace = { path = "../image-trace" }
+# 2D drafting (mitcad#4729): each drawing's model space and its sheets'
+# paper spaces (mitcad#4734), re-exported as `mitcad_model::drafting`.
+mitcad-drafting = { path = "../drafting" }
 
 [dev-dependencies]
 # The mock kernel of the model's own unit tests (mitcad#777).

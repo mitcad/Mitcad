@@ -35,12 +35,12 @@ use serde::{Deserialize, Serialize};
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::pattern::{
-    Combine, ComputeOption, Element, PatternObjects, changes_sheet, check_suppressed, makes_sheets,
-    makes_surfaces, repeat, repeated, report_element_points,
+    Combine, ComputeOption, Element, PatternObjects, changes_sheet, check_join, check_suppressed,
+    makes_sheets, makes_surfaces, repeat, repeated, report_element_points,
 };
 use super::{
     CheckContext, EvalContext, Evaluate, FeatureDef, FeatureEntry, FeatureInfo, FeatureOutput,
-    References, SketchOutput,
+    References, SketchOutput, is_false,
 };
 use mitcad_vec3::{add, cross, scale, sub};
 
@@ -106,6 +106,14 @@ pub struct TablePatternDef<P = ParamId> {
     /// Rows left out, by their numbers (from 1).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suppressed_elements: Vec<u32>,
+    /// Joins each copy of a body to its original where they touch, as a
+    /// rectangular pattern's `combine` (mitcad#5483); bodies only.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub combine: bool,
+    /// With `combine`: a copy joins every body of the pattern it touches,
+    /// as a rectangular pattern's `combine_any` (mitcad#5483).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub combine_any: bool,
 }
 
 /// The variables' parameters, each under the slot `variables.<column>`.
@@ -131,6 +139,8 @@ impl<P> TablePatternDef<P> {
             placement: clone,
             variables: with(map_variables),
             suppressed_elements: clone,
+            combine: copy,
+            combine_any: copy,
         }
     }
 
@@ -243,6 +253,8 @@ impl FeatureInfo for TablePatternDef {
         if let Some(anchor) = &p.anchor {
             anchor.check(ctx, Want::Point)?;
         }
+        // Join (mitcad#5483), as a rectangular pattern's.
+        check_join(ctx, &self.objects, self.combine, self.combine_any)?;
         check_suppressed(&self.suppressed_elements)
     }
 
@@ -1029,7 +1041,7 @@ impl<K: Kernel> Evaluate<K> for TablePatternDef {
             ComputeOption::Adjust,
             false,
             &elements,
-            Combine::No,
+            Combine::of(self.combine, self.combine_any),
             None,
             &[],
         );

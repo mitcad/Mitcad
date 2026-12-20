@@ -332,6 +332,82 @@ void test_an_offset_that_closes_a_face_is_refused() {
   CHECK_NEAR_TOL(area(*bottom), 20.0, 1e-6);
 }
 
+// Thicken of the same U sheet (mitcad#5488, follow-up of mitcad#5408):
+// toward the inside of the U up to 0.9 and outward it gives the U's wall,
+// from 1 inward the wall closes the 2 mm bottom (its far side would be
+// nothing, the side walls meet or cross over it) and the thicken is
+// refused naming the bottom, never a solid that is not valid or reaches
+// past the sheet.
+void test_a_thickness_that_closes_a_face_is_refused() {
+  const g::Path u = {line("c1", gp_Pnt(0, 10, 0), gp_Pnt(0, 0, 0)), line("c2", gp_Pnt(0, 0, 0), gp_Pnt(2, 0, 0)),
+                     line("c3", gp_Pnt(2, 0, 0), gp_Pnt(2, 10, 0))};
+  const g::ShapePtr sheet = g::extrude_sheet("F2", {u}, gp_Vec(), gp_Dir(0, 0, 1), 10.0, 0.0);
+  // The side the faces' normals take, as in the offset's test: inward the
+  // offset's area is 200, outward 240.
+  const double in = area(*g::offset_surface("F3", *sheet, {}, 0.5, false)) < 220.0 ? 1.0 : -1.0;
+  const auto volume = [](const g::Shape& shape) {
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(shape.occt(), props);
+    return props.Mass();
+  };
+  struct Case {
+    double thickness;  // toward the inside of the U
+    double volume;
+    double x0, y0, x1; // the box's; y up to 10, z 0 to 10
+  };
+  // t inward: two walls t x 10 and the bottom between them, (2 - 2 t) x t,
+  // 10 high: 105 at 0.5, 181.8 at 0.9. t outward: the walls t x (10 + t)
+  // meeting the bottom's 2 x t at the corners: 240 at 1, 840 at 3.
+  for (const Case c : {Case{0.5, 105.0, 0, 0, 2}, Case{0.9, 181.8, 0, 0, 2}, Case{-1.0, 240.0, -1, -1, 3},
+                       Case{-3.0, 840.0, -3, -3, 5}}) {
+    const g::ShapePtr thick = g::thicken("F4", *sheet, c.thickness * in, false);
+    CHECK(solid(*thick));
+    CHECK(BRepCheck_Analyzer(thick->occt()).IsValid());
+    CHECK_NEAR_TOL(volume(*thick), c.volume, 1e-6);
+    // Each face's two sides and the eight walls on the free edges (three
+    // along the bottom, three along the top, the U's two open ends).
+    CHECK(thick->face_count() == 14);
+    bool sides = true;
+    for (const std::string face : {"F2:side(c1)", "F2:side(c2)", "F2:side(c3)"}) {
+      const int front = named(*thick, "F4:front(" + face + ")");
+      const int back = named(*thick, "F4:back(" + face + ")");
+      CHECK(front == 1);
+      CHECK(back == 1);
+      if (front != 1 || back != 1) {
+        std::fprintf(stderr, "thickened %g toward the inside: %s has %d front and %d back faces\n", c.thickness,
+                     face.c_str(), front, back);
+        sides = false;
+      }
+    }
+    if (thick->face_count() != 14 || !sides) {
+      std::fprintf(stderr, "thickened %g toward the inside, %d faces:\n", c.thickness, thick->face_count());
+      print_names(*thick);
+    }
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(thick->occt(), box, false, false);
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    CHECK_NEAR_TOL(x0, c.x0, 1e-4);
+    CHECK_NEAR_TOL(y0, c.y0, 1e-4);
+    CHECK_NEAR_TOL(z0, 0.0, 1e-4);
+    CHECK_NEAR_TOL(x1, c.x1, 1e-4);
+    CHECK_NEAR_TOL(y1, 10.0, 1e-4);
+    CHECK_NEAR_TOL(z1, 10.0, 1e-4);
+  }
+  // 1, 1.1 and 3 inward close the bottom: refused, the face named.
+  for (const double d : {1.0, 1.1, 3.0}) {
+    const auto thicken = [&] { g::thicken("F4", *sheet, d * in, false); };
+    CHECK(throws_with(thicken, "the thickness closes a face 2 mm wide"));
+    CHECK(throws_with(thicken, "closes face F2:side(c2)"));
+    try {
+      thicken();
+    } catch (const std::exception& error) {
+      // The person's message names no face.
+      CHECK(g::error_message(error.what()).find("F2:") == std::string::npos);
+    }
+  }
+}
+
 void test_strips_are_ruled_off_edges() {
   const g::ShapePtr solid_box = box();
   g::RuledSpec spec;
@@ -2029,6 +2105,8 @@ MITCAD_BUNDLED_TEST(surface_modelling) {
   test::guarded("test_a_loop_of_two_chains_of_several_curves_closes",
                 test::test_a_loop_of_two_chains_of_several_curves_closes);
   test::guarded("test_an_offset_that_closes_a_face_is_refused", test::test_an_offset_that_closes_a_face_is_refused);
+  test::guarded("test_a_thickness_that_closes_a_face_is_refused",
+                test::test_a_thickness_that_closes_a_face_is_refused);
   // A curve feature's curve as Trim's and Split Face's tool (mitcad#5358).
   test::guarded("test_curves_on_a_surface_trim_it", test::test_curves_on_a_surface_trim_it);
   test::guarded("test_curves_on_faces_split_them", test::test_curves_on_faces_split_them);

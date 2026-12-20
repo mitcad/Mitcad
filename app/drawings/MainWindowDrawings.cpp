@@ -234,8 +234,12 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
           // A shortcut of the model's commands (a feature, a command of a
           // ribbon tab other than the drawing's), which would leave the
           // drawing (trigger, mitcad#725).
+          // A key of the sketches alone works in none of the drawing's
+          // contexts: Sketch Dimension's D is the drawing's Dimension
+          // there (mitcad#5674).
           for (const auto& def : m_registry->commands()) {
-            if (leavesDrawing(*def) && m_registry->effectiveShortcuts(def->id).contains(key)) {
+            if (leavesDrawing(*def) && (m_registry->shortcutContexts(def->id) & ModelShortcutContext) != 0 &&
+                m_registry->effectiveShortcuts(def->id).contains(key)) {
               return true;
             }
           }
@@ -250,6 +254,16 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
     // The Drawings card marks the sheet shown (mitcad#1990), and the view
     // or the annotation selected on it (mitcad#2620).
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::sheetShown, this, [this] { refreshDrawingsCard(); });
+    // The Model tab's ribbon or the sheet's (mitcad#5348).
+    connect(m_drawingWorkspace, &drawings::DrawingWorkspace::modelSpaceChanged, this,
+            [this] {
+              followDraftingSpace();
+              // The watermark at the lower right of the area shown
+              // (mitcad#5347).
+              if (m_versionWatermark != nullptr && drawingOpen()) {
+                m_versionWatermark->setArea(m_drawingWorkspace->drawingArea());
+              }
+            });
     // Edit in Source Drawing of a linked drawing view (mitcad#3661).
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::linkedSourceOpened, this,
             [this](const QString& source, const QString& drawing, int sheet, int view) {
@@ -266,6 +280,8 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
       updateDrawingChrome();
       updateActions();
     });
+    // The Model tab disables the sheet-only tools (mitcad#5346).
+    connect(m_drawingWorkspace, &drawings::DrawingWorkspace::modelTabChanged, this, [this] { updateActions(); });
     // The tool on shows checked on the ribbon's DRAWING tab (mitcad#1008).
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::toolChanged, this, [this](const QString& active) {
       // A tutorial's guide step hears of it too (mitcad#3253).
@@ -294,6 +310,14 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
         action->setChecked(on);
       }
     });
+    // Plot typed on the drafting command line (mitcad#4756).
+    connectDraftPlot();
+    // U, Undo and Redo typed on the drafting command line (mitcad#5228).
+    connectDraftUndo();
+    // Recover typed on the drafting command line (mitcad#5229).
+    connectDraftRecover();
+    // Open Reference and Edit Reference (mitcad#5215).
+    connectDraftReferences();
     if (m_cutLabelsAction != nullptr) {
       m_drawingWorkspace->setCutLabels(m_cutLabelsAction->isChecked());
     }
@@ -317,7 +341,8 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
 bool MainWindow::isDrawingCommand(const CommandDef& def) {
   // A command of a drawing's tabs in the default layout (mitcad#1951).
   const QString tab = defaultHome(def.id).tab;
-  return tab == QStringLiteral("DRAWING") || tab == QStringLiteral("CUT SHEET");
+  return tab == QStringLiteral("DRAWING") || tab == QStringLiteral("CUT SHEET") ||
+         tab == QStringLiteral("DRAFTING");
 }
 
 bool MainWindow::leavesDrawing(const CommandDef& def) {
@@ -345,7 +370,7 @@ void MainWindow::updateDrawingChrome() {
   }
   // The version watermark (mitcad#1209) at the sheet's lower right.
   if (m_versionWatermark != nullptr) {
-    m_versionWatermark->setArea(open ? m_drawingWorkspace->sheetView() : nullptr);
+    m_versionWatermark->setArea(open ? m_drawingWorkspace->drawingArea() : nullptr);
   }
   // A 3D mouse's cap held as the drawing opens or closes moves the view
   // now shown from here on, and the other one stops (mitcad#3132).
@@ -361,7 +386,9 @@ void MainWindow::updateDrawingChrome() {
     setRenderWorkspace(false);
   }
   // The AppKit frontend reads its tabs from this ribbon (mitcad#1073).
-  m_ribbon->setDrawingMode(open, open && m_drawingWorkspace->isCutSheet());
+  // The Model tab's DRAFTING tab while it shows the model space (mitcad#5348).
+  m_ribbon->setDrawingMode(open, open && m_drawingWorkspace->isCutSheet(),
+                           open && m_drawingWorkspace->modelSpaceShown());
   // The Docked layout's model docks out of the sheet's way while it is
   // open, back as they were after (mitcad#2082); the Browser and the Chat
   // panel stay, with the Drawings dock under the Browser (mitcad#2620).
@@ -416,6 +443,8 @@ void MainWindow::addDrawingRibbonExtras() {
     m_ribbon->addGroupExtras(QStringLiteral("cut_sheet.export"),
                              {dxfAction, svgAction, separator, m_cutLabelsAction});
   }
+  // The Model tab's DRAFTING tab (mitcad#5348).
+  addDraftingRibbonExtras();
 }
 
 QString MainWindow::drawingTitle() const {
@@ -506,6 +535,12 @@ void MainWindow::registerDrawingCommands() {
         m_drawingWorkspace->startTool(id);
       }
     });
+    // Dimension's D (mitcad#5674, GitHub mitcad/Mitcad#1771): in the 3D
+    // View context, where only an open drawing enables it; a sketch's D is
+    // Sketch Dimension's (the Sketch context).
+    if (id == QStringLiteral("drawing.dimension")) {
+      def.shortcut = QKeySequence(Qt::Key_D);
+    }
     // Flat Pattern View (mitcad#2446): only with a sheet-metal body of the
     // drawing's component; its tooltip says so while it is disabled.
     if (id == QStringLiteral("drawing.flat_pattern_view")) {
@@ -518,6 +553,20 @@ void MainWindow::registerDrawingCommands() {
         return m_drawingWorkspace->component() == QStringLiteral("C0")
                    ? tr("the design has no sheet-metal body")
                    : tr("the drawing's component has no sheet-metal body of its own");
+      };
+    }
+    // The Model tab (mitcad#5346): a tool that draws runs its drafting
+    // command in the model space; one that works on a sheet only is
+    // disabled there, its tooltip saying so.
+    if (drawings::modelSpaceInputs(id).isEmpty()) {
+      const std::function<bool()> enabled = def.enabled;
+      def.enabled = [this, enabled] { return enabled() && !m_drawingWorkspace->modelTabShown(); };
+      const std::function<QString()> reason = def.disabledReason;
+      def.disabledReason = [this, reason] {
+        if (drawingOpen() && m_drawingWorkspace->modelTabShown()) {
+          return tr("it works on a sheet, not on the Model tab");
+        }
+        return reason ? reason() : QString();
       };
     }
     m_registry->add(def);
@@ -544,6 +593,24 @@ void MainWindow::registerDrawingCommands() {
           }
         });
   }
+  // DXF with Model and Layouts (mitcad#4748): the drawing's 2D drafting, to
+  // edit on in another program; not a cut sheet's.
+  add(QStringLiteral("drawing.export_drafting_dxf"), tr("DXF with Model and Layouts…"), QStringLiteral("export"),
+      tr("Writes the model space, and each sheet as a layout with its viewports, to edit on"),
+      QStringLiteral("drawing"), [this] {
+        if (drawingOpen()) {
+          m_drawingWorkspace->exportDrafting();
+        }
+      });
+  // Write Block (mitcad#5223): a block, objects or the model space as a
+  // drawing file of its own, the command line's steps and the save dialog.
+  add(QStringLiteral("drawing.write_block"), tr("Write Block…"), QStringLiteral("export"),
+      tr("Writes a block, selected objects or the model space as a drawing file of its own"),
+      QStringLiteral("drawing"), [this] {
+        if (drawingOpen()) {
+          m_drawingWorkspace->writeBlock();
+        }
+      });
   // Include View Warnings (mitcad#3649): the out-of-date views' markers in
   // the exported PDF, SVG and DXF files, for review copies; checked while
   // on, off by default.
@@ -622,6 +689,8 @@ void MainWindow::registerDrawingCommands() {
           m_drawingWorkspace->postCuttingProgram();
         }
       });
+  // The 2D drafting commands of the Model tab's DRAFTING tab (mitcad#5348).
+  registerDraftingCommands();
 }
 
 void MainWindow::openDrawing(const QString& uid) {
@@ -1239,6 +1308,66 @@ void MainWindow::refreshLinkedDrawing() {
       m_drawingWorkspace->refresh();
     }
   });
+}
+
+bool MainWindow::runEachModelCommand(const QJsonArray& commands, const QString& label, QList<int>* refused) {
+  // A value set on several selected drawing items (mitcad#5471): each item's
+  // command on its own, one that the model refuses left out (a refused
+  // command changes nothing), the others one undo step.
+  if (refused != nullptr) {
+    refused->clear();
+  }
+  if (m_documentSession->busy() && !m_documentSession->yieldBackgroundJob()) {
+    return commands.isEmpty() || runCommand(commands.first().toObject()); // refused: the model is a job's
+  }
+  const int depth = undoDepth();
+  // The last refusal, as runCommand left it, kept over the merge.
+  QString error;
+  QString modelError;
+  QString errorSubject;
+  bool anyRefused = false;
+  for (int i = 0; i < static_cast<int>(commands.size()); ++i) {
+    const int before = undoDepth();
+    if (runCommand(commands.at(i).toObject())) {
+      continue;
+    }
+    if (m_lastCancelled) {
+      // A cancel takes back the whole step: the model is as it was.
+      const QString cancelError = m_lastError;
+      for (int guard = 0; guard < static_cast<int>(commands.size()) && undoDepth() > depth; ++guard) {
+        runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}});
+      }
+      m_lastError = cancelError;
+      m_lastCancelled = true;
+      refreshScene();
+      showHint(tr("Computation canceled."));
+      return false;
+    }
+    // Nothing of it kept, should a refusal have left a step.
+    for (int guard = 0; guard < 4 && undoDepth() > before; ++guard) {
+      runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}});
+    }
+    error = m_lastError;
+    modelError = m_lastModelError;
+    errorSubject = m_lastErrorSubject;
+    anyRefused = true;
+    if (refused != nullptr) {
+      refused->append(i);
+    }
+  }
+  if (undoDepth() > depth + 1) {
+    runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
+                {QStringLiteral("depth"), depth},
+                {QStringLiteral("label"), label}});
+  }
+  if (anyRefused) {
+    m_lastError = error;
+    m_lastModelError = modelError;
+    m_lastErrorSubject = errorSubject;
+    m_lastCancelled = false;
+  }
+  refreshScene();
+  return true;
 }
 
 } // namespace mitcad

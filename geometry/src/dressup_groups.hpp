@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "mitcad/geometry/shape.hpp"
+#include "cutouts.hpp"
 
 namespace mitcad::geometry::detail {
 
@@ -22,8 +23,35 @@ namespace mitcad::geometry::detail {
 // the others take no face away: that group's way past the narrow faces is
 // the one the build of all the edges at once ran, past the same faces, with
 // edges of the other groups only far from them. Never throws but for
-// cancelling.
+// cancelling. With `reach_at`, the reach at each place of an edge within
+// `contact`, as the fillet's way past the narrow faces takes it
+// (overflow_failure, mitcad#5447).
 int lone_narrow_group(const Shape& body, const std::vector<int>& owner, const std::vector<std::vector<int>>& groups,
-                      double contact);
+                      double contact, const OverflowReachAt* reach_at = nullptr);
+
+// What the geometry kernel's rounding of one edge costs in a try, in faces'
+// worth of the work every try does on the whole body (alone_first_pays).
+// Measured on a reported design's edit (mitcad#5617): on a body of 800
+// faces a try's work on the whole body (naming the result, its checks) took
+// 0.45 to 0.6 s, about 0.6 ms a face; the kernel's rounding of four edges
+// took 0.05 to 0.15 s, 12 to 40 ms an edge.
+constexpr double kEdgeWorthInFaces = 40.0;
+
+// Whether the groups of edges of one kind (the copies of a pattern's
+// rounding, rounded apart) are worth trying one group of each kind alone
+// at its exact size before all of them together (fillet, mitcad#3375):
+// where a group fails so, all of them together fail too and that try is
+// not made, saving each group's failure; where they build, the tries alone
+// are spent. They are made where they cost less than half of the build of
+// all the groups together, on a body of `body_faces` faces, `alone` the
+// edges of each group tried alone and `all` the edges of all the groups: a
+// try costs the work on the whole body (a face's worth for each face) and
+// the kernel's rounding of its edges (kEdgeWorthInFaces each). On a small
+// body the tries alone cost in proportion to their edges; on a large one
+// a group alone costs about as much as all of them together, and the tries
+// alone roughly doubled a rounding that builds (mitcad#5617: four corner
+// edges apart on a body of 800 faces, the try of one 0.5 to 0.75 s, the
+// build of all four 0.5 to 0.65 s).
+bool alone_first_pays(int body_faces, const std::vector<int>& alone, int all);
 
 } // namespace mitcad::geometry::detail

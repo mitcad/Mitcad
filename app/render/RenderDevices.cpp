@@ -565,14 +565,13 @@ DeviceInfo chooseDevice(const std::string& choice, const std::vector<DeviceInfo>
   message.clear();
   const std::string wanted = lowercase(choice);
   if (wanted.empty() || wanted == kDeviceAutomatic) {
-    for (const char* type : {"OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"}) {
-      for (const DeviceInfo& device : devices) {
-        if (device.type == type) {
-          return device;
-        }
-      }
+    std::vector<std::string> types;
+    types.reserve(devices.size());
+    for (const DeviceInfo& device : devices) {
+      types.push_back(device.type);
     }
-    return cpuOf(devices);
+    const int gpu = automaticGpuIndex(types);
+    return gpu >= 0 ? devices[static_cast<std::size_t>(gpu)] : cpuOf(devices);
   }
   if (wanted == kDeviceCpu) {
     return cpuOf(devices);

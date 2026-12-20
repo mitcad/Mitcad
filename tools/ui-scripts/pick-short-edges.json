@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#5463, tools/ui-pick-short-edges-test.sh: a 2 mm thick plate, as a sheet is, with a notch in its front edge. Box1 (F1, Body1 F1.b0) from (0, 0, 0) to (200, 100, 2); Box2 (F2) cuts the notch from x 80 to 120 and y 0 to 40 through the plate. Its thickness edges are 2 mm long: the plate's front right corner at (200, 0), the notch's convex front left corner at (80, 0) and its concave back left corner at (80, 40), each between two side faces that the isometric view shows."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 200, "width": 100, "height": 2, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box",
+    "plane": {"origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "corner": [80, -1],
+    "length": 40, "width": 41, "height": 4, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F1.b0", "volume": 36800}}
+]

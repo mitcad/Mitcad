@@ -67,17 +67,29 @@ pub struct Shares {
     pub second_thread: f64,
     /// An efficiency core against a performance core.
     pub efficiency_core: f64,
+    /// From which predicted wall time, in seconds, an entry that is not a
+    /// UI entry keeps a whole core on a node (mitcad#4906,
+    /// `schedule::whole_cores`, `schedule::Limits::whole_core_from`): the
+    /// node's CPU gate then counts its whole cores while such an entry
+    /// runs there. The long entries (`schedule::LONG_WALL`) keep one
+    /// whatever this says.
+    pub whole_core_from: f64,
 }
 
 impl Default for Shares {
     /// A second thread adds about a quarter of a core's work, an efficiency
     /// core does about half of a performance core's: a node of 6
     /// performance cores with two threads each and 8 efficiency cores runs
-    /// 11.5 threads' worth at full speed, not 20.
+    /// 11.5 threads' worth at full speed, not 20. The entries that wait for
+    /// a node (`cluster::NODE_WALL`, 75 s) keep a whole core there: the
+    /// fillet and flex tests of mitcad#4906, predicted at 87 to 200 s, took
+    /// 1.2 to 1.3 times their calmest run's CPU time at the median beside
+    /// 8 to 11 busy threads of such a node.
     fn default() -> Shares {
         Shares {
             second_thread: 0.25,
             efficiency_core: 0.5,
+            whole_core_from: crate::cluster::NODE_WALL,
         }
     }
 }
@@ -91,7 +103,9 @@ pub fn read_shares(dir: &Path) -> Shares {
         .unwrap_or_default()
 }
 
-/// `read_shares`'s file.
+/// `read_shares`'s file. Its line `whole-core-from 240` (in seconds, from
+/// 1 s on) sets `Shares::whole_core_from`; a value below 1 s or one that
+/// does not parse keeps the default.
 pub fn parse_shares(text: &str) -> Shares {
     let mut shares = Shares::default();
     for line in text.lines() {
@@ -100,16 +114,14 @@ pub fn parse_shares(text: &str) -> Shares {
         let (Some(key), Some(value)) = (words.next(), words.next()) else {
             continue;
         };
-        let Some(value) = value
-            .parse::<f64>()
-            .ok()
-            .filter(|v| (0.0..=1.0).contains(v))
-        else {
+        let Some(value) = value.parse::<f64>().ok().filter(|v| v.is_finite()) else {
             continue;
         };
+        let share = (0.0..=1.0).contains(&value);
         match key {
-            "second-thread" => shares.second_thread = value,
-            "efficiency-core" => shares.efficiency_core = value,
+            "second-thread" if share => shares.second_thread = value,
+            "efficiency-core" if share => shares.efficiency_core = value,
+            "whole-core-from" if value >= 1.0 => shares.whole_core_from = value,
             _ => {}
         }
     }
@@ -445,6 +457,7 @@ mod tests {
         let all = Shares {
             second_thread: 1.0,
             efficiency_core: 1.0,
+            ..Shares::default()
         };
         assert!((expected.capacity(all) - 20.0).abs() < 1e-9);
         assert_eq!(
@@ -503,7 +516,8 @@ mod tests {
             shares,
             Shares {
                 second_thread: 0.1,
-                efficiency_core: 0.4
+                efficiency_core: 0.4,
+                ..Shares::default()
             }
         );
         // A share outside 0 to 1 or a line that does not parse keeps the
@@ -512,6 +526,22 @@ mod tests {
             parse_shares("second-thread 2\nefficiency-core x\nother 0.3\n"),
             Shares::default()
         );
+        // mitcad#4906: by default the entries that wait for a node keep a
+        // whole core there; `whole-core-from 240` keeps the long entries'
+        // rule only (more tests at once on a node), in seconds from 1 s.
+        assert_eq!(Shares::default().whole_core_from, crate::cluster::NODE_WALL);
+        assert_eq!(
+            parse_shares("whole-core-from 240 # long entries only\n").whole_core_from,
+            240.0
+        );
+        assert_eq!(
+            parse_shares("whole-core-from 0.5\nwhole-core-from inf\n"),
+            Shares::default()
+        );
+        // A share's bound does not hold for the seconds, nor theirs for a
+        // share.
+        let both = parse_shares("whole-core-from 120\nsecond-thread 0.5\n");
+        assert_eq!((both.whole_core_from, both.second_thread), (120.0, 0.5));
     }
 
     #[test]

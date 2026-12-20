@@ -80,8 +80,11 @@ public:
   // A line over the top of the view (Inspection::viewHint, mitcad#394);
   // none when empty. Logged as "View hint <command>: <text>". Drawn as a
   // pill below the cards floating over the view's top and below the view's
-  // banner (viewHintRect, mitcad#2190); its place is logged when it changes
-  // as "View hint at x,y WxH" (in the window).
+  // banner (viewHintRect, mitcad#2190), in the free room between the cards
+  // over the view and the orientation cube's corner with its buttons, its
+  // whole text on one line or wrapped, never elided (freeViewHintRect,
+  // mitcad#5568); its place is logged when it changes as "View hint at x,y
+  // WxH, N line(s)" (in the window).
   void setHint(const QString& text);
   // The hint's pill in the view's coordinates while it shows, empty when
   // there is none: the view's other notices (the rendered view's message,
@@ -183,6 +186,8 @@ signals:
   // A drag of the handle began: `element` is its Manipulator::element (one
   // of an input's several handles, mitcad#1747), -1 for most.
   void dragStarted(const QString& key, int element);
+  // A plane handle's drag (mitcad#5529) gives its partner's value
+  // (Manipulator::partner) first, then its own, each when it changed.
   void dragged(const QString& key, double value);
   void dragFinished(const QString& key);
   // The dragged handle moved on the screen (its knob follows the pointer,
@@ -252,6 +257,11 @@ private:
   DragValue valueAt(const Handle& handle, const QPointF& position);
   // A ring: the angle of the position about its centre; NaN when edge-on.
   double ringAngle(const Handle& handle, const QPointF& position) const;
+  // A plane handle (Manipulator::Kind::Plane, mitcad#5529): its own value
+  // and its partner's where the pointer at the position puts the point
+  // it was grabbed by, each rounded as an arrow's; as they are when its
+  // plane is seen edge-on.
+  std::pair<double, double> planeValues(const Handle& handle, const QPointF& position) const;
   // An arrow: the step its value rounds to, in the value's unit, from the
   // zoom at its origin, its scale or the value the drag started from, and
   // the zoom's step alone (HandleStep.hpp, mitcad#1431).
@@ -284,9 +294,11 @@ private:
   // Logged for UI tests when its text changes, "Drag value box <command>
   // <key>: <text> at x,y" (its centre in the window).
   void logDragBox();
-  // The hint's pill in the view's coordinates (viewHintRect; empty without
-  // a hint) and its text elided to fit it.
+  // The hint's pill in the view's coordinates (freeViewHintRect; empty
+  // without a hint), its whole text wrapped to its width.
   QRectF hintRect() const;
+  // On how many lines the hint's text is in a pill of hintRect's.
+  int hintLines(const QRectF& box) const;
   // The hint's place logged when it changed ("View hint at x,y WxH" in the
   // window), and the overlay drawn again.
   void placeHint();

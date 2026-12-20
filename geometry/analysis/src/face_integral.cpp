@@ -27,7 +27,9 @@
 // fixed rule:
 //
 // - across the face, at the surface's knots (B-spline surfaces, the curves
-//   of extrusions and revolutions, the basis of offsets), every eighth of a
+//   of extrusions and revolutions, the basis of offsets; read from the
+//   B-splines themselves, as OCCT's intervals leave out the knots of a
+//   B-spline of high degree, mitcad#5398), every eighth of a
 //   turn of an angle parameter (a cylinder's, a sphere's, a revolution's)
 //   and in quarters of rational spans (an area's integrand, a square root,
 //   has branch points near them);
@@ -63,8 +65,10 @@
 #include <Bnd_Box2d.hxx>
 #include <BRep_Tool.hxx>
 #include <Geom2dAdaptor_Curve.hxx>
+#include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom2d_Line.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_BezierSurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
@@ -334,9 +338,103 @@ void describe(const Adaptor3d_Surface& surface, Direction& u, Direction& v) {
   }
 }
 
-// The surface's knots inside its bounds in one direction.
+// `values` from index `from` on sorted, each within OCCT's parametric
+// confusion of the one before dropped (a periodic B-spline's first and last
+// knots a period apart, repeated).
+void sort_apart(std::vector<double>& values, std::size_t from) {
+  std::sort(values.begin() + static_cast<std::ptrdiff_t>(from), values.end());
+  std::size_t kept = from;
+  for (std::size_t i = from; i < values.size(); ++i) {
+    if (kept == from || values[i] - values[kept - 1] > Precision::PConfusion()) {
+      values[kept++] = values[i];
+    }
+  }
+  values.resize(kept);
+}
+
+// A B-spline's knots inside (first, last), those of a periodic one repeated
+// over every period the range reaches. They are read from the B-spline
+// itself: OCCT's NbIntervals(GeomAbs_CN) gives a non-periodic B-spline one
+// interval wherever its degree exceeds its knots' largest multiplicity by
+// four or more, which it counts as CN. A screw surface's helices (degree
+// 7, simple knots) then had no breaks along them, so a rounded thread's arc
+// joined over all its turns was integrated along the helix in one piece of
+// 18 points. Its volume and its moment along the axis came out right,
+// but about a point off the axis (a body's vertex mean) its moments across
+// the axis were 3 % off, so its body's centre of mass lay 0.0115 mm off in
+// a test and 0.13 to 0.16 mm off in an imported design (mitcad#5398).
+void add_knots(const NCollection_Array1<double>& knots, bool periodic, double period, double first, double last,
+               std::vector<double>& breaks) {
+  for (int i = knots.Lower(); i <= knots.Upper(); ++i) {
+    double knot = knots(i);
+    if (periodic && period > 0.0) {
+      // (Moved to the last copy at or before `first`, then on a period at a time.)
+      knot -= std::ceil((knot - first) / period) * period;
+      for (; knot < last; knot += period) {
+        if (knot > first) {
+          breaks.push_back(knot);
+        }
+      }
+    } else if (knot > first && knot < last) {
+      breaks.push_back(knot);
+    }
+  }
+}
+
+// The knots of a B-spline basis curve (of an extrusion or a revolution)
+// inside (first, last); whether the curve is one.
+bool curve_knots(const Adaptor3d_Curve& curve, double first, double last, std::vector<double>& breaks) {
+  if (curve.GetType() != GeomAbs_BSplineCurve) {
+    return false;
+  }
+  const occ::handle<Geom_BSplineCurve> spline = curve.BSpline();
+  add_knots(spline->Knots(), spline->IsPeriodic(), spline->IsPeriodic() ? spline->Period() : 0.0, first, last,
+            breaks);
+  return true;
+}
+
+// The surface's B-spline knots in one direction inside (first, last), as
+// surface_breaks takes them (an offset's those of its basis); whether that
+// direction is a B-spline's.
+bool surface_knots(const Adaptor3d_Surface& surface, bool along_u, double first, double last,
+                   std::vector<double>& breaks) {
+  switch (surface.GetType()) {
+  case GeomAbs_BSplineSurface: {
+    const occ::handle<Geom_BSplineSurface> spline = surface.BSpline();
+    if (along_u) {
+      add_knots(spline->UKnots(), spline->IsUPeriodic(), spline->IsUPeriodic() ? spline->UPeriod() : 0.0, first,
+                last, breaks);
+    } else {
+      add_knots(spline->VKnots(), spline->IsVPeriodic(), spline->IsVPeriodic() ? spline->VPeriod() : 0.0, first,
+                last, breaks);
+    }
+    return true;
+  }
+  case GeomAbs_SurfaceOfExtrusion:
+    return along_u && curve_knots(*surface.BasisCurve(), first, last, breaks);
+  case GeomAbs_SurfaceOfRevolution:
+    return !along_u && curve_knots(*surface.BasisCurve(), first, last, breaks);
+  case GeomAbs_OffsetSurface:
+    return surface_knots(*surface.BasisSurface(), along_u, first, last, breaks);
+  default:
+    return false;
+  }
+}
+
+// The surface's knots inside its bounds in one direction: a B-spline's own
+// (surface_knots), else where OCCT's intervals end.
 std::vector<double> surface_breaks(const BRepAdaptor_Surface& surface, bool along_u) {
   std::vector<double> breaks;
+  try {
+    const double first = along_u ? surface.FirstUParameter() : surface.FirstVParameter();
+    const double last = along_u ? surface.LastUParameter() : surface.LastVParameter();
+    if (surface_knots(surface, along_u, first, last, breaks)) {
+      sort_apart(breaks, 0);
+      return breaks;
+    }
+  } catch (const Standard_Failure&) {
+    breaks.clear();
+  }
   try {
     const int count = along_u ? surface.NbUIntervals(GeomAbs_CN) : surface.NbVIntervals(GeomAbs_CN);
     if (count > 1) {
@@ -357,11 +455,24 @@ std::vector<double> surface_breaks(const BRepAdaptor_Surface& surface, bool alon
   return breaks;
 }
 
-// The parameters of a boundary curve where its pieces join: its knots.
+// The parameters of a boundary curve where its pieces join: its knots (a
+// B-spline's own, as add_knots says why, else where OCCT's intervals end).
 std::vector<double> curve_breaks(const Geom2dAdaptor_Curve& curve) {
   const double first = curve.FirstParameter();
   const double last = curve.LastParameter();
   std::vector<double> breaks{first};
+  if (curve.GetType() == GeomAbs_BSplineCurve) {
+    try {
+      const occ::handle<Geom2d_BSplineCurve> spline = curve.BSpline();
+      add_knots(spline->Knots(), spline->IsPeriodic(), spline->IsPeriodic() ? spline->Period() : 0.0, first, last,
+                breaks);
+      sort_apart(breaks, 1);
+      breaks.push_back(last);
+      return breaks;
+    } catch (const Standard_Failure&) {
+      breaks.resize(1);
+    }
+  }
   try {
     const int count = curve.NbIntervals(GeomAbs_CN);
     if (count > 1) {
@@ -431,9 +542,10 @@ Sums negated(const Sums& s) {
 
 class FaceIntegrator {
 public:
-  FaceIntegrator(const TopoDS_Face& face, const gp_Pnt& at, bool volume, bool surface)
+  FaceIntegrator(const TopoDS_Face& face, const gp_Pnt& at, bool volume, bool surface, Across across = Across::Auto)
       : forward_(TopoDS::Face(face.Oriented(TopAbs_FORWARD))), surface_(forward_, true),
-        reversed_(face.Orientation() == TopAbs_REVERSED), at_(at), want_volume_(volume), want_surface_(surface) {
+        reversed_(face.Orientation() == TopAbs_REVERSED), at_(at), want_volume_(volume), want_surface_(surface),
+        across_(across) {
     u_.first = surface_.FirstUParameter();
     u_.last = surface_.LastUParameter();
     v_.first = surface_.FirstVParameter();
@@ -454,7 +566,7 @@ public:
     v_.breaks = surface_breaks(surface_, false);
     u_.finish();
     v_.finish();
-    along_u_ = u_.cuts.size() <= v_.cuts.size();
+    along_u_ = across_ == Across::Auto ? u_.cuts.size() <= v_.cuts.size() : across_ == Across::U;
 
     Pair total;
     if (forward_.NbChildren() == 0) {
@@ -509,6 +621,8 @@ public:
     cost.curves = curves_;
     cost.boundary_points = points_;
     cost.evaluations = evaluations_;
+    cost.across_u = along_u_;
+    cost.clamped = clamped_;
     return cost;
   }
 
@@ -782,6 +896,9 @@ private:
             // Within the face's bounds, as OCCT clamps them.
             const double u = std::min(std::max(point.X(), u_.first), u_.last);
             const double v = std::min(std::max(point.Y(), v_.first), v_.last);
+            if (std::abs(u - point.X()) > Precision::PConfusion() || std::abs(v - point.Y()) > Precision::PConfusion()) {
+              ++clamped_;
+            }
             queries_.push_back(along_u_ ? Query{u, v, weight} : Query{v, u, weight});
             ++points_;
           }
@@ -846,20 +963,22 @@ private:
   gp_Pnt at_;
   bool want_volume_;
   bool want_surface_;
+  Across across_;
   Direction u_;
   Direction v_;
   bool along_u_ = true;
   std::vector<Query> queries_;
   std::size_t curves_ = 0;
   std::size_t points_ = 0;
+  std::size_t clamped_ = 0;
   mutable std::size_t evaluations_ = 0;
 };
 
 } // namespace
 
 std::optional<GProp_GProps> integrate_face(const TopoDS_Face& face, const gp_Pnt& at, Integral integral,
-                                           IntegralCost* cost) {
-  FaceIntegrator integrator(face, at, integral == Integral::Volume, integral == Integral::Surface);
+                                           IntegralCost* cost, Across across) {
+  FaceIntegrator integrator(face, at, integral == Integral::Volume, integral == Integral::Surface, across);
   if (!integrator.finite()) {
     return std::nullopt;
   }

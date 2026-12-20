@@ -68,6 +68,12 @@ pub(crate) const TOPICS: &[(&str, &str)] = &[
         "configurable-designs",
         include_str!("../guide/mitcad-modeling/references/configurable-designs.md"),
     ),
+    // 2D drafting in a drawing's spaces: the command line, entities written
+    // and read back by a window in pages (mitcad#4751).
+    (
+        "drafting-2d",
+        include_str!("../guide/mitcad-modeling/references/drafting-2d.md"),
+    ),
 ];
 
 /// A line of the index.

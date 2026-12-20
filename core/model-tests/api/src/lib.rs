@@ -239,6 +239,154 @@ mod redo_revision_4622_tests;
 // dimension's (mitcad#4788).
 mod move_to_user_parameters_4788_tests;
 
+// A drawing's model space and its sheets' paper spaces: the drafting
+// commands and queries, viewports, sheet items of before (mitcad#4734).
+mod drafting_4734_tests;
+
+// A drawing's drafting units: drafting_units, the drafting commands in the
+// drawing's unit (mitcad#4900).
+mod drafting_units_4900_tests;
+
+// The drafting command line as a JSON command: drafting_command_line,
+// drafting_aliases, drafting_commands (mitcad#4735).
+mod drafting_line_4735_tests;
+
+// A DXF file's 2D content as a drawing: drafting_import_dxf (mitcad#4736).
+mod drafting_dxf_4736_tests;
+
+// Snaps and tracking: drafting_snap, drafting_snap_settings, with the
+// command line's base point, overrides and TT (mitcad#4738).
+mod drafting_snap_4738_tests;
+// Layers, line types, line weights, colors and the Properties palette of
+// 2D drafting: the layer commands, a layer frozen in one viewport, the
+// selection's properties set and matched (mitcad#4743).
+mod drafting_layers_4743_tests;
+// The drafting view's tiles by chunk token: drafting_view (mitcad#4737).
+mod drafting_view_4737_tests;
+// Selection and grips: drafting_select, drafting_selection, noun-verb and
+// verb-noun on the command line, a grip stretched by a typed distance
+// (mitcad#4739).
+mod drafting_select_4739_tests;
+
+// The draw commands through the drafting command line (mitcad#4740).
+mod drafting_draw_4740_tests;
+// 2D drafting's modify commands of the transform group through the
+// command line: Move, Copy, Rotate, Scale, Mirror, Stretch, Array, Erase
+// and Draw Order, each one undo step (mitcad#4741).
+mod drafting_modify_4741_tests;
+// The modify commands of the geometry group through drafting_command_line:
+// offset, trim and fillet one undo step each, a wide polyline with an arc
+// (mitcad#4742).
+mod drafting_modify_4742_tests;
+// Texts, multileaders, tables and text styles of 2D drafting: the text
+// commands of the command line, drafting_add_text_style,
+// drafting_edit_text_style, drafting_text_styles (mitcad#4744).
+mod drafting_text_4744_tests;
+
+// Hatches of 2D drafting: Hatch by a picked point on the command line, an
+// associative hatch after a stretch (mitcad#4746).
+mod drafting_hatch_4746_tests;
+
+// Blocks of 2D drafting: define, insert with attributes, explode, edit in
+// place (mitcad#4747).
+mod drafting_blocks_4747_tests;
+
+// Measure, inquiry and the clipboard of 2D drafting: Distance, Measure,
+// List, CopyBase and PasteClip on the command line, drafting_copy and
+// drafting_paste (mitcad#4750).
+mod drafting_measure_4750_tests;
+
+// Annotation scaling of 2D drafting: a DXF file's annotative text in
+// viewports of two scales, drafting_annotation_scale, drafting_scale_list,
+// drafting_object_scales, drafting_scales (mitcad#4901).
+mod drafting_annotation_4901_tests;
+
+// User coordinate systems through the drafting command line: the command
+// ucs, a viewport's own UCS, ortho along it, named ones from DXF
+// (mitcad#4902).
+mod drafting_ucs_4902_tests;
+
+// Shape fonts of 2D drafting and their substitution: drafting_font_setup,
+// drafting_fonts (mitcad#4903).
+mod drafting_fonts_4903_tests;
+
+// The user's hatch pattern file: drafting_hatch_patterns, Hatch with one
+// of its patterns (mitcad#4746).
+mod drafting_hatch_patterns_4746_tests;
+
+// Dimensions of 2D drafting: the dimension commands on the command line,
+// a dimension following its line, an override (mitcad#4745).
+mod drafting_dimensions_4745_tests;
+
+// DXF read and write of a drawing's spaces: layouts as sheets,
+// drafting_export_dxf (mitcad#4748).
+mod drafting_dxf_write_4748_tests;
+
+// Plotting of 2D drafting: drafting_page_setup, drafting_plot_style_table,
+// drafting_plot_setup, and Export Drawing's PDF of a sheet's viewports with
+// its plot settings (mitcad#4749).
+mod drafting_plot_4749_tests;
+
+// 2D drafting for agents: a line typed on the command line read back, and
+// drafting_query's filters and pages (mitcad#4751).
+mod drafting_agents_4751_tests;
+
+// A DXF layout's paper size as its sheet's, read and written
+// (mitcad#5032).
+mod drafting_layout_paper_5032_tests;
+
+// A hatch's gradient plotted: Export Drawing's PDF as a mesh shading and
+// SVG as a gradient, black in monochrome (mitcad#5034).
+mod drafting_gradient_plot_5034_tests;
+
+// A dimension style's own variables in 2D drafting: drafting_edit_dim_style
+// and Dimension Style on the command line redraw its dimensions, undo puts
+// the style back, drafting_dim_styles (mitcad#5031).
+mod drafting_dim_style_5031_tests;
+
+// 2D drafting: drafting_layers lists a complex line type's shapes and
+// texts (mitcad#5015).
+mod drafting_linetype_elements_5015_tests;
+
+// The DXF file from `code|value|…` groups that the 2D drafting tests share,
+// empty values kept as groups (mitcad#5066).
+mod drafting_dxf_groups;
+
+// 2D drafting: an erased entity's extension dictionary and context data
+// are not exported; an undone erase exports them again (mitcad#5065).
+mod drafting_orphans_5065_tests;
+
+// 2D drafting: a DXF file's layouts with empty paper spaces open as sheets
+// (fitted with fit_model) and are written back with their tab order, a
+// sheet added after them (mitcad#5084).
+mod drafting_empty_layouts_5084_tests;
+
+// 2D drafting: a DXF file's layouts are written as the drawing's sheets
+// are: a deleted sheet's layout left out (the first sheet taking
+// *Paper_Space), moved sheets in their order (mitcad#5105).
+mod drafting_sheet_layouts_5105_tests;
+
+// 2D drafting: a `.dwg` drawing's 2D content opens as a drawing, its layout
+// a sheet, what the 2D read leaves counted (mitcad#4752).
+mod drafting_dwg_4752_tests;
+
+// 2D drafting: optional constraints through core/solver, kept through
+// the command line's edits and driven by the design's parameters
+// (mitcad#4753).
+mod drafting_constraints_4753_tests;
+
+// 2D drafting: a DXF file's own constraint objects kept and written back,
+// the drawing's constraints counted as not written (mitcad#5117).
+mod drafting_constraints_file_5117_tests;
+
+// 2D drafting: constraint marks kept between views, the annotational
+// constraints' tile sent again only when they change (mitcad#5132).
+mod drafting_constraint_marks_5132_tests;
+
+// 2D drafting: the DXF version a drawing is written in, chosen on export,
+// what the version has no form for counted in the notes (mitcad#5131).
+mod drafting_dxf_version_5131_tests;
+
 // Mirror, Rectangular Pattern and Circular Pattern of a 3D sketch: copies
 // bound to their originals, on a tilted frame, saved, undone, converted
 // (mitcad#4707).
@@ -260,3 +408,157 @@ mod undo_keep_redo_5186_tests;
 // A script's box corners with a coordinate left as null, not checked
 // (mitcad#5260).
 mod script_box_axes_5260_tests;
+
+// A script's "none" and "some" in the array at a key path of a query's
+// answer (mitcad#5614).
+mod script_none_at_5614_tests;
+// 2D drafting: sketch interop both ways, a sketch's curves into a drawing
+// and a drafting copy into a sketch (mitcad#4754).
+mod drafting_sketch_4754_tests;
+// 2D drafting: external references attached, reloaded, bound and detached,
+// their paths relative to the design's folder; dynamic blocks listed
+// (mitcad#4755).
+mod drafting_xref_4755_tests;
+
+// 2D drafting: Plot typed on the command line names the sheets for the
+// app's system printer (mitcad#4756).
+mod drafting_print_4756_tests;
+
+// 2D drafting: Purge, Audit and Overkill as JSON and through the command
+// line, one undo step each, a layer a model space view freezes kept
+// (mitcad#4757).
+mod drafting_purge_4757_tests;
+
+// A dynamic block reference's values of 2D drafting as JSON and through
+// the command line, written as DXF and read back (mitcad#5191).
+mod drafting_dynamic_5191_tests;
+
+// 2D drafting: the 2D test files exported in every DXF version, r2000 to
+// r2018, with a manifest, for a strict reader's probe (mitcad#5193).
+mod drafting_dxf_probe_5193_tests;
+
+// 2D drafting: the command line's history, U, Undo and Redo typed, Line
+// Type, Match Properties, Units and the header variables (mitcad#5228).
+mod drafting_command_history_5228_tests;
+
+// Quick Select and Select Similar: drafting_select with how filter and
+// similar (mitcad#5216).
+mod drafting_quick_select_5216_tests;
+
+// 2D drafting: the Properties palette of the model space's selection, every
+// entity kind's rows read and set, transparencies and plot styles
+// (mitcad#5217).
+mod drafting_properties_5217_tests;
+
+// 2D drafting: layer delete and merge, layer states (saved, restored,
+// imported, in DXF) and the all-layers tools as JSON, the Layer command
+// and Layer Freeze in a viewport through the command line (mitcad#5224).
+mod drafting_layers_5224_tests;
+
+// 2D drafting: Boundary, Region and the region booleans as JSON and on the
+// command line, a region written as R2000 and read back (mitcad#5218).
+mod drafting_region_5218_tests;
+
+// Raster images and PDF underlays of 2D drafting: attached, clipped,
+// adjusted, listed, detached, exported in every DXF version and opened
+// again (mitcad#5219).
+mod drafting_images_5219_tests;
+
+// Edit Spline of 2D drafting as JSON and through the command line,
+// written as DXF and read back (mitcad#5220).
+mod drafting_spline_5220_tests;
+
+// Edit Polyline of 2D drafting as JSON and through the command line, one
+// undo step each (mitcad#5221).
+mod drafting_pedit_5221_tests;
+
+// 2D drafting: Multiline Text's options, the editor's paragraphs of a rich
+// multiline text and back (mitcad#5222).
+mod drafting_mtext_5222_tests;
+
+// 2D drafting: Write Block, a block, objects or the model space alone as
+// a drawing of its own with what it uses, as JSON and through the command
+// line (mitcad#5223).
+mod drafting_wblock_5223_tests;
+
+// Plot style tables made, edited, written and loaded, named plot styles,
+// the plot style mode and a sheet shown with its plot styles in 2D
+// drafting (mitcad#5225).
+mod drafting_plot_styles_5225_tests;
+
+// 2D drafting: Recover of a damaged DXF or DWG file through the JSON
+// commands and the command line, refused by MCP as file IO, and the
+// autosave keeping a drawing of 100 000 entities (mitcad#5229).
+mod drafting_recover_5229_tests;
+
+// A dynamic block reference's own grips of 2D drafting in the selection
+// query and dragged, chosen and clicked through Grip Edit (mitcad#5230).
+mod drafting_dynamic_5230_tests;
+
+// 2D drafting: external references clipped, opened and edited in place,
+// saved back into their files, as JSON; the MCP classes (mitcad#5215).
+mod drafting_xref_edit_5215_tests;
+
+// 2D drafting: named views saved, renamed, described and deleted as JSON
+// and through View on the command line, restored as a view change, and
+// written as DXF with the active view (mitcad#5226).
+mod drafting_named_views_5226_tests;
+
+// 2D drafting: the Properties rows of a spline's fit tolerance, a leader,
+// a multileader, a table, an image, a wipeout (its place, turn, scale and
+// clip, written as DXF and read back) and a viewport, each set one undo
+// step (mitcad#5316).
+mod drafting_properties_5316_tests;
+
+// 2D drafting: a DXF file's regions whose body MitCad cannot read counted in
+// the import's notes, their handles in the answer (mitcad#5317).
+mod drafting_unread_regions_5317_tests;
+
+// 2D drafting: drafting_match_properties copies the special properties
+// as the command line's Match Properties does (mitcad#5324).
+mod drafting_match_properties_5324_tests;
+
+// 2D drafting: a dimension found on its own lines and text, not in the box
+// over the side it measures; drafting_pick's types and Angular on sides
+// that have dimensions (mitcad#5351).
+mod drafting_pick_types_5351_tests;
+
+// 2D drafting: live previews of the running command, drafting_preview
+// (mitcad#5542).
+mod drafting_preview_5542_tests;
+
+// 2D drafting: the drawing panel's defaults without a selection, what new
+// entities take, read and set as the drawing's variables (mitcad#5543).
+mod drafting_panel_defaults_5543_tests;
+
+// 2D drafting: a Linear or Aligned dimension by clicking the line itself,
+// drafting_snap's object and drafting_preview's picked (mitcad#5562).
+mod drafting_dim_click_5562_tests;
+
+// 2D drafting: the model space put on a sheet, drafting_add_viewport,
+// drafting_edit_viewport, drafting_viewport_fit and drafting_extents
+// (mitcad#5584).
+mod drafting_viewport_5584_tests;
+
+// 2D drafting: the first command in a new drawing, with no drafting yet,
+// previews (mitcad#5592).
+mod drafting_preview_first_5592_tests;
+
+// export_drawing's plot_warnings: the sheets' plot settings' own
+// warnings apart (mitcad#5618).
+mod drafting_plot_warnings_5618_tests;
+
+// Profile hashes kept per sketch evaluation (mitcad#5714).
+mod profile_hashes_5714_tests;
+
+// View › Show's finer kinds and its subassembly scope, and Display States
+// (mitcad#5530).
+mod display_states_5530_tests;
+mod view_show_5530_tests;
+
+// A Display State chosen for a render, a drawing view or an export without
+// applying it (mitcad#5538).
+mod display_state_uses_5538_tests;
+// Insert DXF's one sketch per layer: sketch.import_dxf_layers
+// (mitcad#5748).
+mod dxf_layer_sketches_5748_tests;

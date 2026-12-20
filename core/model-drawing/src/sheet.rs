@@ -10,7 +10,8 @@ use super::P2;
 use super::shade::Gradient;
 use super::template::ImageKind;
 use mitcad_model::appearance::ImageData;
-use mitcad_model::drawing::annotate_def::AnnotationColor;
+use mitcad_model::drawing::annotate_def::{AnnotationColor, TextColor};
+use mitcad_model::drawing::text_style::TextStyle;
 
 /// The widths of a drawing's three line classes, mm (mitcad#4683, Drawing
 /// settings' Line Widths): narrow, wide and extra wide. The hatching's and
@@ -210,8 +211,22 @@ pub enum Anchor {
 /// A text's letters (mitcad#5247): regular, bold, italic or both, as the
 /// DXF writer takes them too. Bold letters are wider ([`text_width_in`]);
 /// the PDF and SVG writers take Helvetica's bold and oblique faces for
-/// them. Every text but a table's styled header is regular.
+/// them. Every text but a table's styled header and a styled text, note,
+/// title block field or custom table cell (mitcad#5430) is regular.
 pub use mitcad_dxf::TextFace;
+
+/// A text style's face (mitcad#5430): its Bold and Italic; its Underline
+/// is a line of its own ([`Group::text_in_style`]).
+pub fn face_of(style: TextStyle) -> TextFace {
+    TextFace {
+        bold: style.bold,
+        italic: style.italic,
+    }
+}
+
+/// How far under its baseline an underline runs, per height of capitals
+/// (mitcad#5430): Helvetica's underline position, 100 / 1000 em.
+pub const UNDERLINE_DROP: f64 = 0.1 / CAP_HEIGHT;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
@@ -275,10 +290,15 @@ pub struct Group {
     pub class: &'static str,
     pub id: Option<String>,
     pub items: Vec<Item>,
-    /// An annotation's own color (mitcad#3188): its lines, arrows and texts
+    /// An annotation's own color (mitcad#3188): its lines, arrows and fills
     /// in it on the sheet, in the PDF and the SVG, on layers of their own in
     /// the DXF and the DWG ([`super::dxf`]). None: the sheet's ink.
     pub color: Option<AnnotationColor>,
+    /// The ink of its texts (mitcad#5680): its annotation's text color
+    /// worked out ([`TextColor::ink`]), the same as `color` unless the
+    /// annotation gives its texts a color of their own. None: the sheet's
+    /// ink.
+    pub text_color: Option<AnnotationColor>,
 }
 
 impl Group {
@@ -288,7 +308,16 @@ impl Group {
             id: None,
             items: Vec::new(),
             color: None,
+            text_color: None,
         }
+    }
+
+    /// Its annotation's colors (mitcad#3188, mitcad#5680): `color` for its
+    /// lines, arrows and fills; `text` for its texts, None (Same as Color)
+    /// for `color`.
+    pub fn paint(&mut self, color: Option<AnnotationColor>, text: Option<TextColor>) {
+        self.color = color;
+        self.text_color = TextColor::ink(text, color);
     }
 
     pub fn line(&mut self, pen: Pen, a: P2, b: P2) {
@@ -326,6 +355,64 @@ impl Group {
         });
     }
 
+    /// A text in a style (mitcad#5430): Bold and Italic its face, and with
+    /// Underline a thin line under it, as long as the text is wide in its
+    /// face, [`UNDERLINE_DROP`] of its height under its baseline. A Normal
+    /// style writes what [`Group::text`] writes.
+    pub fn text_in_style(
+        &mut self,
+        at: P2,
+        height: f64,
+        angle: f64,
+        anchor: Anchor,
+        text: impl Into<String>,
+        style: TextStyle,
+    ) {
+        let text = text.into();
+        let face = face_of(style);
+        if style.underline && !text.trim().is_empty() {
+            let width = text_width_in(&text, height, face);
+            let start = match anchor {
+                Anchor::Start => 0.0,
+                Anchor::Middle => -width / 2.0,
+                Anchor::End => -width,
+            };
+            let (c, s) = (angle.cos(), angle.sin());
+            let drop = UNDERLINE_DROP * height;
+            // Down from the baseline, square to it.
+            let base = [at[0] + drop * s, at[1] - drop * c];
+            let a = [base[0] + start * c, base[1] + start * s];
+            let b = [a[0] + width * c, a[1] + width * s];
+            self.line(Pen::Thin, a, b);
+        }
+        self.styled_text(at, height, angle, anchor, text, face);
+    }
+
+    /// Every text item from `from` on given a style (mitcad#5430): its
+    /// face, and with Underline a line under each, as
+    /// [`Group::text_in_style`] draws them. What a layout wrote with
+    /// [`Group::text`] (a note's lines beside its leader) so takes its
+    /// annotation's style.
+    pub fn style_texts(&mut self, from: usize, style: TextStyle) {
+        if style.is_normal() {
+            return;
+        }
+        let laid: Vec<Item> = self.items.split_off(from.min(self.items.len()));
+        for item in laid {
+            match item {
+                Item::Text {
+                    at,
+                    height,
+                    angle,
+                    anchor,
+                    text,
+                    ..
+                } => self.text_in_style(at, height, angle, anchor, text, style),
+                other => self.items.push(other),
+            }
+        }
+    }
+
     pub fn rect(&mut self, pen: Pen, min: P2, max: P2) {
         self.items.push(Item::Polyline {
             pen,
@@ -354,28 +441,10 @@ impl Sheet {
     }
 }
 
-/// Helvetica's cap height per em.
-pub const CAP_HEIGHT: f64 = 0.718;
-
-/// The font size (em, mm) of text whose capitals are `height` tall.
-pub fn font_size(height: f64) -> f64 {
-    height / CAP_HEIGHT
-}
-
-/// Helvetica's advance widths (per 1000 em) of the printable ASCII
-/// characters from the space on.
-const WIDTHS: [u16; 95] = [
-    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278,
-    278, // ' '..'/'
-    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, // '0'..'9'
-    278, 278, 584, 584, 584, 556, 1015, // ':'..'@'
-    667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, // 'A'..'M'
-    722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, // 'N'..'Z'
-    278, 278, 278, 469, 556, 333, // '['..'`'
-    556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, // 'a'..'m'
-    556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, // 'n'..'z'
-    334, 260, 334, 584, // '{'..'~'
-];
+/// Helvetica's cap height and widths: the sheets' font, whose metrics the
+/// 2D drafting texts are laid out with too (mitcad#4744), kept with them in
+/// `mitcad-drafting`'s `text::fonts`.
+pub use mitcad_model::drafting::text::fonts::{CAP_HEIGHT, font_size, is_wide, text_width};
 
 /// Helvetica-Bold's advance widths (per 1000 em) of the printable ASCII
 /// characters from the space on (mitcad#5247: a bold header is wider).
@@ -392,18 +461,6 @@ const BOLD_WIDTHS: [u16; 95] = [
     389, 280, 389, 584, // '{'..'~'
 ];
 
-/// The advance width of a character, per 1000 em.
-fn char_width(c: char) -> u16 {
-    match c {
-        ' '..='~' => WIDTHS[c as usize - 32],
-        'Ø' | 'ø' => 778,
-        '°' => 400,
-        '±' | '×' => 584,
-        c if is_wide(c) => 1000,
-        _ => 556,
-    }
-}
-
 /// The advance width of a bold character, per 1000 em (Helvetica-Bold's;
 /// a full-width character stays one em).
 fn bold_char_width(c: char) -> u16 {
@@ -416,33 +473,6 @@ fn bold_char_width(c: char) -> u16 {
         c if is_wide(c) => 1000,
         _ => 611,
     }
-}
-
-/// Whether a character is written full width, one em wide (mitcad#4011):
-/// Hangul syllables and leading jamo, the compatibility jamo, kana, CJK
-/// ideographs, CJK symbols and punctuation and the full-width forms, the
-/// characters of the Basic Multilingual Plane that the PDF writes in an
-/// East Asian font ([`super::pdf`]).
-pub fn is_wide(c: char) -> bool {
-    matches!(
-        c as u32,
-        0x1100..=0x115F
-            | 0x2E80..=0x303E
-            | 0x3041..=0x33FF
-            | 0x3400..=0x4DBF
-            | 0x4E00..=0x9FFF
-            | 0xAC00..=0xD7A3
-            | 0xF900..=0xFAFF
-            | 0xFE30..=0xFE4F
-            | 0xFF01..=0xFF60
-            | 0xFFE0..=0xFFE6
-    )
-}
-
-/// How wide a text is in the drawing's font, mm.
-pub fn text_width(text: &str, height: f64) -> f64 {
-    let em: f64 = text.chars().map(|c| f64::from(char_width(c))).sum::<f64>() / 1000.0;
-    em * font_size(height)
 }
 
 /// How wide a text is in the drawing's font in this face, mm

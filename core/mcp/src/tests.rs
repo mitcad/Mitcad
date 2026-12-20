@@ -4215,3 +4215,43 @@ fn live_ui_close_message_closes_the_band_s_message_and_says_where_ui_state_tells
         session.finish(json!({}), false).unwrap();
     }
 }
+
+// 2D drafting for agents (mitcad#4751): a drafting space read by a window
+// in pages.
+
+#[test]
+fn a_drafting_window_gives_agents_a_page_unless_a_limit_is_asked() {
+    let mut session = ready();
+    let window = json!({"query": "drafting_query", "drawing": "D1",
+                        "window": [[0, 0], [100, 100]]});
+    session
+        .handle(call(
+            "model_query",
+            json!({"document": "doc1", "query": window.clone()}),
+        ))
+        .unwrap();
+    let mut paged = window.clone();
+    paged["limit"] = json!(DRAFTING_QUERY_LIMIT);
+    assert_eq!(session.backend.calls.last().unwrap().1["query"], paged);
+    // A limit or a page asked for is the agent's.
+    for query in [
+        json!({"query": "drafting_query", "drawing": "D1", "window": [[0, 0], [1, 1]],
+               "limit": 5000}),
+        json!({"query": "drafting_pick", "drawing": "D1", "at": [0, 0], "tolerance": 1}),
+    ] {
+        session
+            .handle(call(
+                "model_query",
+                json!({"document": "doc1", "query": query.clone()}),
+            ))
+            .unwrap();
+        assert_eq!(session.backend.calls.last().unwrap().1["query"], query);
+    }
+    // The live server's query gets the same default.
+    let mut live = ready_live();
+    assert!(matches!(
+        live.prepare(call("model_query", json!({"document": "live-1", "query": window}))).unwrap(),
+        PreparedMessage::Tool { arguments, .. }
+            if arguments["query"]["limit"] == DRAFTING_QUERY_LIMIT
+    ));
+}

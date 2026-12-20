@@ -1942,8 +1942,21 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
   // of the features it shows (a group with none is not shown).
   QVector<TimelineStrip::Group> groups;
   QSet<QString> names;
+  QSet<QString> seen;
   for (const DocumentSnapshot::Group& group : snapshot.groups) {
     names.insert(group.name);
+    // A group the model made folded (mitcad#5579: a BUILD frame along
+    // sketch lines) is folded the first time it is shown, by its name and
+    // its first feature; Expand opens it for good.
+    const QString key = group.name + QLatin1Char('|') + group.features.value(0);
+    seen.insert(key);
+    if (!m_seenGroups.contains(key)) {
+      m_seenGroups.insert(key);
+      if (group.folded && !m_collapsed.contains(group.name)) {
+        m_collapsed.insert(group.name);
+        qDebug().noquote() << QStringLiteral("Timeline group %1 folded at first").arg(group.name);
+      }
+    }
     int first = static_cast<int>(items.size());
     int last = -1;
     for (const QString& uid : group.features) {
@@ -1963,6 +1976,7 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
     groups.append({group.name, first, last, m_collapsed.contains(group.name)});
   }
   m_collapsed.intersect(names); // groups that are gone
+  m_seenGroups.intersect(seen);
   // Build mounts (mitcad#4578): one cell each, at the mount's joint, for
   // every feature the mount made (the build_mounts query: its joint, its
   // points and holes, its hardware's derived parts and joints) and what it

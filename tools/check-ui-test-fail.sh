@@ -19,6 +19,17 @@
 #   subshell), never going on;
 # - missed-own-fail: the same with a test's own ui_fail (one that shows
 #   several instances' logs, built on ui_fail_begin and ui_fail_end).
+# - captured (mitcad#5742): the same failure while the app is up (a stand-in
+#   process) leaves a picture of the screen beside the kept logs,
+#   fail-child.fail-<line>.png with the test script's line of the failing
+#   call, its place printed; the stand-in for xwd dumps noise that PNG
+#   cannot compress, so the picture is made smaller to stay within 300 kB;
+# - captured-own-fail: a test's own ui_fail takes one the same way;
+# - driver-captured: none when the app's test driver logged its own failed
+#   step (it takes its own picture), and none in the cases above, whose app
+#   is not up.
+# - and the library defines no function twice (the later one would replace
+#   the first for every test).
 #
 # Usage: tools/check-ui-test-fail.sh [DIR]
 #   its scratch files in DIR, overwritten by each run (default
@@ -36,6 +47,19 @@ failures=0
 printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/Xvfb"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "$WORK/xdotool.args"\n' > "$WORK/bin/xdotool"
 chmod +x "$WORK/bin/Xvfb" "$WORK/bin/xdotool"
+# xwd -root: a 400 x 300 dump of noise in the usual layout (32-bit pixels,
+# B G R X), about 360 kB as PNG at full size.
+cat > "$WORK/bin/xwd" << 'EOF'
+#!/usr/bin/env python3
+import os
+import struct
+import sys
+w, h = 400, 300
+header = struct.pack(">25I", 100, 7, 2, 24, w, h, 0, 0, 32, 0, 32, 32, w * 4, 4,
+                     0xFF0000, 0xFF00, 0xFF, 8, 256, 0, w, h, 0, 0, 0)
+sys.stdout.buffer.write(header + os.urandom(w * h * 4))
+EOF
+chmod +x "$WORK/bin/xwd"
 
 # The test script: sources the library, logs one pick place, runs CASE's
 # step and then says it went on.
@@ -47,6 +71,14 @@ source "$UI_TEST_LIB"
 X=100
 Y=50
 printf '%s\n' "Pick places:" "Pick face F2.b0/F2:top at 10,20" > "$UI_LOG"
+# The app up (a stand-in process), or its test driver's failure logged.
+case $CASE in
+  captured*) sleep 30 & UI_RUNNER=$! ;;
+  driver-captured)
+    sleep 30 & UI_RUNNER=$!
+    echo "TestDriver: FAIL line 3: a step failed" >> "$UI_LOG"
+    ;;
+esac
 case $CASE in
   pick) ui_click_pick "face F2.b0/F2:top" ;;
   missed-pick) ui_click_pick "face F2.b0/F2:end" ;;
@@ -62,6 +94,16 @@ case $CASE in
     }
     xdotool mousemove $(ui_pick_at "face F2.b0/F2:end") click 1
     ;;
+  captured) ui_click_pick "face F2.b0/F2:end" ;;
+  captured-own-fail)
+    ui_fail() {
+      ui_fail_begin
+      echo "FAIL: $1"
+      ui_fail_end
+    }
+    ui_fail "a step of the test's own"
+    ;;
+  driver-captured) ui_click_pick "face F2.b0/F2:end" ;;
 esac
 echo "went on after the step"
 exit 0
@@ -73,12 +115,13 @@ fail() {
 }
 
 # run CASE: the script's output in $WORK/out, its status in $status, the
-# xdotool calls in $WORK/xdotool.args.
+# xdotool calls in $WORK/xdotool.args. A core tag of its own, so the library
+# reads no crash backtraces for these failures (none crashes).
 status=0
 run() {
   : > "$WORK/xdotool.args"
   env PATH="$WORK/bin:$PATH" CASE="$1" WORK="$WORK" UI_TEST_LIB="$ROOT/tools/ui-test-lib.sh" \
-    MITCAD_UI_LOG_DIR="$WORK/kept" DISPLAY= \
+    MITCAD_UI_LOG_DIR="$WORK/kept" MITCAD_TEST_CORE_TAG=ui-test-fail-self-test DISPLAY= \
     bash "$WORK/fail-child-test.sh" > "$WORK/out" 2>&1
   status=$?
 }
@@ -114,6 +157,43 @@ run missed-inline
 expect_failed missed-inline "no pick place logged for 'face F2.b0/F2:end'" xdotool
 run missed-own-fail
 expect_failed missed-own-fail "no pick place logged for 'face F2.b0/F2:end'" xdotool
+! grep -qF "the screen at the failure" "$WORK/out" || fail "missed-own-fail: a picture without the app up"
+
+# expect_picture CASE "call": the case's picture of the screen, named by the
+# test script's line of the call, written now, a PNG of at most 300 kB made
+# smaller than the 400 pixels wide screen.
+expect_picture() {
+  local line picture bytes width
+  line=$(grep -nF -- "$2" "$WORK/fail-child-test.sh" | head -1 | cut -d: -f1)
+  picture=$WORK/kept/fail-child.fail-$line.png
+  grep -qxF -- "the screen at the failure: $picture" "$WORK/out" ||
+    { fail "$1: no 'the screen at the failure: $picture' line"; return; }
+  [ "$picture" -nt "$WORK/capture.mark" ] || { fail "$1: $picture is not this run's"; return; }
+  [ "$(head -c 8 "$picture" | od -An -tx1 | tr -d ' \n')" = 89504e470d0a1a0a ] || fail "$1: $picture is no PNG"
+  bytes=$(wc -c < "$picture")
+  [ "$bytes" -le 300000 ] || fail "$1: $picture has $bytes bytes, more than 300000"
+  width=$(od -An -tu1 -j16 -N4 "$picture" | awk '{ print $1 * 16777216 + $2 * 65536 + $3 * 256 + $4 }')
+  [ "${width:-0}" -gt 0 ] && [ "$width" -lt 400 ] || fail "$1: $picture is $width pixels wide, not made smaller"
+}
+
+: > "$WORK/capture.mark"
+sleep 1
+run captured
+expect_failed captured "no pick place logged for 'face F2.b0/F2:end'"
+expect_picture captured '  captured) ui_click_pick'
+run captured-own-fail
+expect_failed captured-own-fail "a step of the test's own"
+expect_picture captured-own-fail "ui_fail \"a step of the test's own\""
+run driver-captured
+expect_failed driver-captured "no pick place logged for 'face F2.b0/F2:end'"
+! grep -qF "the screen at the failure" "$WORK/out" ||
+  fail "driver-captured: a picture although the app's test driver took its own"
+
+# The library defines each function once: a second definition later in the
+# file replaces the first one for every test (mitcad#5742's picture helper,
+# first named ui_capture, was replaced so by the existing ui_capture file.png).
+twice=$(sed -n 's/^\([a-z_][a-z0-9_]*\)() {.*/\1/p' "$ROOT/tools/ui-test-lib.sh" | sort | uniq -d | tr '\n' ' ')
+[ -z "$twice" ] || fail "the library defines functions more than once: $twice"
 
 if [ "$failures" != 0 ]; then
   echo "$failures check(s) failed; the last case's output:"
@@ -121,3 +201,4 @@ if [ "$failures" != 0 ]; then
   exit 1
 fi
 echo "ok   a UI test library helper's failure inside a command substitution ends the test at its step"
+echo "ok   a failure while the app is up leaves a picture of the screen beside the kept logs"

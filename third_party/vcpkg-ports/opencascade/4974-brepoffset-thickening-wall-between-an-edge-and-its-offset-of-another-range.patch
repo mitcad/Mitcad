@@ -1,0 +1,785 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset (BRepOffset_MakeOffset::MakeMissingWalls, the thickening of faces
+along their free edges; mitcad#4974, follow-up of mitcad#4913): MitCad's
+Offset Face across seams thickens the moved faces of each group into a
+cell (skin, intersection join, thickening) and cuts it from the body. On a
+reported rib (two walls, three bevels and their roundings moved by -0.1)
+the cells came out not valid and their edges' tolerances 0.9 and 69 mm.
+
+Where a moved face's free edge is not a circle and the wall along it is no
+plane, MakeMissingWalls makes the wall by thrusections between the edge's
+curve on [f, l] and its offset's on [fOE, lOE]. GeomFill_Profiler maps
+both curves linearly onto the range of the one with the larger range, and
+that is the surface's U range [Uf, Ul]. The curves on the surface were the
+lines U = t of each curve's own parameter, and the sides from their ends
+the lines between U = f and U = fOE (and l, lOE). Where the new crease
+meets the offset of a free edge elsewhere than the old crease meets the
+edge (the offset trimmed or extended there, fOE or lOE other than f or
+l), those put the offset's curve and the sides off the surface: on the
+rib's ends, whose free edges meet the crease at a few degrees, sides 0.9
+and 65 mm off, the walls not valid.
+
+New: each curve on the wall is the line from (Uf, V) to (Ul, V) over its
+own range (a 2D B-spline of degree 1 where the ranges differ, the line
+U = t as before where they are the same), so the sides are the iso lines
+at Uf and Ul.
+
+Second, the corner at such an end. The free edges of the two faces of
+the crease meet it at a few degrees, so their offsets (moved a tenth of a
+millimetre) meet the crease's offset apart (on the rib 0.47 and 0.17 mm):
+the face whose free edge meets it nearer the middle ends at its own point,
+the other runs on to the farther one. Three places joined the two in one
+vertex of half that distance (0.49 mm on the rib after the walls), more
+than the offset, and the cut of the cell then took nothing:
+- TrimEdge (BRepOffset_MakeOffset.cxx) kept only the first and the last
+  of the vertices found on a new edge, so the crease's offset was not cut
+  at the nearer point. Now a vertex between them where another edge it was
+  found on ends (EndsAnotherEdge: the first or the last of that edge's
+  vertices) is kept too, as the end of one piece and the start of the next.
+- BRepOffset_MakeLoops::Build gave the other faces of an edge cut in one
+  face only the pieces that face's loops used, so the face running on lost
+  the piece past the nearer point (its loop then joined its two open ends,
+  BRepAlgo_Loop::UpdateVEmap). Now the pieces the first face left out are
+  given to the others too (cut again; their loops drop those they have no
+  use for), and become images of the edge where a face takes them.
+- MakeMissingWalls built the wall along the next free edge from the side
+  of the one before, to the other point. Now, where the previous wall's
+  offset ends elsewhere than this one's starts (and where the contour
+  closes), the gap between them is closed by a plane face from the free
+  edges' common vertex along the offset faces' free edges between the two
+  points (the crease offset's piece), and the next wall gets its own side.
+  Where no such run of free edges is found or the gap is not plane, the
+  walls are built as before.
+All three only in the thickening (its faces have free edges): applied to
+the offsets of solids with faces removed too, the first two lost the
+Shell's walls of the twisted cups of the OCCT lab's cases 3984 and 3527
+and a quarter of 2457's spindle torus.
+
+Third, BRepLib::ExtendFace (the faces around a gap the defeaturing fills,
+BOPAlgo_RemoveFeatures): a face on a spline periodic in a direction was
+left as it is there (the spline is extended only where it is not closed),
+so a wall beside a rolling ball's blend made as a spline periodic round its
+section could not be removed: no solid closed the gap. Now the face takes
+the whole period there, as the spline is extended to its own bounds and
+beyond where it is not periodic; where the seam would run through the face,
+the origin is moved, on a copy, to the knot nearest the point opposite the
+face's middle.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4974.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
+index 23ea2a1d..be5b4cdf 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
+@@ -94,6 +94,9 @@ void BRepOffset_MakeLoops::Build(const NCollection_List<TopoDS_Shape>& LF,
+   BRepAlgo_Loop                            Loops;
+   Loops.VerticesForSubstitute(myVerVerMap);
+   Loops.SetImageVV(theImageVV);
++  // (mitcad#4974) The pieces of an edge cut in one face that its loops left
++  // out, for the other faces of the edge.
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aLeftOut;
+   Message_ProgressScope aPSOuter(theRange, nullptr, 2);
+   Message_ProgressScope aPS1(aPSOuter.Next(), "Init loops", LF.Extent());
+   for (; it.More(); it.Next(), aPS1.Next())
+@@ -112,6 +115,7 @@ void BRepOffset_MakeLoops::Build(const NCollection_List<TopoDS_Shape>& LF,
+     //-----------------------------
+     const NCollection_List<TopoDS_Shape>& LE = AsDes->Descendant(F);
+     NCollection_List<TopoDS_Shape>        AddedEdges;
++    NCollection_List<TopoDS_Shape>        aOffered; // (mitcad#4974) pairs: edge, piece left out
+ 
+     for (itl.Initialize(LE); itl.More(); itl.Next())
+     {
+@@ -129,6 +133,21 @@ void BRepOffset_MakeLoops::Build(const NCollection_List<TopoDS_Shape>& LF,
+           TopoDS_Shape CE = itLCE.Value().Oriented(E.Orientation());
+           Loops.AddConstEdge(TopoDS::Edge(CE));
+         }
++        // (mitcad#4974) And the pieces the face that cut it left out:
++        // where the faces on either side of a crease end at different
++        // points of its offset (their free edges meeting it at a few
++        // degrees), each keeps a piece the other has not. The loops drop
++        // the ones this face has no use for either.
++        const NCollection_List<TopoDS_Shape>* pLeft = myPiecesLeftOutShared ? aLeftOut.Seek(E) : nullptr;
++        if (pLeft != nullptr)
++        {
++          for (itLCE.Initialize(*pLeft); itLCE.More(); itLCE.Next())
++          {
++            Loops.AddConstEdge(TopoDS::Edge(itLCE.Value().Oriented(E.Orientation())));
++            aOffered.Append(E);
++            aOffered.Append(itLCE.Value());
++          }
++        }
+       }
+       else
+       {
+@@ -158,6 +177,38 @@ void BRepOffset_MakeLoops::Build(const NCollection_List<TopoDS_Shape>& LF,
+       //  E => New edges;
+       //-----------------------
+       const NCollection_List<TopoDS_Shape>& LoopNE = Loops.NewEdges(E);
++      // (mitcad#4974) The pieces left out, cut again (the loops keep only
++      // the pieces they used), as those not between the vertices of a used
++      // one.
++      if (myPiecesLeftOutShared && AsDes->HasDescendant(E))
++      {
++        NCollection_List<TopoDS_Shape> aAll;
++        Loops.CutEdge(E, AsDes->Descendant(E), aAll);
++        if (aAll.Extent() > LoopNE.Extent())
++        {
++          for (NCollection_List<TopoDS_Shape>::Iterator aItA(aAll); aItA.More(); aItA.Next())
++          {
++            TopoDS_Vertex aA1, aA2;
++            TopExp::Vertices(TopoDS::Edge(aItA.Value()), aA1, aA2);
++            bool bUsed = false;
++            for (NCollection_List<TopoDS_Shape>::Iterator aItU(LoopNE); aItU.More() && !bUsed; aItU.Next())
++            {
++              TopoDS_Vertex aU1, aU2;
++              TopExp::Vertices(TopoDS::Edge(aItU.Value()), aU1, aU2);
++              bUsed = (aA1.IsSame(aU1) && aA2.IsSame(aU2)) || (aA1.IsSame(aU2) && aA2.IsSame(aU1));
++            }
++            if (!bUsed && !aA1.IsNull() && !aA2.IsNull() && !aA1.IsSame(aA2))
++            {
++              NCollection_List<TopoDS_Shape>* pL = aLeftOut.ChangeSeek(E);
++              if (pL == nullptr)
++              {
++                pL = aLeftOut.Bound(E, NCollection_List<TopoDS_Shape>());
++              }
++              pL->Append(aItA.Value().Oriented(TopAbs_FORWARD));
++            }
++          }
++        }
++      }
+       if (Image.HasImage(E))
+       {
+         Image.Add(E, LoopNE);
+@@ -167,6 +218,37 @@ void BRepOffset_MakeLoops::Build(const NCollection_List<TopoDS_Shape>& LF,
+         Image.Bind(E, LoopNE);
+       }
+     }
++    // (mitcad#4974) The pieces left out by another face that this one's
++    // loops took are images of the edge too.
++    if (!aOffered.IsEmpty())
++    {
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aInNew;
++      for (NCollection_List<TopoDS_Shape>::Iterator aItN(NF); aItN.More(); aItN.Next())
++      {
++        for (TopExp_Explorer aExpN(aItN.Value(), TopAbs_EDGE); aExpN.More(); aExpN.Next())
++        {
++          aInNew.Add(aExpN.Current());
++        }
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator aItO(aOffered); aItO.More(); aItO.Next())
++      {
++        const TopoDS_Shape& aE = aItO.Value();
++        aItO.Next();
++        const TopoDS_Shape& aPiece = aItO.Value();
++        if (aInNew.Contains(aPiece) && Image.HasImage(aE))
++        {
++          bool bIn = false;
++          for (itLCE.Initialize(Image.Image(aE)); itLCE.More() && !bIn; itLCE.Next())
++          {
++            bIn = itLCE.Value().IsSame(aPiece);
++          }
++          if (!bIn)
++          {
++            Image.Add(aE, aPiece);
++          }
++        }
++      }
++    }
+   }
+   Loops.GetVerticesForSubstitute(myVerVerMap);
+   if (myVerVerMap.IsEmpty())
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx
+index 00beb9a5..c1e73418 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx
+@@ -106,7 +106,15 @@ public:
+     return myStepPieces;
+   }
+ 
++  //! (mitcad#4974) Whether Build gives the other faces of an edge cut in one
++  //! face the pieces that face's loops left out (the thickening: where the
++  //! faces on either side of a crease end at different points of its
++  //! offset).
++  void SetPiecesLeftOutShared(const bool theShared) { myPiecesLeftOutShared = theShared; }
++
+ private:
++  // (SetPiecesLeftOutShared)
++  bool myPiecesLeftOutShared = false;
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> myVerVerMap;
+   // (SetBossRimTraces)
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myBossRimTraces;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 97f914d2..7c2f6553 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -65,6 +65,7 @@
+ #include <GC_MakeLine2d.hxx>
+ #include <gce_MakeCone.hxx>
+ #include <gce_MakeDir.hxx>
++#include <Geom2d_BSplineCurve.hxx>
+ #include <Geom2d_Line.hxx>
+ #include <Geom2d_TrimmedCurve.hxx>
+ #include <Geom2dAdaptor_Curve.hxx>
+@@ -312,7 +313,8 @@ static bool TrimEdge(
+   const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>* theBuild =
+     nullptr,
+   TopoDS_Edge*                                                  theSecond     = nullptr,
+-  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepTraces = nullptr);
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepTraces = nullptr,
++  const bool                                                    theKeepEnds   = false);
+ 
+ static bool TrimEdges(
+   const TopoDS_Shape&                                                            theShape,
+@@ -329,7 +331,8 @@ static bool TrimEdges(
+     theEdgesOrigins,
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished   = nullptr,
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepTraces = nullptr,
+-  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theNoImage    = nullptr);
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theNoImage    = nullptr,
++  const bool                                                    theKeepEnds   = false);
+ 
+ static void AppendToList(NCollection_List<TopoDS_Shape>& theL, const TopoDS_Shape& theS);
+ 
+@@ -6186,7 +6189,8 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+                  anEdgesOrigins,
+                  pVanished,
+                  Inter3.StepTraces().IsEmpty() ? nullptr : &Inter3.StepTraces(),
+-                 myEdgesPastCap.IsEmpty() ? nullptr : &myEdgesPastCap))
++                 myEdgesPastCap.IsEmpty() ? nullptr : &myEdgesPastCap,
++                 myThickening))
+   {
+     myError = BRepOffset_CannotTrimEdges;
+     return;
+@@ -6402,11 +6406,15 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+   }
+   else
+   {
++    // (mitcad#4974) the thickening's faces ending at different points of a
++    // crease's offset
++    myMakeLoops.SetPiecesLeftOutShared(myThickening);
+     myMakeLoops.Build(LFE,
+                       AsDes,
+                       IMOE,
+                       myImageVV,
+                       aPSOuter.Next(aSteps(BuildOffsetByInter_BuildFaces)));
++    myMakeLoops.SetPiecesLeftOutShared(false);
+     if (!aPSOuter.More())
+     {
+       myError = BRepOffset_UserBreak;
+@@ -8593,6 +8601,35 @@ static void UpdateInitOffset(BRepAlgo_Image&         myInitOffset,
+   myInitOffset = NIOF;
+ }
+ 
++//=================================================================================================
++// (mitcad#4974) The curve on a wall made by thrusections of an edge of the
++// range [theFirst, theLast]. GeomFill_Profiler reparametrises both curves of
++// the wall linearly onto the range [theUf, theUl] of the one with the larger
++// range, so the edge's parameter maps linearly onto that range, on the iso
++// line theV. It is the line U = t where the ranges are the same.
++static occ::handle<Geom2d_Curve> WallCurveOfRange(const double theFirst,
++                                                  const double theLast,
++                                                  const double theUf,
++                                                  const double theUl,
++                                                  const double theV)
++{
++  if (std::abs(theFirst - theUf) <= Precision::PConfusion()
++      && std::abs(theLast - theUl) <= Precision::PConfusion())
++  {
++    return new Geom2d_Line(gp_Pnt2d(0., theV), gp_Dir2d(gp_Dir2d::D::X));
++  }
++  NCollection_Array1<gp_Pnt2d> aPoles(1, 2);
++  aPoles(1) = gp_Pnt2d(theUf, theV);
++  aPoles(2) = gp_Pnt2d(theUl, theV);
++  NCollection_Array1<double> aKnots(1, 2);
++  aKnots(1) = theFirst;
++  aKnots(2) = theLast;
++  NCollection_Array1<int> aMults(1, 2);
++  aMults(1) = 2;
++  aMults(2) = 2;
++  return new Geom2d_BSplineCurve(aPoles, aKnots, aMults, 1);
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_MakeOffset::MakeMissingWalls(
+@@ -8608,6 +8645,165 @@ void BRepOffset_MakeOffset::MakeMissingWalls(
+ 
+   FillContours(myFaceComp, myAnalyse, Contours, MapEF, theEdges);
+ 
++  // (mitcad#4974) The free edges of the offset faces at each vertex, made
++  // when first asked for.
++  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++       aFreeAtVertex;
++  bool bFreeMade = false;
++  // (mitcad#4974) Where the offsets of two free edges meeting at theV end
++  // apart (theA and theB) on the offset faces, as at a crease the free edges
++  // meet at a few degrees: the face closing the gap between the walls, from
++  // theV along theSideA to theA, along the offset faces' free edges from
++  // there to theB (not theFrom, the offset ending at theA), and back along
++  // theSideB. False where no such run of free edges is found or the gap
++  // does not lie in a plane.
++  const auto aGapWall = [&](const TopoDS_Vertex& theV,
++                            const TopoDS_Edge&   theSideA,
++                            const TopoDS_Vertex& theA,
++                            const TopoDS_Edge&   theSideB,
++                            const TopoDS_Vertex& theB,
++                            const TopoDS_Shape&  theFrom) -> bool {
++    if (!bFreeMade)
++    {
++      bFreeMade = true;
++      TopoDS_Compound aFaces;
++      BRep_Builder    aBC;
++      aBC.MakeCompound(aFaces);
++      for (NCollection_List<TopoDS_Shape>::Iterator aItR(myImageOffset.Roots()); aItR.More(); aItR.Next())
++      {
++        NCollection_List<TopoDS_Shape> aLI;
++        myImageOffset.LastImage(aItR.Value(), aLI);
++        for (NCollection_List<TopoDS_Shape>::Iterator aItI(aLI); aItI.More(); aItI.Next())
++        {
++          if (aItI.Value().ShapeType() == TopAbs_FACE)
++          {
++            aBC.Add(aFaces, aItI.Value());
++          }
++        }
++      }
++      NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aEF;
++      TopExp::MapShapesAndUniqueAncestors(aFaces, TopAbs_EDGE, TopAbs_FACE, aEF);
++      for (int i = 1; i <= aEF.Extent(); ++i)
++      {
++        const TopoDS_Edge& aE = TopoDS::Edge(aEF.FindKey(i));
++        if (aEF(i).Extent() != 1 || BRep_Tool::Degenerated(aE))
++        {
++          continue;
++        }
++        for (TopExp_Explorer aExpV(aE, TopAbs_VERTEX); aExpV.More(); aExpV.Next())
++        {
++          NCollection_List<TopoDS_Shape>* pL = aFreeAtVertex.ChangeSeek(aExpV.Current());
++          if (pL == nullptr)
++          {
++            pL = &aFreeAtVertex(aFreeAtVertex.Add(aExpV.Current(), NCollection_List<TopoDS_Shape>()));
++          }
++          bool bIn = false;
++          for (NCollection_List<TopoDS_Shape>::Iterator aItL(*pL); aItL.More() && !bIn; aItL.Next())
++          {
++            bIn = aItL.Value().IsSame(aE);
++          }
++          if (!bIn)
++          {
++            pL->Append(aE);
++          }
++        }
++      }
++    }
++    NCollection_List<TopoDS_Shape> aChain;
++    TopoDS_Vertex                  aCur  = theA;
++    TopoDS_Shape                   aCame = theFrom;
++    for (int aStep = 0; aStep < 8 && !aCur.IsSame(theB); ++aStep)
++    {
++      const NCollection_List<TopoDS_Shape>* pL = aFreeAtVertex.Seek(aCur);
++      if (pL == nullptr)
++      {
++        return false;
++      }
++      TopoDS_Shape aNext;
++      int          aNb = 0;
++      for (NCollection_List<TopoDS_Shape>::Iterator aItL(*pL); aItL.More(); aItL.Next())
++      {
++        if (!aItL.Value().IsSame(aCame))
++        {
++          aNext = aItL.Value();
++          ++aNb;
++        }
++      }
++      if (aNb != 1)
++      {
++        return false;
++      }
++      const TopoDS_Edge aFwd = TopoDS::Edge(aNext.Oriented(TopAbs_FORWARD));
++      TopoDS_Vertex     aE1, aE2;
++      TopExp::Vertices(aFwd, aE1, aE2);
++      if (aE1.IsSame(aCur))
++      {
++        aChain.Append(aFwd);
++        aCur = aE2;
++      }
++      else if (aE2.IsSame(aCur))
++      {
++        aChain.Append(aFwd.Reversed());
++        aCur = aE1;
++      }
++      else
++      {
++        return false;
++      }
++      aCame = aNext;
++    }
++    if (!aCur.IsSame(theB) || aChain.IsEmpty())
++    {
++      return false;
++    }
++    const auto aFrom = [](const TopoDS_Edge& theE, const TopoDS_Vertex& theStart) -> TopoDS_Shape {
++      const TopoDS_Edge aF = TopoDS::Edge(theE.Oriented(TopAbs_FORWARD));
++      TopoDS_Vertex     aS1, aS2;
++      TopExp::Vertices(aF, aS1, aS2);
++      return aS1.IsSame(theStart) ? TopoDS_Shape(aF) : aF.Reversed();
++    };
++    BRep_Builder aBW;
++    TopoDS_Wire  aWire;
++    aBW.MakeWire(aWire);
++    aBW.Add(aWire, aFrom(theSideA, theV));
++    for (NCollection_List<TopoDS_Shape>::Iterator aItC(aChain); aItC.More(); aItC.Next())
++    {
++      aBW.Add(aWire, aItC.Value());
++    }
++    aBW.Add(aWire, aFrom(theSideB, theB));
++    aWire.Closed(true);
++    const gp_Pnt aPV = BRep_Tool::Pnt(theV);
++    const gp_Pnt aPA = BRep_Tool::Pnt(theA);
++    const gp_Pnt aPB = BRep_Tool::Pnt(theB);
++    const gp_Vec aN  = gp_Vec(aPV, aPA).Crossed(gp_Vec(aPV, aPB));
++    if (aN.Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    const gp_Pln aPln(aPV, gp_Dir(aN));
++    for (TopExp_Explorer aExpE(aWire, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++    {
++      const TopoDS_Edge& aE   = TopoDS::Edge(aExpE.Current());
++      const double       aTol = std::max(BRep_Tool::Tolerance(aE), Precision::Confusion());
++      BRepAdaptor_Curve  aBC(aE);
++      for (int k = 0; k <= 4; ++k)
++      {
++        const double aT = aBC.FirstParameter() + 0.25 * k * (aBC.LastParameter() - aBC.FirstParameter());
++        if (aPln.Distance(aBC.Value(aT)) > aTol)
++        {
++          return false;
++        }
++      }
++    }
++    BRepLib_MakeFace aMF(aPln, aWire, true);
++    if (!aMF.IsDone())
++    {
++      return false;
++    }
++    myWalls.Append(aMF.Face());
++    return true;
++  };
++
+   Message_ProgressScope aPS(theRange, "Making missing walls", Contours.Extent());
+   for (int ic = 1; ic <= Contours.Extent(); ic++, aPS.Next())
+   {
+@@ -8622,6 +8818,7 @@ void BRepOffset_MakeOffset::MakeMissingWalls(
+     NCollection_List<TopoDS_Shape>::Iterator itl(aContour);
+     bool                                     FirstStep = true;
+     TopoDS_Edge                              PrevEdge;
++    TopoDS_Shape                             PrevOE; // (mitcad#4974) the previous wall's offset
+     TopoDS_Vertex                            PrevVertex         = StartVertex;
+     bool                                     isBuildFromScratch = false; // Problems with edges.
+     for (; itl.More(); itl.Next())
+@@ -8735,10 +8932,38 @@ void BRepOffset_MakeOffset::MakeMissingWalls(
+       else
+       {
+         E4 = PrevEdge;
++        // (mitcad#4974) The previous wall's offset ends elsewhere than this
++        // one's starts: the gap between them closed, this wall's side made
++        // to its own offset.
++        TopoDS_Vertex aS1, aS2;
++        TopExp::Vertices(PrevEdge, aS1, aS2);
++        const TopoDS_Vertex aPrevEnd = aS1.IsSame(V1) ? aS2 : (aS2.IsSame(V1) ? aS1 : TopoDS_Vertex());
++        if (myThickening && !ArcOnV2 && myJoin == GeomAbs_Intersection && !aPrevEnd.IsNull() && !V4.IsNull()
++            && !aPrevEnd.IsSame(V4))
++        {
++          const TopoDS_Edge aSide = BRepLib_MakeEdge(V1, V4);
++          if (!aSide.IsNull() && aGapWall(V1, PrevEdge, aPrevEnd, aSide, V4, PrevOE))
++          {
++            E4 = aSide;
++          }
++        }
+       }
+       if (V2.IsSame(StartVertex) && !ArcOnV2)
+       {
+         E3 = StartEdge;
++        // (mitcad#4974) The same where the contour closes.
++        TopoDS_Vertex aS1, aS2;
++        TopExp::Vertices(StartEdge, aS1, aS2);
++        const TopoDS_Vertex aStartEnd = aS1.IsSame(V2) ? aS2 : (aS2.IsSame(V2) ? aS1 : TopoDS_Vertex());
++        if (myThickening && myJoin == GeomAbs_Intersection && !FirstStep && !aStartEnd.IsNull() && !V3.IsNull()
++            && !aStartEnd.IsSame(V3))
++        {
++          const TopoDS_Edge aSide = BRepLib_MakeEdge(V2, V3);
++          if (!aSide.IsNull() && aGapWall(V2, aSide, V3, StartEdge, aStartEnd, OE))
++          {
++            E3 = aSide;
++          }
++        }
+       }
+       else
+       {
+@@ -8785,7 +9010,8 @@ void BRepOffset_MakeOffset::MakeMissingWalls(
+       gp_Pnt                    PonE      = BAcurve.Value(fpar);
+       gp_Pnt                    PonOE     = BAcurveOE.Value(fpar);
+       gp_Dir                    OffsetDir = gce_MakeDir(PonE, PonOE);
+-      occ::handle<Geom2d_Line>  EdgeLine2d, OELine2d, aLine2d, aLine2d2;
++      occ::handle<Geom2d_Curve> EdgeLine2d, OELine2d;
++      occ::handle<Geom2d_Line>  aLine2d, aLine2d2;
+       bool                      IsPlanar = false;
+       if (BAcurve.GetType() == GeomAbs_Circle && BAcurveOE.GetType() == GeomAbs_Circle)
+       {
+@@ -8965,9 +9191,15 @@ void BRepOffset_MakeOffset::MakeMissingWalls(
+           double Uf, Ul, Vf, Vl;
+           theSurf->Bounds(Uf, Ul, Vf, Vl);
+           TopLoc_Location Loc;
+-          EdgeLine2d = new Geom2d_Line(gp_Pnt2d(0., Vf), gp_Dir2d(gp_Dir2d::D::X));
++          // (mitcad#4974) Each curve on the surface in the range the
++          // thrusection gave it: where the offset edge was trimmed or
++          // extended at a vertex (its range other than the edge's), the
++          // lines U = t put it, and the sides from its ends, off the surface
++          // (a free edge of a rib's end, met by its neighbour at a few
++          // degrees: sides 0.9 and 65 mm off for an offset of 0.1 mm).
++          EdgeLine2d = WallCurveOfRange(fpar, lpar, Uf, Ul, Vf);
+           BB.UpdateEdge(anEdge, EdgeLine2d, theSurf, Loc, Precision::Confusion());
+-          OELine2d = new Geom2d_Line(gp_Pnt2d(0., Vl), gp_Dir2d(gp_Dir2d::D::X));
++          OELine2d = WallCurveOfRange(fparOE, lparOE, Uf, Ul, Vl);
+           BB.UpdateEdge(OE, OELine2d, theSurf, Loc, Precision::Confusion());
+           double UonV1 = (ToReverse) ? Ul : Uf;
+           double UonV2 = (ToReverse) ? Uf : Ul;
+@@ -9144,6 +9376,7 @@ void BRepOffset_MakeOffset::MakeMissingWalls(
+           PrevVertex = V2;
+         }
+       }
++      PrevOE    = OE;
+       FirstStep = false;
+     }
+   }
+@@ -10826,7 +11059,8 @@ bool TrimEdges(
+     theEdgesOrigins,
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished,
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theStepTraces,
+-  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theNoImage)
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theNoImage,
++  const bool                                                    theKeepEnds)
+ {
+   TopExp_Explorer Exp, Exp2, ExpC;
+   TopoDS_Shape    NE;
+@@ -10911,7 +11145,8 @@ bool TrimEdges(
+                           theETrimEInf,
+                           &theBuild,
+                           theStepTraces != nullptr ? &aSecond : nullptr,
+-                          theStepTraces))
++                          theStepTraces,
++                          theKeepEnds))
+             {
+               return false;
+             }
+@@ -10953,7 +11188,8 @@ bool TrimEdges(
+               {
+                 AddJointsOfPieces(NEC, NE, theAsDes2d);
+                 TopoDS_Edge aSecond;
+-                if (!TrimEdge(NEC, theAsDes2d, theAsDes, theETrimEInf, &theBuild, &aSecond))
++                if (!TrimEdge(NEC, theAsDes2d, theAsDes, theETrimEInf, &theBuild, &aSecond, nullptr,
++                              theKeepEnds))
+                 {
+                   return false;
+                 }
+@@ -11061,7 +11297,8 @@ bool TrimEdges(
+           NE.Orientation(aS.Orientation());
+           if (theNewEdges.Add(NE))
+           {
+-            if (!TrimEdge(TopoDS::Edge(NE), theAsDes2d, theAsDes, theETrimEInf, &theBuild))
++            if (!TrimEdge(
++                  TopoDS::Edge(NE), theAsDes2d, theAsDes, theETrimEInf, &theBuild, nullptr, nullptr, theKeepEnds))
+             {
+               return false;
+             }
+@@ -11598,6 +11835,67 @@ static double ParameterAtClosure(const TopoDS_Edge&   theE,
+   return theU;
+ }
+ 
++//! (mitcad#4974) Whether theV, found on theNE, is where another edge it was
++//! found on ends: the first or the last of that edge's vertices in theAsDes2d
++//! along its curve (within the edge's range).
++static bool EndsAnotherEdge(const TopoDS_Vertex&               theV,
++                            const TopoDS_Edge&                 theNE,
++                            const occ::handle<BRepAlgo_AsDes>& theAsDes2d)
++{
++  if (!theAsDes2d->HasAscendant(theV))
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator aItE(theAsDes2d->Ascendant(theV)); aItE.More(); aItE.Next())
++  {
++    if (aItE.Value().ShapeType() != TopAbs_EDGE || aItE.Value().IsSame(theNE)
++        || !theAsDes2d->HasDescendant(aItE.Value()))
++    {
++      continue;
++    }
++    const TopoDS_Edge&            aE2 = TopoDS::Edge(aItE.Value());
++    double                        aF = 0., aL = 0.;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(aE2, aF, aL);
++    if (aC.IsNull())
++    {
++      continue;
++    }
++    GeomAPI_ProjectPointOnCurve aProj;
++    aProj.Init(aC, aF, aL);
++    aProj.Perform(BRep_Tool::Pnt(theV));
++    if (aProj.NbPoints() == 0)
++    {
++      continue;
++    }
++    const double aT      = aProj.LowerDistanceParameter();
++    bool         bBefore = false;
++    bool         bAfter  = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator aItV(theAsDes2d->Descendant(aE2)); aItV.More(); aItV.Next())
++    {
++      if (aItV.Value().IsSame(theV))
++      {
++        continue;
++      }
++      aProj.Perform(BRep_Tool::Pnt(TopoDS::Vertex(aItV.Value())));
++      if (aProj.NbPoints() == 0)
++      {
++        continue;
++      }
++      const double aTO = aProj.LowerDistanceParameter();
++      if (std::abs(aTO - aT) <= Precision::PConfusion())
++      {
++        continue;
++      }
++      (aTO < aT ? bBefore : bAfter) = true;
++    }
++    if (!(bBefore && bAfter))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : TrimEdge
+ // purpose  : Trim the edge of the largest of descendants in AsDes2d.
+@@ -11610,7 +11908,8 @@ bool TrimEdge(
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&       theETrimEInf,
+   const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>* theBuild,
+   TopoDS_Edge*                                                                    theSecond,
+-  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theStepTraces)
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theStepTraces,
++  const bool                                                                      theKeepEnds)
+ {
+   TopoDS_Edge   aSourceEdge;
+   TopoDS_Vertex V1, V2;
+@@ -11833,6 +12132,38 @@ bool TrimEdge(
+       NE.Orientation(Or);
+       AsDes->Add(NE, V1.Oriented(TopAbs_FORWARD));
+       AsDes->Add(NE, V2.Oriented(TopAbs_REVERSED));
++      // (mitcad#4974) The vertices between where another edge ends: the
++      // edge is cut there too. Where the faces' free edges meet a crease at
++      // a few degrees, the offsets of the free edges of the two faces meet
++      // the crease's offset apart (a tenth of a millimetre moves them half
++      // a millimetre along it), and the face whose free edge meets it
++      // nearer the middle ends there: without the vertex on the crease's
++      // offset, its loop joined the two in one vertex of half that
++      // distance. (The thickening only, theKeepEnds: its faces have free
++      // edges; an offset of solids with faces removed builds its own.)
++      const gp_Pnt aPV1 = BRep_Tool::Pnt(V1);
++      const gp_Pnt aPV2 = BRep_Tool::Pnt(V2);
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aKept;
++      for (const std::pair<double, TopoDS_Vertex>& aPV : aParams)
++      {
++        const TopoDS_Vertex& aVI = aPV.second;
++        if (!theKeepEnds || aVI.IsSame(V1) || aVI.IsSame(V2) || aPV.first <= UMin || aPV.first >= UMax
++            || aKept.Contains(aVI))
++        {
++          continue;
++        }
++        const gp_Pnt aPI  = BRep_Tool::Pnt(aVI);
++        const double aTolI = BRep_Tool::Tolerance(aVI);
++        if (aPI.Distance(aPV1) <= aTolI + BRep_Tool::Tolerance(V1)
++            || aPI.Distance(aPV2) <= aTolI + BRep_Tool::Tolerance(V2) || !EndsAnotherEdge(aVI, NE, AsDes2d))
++        {
++          continue;
++        }
++        aKept.Add(aVI);
++        B.UpdateVertex(TopoDS::Vertex(aVI.Oriented(TopAbs_INTERNAL)), aPV.first, NE, aTolI);
++        AsDes->Add(NE, aVI.Oriented(TopAbs_REVERSED));
++        AsDes->Add(NE, aVI.Oriented(TopAbs_FORWARD));
++      }
+       BRepLib::SameParameter(NE, aSameParTol, true);
+       //
+       bTrim = true;
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+index fa14cd2f..f8bd095d 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+@@ -3322,6 +3322,67 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+     {
+       aFVMax = aSVMax;
+     }
++
++    // A direction in which the spline is periodic (swept round a closed
++    // profile, as a rolling ball's blend) has no end to extend it by, so
++    // the face was left as it is there, and a gap beside that boundary had
++    // nothing to close it. As the spline is extended above to its own
++    // bounds and beyond, the face takes the whole period there, the seam
++    // put opposite the face's middle where it would run through the face
++    // (mitcad#4974).
++    occ::handle<Geom_BSplineSurface> aBS = occ::down_cast<Geom_BSplineSurface>(aS);
++    for (int aDir = 0; aDir < 2 && !aBS.IsNull(); ++aDir)
++    {
++      const bool isU = (aDir == 0);
++      if (!(isU ? aBS->IsUPeriodic() : aBS->IsVPeriodic())
++          || !(isU ? (theExtUMin || theExtUMax) : (theExtVMin || theExtVMax)))
++      {
++        continue;
++      }
++      double& aFMin = isU ? aFUMin : aFVMin;
++      double& aFMax = isU ? aFUMax : aFVMax;
++      double  aBUMin, aBUMax, aBVMin, aBVMax;
++      aBS->Bounds(aBUMin, aBUMax, aBVMin, aBVMax);
++      const double aSMin   = isU ? aBUMin : aBVMin;
++      const double aPeriod = isU ? aBS->UPeriod() : aBS->VPeriod();
++      // The face's range in the surface's first period
++      const double aShift = aPeriod * std::floor((aFMin - aSMin) / aPeriod + Precision::PConfusion());
++      if (aFMax - aShift > aSMin + aPeriod + Precision::PConfusion())
++      {
++        // The seam runs through the face: the origin is moved to the knot
++        // nearest the point opposite the face's middle, on a copy.
++        aBS = occ::down_cast<Geom_BSplineSurface>(aBS->Copy());
++        const double anOpposite = 0.5 * (aFMin + aFMax) + 0.5 * aPeriod;
++        const int    aFirst     = isU ? aBS->FirstUKnotIndex() : aBS->FirstVKnotIndex();
++        const int    aLast      = isU ? aBS->LastUKnotIndex() : aBS->LastVKnotIndex();
++        int          aBest      = aFirst;
++        double       aBestGap   = RealLast();
++        for (int i = aFirst; i < aLast; ++i)
++        {
++          const double aKnot = isU ? aBS->UKnot(i) : aBS->VKnot(i);
++          double       aGap  = std::fmod(std::abs(aKnot - anOpposite), aPeriod);
++          aGap               = std::min(aGap, aPeriod - aGap);
++          if (aGap < aBestGap)
++          {
++            aBestGap = aGap;
++            aBest    = i;
++          }
++        }
++        if (isU)
++        {
++          aBS->SetUOrigin(aBest);
++        }
++        else
++        {
++          aBS->SetVOrigin(aBest);
++        }
++        aS = aBS;
++        aBS->Bounds(aBUMin, aBUMax, aBVMin, aBVMax);
++        // The other direction's range, as the face has it, stays.
++      }
++      aFMin = isU ? aBUMin : aBVMin;
++      aFMax = isU ? aBUMax : aBVMax;
++    }
+   }
+ 
+   BRepLib_MakeFace aMF(aS, aFUMin, aFUMax, aFVMin, aFVMax, aTol);

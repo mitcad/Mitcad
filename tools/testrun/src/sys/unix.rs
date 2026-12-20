@@ -71,6 +71,20 @@ pub fn spawn(spec: &Spec) -> io::Result<Process> {
         .stdout(log)
         .stderr(errors)
         .process_group(0);
+    // A tagged test may dump core, for its crash's backtrace (mitcad#5742,
+    // `crash`): the limit is inherited by systemd-run's exec of the test
+    // and by every process of it.
+    #[cfg(target_os = "linux")]
+    if crate::crash::tag_of(&spec.env).is_some() {
+        // SAFETY: the hook runs between fork and exec and makes only the
+        // getrlimit and setrlimit system calls.
+        unsafe {
+            command.pre_exec(|| {
+                crate::crash::allow_cores();
+                Ok(())
+            });
+        }
+    }
     // `systemd-run --scope` runs the test in its own process, so the
     // test keeps this folder too.
     if let Some(cwd) = &spec.cwd {

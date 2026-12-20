@@ -8,5 +8,6 @@
   {"expect":{"feature":"F4","status":"ok","body":"F3.b0","volume":150}},
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
   {"cmd":"edit_feature","uid":"F4","def":{"type":"sheet_corner_chamfer","body":"F3.b0","corners":[{"panel":{"feature":"F3","slot":0},"incoming":{"type":"sketch","sketch":"F2","segment":"c1[c4,c2]"},"outgoing":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}}],"distances":{"first":20.5,"second":5}}},
-  {"expect":{"feature":"F4","status":"error","error_contains":"exceeds"}}
+  {"comment":"Refused in words (mitcad#5653): what limits the chamfer and what to change."},
+  {"expect":{"feature":"F4","status":"error","error_contains":"the chamfer is longer than the sides of the corner allow; make it smaller"}}
 ]

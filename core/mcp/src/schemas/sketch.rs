@@ -85,6 +85,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch.printable_circle",
     "sketch.set_projection_link",
     "sketch.project_sketch_again",
+    "sketch.separate_point",
+    "sketch.simplify_spline",
     "sketch3d.create",
     "sketch3d.add_point",
     "sketch3d.add_line",
@@ -561,13 +563,16 @@ fn planar(name: &str) -> Option<Value> {
                 "flip_y": flag(false, "Mirrored up and down"),
                 "cap_height": flag(false, "height is the capitals' height"),
                 "wrap": flag(false, "Wrapped in its frame"),
-                "line_spacing": number("Line spacing"),
+                "line_spacing": value_input("From one baseline to the next, mm; 0 for the font's; a parameter or expression is followed"),
                 "pen_align": flag(false, "Aligned by the pen"),
                 "ink_top": flag(false, "Top at the ink"),
                 "no_kerning": flag(false, "Without kerning"),
                 "glyphs": object("Stored outlines (as the sketch definition's texts)"),
                 "font_file": text("A font file's path instead of font"),
-                "value": value_input("A text parameter's name or a text expression the text follows")
+                "value": value_input("A text parameter's name or a text expression the text follows"),
+                "width_scale": value_input("The characters' width, percent of the font's (default 100); a parameter or expression is followed"),
+                "frame_margin": value_input("A text in a frame: the space kept free inside each side of the frame, mm; a parameter or expression is followed"),
+                "fit_frame": flag(false, "A text in a frame that would not fit it is laid out smaller until it does, never larger than its height")
             },
             "required": ["sketch", "height"],
             "examples": [{"cmd": "sketch.add_text", "sketch": "F1", "text": "MitCad", "at": [0, 0], "height": 5}]
@@ -592,12 +597,15 @@ fn planar(name: &str) -> Option<Value> {
                 "flip_y": {"type": "boolean"},
                 "cap_height": {"type": "boolean"},
                 "wrap": {"type": "boolean"},
-                "line_spacing": number("Line spacing"),
+                "line_spacing": value_input("From one baseline to the next, mm; 0 for the font's; a parameter or expression is followed, a number replaces one"),
                 "pen_align": {"type": "boolean"},
                 "ink_top": {"type": "boolean"},
                 "no_kerning": {"type": "boolean"},
                 "font_file": text("A font file's path; \"\" leaves the file for font"),
-                "value": value_input("A text parameter or expression to follow; \"\" stops it following one")
+                "value": value_input("A text parameter or expression to follow; \"\" stops it following one"),
+                "width_scale": value_input("The characters' width, percent of the font's; a parameter or expression is followed, a number replaces one"),
+                "frame_margin": value_input("A text in a frame: the space kept free inside each side of the frame, mm; a parameter or expression is followed, a number replaces one"),
+                "fit_frame": {"type": "boolean", "description": "Laid out smaller where it would not fit its frame"}
             },
             "required": ["sketch", "id"],
             "examples": [{"cmd": "sketch.edit_text", "sketch": "F1", "id": "t5", "text": "v2", "bold": true}]
@@ -1316,6 +1324,32 @@ fn planar(name: &str) -> Option<Value> {
             },
             "required": ["sketch", "source"],
             "examples": [{"cmd": "sketch.project_sketch_again", "sketch": "F4", "source": "F1"}]
+        }),
+        // A joint separated again (mitcad#5551).
+        "sketch.separate_point" => json!({
+            "description": "Separates a joint: the curves whose ends share the point get ends of their own at the same place (all but the first in the sketch's order, or only the curves named; the others keep the point), and the point-to-point Coincident constraints that hold other curves' ends at it are removed. Constraints and dimensions on the point go with the end of the first curve of the joint they name; the rest stay on the point. A point nothing is joined at is refused, as is a shared point of projected geometry, of an offset that follows its source, of a pattern or of a block. The sketch query lists the joints it separates (joints). One undo step. Result: made (the new points), separated {point, freed [{curve, point}], released, moved, stayed}, notes.",
+            "properties": {
+                "sketch": sketch(),
+                "point": id("The shared point, or a curve end held at others by a Coincident (p<n>)"),
+                "curves": ids("Only these curves (c<n>) get ends of their own; all but the first when left out")
+            },
+            "required": ["sketch", "point"],
+            "examples": [{"cmd": "sketch.separate_point", "sketch": "F1", "point": "p5"},
+                         {"cmd": "sketch.separate_point", "sketch": "F1", "point": "p5", "curves": ["c9"]}]
+        }),
+        // Simplify Spline (mitcad#5550).
+        "sketch.simplify_spline" => json!({
+            "description": "Simplify Spline: one open or closed spline (fit points, or control points, rational too) loses the points its shape does not need, changed in place (same id, kind, degree and rationality, no new point). Greedy: each step tries removing every point that may go with Remove Point's operation (sketch.remove_spline_point), takes the one nearest the original spline (deviation measured both ways by sampling) and keeps it while within tolerance. Kept: open ends and a closed control spline's closing point, points other curves use, a control spline's corner points with their knots and directions; with keep_constrained points with constraints or dimensions, fixed points and fit points with their own tangent (else they may go, their constraints and dimensions with them); with keep_end_directions an open spline's end directions (a fit point spline's ends get their own tangents). Solved once more at the end: further off than the tolerance or not solving is refused and nothing changes. Refused in words: no spline, a projected spline, a derived offset's, an equation curve, a fixed spline, a tolerance not above 0. A pattern's spline is freed from its pattern. One undo step; none when no point goes. Result: simplify {status (simplified or unchanged), unchanged (fewest_points, all_kept or none_within_tolerance), reason, points_before, points_after, removed_points, removed_conditions, deviation, tolerance (mm), original {type, geometry}}.",
+            "properties": {
+                "sketch": sketch(),
+                "curve": id("The spline (c<n>)"),
+                "tolerance": number("How far the simplified spline may be from the original, mm; default 0.01"),
+                "keep_constrained": flag(true, "Keep points with constraints or dimensions, fixed points and fit points with their own tangent"),
+                "keep_end_directions": flag(true, "Keep an open spline's end directions")
+            },
+            "required": ["sketch", "curve"],
+            "examples": [{"cmd": "sketch.simplify_spline", "sketch": "F1", "curve": "c12"},
+                         {"cmd": "sketch.simplify_spline", "sketch": "F1", "curve": "c12", "tolerance": 0.05, "keep_constrained": false}]
         }),
         _ => return None,
     };

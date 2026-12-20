@@ -1076,6 +1076,18 @@ lines](#picks-of-drawn-lines)), the answer naming it `"thread": "M40x3"`.
 On a crest line, which is the bore's or the shaft's own, the model's pick
 is taken.
 
+**The line across a thread's end**, which a view draws from
+the side across the thread's major diameter where no face ends the thread
+(in a section and in a plain view; dashed where a wall hides it, not where
+the view leaves its hidden lines out), is taken as the thread's lines are
+by Auto, and by a linear dimension's click (`type` `linear`, `want`
+`any`), when nearer than the model's nearest pick by more than the click's
+tie: the pick `{"body", "face", "drawn": {"kind": "thread_end", "end":
+"end"}}` ([Picks of drawn lines](#picks-of-drawn-lines)), the answer
+naming it `"thread": "M40x3"` and `"thread_end": true` (the application's
+"End Line of Thread M40x3 of …"). Where a face ends the thread (no line
+drawn across its end) the face's edge is picked as before.
+
 **Centre patterns and centre lines.** With no `type` (Auto) and with
 `type` `radius` or `diameter` (`want` `round`), a click within 3 mm of
 paper of a centre pattern's circle or arc picks it unless a model edge or
@@ -1203,6 +1215,7 @@ edge it is drawn for):
 | `{"kind": "extension_line", "extension": 5}` | the line of an `edge_extension` of the same view along one of its edges, as far as the extension runs it (one edge from its length before its start to past its end, two from the edge's far end to 2 mm past their crossing) | angles |
 | `{"kind": "view_line", "line": 9}` | a straight line drawn in the view, on the body and the edge or face of one of its points' references (a line none of whose points refers to the model is not offered); with `"point": "start"` (its `from`) or `"end"` (its `to`) that end where it is drawn | whole: angles and linear dimensions (measured to its middle along the view's x or y, square to it when aligned; Auto on the line alone measures its length); its end: linear and ordinate dimensions |
 | `{"kind": "thread"}` | on a thread's threaded face picked whole (the face the `threads` query names): the thread's major diameter, seen from the side as a round face's axis over the thread's length (what a section's plane leaves of it), seen end on as its major circle | diameter dimensions (`a thread's lines are measured by a diameter dimension`); picked by its face alone (`a thread's lines are picked by its threaded face alone`) |
+| `{"kind": "thread_end", "end": "end"}` (`start`) | on a thread's threaded face picked whole: the straight line the view draws from the side across the thread's major diameter (a tapering thread's diameter there) at that end of the thread's axis (the `threads` query's `start` or `end`), where no face ends the thread | linear dimensions (measured to its middle along the view's x or y, as a line drawn in the view; from a face's line parallel to it, the thread's length) and angles; Auto on it alone makes the thread's diameter, as `thread` does; others refuse it (`the line across a thread's end is measured by a linear dimension or an angle`); picked by its face alone (`the line across a thread's end is picked by its threaded face alone`) |
 
 Each is found again on every draw from what draws it, so a dimension on
 it follows the model, the pattern, the line's reach edits (Link Ends too)
@@ -1217,7 +1230,9 @@ no two lines cross`, `the edges are parallel: their lines do not meet`
 (also when one is no longer straight),
 `the line drawn in the view is gone`, `the thread whose lines the
 dimension was picked on is gone` (also a view that sees the thread at a
-slant). A centre mark, a centreline, a centre pattern, an edge extension,
+slant), `the thread whose end line the dimension was picked on is gone`,
+`the view draws no line across that end of the thread: a face ends the
+thread there`. A centre mark, a centreline, a centre pattern, an edge extension,
 a table, a balloon, a hole callout, a weld symbol and an edge break symbol
 take no `drawn` pick (`a centerline is of the model's edges and faces, not
 of a center line or a center pattern's circle`). Refused besides:
@@ -1275,6 +1290,7 @@ type chosen (`linear`, `radius`, …), so files keep their form; with
 | two lines along the two outlines of one round face seen from the side, either side of its axis | `diameter` of the face picked whole, written with Ø (below) |
 | a centre pattern's circle | `diameter`, `Ø60 B.C.` |
 | a thread's lines (`drawn` `thread`), or a threaded face's own lines (one pick of the face whole or of its cut line in a section, both its cut lines, its two outlines, or a whole circle of its edges seen end on centred on the thread's axis) | `diameter` of the thread, written as its designation ([Radii and diameters](#radii-and-diameters)) |
+| the line across a thread's end alone (`drawn` `thread_end`) | `diameter` of the thread, as a click on its other lines; with a second pick it is a straight line (`linear` from a line parallel to it, `angle` with one that crosses it) |
 | a straight line drawn in the view alone (`drawn` `view_line`) | `linear`, its length between its ends |
 | a bend line of a Flat Pattern view alone | `linear`, its length from its start to its end |
 | a straight edge and an extreme point along its normal | `linear` square to the edge wherever it is placed (vertical for a horizontal edge, horizontal for a vertical one, aligned for a slanted one) |
@@ -1478,6 +1494,13 @@ face's end) from that place, and under ASME a value that does not fit
 between the feet, drawn beyond the line's end, from there. A circle seen
 end on drags its text from the centre (`moved`, `side_on`, `round`,
 `asme_drawn_between` in `annotate.rs`; `core/model-drawing/src/annotate_side_on_drag_tests.rs`).
+
+A radius seen from the side runs from the axis to the rim on the half its
+placing click lies on (above or below the axis as the view shows it), and
+a drag of its value across the axis takes it to the other half; the file
+keeps the half (`other_half`). An arc seen from the side keeps its radius
+on a half it reaches ([A dimension's end hidden, and a radius's
+half](#a-dimensions-end-hidden-and-a-radiuss-half)).
 
 **A thread's diameter.** On a thread's pick (Auto, or `diameter`) the
 diameter's extension lines lie on the major diameter's lines (an
@@ -2214,48 +2237,90 @@ in words when the line is deleted), `line_style_tests.rs`,
 
 ### Colours, letters and hidden annotations
 
-**Colour.** A drawing's dimension (`linear`, `angle`, `radius`,
-`diameter`, `ordinate`), `hole_callout`, `center_mark`, `centerline` and
-`center_pattern` take a colour of their own (`AnnotationType::takes_color`):
+**Colour.** Every annotation on a view takes a colour of its own
+(`AnnotationType::takes_color`): a dimension (`linear`, `angle`,
+`radius`, `diameter`, `ordinate`), `hole_callout`, `center_mark`,
+`centerline` and `center_pattern`, a leader `note`, the symbols (`datum`, `frame`, `finish`,
+`weld`, `edge_break`), a `balloon`, an `edge_extension` and the tables
+(`hole_table`, `parts_list`, `bend_table`); so does a text, a surface
+finish symbol and a custom table on the sheet (stored as the note's
+`color`). An annotation of what is drawn on the sheet takes one too.
 `edit_drawing_annotation`'s `color`, one of `red`, `yellow`, `green`,
 `cyan`, `blue`, `magenta`, `gray`; `null` sets it back to Auto (the
 sheet's ink). It is stored as the annotation's `color` (left out for Auto)
-and listed in the `drawing` query's annotation entries. A colour on
-another annotation, a text note, or a line, arc or text drawn on the sheet
-is refused (`only a dimension, a hole callout, a center mark or a
-centerline has a color of its own`). A colour alone (or with `hidden`)
+and listed in the `drawing` query's annotation entries, each of which says
+whether it takes one (`takes_color`) and a text colour
+(`takes_text_color`), what the Drawing panel shows its rows by. A line,
+an arc, a hatch or a text drawn in a view or on the sheet keeps its pen in
+the sheet's ink and is refused a colour (`only an annotation, a text on
+the sheet, a symbol or a table has a color of its own: …`). A table's
+colour is its grid's and its texts'; a balloon's its circle's, leader's
+and number's; a symbol's its lines', leader's and texts'.
+
+**Text colour.** What takes a colour and writes a text
+(`AnnotationType::takes_text_color`: all but a centre mark, a centreline,
+a centre pattern and an edge extension, which are refused one in words:
+`a center mark, a centerline or an edge extension writes no text: …`; a
+text, a finish symbol and a table on the sheet take one) has its texts'
+colour apart from its lines: `edit_drawing_annotation`'s `text_color`,
+`auto` (the sheet's ink) or one of the colours above; `null` sets it back
+to Same as Color, its texts in its `color`. Stored as `text_color`, left
+out for Same as Color, so files saved before read and write the same.
+`color` then paints the lines, extension lines, leaders, arrows and a
+table's grid, and the texts too while `text_color` is left out: `"color":
+"red", "text_color": "auto"` is a dimension or a note with red lines and
+arrows and a black text; a table's `text_color` is its cells' texts'.
+A colour or a text colour alone (or with `hidden`)
 changes nothing else and is one undo step, `Color <kind> <id> of
-<drawing>`, without working the view out, so a broken annotation takes
-one too; several annotations are coloured or reset as one step by running
-one edit each and `merge_undo` (the Drawing panel's multiple selection).
+<drawing>` (a text on the sheet `Color note <id> of <drawing>`, a custom
+table `Color table <id> of <drawing>`), without working the view out, so
+a broken annotation takes one too; several annotations are coloured or
+reset as one step by running one edit each and `merge_undo` (the Drawing
+panel's multiple selection, `Set the color of …` and `Set the text color
+of the selected annotations of <drawing>`).
 The model's annotations a view brings in and the centre marks and
 centrelines a view draws by itself are always in Auto. The annotation's
 group on the sheet carries it: the `drawing` query's group has `color`
-(`#rrggbb`) when it has one, the drag preview's group too, and the query
+(`#rrggbb`) when it has one and `text_color` (`#rrggbb`, `#000000` for
+Auto) when its texts' ink differs from it, the drag preview's group too,
+and the query
 (with its geometry) lists the palette as `annotation_colors`: `[{"color":
 "red", "rgb": "#ff0000", "index": 1}, …]` in the panel's order, `rgb` the
 true colour of the standard colour `index` (1 to 6, gray 8). Every writer
-starts from that group (`mitcad_model_drawing::sheet::Group::color`): the
-SVG writes its lines' `stroke`, its arrows' `fill` and its texts' `fill`
-in the colour (Auto writes black lines and texts without a `fill`); the
+starts from that group (`mitcad_model_drawing::sheet::Group::color` for
+its lines and arrows, `Group::text_color` for its texts, set by
+`Group::paint`): the
+SVG writes its lines' `stroke` and its arrows' `fill` in the colour and
+its texts' `fill` in the text colour (Auto writes black lines and texts
+without a `fill`); the
 PDF sets the stroke and fill colour (`RG`, `rg`) before the group and
-black again after it; the DXF puts its lines, arrow outlines and texts on
-layers of their own, `<category>_<COLOR>_<pen's layer>` and
-`<category>_<COLOR>_TEXT` with the category from the group's class
+black again after it, and a text of another ink in a state of its own
+(`q … rg … Q`); the DXF puts its lines and arrow outlines on
+layers of their own, `<category>_<COLOR>_<pen's layer>`, and its texts on
+`<category>_<TEXT COLOR>_TEXT` (on `TEXT` when the text colour is Auto),
+with the category from the group's class
 (`DIMENSION`, `HOLE_CALLOUT`, `CENTER_MARK` for centre marks, centrelines
-and centre patterns), e.g. `DIMENSION_RED_THIN`,
+and centre patterns; `NOTE` for a leader note and a text, `DATUM`,
+`FEATURE_CONTROL_FRAME`, `SURFACE_FINISH`, `WELD_SYMBOL`,
+`EDGE_BREAK_SYMBOL`, `BALLOON`, `EDGE_EXTENSION`, `HOLE_TABLE`,
+`PARTS_LIST`, `BEND_TABLE`, `CUSTOM_TABLE`), e.g. `DIMENSION_RED_THIN`,
 `CENTER_MARK_BLUE_SECTION_LINE`, `HOLE_CALLOUT_GREEN_TEXT`, each layer of
 the colour's index and the pen's line type and line weight, the entities
 by layer; the DWG writes that drawing, its entities' colours by layer. An
 annotation in Auto stays on the pens' layers and `TEXT`. Code:
-`AnnotationColor`, `ViewAnnotation::color` (`annotate_def.rs`), `lay_out`
-(`annotate.rs`), `svg.rs`, `pdf.rs`, `dxf.rs` (`annotation_layer`),
-`group_json`, `annotation_colors_json` (`drawings.rs`). Tests:
+`AnnotationColor`, `TextColor`, `ViewAnnotation::color`,
+`ViewAnnotation::text_color`, `SheetNote::color` (`annotate_def.rs`),
+`paint`, `lay_out`, `lay_out_note` (`annotate.rs`), `svg.rs`, `pdf.rs`,
+`dxf.rs` (`annotation_layer`), `group_json`, `annotation_colors_json`
+(`drawings.rs`), `color_rows` (`drawing_annotations.rs`). Tests:
 `core/model-drawing/src/annotation_color_tests.rs` (the groups and the
-four writers, the DWG read back),
+four writers, the DWG read back, the new kinds and the text colour),
 `core/model-tests/drawing/src/annotation_color_tests.rs` (two dimensions
 in two colours, a multiple selection set and reset in one step, save and
-reopen, a model and a view change, the exported files read back). The
+reopen, a model and a view change, the exported files read back; a
+leader note, a text, the symbols, a balloon and each table kind coloured
+and set back, red lines with a black text in every writer),
+`tools/ui-drawing-annotation-color-test.sh` (the panel's rows). The
 panel: [app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-annotation-colors-mitcad3188).
 
 **Letters and decimals.** Every annotation takes `height` (paper mm;
@@ -2990,7 +3055,10 @@ picks](#what-a-click-picks)).
 shows it now, as a click's answer (`pick`, `seen`, `at`, `items`), or
 `"pick": null` when the view does not find it (a broken pick). Refused
 without `view` (`a pick is answered on its view: the view is needed`),
-with `choices` or `tangent`, and when neither `at` nor `pick` is given.
+with `choices`, and when neither `at` nor `pick` is given. With `tangent`
+it answers a round picked first as its centre or its near or far tangent
+point ([Tangent Near and Tangent
+Far](drawing-views.md#tangent-near-and-tangent-far)).
 
 **Prepared ahead.** `drawing_pick` keeps a view's candidates in the
 drawing cache (by its bodies, spec, place and projection); a failed
@@ -4150,3 +4218,580 @@ kernel: two points and a beveled edge at 30°, the preview, the bevel made
 steeper and the view turned, Direction switched, refusals, saved and
 read, the edge gone: broken in words). The application:
 [app/COMMANDS.md](../../../../app/COMMANDS.md#dimension-parallel-to-edge-and-perpendicular-to-edge-mitcad5429).
+
+## Text styles and custom tables on drawings
+
+**Styles.** A text's `style` is an object of
+`bold`, `italic` and `underline`, each `true` or left out; all left out
+(`{}`) is Normal, and a Normal style is left out of the file, so every
+design and template before reads, draws and writes as it did. It
+applies to the whole text, label, value or cell. It is kept on:
+
+- a **text** on the sheet (`add_drawing_annotation` `"type": "text"`
+  without `view`) and a text in a view (with `view`): `style`;
+- a **note** (`"type": "note"`, its leader's text): `style`;
+- a **title block field** of a template (`title_block.fields[]` of
+  `edit_drawing_title_block`, `add_drawing`'s `template`,
+  `save_drawing_template`): `style` for its value, `label_style` for its
+  label;
+- a **custom table's cell** (below).
+
+`add_drawing_annotation` takes `style`; `edit_drawing_annotation` takes
+`style` as a whole (`null`: Normal), one undo step (`Edit note 4 of
+Drawing1`). Anything else given a style is refused (`only a note, a text,
+a title block field or a table's cell has a style of its own`), a surface
+finish symbol too.
+
+How it is drawn: **Bold** and **Italic** are the font's faces. The
+`drawing` query's text items carry `"bold": true` and `"italic": true`
+(left out when regular) and their `width` measured in that face
+(Helvetica Bold's widths for bold; italic is as wide as upright); the
+PDF writes the Latin runs in Helvetica-Bold, Helvetica-Oblique or
+Helvetica-BoldOblique (`/F5`, `/F6`, `/F7`, added only when used), the
+SVG `font-weight="bold"` and `font-style="italic"`, the DXF and the DWG
+a text style of the face (`Bold`: `arialbd.ttf`, `Italic`: `ariali.ttf`,
+`BoldItalic`: `arialbi.ttf`; a text with Hangul, kana or ideographs keeps
+its script's style). **Underline** is a thin line (`thin` pen) under each
+line of the text, Helvetica's underline position (0.1 em) below its
+baseline, as long as the text is wide in its face: a line item of the
+text's group, so the sheet, the print and every export draw the same
+line. A note's shoulder is as long as its lines in their face. These are
+the faces and the underline a table's `header_style` draws ([A table's
+header row at the bottom and its headers'
+style](#a-tables-header-row-at-the-bottom-and-its-headers-style)); a bold
+text's East Asian letters are outlined in the PDF as a header's are.
+
+**Custom tables.** `"type": "custom_table"` adds a table filled by hand
+on a sheet (`sheet`, `at`: its upper left corner, mm; `height`: its
+cells' letters, the drawing's when left out). Without `custom_table` it
+has 2 rows and 2 columns of empty cells, 40 mm wide and 8 mm high;
+`custom_table` gives the whole table in its file form:
+
+```json
+{"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0, "type": "custom_table",
+ "at": [30, 150],
+ "custom_table": {"columns": [{"width": 50}, {"width": 25, "align": "right"}],
+                  "rows": [{"height": 8, "cells": [{"text": "LENGTH", "style": {"bold": true}},
+                                                     {"text": "120"}]},
+                           {"height": 8, "cells": [{"text": "WIDTH"}, {"text": "45.5"}]}]}}
+```
+
+A column has its `width` (mm on the sheet, up to 1500) and `align`
+(`left`, the default, `center`, `right`); a row its `height` and one cell
+per column; a cell its `text` (lines split at `\n`, up to 2000
+characters), its own `align` (its column's when left out) and its
+`style`. A table has 1 to 200 rows and columns. It is a text note of its
+sheet with a `table` (as a surface finish symbol of the sheet is one): it
+moves by `move` and `at` (`Move table 7 of Drawing1`), takes `height`,
+copies, pastes and deletes as a note does; a `text` or a `style` of its
+own is refused.
+
+`edit_drawing_annotation`'s `custom_table_edit` changes it in one undo
+step: first at most one of `insert_row`, `insert_column` (the new row's
+or column's index: before the one there, the count adds one after the
+last; it takes its neighbour's height, or width and alignment, its cells
+empty), `remove_row` or `remove_column` (the last row and the last column
+stay); then `columns` (`[{"index", "width", "align"}]`), `rows`
+(`[{"index", "height"}]`) and `cells` (`[{"row", "column", "text",
+"align", "style"}]`, `align` `null`: the column's, `style` `null`:
+Normal), by the indices after the change. The undo labels say what
+changed: `Add a row to table 7 of Drawing1`, `Remove a column of …`,
+`Edit table 7 of Drawing1`. Refused in words: two changes of rows or
+columns at once, a cell, row or column the table has not, a width or a
+height that is no length.
+
+```json
+{"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 7,
+ "custom_table_edit": {"insert_row": 2, "rows": [{"index": 2, "height": 10}],
+                       "cells": [{"row": 2, "column": 0, "text": "HEIGHT"}]}}
+```
+
+Laid out (`custom-table` group, `A<id>`): its border and its cells' lines
+in the drawing's thin line; each cell's lines stacked as a note's (1.6
+times the text height apart), their block in the middle of the row,
+1.5 mm off the cell's left or right edge or in its middle; a text keeps
+the table's text height and runs over a cell too narrow for it until its
+column is widened. The `drawing` query's entry has `type`
+`custom_table`, the stored `table`, `label` (its first texts), `columns`
+(the column indices as texts) and `grid` (`x`: the columns' borders left
+to right, `y`: the rows' borders top to bottom, `top`, `bottom`), which a
+drag of a column's or a row's border takes.
+
+Code: `core/model/src/drawing/text_style.rs` (`TextStyle`),
+`core/model/src/drawing/custom_table_def.rs` (`CustomTable`,
+`TableChange`, `CellEdit`), `SheetNote::style`, `SheetNote::table`,
+`ViewAnnotation::style`, `SketchItem::Text`'s `style`,
+`TemplateField::style` and `label_style`;
+`core/model-drawing/src/sheet.rs` (`TextFace`, `face_of`,
+`Group::text_in_style`, `style_texts`, `text_width_in`),
+`custom_table.rs` (`lay_out`, `edges`, `cell_at`), `pdf.rs`
+(`LATIN_FACES`), `svg.rs`, `dxf.rs`; `core/dxf/src/fonts.rs`
+(`TextStyle::of_text`), `core/dxf/src/types.rs` (`TextFace`);
+`core/model-api/src/drawing_annotations.rs`
+(`CustomTableEdit`). Tests:
+`core/model-drawing/src/text_style_5430_tests.rs` (the underline's
+place on every anchor and angle, bold widths, a leader note's and a
+sheet text's style, the PDF's fonts, the SVG's attributes, the DXF's and
+the DWG's text styles, the reporter's table laid out),
+`core/model/src/drawing/custom_table_def.rs` and `text_style.rs` (rows
+and columns added and removed, a cell's own alignment, the file form),
+`core/model-tests/drawing/src/text_style_5430_tests.rs` (a text's and a
+title block field's styles drawn, edited, undone, saved and read, refused
+on a line, exported to PDF, SVG and DXF; the reporter's 2 x 2 table built,
+grown and shrunk, sized, filled, right-aligned and bold, moved, refusals,
+saved and read, exported). The application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-bold-italic-underline-and-custom-table-mitcad5430).
+
+## A dimension's end hidden, and a radius's half
+
+A dimension may hide one of its ends (ISO 129-1, ASME Y14.5: a
+diameter whose other side lies outside a detail view or past a half
+section's axis). The end hidden has neither its arrow nor its extension
+line; the dimension line runs from the other end's arrow to the value
+and 2 mm past it (under ASME, past the value's break); its value is the
+whole measure (Ø80, not 40). The end shown keeps its arrow's side
+([Arrows inside or outside](#arrows-inside-or-outside)), the Extension
+Line Gap and the ASME layout as both would.
+
+- **`hide_end`**: `"first"` or `"second"`, by the picks' order, kept in
+  the file (left out: both shown, as in designs saved before). A radius
+  seen from the side has its axis's end first and the rim's second; a
+  diameter seen from the side the rim against its `across` first; a
+  diameter of a circle seen end on the end away from its value first. A
+  diameter seen end on with its first end hidden runs its line from the
+  rim on the value's side through the centre and 2 mm past it; with its
+  second end hidden it keeps its line to the value as its leader, or,
+  with its value inside the circle, stops 2 mm past the centre.
+- Taken by a linear dimension (horizontal, vertical or aligned), a
+  diameter (seen end on or from the side) and a radius seen from the side;
+  anything else refuses it (`only a linear or a diameter dimension, or a
+  radius seen from the side, hides one of its ends`), a radius of a
+  circle seen end on too (it has one end only). `add_drawing_annotation`
+  takes it; `edit_drawing_annotation` sets it, `null` shows both ends
+  again, one undo step (`Edit dimension 3 of Drawing1`). A dimension
+  re-attached as another type that takes none drops it.
+- The `drawing` query's entry of such a dimension gives `end_names`: its
+  first and its second end as the sheet shows them, `top` and `bottom` on
+  an upright line, `left` and `right` on a level one (within about a
+  tenth of a degree), else `first` and `second`; the application's Ends
+  choice names them so.
+
+A radius seen from the side (a circle seen edge on, a round face's
+outline) runs from the axis to the rim on the half its placing click
+lies on, above or below the axis as the view shows it (`at` of
+`add_drawing_annotation` and `edit_drawing_annotation`, and
+`drawing_snap`'s preview). A drag of its value across the axis (`move`)
+takes it to the other half, its value where the drag left it. The file
+keeps the half as `other_half: true` when it is the half against the
+circle's `across` (left out: the half it was always drawn on). An arc
+seen from the side keeps its radius on the half it reaches farther,
+whatever the click, unless it reaches about as far (within 1 % of its
+radius) into both: then the click's half. A side-on diameter, an end-on
+radius and the dimensions without these fields are placed and drawn as
+before.
+
+```json
+{"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 3,
+ "hide_end": "first"}
+{"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 3,
+ "hide_end": null}
+```
+
+Code: `core/model-drawing/src/annotate.rs` (`dimension_line`,
+`shown_end`, `half_line_end`, `diameter_half_end_on`, `end_names`,
+`side_on`, `radius_way`, `half_at`, `flip_half`, `placed_at`, `moved`),
+`core/model/src/drawing/annotate_def.rs` (`hide_end`, `DimensionEnd`,
+`other_half`, `takes_hide_end`), `core/model-api/src/drawing_annotations.rs`
+(the commands, `end_names` in the entry). Tests:
+`core/model-drawing/src/annotate_hide_end_5481_tests.rs` (each type with
+each end hidden, ISO and ASME, arrows inside and outside; the end-on
+diameter; the refusals), `core/model-drawing/src/annotate_radius_half_5481_tests.rs`
+(a groove's wall in a detail at 2:1: the half by click and by drag, kept
+in the file; arcs seen from the side; a side-on diameter unchanged),
+`core/model-tests/drawing/src/hide_end_5481_tests.rs` (the commands, the
+undo step, saving and opening, the refusals, a side-on radius placed and
+dragged across the axis) and the UI test `tools/ui-drawing-hide-end-test.sh`.
+The application: [app/COMMANDS.md](../../../../app/COMMANDS.md#a-dimensions-ends-in-the-drawing-panel-and-its-menu-mitcad5481).
+
+## A long table split into blocks side by side
+
+A hole table's, a parts list's and a bend table's settings (`table` of
+`add_drawing_annotation` and `edit_drawing_annotation`, beside
+`header_row` and `header_style`) take how a long table is split into
+**blocks** drawn side by side, kept in the annotation's
+`table`, saved with the drawing and given back in the `drawing` query's
+entry (`table`):
+
+```json
+{"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 7,
+ "table": {"split_rows": 50, "repeat_header": true, "split_side": "left",
+           "split_gap": 0}}
+```
+
+- **`split_rows`**: after this many body rows the table continues in a
+  new block; a whole number, 1 or more. Left out (or set to `null`): not
+  split, one block. A table whose body rows fit in one block is drawn as
+  one that is not split.
+- **`repeat_header`**: whether every block has the header row: `true` by
+  default (left out when saved); `false`: only the first block has it.
+- **`split_side`**: `left` (the default, left out when saved: a table
+  docked at the sheet's right side) or `right`: the side each next block
+  goes, from the block before it.
+- **`split_gap`**: the gap between the blocks, mm on the paper, from 0 to
+  1500; 0 by default (left out when saved; `null` sets it back): the
+  blocks share their border line.
+- **Drawn.** The grid is worked out once over all the rows, so every
+  block has the same column widths (a column's Auto width fits its
+  widest cell in any block) and each row keeps its height. The body rows
+  are cut into blocks of `split_rows`, the last one holding what is left;
+  each block is a grid of its own with its header row when
+  `repeat_header` is on (the first block always). The first block stays
+  at `place`; each next one goes beside the one before it to
+  `split_side`, `split_gap` apart. With `header_row` `top` every block
+  hangs from the first block's top; with `bottom` every block stands on
+  its bottom line, its rows growing upward. The title is drawn once, over
+  the first block. The item numbers, the sort, the balloons and the Build
+  tab's bill of materials do not change: blocks only lay out the same
+  rows. The sheet, File › Export Drawing's PDF, SVG and DXF draw the same
+  group.
+- **Entry.** The `drawing` query's `grid` stays the first block's (`x`,
+  `top`, `bottom`); a table drawn in more than one block also gives
+  `grid.blocks`, each block's `x`, `top` and `bottom`, the first block's
+  first, so that the sheet can drag a column's border in any block (the
+  width is the column's in every block). An edit of `header_row` keeps
+  the first block's lower left corner (`tables::place_keeping_corner`).
+- **Checked.** `split_rows` of 0 and a gap that is negative, over 1500
+  mm or not a number are refused in words. Without the keys the table is
+  drawn exactly as before, and a design saved without them reads and
+  writes the same.
+
+Code: `core/model/src/drawing/tables_def.rs` (`SplitSide`, `TableSplit`,
+`TableSettings::split_rows`, `repeat_header`, `split_side`,
+`split_gap`, `split`, `check_split`), `core/model-drawing/src/tables.rs`
+(`TableData::split`, `blocks`, `block_edges`, `table_block_edges`,
+`table_edges`, `lay_out_table`), `core/model-api/src/drawing_tables.rs`
+(`TableEdit`), `drawing_annotations.rs` (`grid_entry`). Tests:
+`core/model-tests/drawing/src/table_split_5522_tests.rs` (mock kernel: a
+30-row list split after 10 in three blocks with their headers to the
+left, a gap, Right, Repeat Header off, Header Row Bottom, the reporter's
+84 rows split after 50 at the sheet's top right staying on the sheet, a
+column width in every block, the header row switched, undo and redo,
+saved and read again, refusals, a design without the keys unchanged)
+and `tables::tests::a_split_table_is_drawn_in_blocks_side_by_side` (the
+layout alone, and the check of a hole table's, a parts list's and a bend
+table's split). The
+application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#a-drawing-tables-split-after-rows-mitcad5522).
+
+## Tables docked to the frame and the title block
+
+A hole table, a parts list (Bill of Materials) and a bend table (every
+type `is_table` names) snap onto the sheet's frame and title block while
+they are dragged, and a table dropped there stays docked: flush there as
+its rows and columns change.
+
+- **The outlines.** The frame's inner rectangle (the template's margins,
+  `SheetTemplate::frame`), the table inside it: its four corners and four
+  sides. The title block with its revision table's full room
+  (`title_box` up to `title_room`, so that a later revision overlaps
+  nothing), the table outside it: its top (`top`, the table's bottom on
+  it), its left side (`left`, the table's right side on it), its upper
+  left corner (`upper_left`, the table's lower left corner on it), the
+  corner where its top meets the frame's right side (`upper_right`, the
+  table's lower right corner there) and where its left side meets the
+  frame's bottom (`lower_left`, the table's lower right corner there). A
+  template that draws no frame or no title block (`show_frame`,
+  `show_title_block`; Blank draws neither) gives that outline no target;
+  a sheet without a template has the simple frame and title block.
+- **The table's box** is what the sheet draws of it on the sheet, its
+  title and its grid, at its current size (`table_dock::table_box`; a
+  hole table's tags and origin on its view are left out). The `drawing`
+  query's entry gives it as `table_box` (`[[x, y], [x, y]]`, sheet mm).
+- **`drawing_snap`** of an `edit_drawing_annotation` with its `move` on a
+  table: where the drag puts the box within 3 mm (`table_dock::REACH`) of
+  a corner (both its sides within reach), the nearest such corner, else
+  of a side, the nearest such side: the answer `{"move", "snapped": true,
+  "dock": {"outline": "frame" | "title_block", "at": …}}` puts the box
+  flush there. A box that would then overlap the title block (the frame's
+  lower right corner while the block is drawn), or that lies beside a
+  side rather than along it, does not snap to it. This snap goes before
+  Snap to Grid; out of every outline's reach the grid's snap (or none)
+  as before. `free` (Shift or Alt) skips both; `together` (several
+  selected items dragged by one snap) keeps to the grid.
+- **The dock** is kept in the table's settings (`table.dock`, `{"outline",
+  "at"}`; `at` one of `upper_left`, `upper_right`, `lower_left`,
+  `lower_right`, `top`, `bottom`, `left`, `right`; the title block takes
+  only `top`, `left`, `upper_left`, `upper_right` and `lower_left`, the
+  others refused in words). `edit_drawing_annotation`'s `table.dock` sets
+  it (`null` sets the table free where it is drawn); a `move` or an `at`
+  without it leaves the table free (a drag dropped off every snap), each
+  starting from where the sheet draws the table. A drag dropped on a
+  snap is one step named as a move (`Move parts list 1 of Drawing1`):
+  the application gives the answer's `move` and `{"table": {"dock": …}}`.
+- **Drawn.** Whenever the sheet is drawn, a docked table's place is
+  worked out from its dock and its box as it is then
+  (`table_dock::docked_place`): along a side the table keeps its place's
+  other coordinate. So a table on the frame's upper right corner keeps
+  that corner when a column or a row is added, one on the title block's
+  top grows upward (with its header on top too), and a docked table
+  follows a change of the sheet's size or template. The entry's
+  `table.place` is the place it is drawn at; the stored `place` is not
+  rewritten. An outline the sheet no longer draws leaves the table at its
+  stored place, the dock kept.
+- **Unchanged:** a table without `dock` (every design saved before:
+  read and written as before), Snap to Grid of views, texts and
+  annotations, a table's drag where no outline is within reach, the
+  exports apart from where a docked table stands.
+
+```json
+{"query": "drawing_snap", "command": {"cmd": "edit_drawing_annotation",
+  "drawing": "D1", "annotation": 1, "move": [58.5, 166]}}
+→ {"move": [60, 167], "snapped": true,
+   "dock": {"outline": "frame", "at": "upper_right"}}
+{"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1,
+ "move": [60, 167], "table": {"dock": {"outline": "frame", "at": "upper_right"}}}
+```
+
+Code: `core/model/src/drawing/tables_def.rs` (`TableDock`, `DockOutline`,
+`DockSpot`, `TableSettings::dock`), `core/model-drawing/src/table_dock.rs`
+(`Outlines`, `table_box`, `shift`, `docked_place`, `snap`),
+`core/model-api/src/drawing_annotations/table_dock.rs` (`drawn_place`,
+`drawn_table_place`, `snap_table_drag`), `drawing_spacing.rs`
+(`snap_moved`), `drawing_tables.rs` (`TableEdit::dock`). Tests: the unit
+tests of `table_dock.rs` and
+`core/model-tests/drawing/src/table_dock_5473_tests.rs` (mock kernel: a
+Bill of Materials on an ISO and an ANSI sheet docked on the frame's upper
+right corner and on the title block's top, flush after a column and a
+component are added, free after a drag off every snap and as dropped
+with Shift, undone, saved and read again; a hole table and a bend table
+docked and flush as their columns change; a Blank sheet snapping
+nothing; a dock the title block has no side of refused). The
+application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-tables-docked-to-the-frame-and-the-title-block-mitcad5473).
+
+## Annotations of what is drawn on the sheet
+
+The lines, arcs and circles drawn on a sheet (its sketch
+items, a rectangle's four sides, a circle an arc of a whole turn) are
+picked, snapped to and dimensioned as a view's edges are. Such an
+annotation belongs to the sheet, not to a view.
+
+**Picks.** A drawn pick is `{"item": <id>}` (the line, arc or circle
+whole) or `{"item": <id>, "point": "start" | "end" | "center"}` (a
+line's or an arc's end, a circle's or an arc's center; a line's
+`center` is its middle). A circle has no ends.
+
+**`drawing_pick` with `"view": 0`** answers on what is drawn on the
+sheet (`pick` and `tangent` are refused there):
+
+```json
+{"query": "drawing_pick", "drawing": "D1", "sheet": 0, "view": 0,
+ "at": [60, 40.4], "want": "dimension"}
+```
+
+answers `{"view": 0, "pick": {"item": 1}, "seen": "line", "at": [60, 40],
+"items": [...], "drawn": "line", "drawn_item": "line"}`, with `alone`
+(and `next`, the words of what comes after) for the Dimension tool's
+Auto. A point within reach (an end, a center) is taken before the curve
+it is on, where `want` takes points; `"want": "point"` takes a circle's
+center by its rim. `drawn` says what was found: `end`, `middle`,
+`center`, `line`, `arc` or `circle`. Nothing in reach: `"pick": null`.
+
+With `"want": "snap"` it answers the point a tool's click snaps to:
+ends and corners, a line's middle, a circle's or an arc's center and
+quadrants (`end`, `middle`, `center`, `quadrant`), where two drawn
+curves cross or one crosses a view's visible edge (`intersection`), else
+the nearest point on a curve (`nearest`). `"except": [<ids>]` leaves the
+items out (the ones being dragged).
+
+**`add_drawing_annotation`** without a `view` (or with `"view": 0`), on a
+`sheet`, of the type `dimension`, `linear`, `angle`, `radius`,
+`diameter`, `center_mark` or `centerline`, takes drawn picks, or sheet
+points `[x, y]` found as `drawing_pick` finds them:
+
+```json
+{"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+ "type": "dimension", "picks": [{"item": 1}], "at": [60, 30]}
+```
+
+- `dimension` (Auto): one line, its length (kept as its two ends); one
+  arc, its radius; one circle, its diameter; two crossing lines, their
+  angle; otherwise the distance between the two picks. `along`
+  (`horizontal`, `vertical`, `aligned`) as for a view's dimensions; by
+  default the place `at` chooses it.
+- `angle` needs two lines that are not parallel; `radius`, `diameter` and
+  `center_mark` a circle or an arc (its center pick counts); `centerline`
+  two parallel lines or two circles.
+- Refused in words: nothing drawn at a point ("nothing drawn on the sheet
+  there: …"), a drawn pick together with a view's pick, a point alone,
+  picks that make no such annotation.
+- The undo label: `Add dimension <id> to <drawing>`.
+
+**`edit_drawing_annotation`** of one takes `picks`, `color`, `along`,
+the value's format and tolerance, `line_offset`, `text_offset`,
+`height`, `at`, `shift`, `supplementary` and the dimension's own fields
+of a view's dimension; others are refused in words ("… has a value's
+format, a tolerance, a height, a color and a place only").
+
+**Following.** The annotation is laid out from its items each time: a
+line's ends moved, a rectangle's corner dragged or a circle's radius
+changed change it. Deleting an item deletes the annotations that pick
+it; copying annotations without the items they pick is refused; a
+copied sheet or pasted items carry them with fresh ids. The sheet's
+entry in the `drawing` query lists it with `"view": null`, its `drawn`
+picks, `value`, `label` and `box`; an item gone leaves it `broken` with
+the error in words.
+
+File form: the sheet's `drawn_annotations`, each `{"drawn": [<drawn
+picks>], "annotation": {<a view annotation without picks>}}`; files
+without it read as before.
+
+Code: `core/model/src/drawing/drawn_def.rs` (`DrawnPick`, `DrawnShape`,
+`DrawnAnnotation`), `core/model-api/src/drawing_annotations/sheet_drawn.rs`
+(`pick_drawn`, `snap_drawn`, `chosen`, `add_drawn_annotation`,
+`edit_drawn_annotation`, `lay_out_drawn`). Tests:
+`core/model-tests/drawing/src/sheet_drawn_5553_tests.rs`. The
+application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#drawings-annotations-of-what-is-drawn-on-the-sheet-mitcad5553).
+
+## Table formats kept in the sheet template
+
+A sheet template keeps, besides its frame, title block and revision
+table, the format a new table of each kind starts with on its sheets:
+`table_formats`, keyed `parts_list` (a Bill of
+Materials), `hole_table` and `bend_table`. A format is a table's
+settings (`table` of the `drawing` query's annotation) without `place`,
+with `height` (its letters', paper mm; the drawing's when left out):
+the columns and their order, `sort`, `descending`, `title`,
+`column_formats`, `row_height`, `header_row`, `header_style`,
+`split_rows`, `repeat_header`, `split_side`, `split_gap`, a bill of
+materials' `levels` and `group_identical`, a hole table's `tags` and
+`origin`, and its `dock` when the table was docked (a free table's place
+is not kept). Left out of a template while it has none, so older
+template files read and write as before; a format with a `place`, an
+unknown field or settings its kind refuses makes the template invalid
+(`its hole_table format: …`). A Custom Table holds cells, not a format,
+and has none.
+
+```json
+{"table_formats": {"parts_list": {
+  "columns": ["description", "item", "quantity", "name"],
+  "column_formats": {"quantity": {"align": "center", "header": "QTD"},
+                     "description": {"width": 50, "header": "DESCRIÇÃO"}},
+  "row_height": 8, "header_row": "bottom", "header_style": {"bold": true},
+  "dock": {"outline": "title_block", "at": "top"}, "height": 3}}}
+```
+
+| Command | Fields | Result |
+|---|---|---|
+| `save_drawing_table_format` | `drawing`, `annotation` (a Bill of Materials, a Hole Table or a Bend Table) | `drawing`, `sheet`, `type`, `format`; the table's format kept for its kind in its sheet's copy of its template (a sheet of the simple title block takes a copy of the ISO template first, as `edit_drawing_title_block` does), replacing the kind's format; undo step `Save table format to template of Sheet1 of Drawing1` |
+| `apply_drawing_table_format` | `drawing`, `annotation` | `drawing`, `annotation`; the table takes the template's format for its kind, every setting and its letters' height (a column format the template lacks cleared), its rows from its own view; it keeps its place, its header row put on the other side keeping its grid's lower left corner as Header Row does, and is docked only when the format is; undo step `Apply template format to Bill of Materials 3 of Drawing1`. Refused when the sheet's template keeps no format for its kind ("the sheet's template keeps no format for a Bill of Materials: …") |
+
+```json
+{"cmd": "save_drawing_table_format", "drawing": "D1", "annotation": 3}
+{"cmd": "apply_drawing_table_format", "drawing": "D1", "annotation": 1}
+```
+
+- **New tables.** `add_drawing_annotation` of a `parts_list`,
+  `hole_table` or `bend_table` on a sheet whose template keeps a format
+  for its kind starts the table with it, placed `at` (a docked format's
+  place worked out from its dock), with the format's `height` unless
+  `height` is given; its `table` settings then change what they give
+  (the tools send only the options changed from their defaults, so
+  Rows, Group identical parts, Origin and Tags left alone keep the
+  format's). A format whose widths or row height its letters do not fit
+  is refused ("the sheet template's format for a parts list does not
+  fit its text: …"). A property column the design lacks shows empty
+  cells.
+- **The template.** `save_drawing_template` writes the formats with the
+  rest of the sheet's template; `drawing_templates` lists them; a
+  template chosen in `add_drawing`, `add_drawing_sheet` or
+  `edit_drawing_sheet` brings them. The `drawing` query's sheet
+  `template` gives `table_formats` (`{}` for none).
+  `edit_drawing_title_block` takes `table_formats`, replacing them (`{}`
+  for none), as they are when left out.
+- **Unchanged.** Tables already on a sheet keep their settings when its
+  template's formats change or another template is chosen, until
+  `apply_drawing_table_format`. The built-in ISO, ANSI and Blank
+  templates keep no formats.
+
+Code: `core/model/src/drawing/template_def.rs` (`TableFormat`,
+`TableFormats`), `core/model-api/src/drawing_table_formats.rs`,
+`TableEdit::whole` (`drawing_tables.rs`), `add_drawing_annotation`'s
+table start (`drawing_annotations.rs`). Tests:
+`core/model-tests/drawing/src/template_table_formats_5676_tests.rs`. The
+application: [app/COMMANDS.md](../../../../app/COMMANDS.md#drawings-table-formats-kept-in-the-sheet-template-mitcad5676).
+
+## Notes and balloons on what is drawn on the sheet, and drags that snap
+
+A note and a balloon point at what is drawn on a sheet too, as the
+dimensions, center marks and centerlines of
+[Annotations of what is drawn on the sheet](#annotations-of-what-is-drawn-on-the-sheet)
+do.
+
+**`add_drawing_annotation`** without a `view`, on a `sheet`, of the type
+`note` or `balloon`, takes one drawn pick or sheet point: a point (a
+line's or an arc's end, a circle's center) or a line, an arc or a circle
+whole. Its arrow goes on the point, or on a line's middle; `at` is
+where the note's text or the balloon's circle goes.
+
+```json
+{"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+ "type": "note", "picks": [{"item": 3, "point": "end"}], "at": [25, 85],
+ "text": "CHECK"}
+```
+
+- A note takes its `text` (needed) and its `style`; a balloon takes its
+  number as its `text`. A balloon given none gets the sheet's next
+  number: one more than the highest of the sheet's parts lists' rows and
+  its other balloons on what is drawn. A blank number is refused.
+- Refused in words: two picks ("a note's arrow points at one line,
+  circle or point drawn on the sheet"), a letter, a frame, a finish, a
+  weld, a terminator, an edge break or a tolerance ("a note of what is
+  drawn on the sheet has its text, a height and a place only").
+- The undo labels: `Add note 10 to D1`, `Add balloon 11 to D1`.
+- The sheet's entry in the `drawing` query lists it with `"view": null`,
+  its `drawn` pick, `text` and `label`.
+
+**`edit_drawing_annotation`** of one takes `text` (a balloon's number),
+a note's `style`, `height`, `at`, `move`, `text_offset`, `picks`
+(re-attached, its arrow then on its new pick's point nearest its text)
+and `slide`: the arrow slides along the drawn line, arc or circle it
+points at, its text or circle staying (`at` and `tip_along` set as a
+view's leader's). A slide on a point, or past a line's end, changes
+nothing and answers its `warning` (`the arrow is on a point and cannot
+slide`). Others are refused in words ("… has its text, a height, a place
+and its arrow's place only"). The undo label of a move or a slide:
+`Move note 10 of D1`.
+
+The note or balloon follows what it points at: a rectangle's corner
+dragged takes its arrow along, its text keeping its offset from it.
+
+**`drawing_snap` of a drag** (`edit_drawing_annotation` with `move`) of
+an annotation of what is drawn on the sheet snaps as a view's
+annotation's does ([`drawing_snap`](#drawing_snap)), on the sheet at 1:1,
+the box beyond which a dimension is placed that of the drawn items it
+picks (a rectangle's side with the whole rectangle):
+
+- a linear, angle, radius or diameter dimension to the spacing of the
+  dimension of its family placed by hand last in the drawing, a view's
+  or one of what is drawn (the higher id), and to multiples of it:
+  `{"move", "snapped": true, "spacing", "multiple", "from"}`; while Snap
+  to Grid is on, to the sheet's grid instead (`"grid": step`); with its
+  `preview` (`group` and `box`) where it goes;
+- a note's leader to multiples of 45 degrees (`"angle"`), its text on
+  the grid's line across it while Snap to Grid is on;
+- a balloon's circle to the sheet's grid while it is on, with its
+  `preview`;
+- `"free": true`: as dragged.
+
+A new dimension's placing click (`drawing_snap` of an
+`add_drawing_annotation` without a view) snaps to the same spacing when
+Snap to Grid is off and the click is not free.
+
+Code: `core/model-api/src/drawing_annotations/sheet_drawn.rs`
+(`chosen`, `next_balloon_number`, `snap_moved_drawn`, `spacing_before`),
+`core/model/src/drawing/drawn_def.rs` (`DRAWN_KINDS`, `drawn_leader`).
+Tests: `core/model-tests/drawing/src/sheet_drawn_5682_tests.rs`. The
+application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#drawings-notes-balloons-texts-and-tables-on-what-is-drawn-on-the-sheet-mitcad5682).

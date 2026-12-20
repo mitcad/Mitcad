@@ -78,8 +78,10 @@ bool wraps(const CommandState& state) {
 }
 
 // Profiles of a sketch on a curved face (mitcad#1768), which the model
-// embosses on that face, no face of the panel's: the `sketch` query's
-// `surface`, kept in the state as the profiles change.
+// embosses on that face, no face of the panel's: the `sketch_surface`
+// query's `surface` other than a plane, kept in the state as the profiles
+// change. That query answers the face alone; the `sketch` query built the
+// whole sketch's answer for it (mitcad#5492).
 const QString kCurvedProfile = QStringLiteral("curved_profile");
 
 bool onCurvedFace(const Selection& profiles, const CommandContext& context) {
@@ -88,10 +90,14 @@ bool onCurvedFace(const Selection& profiles, const CommandContext& context) {
       continue;
     }
     try {
-      return context
-          .queryObject({{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), item.owner}})
-          .value(QStringLiteral("surface"))
-          .isObject();
+      const QString kind = context
+                               .queryObject({{QStringLiteral("query"), QStringLiteral("sketch_surface")},
+                                             {QStringLiteral("sketch"), item.owner}})
+                               .value(QStringLiteral("surface"))
+                               .toObject()
+                               .value(QStringLiteral("kind"))
+                               .toString();
+      return !kind.isEmpty() && kind != QStringLiteral("plane");
     } catch (const std::exception&) {
       return false; // a sketch just taken back
     }

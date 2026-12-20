@@ -32,6 +32,11 @@ public:
   bool isRendering() const;
   void reject() override;
 
+signals:
+  // A render of the dialog's starts (busy) or ends: the live rendered view
+  // rests meanwhile (RenderMode::rest, mitcad#5741).
+  void busyChanged(bool busy);
+
 protected:
   void showEvent(QShowEvent* event) override;
 

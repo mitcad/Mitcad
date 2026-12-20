@@ -167,6 +167,53 @@ fn every_query_page_states_its_purpose() {
     );
 }
 
+/// mitcad#5594: every command, query and feature type `model_reference`
+/// lists has an example (and a description): a new name without one is
+/// refused here, so that the list of gaps the published reference reports
+/// does not grow again. A query takes its example from its topic file or
+/// from `query_examples.rs`, a command from its schema or its topic file,
+/// a feature type from a code block of its section.
+#[test]
+fn no_name_is_without_an_example() {
+    let gaps = &reference().gaps;
+    assert!(
+        gaps.is_empty(),
+        "{} names without what their page needs (give each an example in its topic file, \
+         or a query one in core/mcp/src/query_examples.rs):\n{}",
+        gaps.len(),
+        gaps.join("\n")
+    );
+    // Every page has its example as JSON.
+    let mut missing = Vec::new();
+    for page in &reference().pages {
+        if !matches!(
+            page.kind,
+            PageKind::Command | PageKind::Query | PageKind::Feature
+        ) {
+            continue;
+        }
+        if !page.markdown().contains("\n## Example\n\n```json\n") {
+            missing.push(page.path.clone());
+        }
+    }
+    missing.truncate(30);
+    assert!(
+        missing.is_empty(),
+        "pages without a JSON example: {missing:?}"
+    );
+}
+
+#[test]
+fn a_query_page_without_an_example_in_its_topic_file_takes_the_catalogs() {
+    let examples = json_blocks(&part(page("queries/datums"), "Example"));
+    assert!(
+        examples
+            .iter()
+            .any(|example| example["query"] == "datums" && example["origin"] == true),
+        "{examples:?}"
+    );
+}
+
 #[test]
 fn a_folder_with_stale_pages_is_told() {
     // mitcad#2636: the output folder is published as it is.

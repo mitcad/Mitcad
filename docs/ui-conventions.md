@@ -33,7 +33,8 @@ Contents:
 5. [The checks](#5-the-checks): the tests that keep the rules.
 6. [Lists and trees](#6-lists-and-trees): the one compact indentation of
    every list and tree.
-7. [Principles](#7-principles) of the chrome.
+7. [Principles](#7-principles) of the chrome; how long a
+   [context menu](#context-menus) may be.
 8. [Spacing](#8-spacing): the 4 px unit and the spaces.
 9. [Corners](#9-corners): the card radius and the control radius.
 10. [Typography](#10-typography): the type sizes and section headings.
@@ -150,7 +151,15 @@ not a level of its own, and MitCad has no separate assembly file.
   button in the Assemble group) and **Constraint Set** (several, with
   limits) (mitcad#2293). Outside the Assemble group and the Joints
   folder, a text names them an *assembly constraint* where *constraint*
-  alone could mean a sketch's.
+  alone could mean a sketch's. In a drawing's 2D drafting (mitcad#4753)
+  a *constraint* is the drafting constraint: a **geometric constraint**
+  or a **dimensional constraint** (its name `d1`, `ang1`, `rad1`, `dia1`;
+  **dynamic** or **annotational**), never a *dimension*, which is the
+  drafting entity a dimensional constraint can be converted from. Its
+  commands are **Geometric Constraint**, **Dimensional Constraint** and
+  **Delete Constraints**; its group's state uses the sketch's solve
+  states (below), and the command line says how many constraints an
+  edit removed with what they held.
 - **Options**: the configuration's *Option* (below). A command's inputs
   grouped under a heading are named by their subject alone
   (*Thickness*), not "… Options".
@@ -225,8 +234,11 @@ not a level of its own, and MitCad has no separate assembly file.
 | **Hole table** | A table of the round holes a view sees end on, each tagged in the view (A1, A2, B1 by size, or numbered) and listed with its place from an origin, size, depth and thread. Not File › Export Drawing's sheet-wide hole table of its own. UI: *Hole Table*. | `AnnotationType::HoleTable`, `TableSettings` (`core/model/src/drawing/tables_def.rs`) |
 | **Bill of materials** (on a sheet) | A numbered table of the components a view shows, with their quantities and what the design says of them; the drawing's own form of the design's bill of materials. UI: *Bill of Materials*; its kinds *First Level* and *Components Only*. | `AnnotationType::PartsList` |
 | **Balloon** | A component's number in a bill of materials, in a circle on a leader to the component on a view. UI: *Balloon*. | `AnnotationType::Balloon` |
+| **Custom table** | A table filled in by hand on a sheet (mitcad#5430): rows and columns of cells with their own texts, widths, heights, alignments and styles, nothing read from the design. UI: *Custom Table* (the Tables group's last tool); its panel's *Insert Row Above*, *Insert Row Below*, *Insert Column Left*, *Insert Column Right*, *Delete Row*, *Delete Column*. | `CustomTable` (`core/model/src/drawing/custom_table_def.rs`), a `SheetNote`'s `table` |
+| **Text style** | A drawing text's **Bold**, **Italic** and **Underline**, any of them together; **Normal** with none, left out of the file (mitcad#5430). Shown as three check boxes one under the other in a row named *Style* (a field's *Label Style* and *Text Style*; a table's *Header Style*, mitcad#5247, alike), so that they fit a narrow panel, not as a list of combinations. Bold and Italic are the font's faces, Underline a thin line. | `TextStyle` (`core/model/src/drawing/text_style.rs`), `textStyleChecks` |
 | **Column formatting** (of a table) | A hole table's, a bill of materials' or a bend table's column's own width, alignment and header, kept by the column (its key), not by its place or its header text, and the table's least row height (mitcad#4704). Widths and the row height are paper lengths, not scaled by the text height. UI: the table panel's *Column Order* (an order list with *Move Up* and *Move Down* beside it, as [A parameter form](#a-parameter-form)'s order lists; its label above it and the list with its buttons across the panel, so that a narrow panel leaves the list as wide as its rows, mitcad#4758), under it the selected column's *Column Header*, *Column Width (mm)* and *Alignment* (*Left*, *Center*, *Right*), then *Row Height (mm)*; blank lengths show *Auto*. On the sheet, the selected column's right border of a table selected alone is dragged to set its width (the resize cursor over it, a dashed line where it goes). After them and Title, *Header Row* (*Top*, *Bottom*) and *Header Style*, its check boxes *Bold*, *Italic* and *Underline* under the label as the *Columns* check boxes are, so that they fit a narrow panel (mitcad#5247). | `ColumnFormat`, `CellAlign`, `TableSettings::column_formats`, `row_height`, `header_row`, `header_style` |
-| **Sheet template** | A sheet's frame, title block and revision table as data: its fields filled in from the design (name, part number, material, mass, author, date, scale, sheet, revision, any property). Built in (ISO, ANSI), the user's or a project's; a sheet keeps a copy. UI: *Template*, *Save as Template…*; *Simple Title Block* for a sheet without one. | `SheetTemplate` (`core/model/src/drawing/template_def.rs`) |
+| **Block** (of a table) | One of the parts a long hole table, bill of materials or bend table is split into, drawn side by side (mitcad#5522); not a *column*, which is the table's own column. Each block but the last holds the same number of body rows, and all have the same column widths; the first stays at the table's place, each next one goes beside the one before it. UI: after *Header Style*, *Split After Rows* (a number of body rows; blank shows *None*, one block), and while it is set *Repeat Header* (a check box, on by default), *Split Direction* (*Left*, the default, or *Right*) and *Split Gap (mm)* (blank or 0: the blocks share their border line). | `TableSettings::split_rows`, `repeat_header`, `split_side`, `split_gap`, `SplitSide` |
+| **Sheet template** | A sheet's frame, title block and revision table as data: its fields filled in from the design (name, part number, material, mass, author, date, scale, sheet, revision, any property); and the format a new Bill of Materials, Hole Table or Bend Table on its sheets starts with, one per kind, without a free table's place (mitcad#5676). Built in (ISO, ANSI), the user's or a project's; a sheet keeps a copy. UI: *Template*, *Save as Template…*; *Simple Title Block* for a sheet without one; in a table's context menu *Save Format to Template* and *Apply Template Format*. | `SheetTemplate` (`core/model/src/drawing/template_def.rs`) |
 | **Revision** (of a drawing) | A row of a drawing's revision table: its letter, description, date and author; the title block shows the latest one's letter. UI: *Add Revision*. | `Revision`, `Drawing::revisions` |
 | **Release** (of a design) | A saved version of a design marked as its known production state (mitcad#3548), named (`R1`, `R2`, …) and kept in the project's history; the one marked last is the **current release**. A title block's `{release}` field shows it only for that exact design. Not a drawing's *Revision*, nor a MitCad release (a version of the app). UI: Version History's *Mark as Release…*, its *Release* column. | `ReleaseRecord`, `DesignRelease` (`core/vcs/src/releases.rs`) |
 | **Cut sheet** | A drawing of its own kind that lays flat components out at 1:1 on a sheet of material and writes their outlines as DXF or SVG for cutting. UI: *Cut Sheet* (Create Drawing's Kind). | `CutSheet`, `Drawing::cut_sheet` (`core/model/src/drawing/cut_sheet_def.rs`) |
@@ -234,6 +246,843 @@ not a level of its own, and MitCad has no separate assembly file.
 | **Orient In** (a base view's frame) | What a base view of one occurrence is turned in (mitcad#3661): **Component**, the component's own axes, so the view stays as it is wherever the component sits or turns in the assembly; or **Assembly**, the assembly's axes, so the view turns with it. A base view of the design, a component definition or chosen bodies is always in the assembly. Derived views take their base view's. UI: *Orient In* on the Base View tool's panel and a base view's panel. | `ViewFrame`, `DrawingView::frame` |
 | **Linked view** | A view of a linked design's drawing placed on a sheet here (mitcad#3661): drawn from that drawing as it is saved, with its dimensions and annotations; only its place, scale and visibility are this sheet's. A source that is gone keeps its place with the reason. UI: *Insert Drawing View…*; its panel *Linked View N*; *Edit in Source Drawing* opens the linked design with the view selected. Not a copy: nothing of it is edited here. | `LinkedView`, `DrawingSheet::linked` |
 | **Thread symbols** (of a view) | The lines a drawing view draws for a thread by ISO 6410 in place of its geometry (mitcad#4690): a view's own setting, on for a new orthographic view, off for a new isometric or shaded view, which then shows the thread as its edges show it. UI: *Thread Symbols* in the panel of a view that shows a thread, below *Shaded*, and in its right-click menu; a row only where it changes something, so the panel of a view without threads keeps its rows and widths. Not the thread itself, which the Thread feature or Hole makes. | `DrawingView::thread_symbols` |
+
+**The drafting command line** (mitcad#4735). The 2D drafting commands of
+a drawing's model space and its sheets' paper space run through one
+command line, which a click in the view, MCP and the CLI drive the same
+way. It is one line under the sheet, across the Drawing workspace, with
+the drafting status buttons under it (below), and the user's alias file
+is `drafting-aliases.txt` in the application's settings folder (both the
+owner's decisions of 14.12.2026). It shows the running command's prompt, its default in `<…>` after
+the prompt (`Next point <10,5>`, also gray in the empty field), and the
+prompt's options as links (a click takes the option, as typing it does);
+without a command it completes the drafting commands' names and aliases
+as they are typed. The keys follow the classic command lines, since the
+people who type commands know them:
+
+- **Enter** takes what is typed (the default, or the command's end
+  where it ends, when nothing is). **Space** is Enter too, except where
+  the step asks for a text, where it is a space. Enter or Space with
+  nothing typed and no command running starts the last command again.
+- **Esc** ends the running command and keeps what it has done (the
+  segments drawn stay); it is not Cancel of a dialog. A command started
+  while another runs ends that one the same way. Each command, however
+  it ends, is one step of Undo.
+- **`U`** typed where no text is asked, or **Backspace** in an empty
+  field, takes back the last value given (one polyline segment); in a
+  field with text Backspace edits the text.
+- **Aliases**: the classic one- and two-letter ones (`L` Line, `PL`
+  Polyline, `C` Circle, `A` Arc, `M` Move, `CO` Copy, `RO` Rotate, `TR`
+  Trim, `EX` Extend, `O` Offset, `F` Fillet, …); the user changes and
+  adds to them in an alias file, a line `alias, command` each.
+- **Transparent commands** (zoom, pan, settings) run during another,
+  typed by name or with `'` before it (`'zoom`); the other goes on after
+  them, its prompt back.
+- **Object snap overrides** typed at a point step (`END`, `MID`, `INT`,
+  `CEN`, `QUA`, `TAN`, `PER`, `NEA`, `NON`, …) hold for the next point
+  only; `FROM` asks for a base point and an offset from it, `M2P` for two
+  points whose middle it takes. Their prompts are shown like a command's.
+- **Typed values** follow the drawing's units and formats (an inch
+  drawing takes `12'6"`), angles counter-clockwise from the x axis
+  unless the drawing says otherwise: `x,y`, `@dx,dy` from the last point,
+  `@distance<angle`, `distance<angle`, and a length alone at a point step
+  goes that far from the step's base point towards the pointer. `#`
+  before coordinates marks them absolute, `*` the world's rather than the
+  user coordinate system's.
+- An option is typed by its name or a beginning of it only that option
+  has, in any case; an option of the step comes before a snap or `U` of
+  the same letters.
+- A refusal is shown in words under the prompt and the step stays: what
+  is wrong and what to type ("“x” is no point: type x,y, @dx,dy or
+  @distance<angle."), naming no ids or coordinates but what was typed,
+  as "What a text says" below has it.
+- **Draw commands' prompts and options** (mitcad#4740) are the classic
+  command lines' too, for the same reason: their names (Construction
+  Line, Revision Cloud, Donut), their prompts (`Center point`, `Other
+  corner point`, `Distance to other axis`), their options in title case
+  (`3P`, `Ttr`, `Chamfer`, `Inscribed in circle`) and their defaults
+  (Polygon's 4 sides, Donut's 0.5 and 1, Revision Cloud's arc length 15,
+  0.5 in an imperial drawing's model space). Where the classic form
+  leaves a choice open, the plainer one: an elliptical arc's angles are
+  directions from its center, counter-clockwise as an arc's; a negative
+  included angle runs clockwise, a negative chord length or radius takes
+  the larger arc; a spline is drawn from its second point and changes
+  with each point after.
+- **A style's variables** (mitcad#5031; the owner's decision of
+  15.12.2026): a command that makes a style current (Dimension Style, and
+  each such command after it) sets a variable of the current style
+  through one option, **Variable**: the same word for every kind of
+  style, in the singular, after the command's other options (`Save`,
+  `Variable`). Its step asks `<Kind> variable to set` (`Dimension
+  variable to set`) and takes the variable by its DXF name in any case
+  (`DIMTXT`), as the command that overrides it on single entities asks
+  for it (`Dimension variable to override`); then `Its value`, the
+  style's own value as the default. A name that is no such variable is
+  refused in words and the step stays. The change is one undo step, and
+  what the style draws is drawn again, except where an entity has its own
+  value of that variable. At the style's step the option is typed whole
+  (any case), since a beginning of it may be a style's name; a
+  variable's name typed there that is no style's goes on to its value as
+  Variable does. The option has no alias: aliases are the commands'.
+- **Input history, U, Undo, Redo and variables typed** (mitcad#5228, as
+  the ticket asked them in the established form). **Up** and **Down** in
+  the field step through what was typed in the session, newest first,
+  the field holding the text to run or edit; the completer's open list
+  takes them first. With no command running **`U`** undoes the last
+  command and **Undo** (*Number of commands to undo* <1>, *Mark*, *Back*)
+  and **Redo** do what the window's Undo and Redo do, step by step through
+  its own undo stack (inside a command `U` stays Back). **Variable**
+  (`SET`) or a variable's name typed alone asks *New value for NAME* with
+  the value as its default, in the DXF variable's name in capitals
+  without `$`; a variable kept from a file and not used is shown, not
+  set, and *?* lists them by wildcards. Line Type's options are *?*,
+  *Load* and *Set*, Match Properties' *Settings* lists each property by
+  its UI name (*Line Type Scale*, *Multileader*), and Units asks its
+  formats one step each with the drawing's own as the default, the
+  classic command lines' steps. Where the session's command history
+  (prompts and answers) is shown in the Drawing workspace is not settled
+  here yet (asked from the owner in mitcad#5239); the line
+  keeps it and `drafting_commands` gives it.
+
+**Layers** (the owner's decisions of 14.12.2026). One convention for a
+sketch's layers and a drawing's 2D drafting layers (mitcad#4743: its
+model space and its sheets' paper space), with the states' established
+drafting meanings, since the people who draft know them:
+
+- **Locked**: visible but drawn faded, snapped to, not edited. Both.
+- **Visibility**: the eye, **On** and **Off** (off: not drawn), in both.
+  **Freeze** (not drawn and not regenerated; the current layer cannot be
+  frozen, a frozen layer cannot be made current) and, in a model space
+  viewport, **VP Freeze** (frozen in that viewport only) are drafting's
+  alone.
+- **Color**: while a sketch is edited, its solve-state colors win over
+  its layers' colors; a sketch not edited, and drafting always, draws an
+  entity in its layer's color unless the entity has a color of its own.
+- **Isolate Layer** turns the other layers off and locks them,
+  **Unisolate** gives them back their states: both. **Layer Previous**
+  (the states before the last layer change) is drafting's alone.
+
+The rest is drafting's until sketches have the same parts:
+
+- **Plot**: the layer is printed or not.
+- **The layer list** (`DraftLayerList`, reusable: it knows no drawing)
+  has two forms (mitcad#5543). **The drawing panel's** is compact and,
+  as every panel list, never scrolls sideways
+  ([Lists and trees](#6-lists-and-trees) rule 5): one line per layer
+  without a header, from the left the current layer's mark
+  (`layer-current`, its name in bold too; a click on the mark of another
+  layer makes it current), **On** (the eye open or crossed out),
+  **Freeze** (a snowflake or a sun), **Lock** (a closed or an open
+  padlock), in a viewport's panel **VP Freeze** (a snowflake), each an
+  icon a click turns and whose tooltip says the state and what a click
+  does, then the layer's color swatch and its name, elided at its end
+  with "…" to the room left, the whole name (and its description) in its
+  tooltip. Its other columns are not in the panel: **Layer Properties…**
+  (the layer tools' first row) opens the full list in a dialog of its
+  own, which reads, from the left: Name, Current, On, Freeze, Lock,
+  Color, Line Type, Line Weight, Transparency (mitcad#5224: in percent,
+  read only), Plot, Plot Style only in a drawing of named plot styles
+  (mitcad#5225; *Normal* for a layer without one), and VP Freeze only
+  for a viewport, right after Name (mitcad#5347); there a state is a
+  check box that a click anywhere in its cell turns (Qt's own toggle is
+  off, so that a click on the box turns it once), and the dialog may
+  scroll sideways. In both forms the click asks the model, and the answer
+  fills the list again; the selected row is the inset accent band of a
+  table's rows ([Lists and trees](#6-lists-and-trees)), never a filled
+  row that hides its states. A name is edited in place (double-click or
+  F2), layer 0's never. Selecting a row in the panel shows that layer's
+  Color, Line Type, Line Weight, Transparency, **Plot** (a check box),
+  Plot Style (in a named drawing) and Description below the list in
+  place, without rebuilding the panel, so that the click that selects a
+  row also turns the state it was on.
+- **The current layer** is a choice at the top of the Layers section
+  (*Current Layer*, mitcad#5543): each layer's On, Freeze and Lock icons
+  and swatch before its name, a frozen layer offered but off (it cannot
+  be made current); choosing one makes it current. It stays beside its
+  label while the current layer's icons and whole name fit there, and
+  otherwise goes under it across the panel ("A narrow form",
+  below): its closed form never shows the icons without the name. On the
+  ribbon it is the icon button with ˅ (see the ribbon below).
+- **Colors** are drafting ink as an annotation's Color is (see
+  [Colors](#4-colors)): named in words beside their swatch (*Red*,
+  *Color 30*, a true color as its `#rrggbb`), the index colors 1 to 8
+  in the choice, *Index Color…* and *True Color…* asking in a dialog.
+  *ByLayer* and *ByBlock* are offered for an entity's color, line type
+  and line weight, never for a layer's.
+- **The Properties section** of the selected drafting entities shows a
+  property they share chosen and one where they differ with nothing
+  chosen (no *Varies* text of its own), as the selected annotations'
+  Color does. On a locked layer its fields are off and a warning says
+  why in words.
+- **The Model tab's selection** (mitcad#5217) shows the same section in
+  the drawing panel, titled with its count (*1 Entity Selected*, *7
+  Entities Selected*), built again after each click, window, Quick
+  Select or Esc; while a command asks for input the panel stays as it
+  is (it follows the selection again once the command ends). The common
+  rows are followed by **Transparency** (an editable choice: ByLayer,
+  ByBlock, or a percent typed) and, in a drawing of named plot styles
+  only, **Plot Style**. A selection of one kind adds that kind's rows
+  after them, labelled in Title Case as the model names them (an
+  attribute by its tag, a dynamic property by the block's label): a row
+  with a list is a choice, another a field typed and set by Enter or by
+  leaving it, a value worked out or read only plain text. A layer's
+  Transparency is a field below its Line Weight in the Layers section.
+- Labels are Title Case input labels (*Line Type*, *Line Weight*, *Line
+  Type Scale*, *Show Line Weights*, *VP Freeze*); "line type" and "line
+  weight" are two words in every text a person reads. An angle's label
+  carries its unit, *Rotation (°)*, as a length's does.
+- **The drawing panel's sections** (mitcad#5347). Layers, Named views
+  and Properties are headings that fold, as Drawing settings is: the
+  heading with its arrow, its rows hidden and shown again by a click,
+  and the panel remembers each one's state while the drawing is open.
+  The panel keeps its width, so its rows follow
+  the narrow form of [A parameter form](#a-parameter-form): a label that would take more than
+  45 % of the form or leave its control too narrow for its value goes
+  above the control, 2 px over it, and wraps; a value is never elided.
+  No label beside its field is wider than 45 % of the form, in any of
+  the drawing panel's panels: a longer one there wraps within it, so
+  that one long label does not narrow every value column.
+  A switch is a check box that carries its own label (*Plot Line
+  Weights*), never a label beside an unlabelled box. The layer tools
+  are icon buttons in one line that wraps only where the panel is too
+  narrow for them all (mitcad#5543; *Tool buttons in a panel* in
+  [Cards](#14-cards)): New Layer, Layer Properties…, Make Current,
+  Delete Layer, Merge Layers…, Isolate Layer, Unisolate, Thaw All,
+  Turn All On, Unlock All and Layer Previous, each named with what it
+  does in its tooltip; a command the ribbon offers too keeps the
+  ribbon's icon. A field that waits for a pick (Match Properties
+  From) shows a placeholder saying what to pick, and the entity it
+  names is named by its place in the selection (*Selected Entity 2*),
+  never by its handle. **The Model tab with nothing selected** shows
+  *Model* as its title and the model space's own sections, **New
+  Entities**, Layers and Named views, not a sheet's size, plot settings
+  or Drawing settings; going back to a sheet's tab builds the sheet's
+  panel again. New Entities (mitcad#5543) shows what an entity drawn
+  next takes, each row editable and set at once as one undo step (the
+  drawing's current variables): Layer, Color, Line Type, Line Type
+  Scale, Line Weight, Transparency, Text Style, Text Height, Dimension
+  Style and, in a drawing of named plot styles, Plot Style; Quick Select
+  and Select Objects stand above them, side by side at the left of their
+  row.
+  **The Properties section's header** of the Model tab's selection
+  (mitcad#5543) is a type filter (*All (5)*, then each type with its
+  count, *Line (3)*; choosing a type narrows the selection to its
+  entities), then Quick Select and Select Objects as icon buttons (the
+  command line's Quick Select, and Select, which picks a new selection).
+- **The panel's width** is 280 px until its edge is dragged, at least
+  230 (mitcad#5543): at both no list shows a sideways scroll bar.
+- **The command line's strip** keeps its height once a command has
+  asked something: from then on its prompt's and its message's lines
+  keep their room while they are empty, so the drawing area does not
+  move as commands ask and answer (before the first, the strip is the
+  field alone, leaving the panel and the sheet their room). It and the snap
+  toggles under it line up with the bar above at both ends, clear of
+  the window's edges (in the Floating layout the view margin, 12 px,
+  also under the toggles, where the window ends; in the Docked one the
+  status bar is under them). The version watermark keeps to the lower
+  right of the drawing area shown, the sheet or the Model tab's, never
+  over the command line. **The pointer's coordinates** stand at the drawing
+  area's lower left on a line of their own, and the UCS icon's corner
+  stands above that line, never over it.
+- **The layer tools** (mitcad#5224) keep the established names: New
+  Layer, Make Current, **Delete Layer** and **Merge Layers…**, Isolate
+  Layer, Unisolate with **Thaw All**, **Turn All On** and **Unlock All**
+  beside it, Layer Previous; a tool that would change nothing is off.
+  The command line has them under their classic command words (`layer`
+  and `LA`, `laythw`, `layon`, `layoff`, `layfrz`, `laylck`, `layulk`,
+  `laydel`, `laymrg`, `laycur`). Delete Layer of a layer with entities
+  asks first (proposed for the owner to confirm, mitcad#5224): a
+  Question dialog, since Undo takes it back, saying the layer and how
+  many entities it has, a *Move To* choice of the other layers (layer 0
+  chosen), and the buttons **Move and Delete** (the default), **Erase
+  and Delete** and Cancel. Merge Layers… is a dialog of the layers as
+  check boxes (the selected one ticked) and an *Into* choice, its
+  buttons **Merge** and Cancel. Where the layer states go in the panel
+  (or a dialog) is not settled: until it is, they are the Layer
+  command's *State* option.
+
+**The Model tab** (mitcad#4737; the owner's decisions of 14.12.2026). A
+drawing's model space is shown by **Model**, the first tab of the sheet
+tab bar, before the sheets' tabs, as established drafting programs have
+it (the current tab while the model space is shown; a sheet's tab shows
+the sheet again), in the sheet's place. It has no menu and is never
+dragged; a sheet's tab dragged before it moves its sheet first among the
+sheets, and the Model tab stays first. Its drawing area moves as the sheet does,
+with no gesture of its own: the wheel zooms about the pointer, a drag
+with the middle button pans, Home shows the extents; the drafting
+command line's Zoom and Pan do the same, and on a sheet act on the
+sheet. It has the sheet's background round the paper (light or dark with
+the theme), the drawing's colors, entities without one in the theme's
+ink, the drawing's grid only while Snap to Grid is on (points only where
+they are 6 pixels apart or more, as the sheet's), and the pointer's
+coordinates in the drawing's units and precision at its lower left (the
+owner's decision of 14.12.2026), in the window's text color (in the current
+user coordinate system); the UCS icon; nothing else is drawn over it but the
+snap and what the drafting selection below draws.
+
+**The Model tab's ribbon** (mitcad#5348; the owner's decision of
+16.12.2026). While the Model tab is shown, the toolbar panel shows the
+drawing's **Drafting** tab in the Drawing tab's place, alone as the
+Drawing tab is; a sheet's tab brings the Drawing tab back at once. Its
+groups: Close Drawing (as on the Drawing tab, first), **Draw**,
+**Modify**, **Annotate**, **Layers**, **Blocks** and **Output**; no sheet
+tool (Sheet, views, viewports, Print) is there, except **Plot to Sheet**,
+Output's one button (mitcad#5584): it starts on the Model tab (the area
+is picked there) and ends on a sheet, so it is the Model tab's; its
+counterpart on a sheet, Model Space View, is the Drawing tab's (Create
+group). A button runs its drafting
+command on the command line as the command typed does, and its tooltip
+names the command's alias in brackets ("(alias L)"). A command of both
+tabs (Close Drawing, Write Block…) is the Drawing tab's, repeated here.
+The groups' main commands are buttons, the rest rows of the group's menu,
+so that the tab fits a 1024 px window with its labels; the dimensions are
+one split button (Dimension, its ˅ the other kinds), and the current
+layer is an icon button with ˅ listing the layers (no drop-down list on
+the ribbon).
+
+**A model space view on a sheet** (mitcad#5584). Placing one (Plot to
+Sheet, Model Space View) runs on the command line as a drafting command
+does (its prompts, options, typed points and the drafting snaps; Esc
+changes nothing) while the panel shows the same choices (Area, Sheet,
+Size, Scale); the frame and the model in it follow the pointer as the drafting
+previews do (the sketch preview's color, the frame dashed). The panel
+says the step under way in plain words above its rows, numbered ("Step
+1 of 4, Area: …", in DemiBold as a required pick's prompt), and lists the
+steps in order under them (mitcad#5593). A step the user can skip has a
+default that does the whole job: Plot to Sheet's area is the whole
+drawing (*Extents*) unless picked, and going to a sheet (its tab, a
+click on it, the panel's Sheet) before picking takes it and starts
+placing there, the status line saying so; a click is never only
+answered with where to click instead. A scale never crops what was
+chosen: the frame is the area (Model Space View: the whole drawing) at
+that scale, placed where the user clicked; only the frame's handles
+crop, on purpose. Its scale is
+chosen from one list wherever it is asked (Fit first, named for what it
+fits into: "Fit to the Sheet", "Fit to the Frame"; then 1:1 to 1:1000,
+2:1, 5:1; any ratio typed). Selected alone, the view's frame shows eight
+square handles that resize the frame (the model stays where it is on the
+sheet); its frame itself moves as a view does. A double-click inside it
+enters the view: the frame is drawn in the selection color, the wheel
+zooms and a left drag pans the model in it (drawn at once, one undo step
+when the wheel rests or the drag ends), and Esc or a click outside leaves
+it. A refusal (Display Locked) is said in the status bar in words.
+
+**The drafting backgrounds** (mitcad#5227). The Model tab's background,
+a sheet's paper and what a sheet lies on are preferences (Preferences ›
+Display, three rows under *Classic drafting selection*): *Model space
+background* and *Around the sheet* are *Follow the theme* (the default:
+the background above) or *Custom*, *Sheet paper* is *White* (the
+default) or *Custom*; each row is a choice with a color button beside it
+enabled only for *Custom*, as *View background* and its custom colors
+are. Once one is chosen, what is drawn on it follows the color drawn, not
+the theme: the ink of entities without a color and of index color 7 is
+black on a light background and white on a dark one (lightness below
+128), and the marks (the selection and hover highlight and grips, the
+snap marker, the constraints' marks, the grid's points, the UCS icon,
+the pointer's coordinates) take the light or the dark variant of their
+theme roles by it; a sheet's marks follow its paper. The other colors are
+drawn as they are. A change paints every open drawing again at once. On
+the screen only: plots and exports keep white paper and black ink.
+
+**Named views** (mitcad#5226). The command keeps the established drafting
+term and steps: **View**, alias `V`, its options *?*, *Delete*,
+*Restore*, *Save* and *Window* as links of the command line, the names a
+step asks for offered from the drawing's views; the 3D view's preset views
+are never offered there. A view restored shows on its own space (the Model
+tab or its sheet, switching to it) and is a view change as Zoom's window
+is: no undo step, Zoom Previous goes back. The Model tab opens on the
+file's active view, else on the extents. In the sheet panel the views are
+listed as the panel's other drafting lists are (the Layers section's
+place and look): a section of their own after Layers, its heading
+*Named views* in sentence case, a list of up to eight rows before it
+scrolls, a row per space (*Model* first, then each sheet with views by its
+name, as its tab) with its views under it sorted by name; a click on a
+view restores it, a space's row only folds; no section while the drawing
+has no views. A layout this rule leaves open (a dialog of the views, their
+category and description edited in the panel) is asked from the owner
+before it is built.
+
+**Drafting selection** (mitcad#4739). This rule is for 2D drafting only
+(a drawing's model space and its sheets' paper space); the 3D view and
+sketches keep *Modifiers of a selection click* (under
+[The message band](#the-message-band)) as they are. Two click rules,
+MitCad's the default:
+
+- **MitCad's rule** is the 3D view's: a click replaces the selection,
+  Ctrl + click (Cmd on macOS) and Shift + click add an entity or take a
+  selected one out, a click on empty space clears the selection (with
+  Ctrl or Shift held it keeps it), a window or a crossing replaces it
+  (with Ctrl or Shift adds to it).
+- **Classic drafting selection** (Preferences › Display, a check box
+  beside the drawings' corner dots, off by default) gives the drawing
+  areas the established drafting rule, since the people who draft know
+  it: a click adds, Shift + click takes out, a click on empty space
+  changes nothing, a window or a crossing adds (with Shift takes out).
+  It changes nothing outside 2D drafting.
+- In both, **Esc** with no command running clears the selection; with
+  one running it ends the command first. A left drag past the click
+  distance is a **window** from left to right (what lies wholly inside;
+  a solid line) and a **crossing** from right to left (also what it
+  touches; a dashed line), over a faint fill of the selection's color,
+  as the sheet's box selection is drawn. **Tab** after a click on
+  overlapping entities takes the next of them in the place of the one
+  taken. An entity on a layer that is off, frozen or locked is never
+  selected (a locked layer's entities stay drawn faded and snapped to).
+- **At a command's selection prompt** clicks and windows add whatever
+  the rule (Shift takes out), the prompt's default shows how many are
+  selected, and Enter gives them, as the classic command lines do. A
+  command started with entities selected takes them at once when its
+  first step asks for a selection; any other command clears them.
+- **Selected entities** are drawn over the ink in the selection's color
+  (`Select`), a little wider than their lines. **Grips**, for up to 100
+  selected entities, are small filled squares in the same color, the one
+  under the pointer in `Hover`. A press on a grip with no command
+  running starts Grip Edit there on the command line: the grip's place
+  is asked first (Stretch), Enter goes on to Move, Rotate, Scale and
+  Mirror about it, each also an option of the prompt and typed as any
+  value (a distance towards the pointer, coordinates, an angle, a
+  factor). The selection stays after Grip Edit.
+- **Selecting by properties** (mitcad#5216): Quick Select (`qselect`)
+  and Select Similar (`selectsimilar`) keep the established commands'
+  names, steps and choices, since the people who draft know them, as
+  command line steps with options: Quick Select's *Apply to*, *Object
+  type*, *Property*, *Operator*, *Value* and *How to apply* in that
+  order, each with the established default (Entire Drawing, or Current
+  Selection when something is selected; Multiple; Equals; Include); an
+  operator is also taken as its sign (`=`, `<>`, `>`, `<`, `*`). Select
+  Similar asks its selection (taken at once when there is one) and keeps
+  what it compares under its *Settings* option, each property an option
+  that turns on or off, the prompt saying what is compared. They are
+  transparent commands that run only with no command running or at a
+  selection prompt; what they find is the selection, as a window's is,
+  and the command line says how many they found. Whether the Drawing
+  workspace also gets a Quick Select dialog or a panel section, and its
+  layout, is the owner's to settle (mitcad#5216).
+- **A dynamic block reference's own grips** (mitcad#5230) are drawn in
+  the same colors and within the same square as the other grips, in the
+  shapes the established programs give them: a filled square for a point
+  or base point, two small arrows pointing apart along the parameter for
+  a distance (linear, XY, a constraint's), a filled circle for a
+  rotation, one arrow across the flip line pointing the way the flip
+  goes for a flip, a triangle pointing down for a lookup or visibility
+  parameter. A press on one starts Grip Edit there, as on any grip, but
+  without its modes: a distance's grip asks *Stretch to point* and sets
+  the distance there, snapped to the block's list (else its increment
+  and range); a flip's grip flips at once; a lookup's or visibility's
+  grip offers its rows or states as the command line's options under the
+  parameter's label (*Visibility state* for the visibility parameter),
+  the one the reference holds the default. Each is one undo step named
+  after Grip Edit.
+
+**The drafting modify commands** (mitcad#4741). The commands that change
+entities (Erase, Move, Copy, Rotate, Scale, Mirror, Align, Array, Draw
+Order) select first, on the command line's terms above, since the people
+who draft know them:
+
+- **Selecting** is its own step: `Select entities to <verb>` (the
+  command's verb, lowercase); a click in the view adds the entity under
+  it to the selection (mitcad#4739), which the view highlights, and
+  Enter gives the whole selection to the command, as one step. A
+  selection made before the command skips the prompt. Enter with nothing
+  selected is refused in words. Every drafting command that selects
+  works this way; a step that takes a single entity (`Entity to go
+  above`, `Object to trim`) is a pick, one click, not a selection.
+- **Points** are named by their role in sentence case (`Base point`,
+  `Second point`, `First point of the mirror line`,
+  `First destination point`); a second point's step has the first as
+  its base, so that the view draws the rubber band from it.
+- **Variants of a command are options of its value step**, not separate
+  commands: Copy and Reference at Rotate's angle and Scale's factor,
+  Displacement at Move's base point. An option taken once is not offered
+  again in the same command.
+- **Yes or No questions** are a choice step whose prompt is the question
+  (`Erase the source entities?`) with the options Yes and No and the
+  default Enter takes in `<…>`. The default keeps what is there and adds
+  nothing unasked: No for erasing a source and for scaling while
+  aligning; Yes where the command's purpose is the change (an array's
+  items turned with it, aligned to its path).
+- **Limits** a command keeps (an array's 100 000 entities) are checked
+  when the value is given, before anything is made, and the refusal names
+  the limit.
+
+**The drafting entity pick** (mitcad#4742). A drafting command's step
+that asks for one object (the object to offset, trim, extend, fillet,
+break or lengthen) takes a left click on it in the drawing area: the
+entity under the pointer within 5 pixels, with the point clicked, which
+decides the piece, end or side the command acts on, as drafting has it.
+No snap marker is shown and no snap applies at such a step (the click
+picks, it places nothing); a click on nothing does nothing. The prompt
+names what is picked in words (*Object to trim*, *Second line*), and a
+refusal says why in words without naming the object (*No cutting edge
+crosses the object where it was picked.*). Picking several objects into
+a selection set is the selection's rule (mitcad#4739), not this one.
+
+**Drafting texts** (mitcad#4744). Texts, multileaders and tables are
+written through the drafting command line in the established drafting
+steps (Text: start point, height, rotation, a line at a time; Multiline
+Text: two corners; Multileader: arrowhead, landing; Table: corner,
+columns, rows, cells), so that those who draft find them where they
+expect them. Where a command asks for a text of more than one line
+(Multiline Text, Multileader, Leader, Edit Text), it is typed **in
+place**: a frameless field over the drawing area at the last click, in
+the theme's input colors, its text all selected, Enter a new line,
+Ctrl+Enter (Cmd+Return on macOS) or a click elsewhere giving it, Esc
+leaving it and ending the command; its tooltip says these keys. A
+single-line text and a table's cells are typed on the command line. A
+double-click on a drafting text edits it in place (the same field); a
+double-click elsewhere keeps its meaning. A text style's settings are
+the established ones (*Font*, *Height* with 0 for each text's own,
+*Width factor*, *Oblique angle*, *Current*), offered as the command's
+options; formatting inside a multiline text is typed as its codes for
+now, until a toolbar of the editor is agreed. A multiline text in the
+in-place field is shown **as it is drawn** (mitcad#5222): its
+paragraphs' alignment, indents, tab stops and spacing, its spans'
+fonts, heights, colors and lines, its stacks as their parts; what is
+typed takes the format where the caret is, and formatting is given by
+typing its codes, which stay codes. Multiline Text's options are the
+established command's, in its order, at both corner prompts: *Height*,
+*Justify*, *Line spacing*, *Rotation*, *Style*, *Width*, *Columns*; their
+choices keep the established names (*Top left* … *Bottom right*, *At
+least* and *Exactly*, *Dynamic*, *Static* and *No columns*, *Auto
+height*). A multiline text's line spacing, background mask and columns
+are rows of the Properties palette under its established labels (*Line
+Spacing Style*, *Line Spacing Factor*, *Background Mask*, *Mask Offset*,
+*Columns*, *Column Count*, *Column Width*, *Gutter Width*, *Column
+Height*), typed as the palette's other rows; until the editor's
+formatting toolbar is agreed they are set there. The toolbar (its rows
+and controls) and formatting keys (bold, italic, a stack) are not
+settled and are asked from the owner first.
+
+**Drafting hatches** (mitcad#4746). Hatch and Gradient follow the
+established drafting programs' terms, as the people who draft know
+them: the prompt *Pick an internal point* with the options **Select
+objects** (and back with **Pick internal point**), **Pattern**,
+**Scale**, **Angle**, **Spacing** and **Double** for user-defined lines,
+**Islands** (Normal, Outer, Ignore) and **Associative**, an option named
+for what it does now (*Not associative* while the hatch is associative).
+Pattern names are the standard ones (`ANSI31`, `ISO02W100`, …), typed in
+any case. A new hatch is associative, `ANSI31`, with normal islands, and
+goes behind the entities of its space; a gradient's default colors are
+the drawing's blue and yellow (color indexes, drawn as the drawing's
+colors are, never as literals in the view). A point outside every
+closed area is refused in words, naming no entity or coordinate. The
+settings start again with each run of the command.
+
+**Drafting regions** (mitcad#5218). Boundary, Region and the region
+booleans keep the established drafting terms and steps, since the people
+who draft know them: **Boundary** (`BO`) asks *Pick an internal point*
+as Hatch does, with the options **Object type** (*Polyline*, the
+default, or *Region*) and **Islands** (*Detect*, the default, or
+*Ignore*); each point adds its objects, Enter ends. **Region** (`REG`)
+asks *Select objects* and erases the objects it turns into regions.
+**Union** (`UNI`) and **Intersect** (`IN`) ask *Select regions*;
+**Subtract** (`SU`) asks *Select regions to subtract from*, then *Select
+regions to subtract*. The result goes into the first region selected.
+What a command made is said after it in a short note (*Boundary made 2
+regions.*, *2 regions made. 1 object forms no closed loop.*); a point
+outside every closed area, another entity than a region and an empty
+result are refused in words, naming no entity or coordinate. The made
+objects take the current layer and properties; the settings start
+again with each run.
+
+**The drafting blocks** (mitcad#4747). Blocks keep their established
+drafting terms and steps, since the people who draft know them: *Block*,
+*Insert*, *Insert Array*, *Attribute Definition*, *Edit Attributes*,
+*Explode*, *Edit Block* and *Close Block* (Title Case command names, the
+classic aliases beside them). A block is edited in place: the reference
+it is opened through is hidden, everything else in the space is drawn
+faded as a locked layer's (no color or frame of its own), and Close
+Block's choice is *Save* or *Discard*, Save the default. Explode keeps
+what the reference looked like (values become texts) rather than giving
+back the attribute definitions. A block reference is picked by a point
+anywhere in its extents, the topmost reference there.
+**Write Block** (`WBLOCK`, `W`; mitcad#5223) keeps the established
+steps on the command line: the source (*Block*, *Objects* the default,
+*Entire drawing*), for objects the base point, the objects and what
+becomes of the originals (*Retain* the default, *Convert to block*,
+*Delete from drawing*), then the file and the DXF version (the
+drawing's own the default); an existing file is replaced only after a
+*Yes* (*No* the default, asking for another name). Its Drawing tab
+entry, **Write Block…**, sits beside **DXF with Model and Layouts…** in
+the Export group and runs the same command line steps, the file asked
+for in the system's save dialog with the DXF versions as its file types
+(see "A file's form in its save dialog"), the dialog's own replace
+question standing for the command's. Whether the source is offered in a
+dialog of its own is not settled (asked from the owner in mitcad#5223);
+until it is, there is none.
+
+**Drafting external references and visibility states** (mitcad#4755).
+External references keep the established drafting terms and steps:
+**Attach External Reference** (`XATTACH`, `XA`) asks for the drawing
+file, the reference type (*Attachment* or *Overlay*, Attachment the
+default), the insertion point (0,0), the scale (1) and the rotation (0),
+as Insert does; **External References** (`XREF`, `XR`) offers *Attach*
+(the default), *Reload*, *Bind* and *Detach*, a reference by its name
+(the only one offered as the default), Bind's type *Bind* (the default,
+entries kept apart as `name$0$entry`) or *Insert*. A reference is named
+after its file; its drawing's layers and styles show as `name|entry`, as
+the people who draft know them. A file is typed as a path, relative to
+the design's folder; the path is stored relative where the file is on
+its drive. **Visibility State** picks a dynamic block's reference as a
+block reference is picked, then offers the block's states as options,
+the one it shows the default. The messages name the file or reference
+as typed, never a handle.
+
+**Drafting images and PDF underlays** (mitcad#5219). Images and PDF
+pages keep the established drafting terms and steps, as external
+references do, since the people who draft know them: **Attach Image**
+(`IMAGEATTACH`, `IAT`) and **Attach PDF** (`PDFATTACH`) ask for the file,
+for a PDF its page (1), then the insertion point (0,0), the scale (1) and
+the rotation (0), as Attach External Reference does, with no dialog; a
+file is typed as a path relative to the design's folder and named after
+its file, as a reference is. **Image Clip** (`IMAGECLIP`, `ICL`) and
+**PDF Clip** (`PDFCLIP`) pick the entity, then offer *New boundary* (the
+default), *On*, *Off* and *Delete*; a new boundary is *Rectangular* (the
+default) by two corners or *Polygonal* by points until Enter, and
+*Invert Clip* turns the prompt from inside mode to outside mode before
+the boundary is given. **Image Adjust** (`IMAGEADJUST`) asks Brightness,
+Contrast and Fade in turn, 0 to 100, the first selected image's values
+the defaults (no dialog with a preview); **PDF Adjust** (`PDFADJUST`)
+offers *Fade* (the default, 0 to 80), *Contrast* (20 to 100) and
+*Monochrome* (*Yes*, *No*). **Transparency** offers *On* and *Off*;
+**Underlay Layers** (`ULAYERS`) offers the picked underlay's page layers
+by their names, then *On* and *Off*. **Image Frame** (`IMAGEFRAME`) and
+**PDF Object Snap** (`PDFOSNAP`) are drawing settings typed as their
+numbers (0, 1, 2 and 0, 1), the prompt saying what each number means,
+and run inside another command. Detach is External References' Detach,
+by the image file's or page's name. A file not found is drawn as its
+frame with its path written inside, and the drawing's import says how
+many in words (*2 images' files were not found: they are drawn as a
+frame with the file's path*), never as a handle.
+
+Clipping, opening and editing a reference (mitcad#5215) keep the same
+terms and steps. **Clip External Reference** (`XCLIP`, `XC`) selects
+block references or external references, then offers *New boundary*
+(the default), *On*, *Off*, *Delete* and *Generate Polyline*; a new
+boundary on a reference clipped already asks *Delete old boundary*
+(*Yes*, the default; *No* ends the command), then offers *Select
+Polyline*, *Polygonal* and *Rectangular* (the default) with *Invert
+Clip*, which switches the clip to keep what lies outside and says so in
+the prompt (*Boundary to keep what lies outside*); a polygon is closed
+by Enter. **Clip Frame** (`XCLIPFRAME`) is a setting, typed as its
+number (0, 1, 2) as the classic variable is, transparent. **Open
+Reference** (`XOPEN`, and *Open* in External References by the name)
+and **Edit Reference** (`REFEDIT`) pick a reference as a block reference
+is picked; on a nested reference they ask *Reference: the picked one or
+one nested in it*, each offered by its name, the outermost the default.
+**Close Reference** (`REFCLOSE`) offers *Save* (the default) and
+*Discard*, as Close Block does. While a reference is edited, the rest of
+the drawing is drawn faded as Edit Block draws it and is locked: it is
+snapped to but cannot be selected, and a command that would change it
+is refused in words, naming Close Reference; no extra marking or dialog.
+A refusal names the reference and its file as stored (*site cannot be
+edited in place: its drawing file plans/site.dxf is read-only.*); Save's
+message names the file written and its `.bak`.
+
+**Drafting measure and the clipboard** (mitcad#4750). The drafting
+measures (Distance, Measure, Area) and List show their values as
+Measure's panel does, as result rows over the command line (the main
+value larger, one decimal axis, Copy on a row's right click), in the
+drawing's units and formats, never in the design's units; List's
+entities each a group titled by kind and layer (*Line on layer Walls*),
+no handle in a text a person reads. The rows stay until another command
+starts. The drafting clipboard follows the classic commands, since the
+people who draft know them: **CopyClip** copies with the lower left
+corner of the entities' extents as the base point, **CopyBase** asks for
+the base point first, **PasteClip** asks where it goes. A layer, style
+or block of the same name is the target drawing's (its own wins, nothing
+renamed); a clip from a drawing in other units is scaled by their ratio.
+A copy replaces what the system clipboard held, as any copy does; the
+sheet's Copy and Paste of views and annotations are another thing and
+stay as they are.
+
+**Sketch and drafting copy both ways** (mitcad#4754). Geometry moves
+between a sketch and a drawing with the copy and paste each already has,
+as between two drawing programs: Copy in a sketch, then PasteClip in a
+drawing; CopyClip or CopyBase in a drawing, then Paste in a sketch. No
+button, menu row or dialog of its own. The clipboard holds the latest
+copy of either kind, as any clipboard does. What arrives is plain
+geometry, as a DXF file's import is: no constraints or dimensions, no
+link back to where it came from. Into a drawing, construction geometry
+and center lines go on a layer named `construction` and the rest on
+layer `0`, the layers a sketch's DXF export uses, and a sketch's texts
+come as their outlines; into a sketch, a drawing's texts come as sketch
+texts and block references as the geometry they show. Units follow the
+target: a sketch is in millimeters, a drawing in its own unit. What the
+target has no place for (hatches, dimensions, leaders, construction lines
+without end) is left out and counted in words in the paste's notice,
+never refused silently; a paste with nothing left is refused in words.
+A sketch's construction geometry and center lines come back into a sketch
+as such (mitcad#5190), drawn so in the Paste preview with the sketch
+tools' construction style; what decides is a mark they carry from the
+sketch, never a layer's name, which is the user's to choose.
+
+**The UCS icon** (mitcad#4902). Two axes 40 pixels long in the text's
+role, `X` and `Y` past their ends, turned with the user coordinate
+system: at its origin when the whole icon fits 12 pixels inside the
+drawing area, else in its lower left corner, 12 pixels in (the UCS Icon
+command's Corner always puts it there, Off hides it). A small square
+where the axes meet marks the world's coordinates and a cross marks the
+origin, so that a glance tells whether points are typed in the world's
+and where they are read from. A sheet shows its paper space's icon, in
+the ink, only while that UCS is not the world's: a sheet in the world's
+coordinates looks as it did.
+
+**Drafting constraints** (mitcad#4753). A drawing's constraints are drawn
+as the sketch draws its own, since the same person reads both: each
+geometric constraint's symbol (the sketch's strokes in the sketch's 15
+pixel box, the guide's frame) beside each object it holds, the symbols
+of one point in one row; each dynamic dimensional constraint as a
+dimension of its objects in the sketch's dimension colors, its value
+written *name=expression* (`d1=80`, `ang1=30°`, `d2=W/2`) in the
+sketch's dimension box; the fully constrained entities in the sketch's
+fully constrained color; a conflicting constraint, and every one of a
+group that no longer holds on its geometry (an edit or a parameter
+change it could not follow), in the error's frame and fill, with a
+status line message saying so. All of them keep their size on the
+screen and are never plotted; an **annotational** dimensional
+constraint is drafting ink instead: drawn with its dimension style and
+plotted. Their show and hide commands keep the established drafting
+names, since the people who draft know them: **Constraint Bar** (Show
+all, Hide all) and **Dynamic Constraint Display** (Show, Hide), saved
+with the drawing. A click on a symbol or a value picks its constraint in
+the selection's color, Delete deletes it, a double-click on a value edits
+its expression in place, as a sketch's driving dimension is. The owner's
+decisions of 15.12.2026: a new dimensional constraint is **dynamic** by
+default (Convert makes a dimension an annotational one), and where a
+dimensional constraint and a design parameter share a name, an
+expression in the drawing means the drawing's constraint.
+
+**Plotting to a printer** (mitcad#4756). Plot keeps the established
+drafting command, since the people who draft know it: **Plot** with the
+classic alias *PRINT*, asking *Sheets to plot* with **Current** (the
+sheet shown, the default: Enter plots it) and **All**; the Model tab
+offers only All, since its drafting is plotted through the sheets'
+viewports. It opens no dialog of its own: the system's print dialog
+chooses the printer, the copies and the pages, as File › Print… does,
+starting on the first sheet's plot paper, and each sheet is printed as
+its page setup plots it (plot style table, line weights, paper, turns,
+fit). A sheet fitted to its paper is fitted within the printer's
+printable area, centered there, so that nothing of it falls in the
+margins the printer cannot print on; a sheet at 1:1 stays at its size
+from the paper's corner, as a 1:1 plot must. The status line says what
+was plotted on how many pages, with what the plot could not do (a plot
+style table not there) in words. A UI test never reaches a printer:
+`MITCAD_TEST_PRINT_PDF` writes a PDF file in place of the dialog.
+
+**Page setup and plot styles** (mitcad#5225). A sheet's plot settings
+are rows of the sheet's panel after Template, as the panel's other
+input rows (Title Case labels, a choice box for a list, a check box for
+a switch), with the established drafting names, since the people who
+draft know them: **Page Setup** (only when the file has page setups),
+**Plot Style Table** (*None* first, the drawing's tables, MitCad's,
+then *Load…*, which asks for the file in the system's open dialog),
+**Plot with Plot Styles**, **Plot Line Weights**, **Scale Line
+Weights**, **Display Plot Styles**, and **Current Plot Style** only in
+a drawing of named plot styles (ByLayer, ByBlock, then the styles). No
+heading of their own: they are the sheet's settings, as Size and Scale
+are. Each change is one command and one undo step, run after the
+choice's signal; a table that does not fit the drawing's plot style
+mode is a warning in the status bar, in words. The mode is converted on
+the command line with the established command, **Convert Plot Styles**
+(`convertpstyles`, no short form: none is established): a
+color-dependent drawing asks for the color-dependent table whose colors
+become the named styles, without a default (the choice changes the
+drawing's every layer); a named drawing asks whether to convert back,
+No by Enter, as a command that may change much of a drawing does. The
+Plot Style Table editor's layout is the owner's to decide (asked in
+mitcad#5225); until then tables are made and edited through the
+model's commands.
+
+**Purge, Audit and Overkill** (mitcad#4757). The cleanup commands keep
+the established drafting names and their short form (`PU`), since the
+people who draft know them, and say what they did twice: the report
+over the command line, one row per kind of entry or defect with its
+count, and a sentence on the line (`Purged 3 unused items.`). A defect
+Audit finds is named by what is wrong, in words (*Entities on a missing
+layer*, *Blocks holding themselves*), never by an id or a handle; the
+rows say `2 found`, `2 fixed` or `2 found, 1 fixed`. A command that may
+change much of a drawing asks first and its default changes nothing:
+Audit's `Fix the defects found?` is No by Enter, so that the check
+alone is one Enter away. Purge's default (All) purges the named entries
+only; zero-length geometry and empty texts are erased only when picked,
+since they are drawing content, not definitions.
+
+**Recover** (mitcad#5229) keeps the established drafting command,
+**Recover** (`recover`, no short form: none is established). A `.dxf` or
+`.dwg` file that File › Open cannot read is not said in an error dialog
+but asked about once, as a Question dialog: its title the command's name
+(*Recover*), its text *Could not open <file>.*, its informative text the
+reader's reason as a sentence (*The file is damaged: <reason>.*, without
+the line or offset where it was found, which goes to the log), then what Recover does and that the file itself is not
+changed; its buttons the action's word, **Recover** (the default), and
+**Cancel**. Recover never writes the damaged file: the result is a new
+design as File › Open makes one. What was mended is said once as a status
+line warning, the entities read, each kind of repair with its count and
+Audit's fixes in words (*1 section closed where it broke off*), never a
+line, a handle or an offset; where each fault was goes to the log and to
+agents only. A Recover that fails is an error dialog, *Could not recover
+<file>:* with the reason.
+
+**Drafting dynamic block values** (mitcad#5191). **Dynamic Value**
+picks a dynamic block's reference as Visibility State does, then offers
+the reference's parameters that can be set by their labels as the block
+shows them (*Door Size*, *Hinge*), the first one the default, then asks
+for the value under the parameter's label: a distance with a list of
+values offers the list as options, the value the reference holds the
+default; one without a list takes a distance typed or measured, the
+value it holds the default; an XY parameter asks for its horizontal
+distance, then its vertical one under its own label; a flip offers its
+two states by the names the block gives them (*Not flipped* and
+*Flipped* when it gives none), a lookup parameter its rows, a visibility
+parameter its states. A value the block does not take, and a parameter
+the block's constraints drive in a form MitCad does not solve, are
+refused in words naming the parameter by its label, never by its id or
+handle. The command has no short form of its own: no established one
+exists for this step. The same values are set by the reference's own
+grips (above, mitcad#5230).
+
+**Drafting Edit Spline** (mitcad#5220). **Edit Spline** keeps the
+established drafting command, its short form (*SPE*) and its steps,
+since the people who draft know them. *Select a spline* is a selection
+step of one entity, as Edit Text's is, so that a spline selected before
+the command is taken. Its options are menus of links, each a step of
+its own whose Enter is **Exit**, which goes back one menu (the spline's
+options end the command): the spline's (*Spline option*: Close or Open
+as the spline is, Join, Fit data only for a spline with fit points,
+Edit vertex, Method, Convert to polyline, Reverse, Undo, Exit), the fit
+data's (*Fit data option*) and the control points' (*Vertex option*). A
+step that walks a spline's points one by one (Move, Weight) starts at
+the first, offers **Next** (Enter), **Previous**, **Select point** and
+**Exit**, and draws the rubber band from the point it is at. A step that
+repeats (Add, Delete, Kink) takes one point a value until Enter.
+**Undo** is the command's own option, the last edit of this command
+taken back (typed `U`: an option of the step comes before Back); the
+whole command stays one undo step. **Method** offers Fit and CV as the
+Spline command's Method does. A selected spline shows its fit points'
+grips when it has fit points, else its control points'; no grip menu
+switches between them, since the conventions have no grip menu.
+
+**Drafting Edit Polyline** (mitcad#5221). **Edit Polyline** keeps the
+established command's name, short form (`PE`) and steps, since the
+people who draft know them: a polyline picked (a line or an arc picked
+is offered to become one, Yes the default), or Multiple; then its
+options as links, each done at once, until Enter: Close or Open, Join,
+Width, Edit vertex, Fit, Spline, Decurve, Ltype gen, Reverse and Undo
+(shown once there is an edit to take back). Edit vertex marks its
+current vertex in the drawing area with a square in the **hover color**
+(no own color), Enter going to the next vertex as the established
+default; Break and Straighten mark the vertex they go to the same way
+and work with Go. An option written in the classic form with its key
+letter in capitals (*eXit*) is typed by that letter (`X`) as well as by
+the beginning of its name. Values the established command keeps as the
+drawing's variables (the spline type, the spline segments) stay the
+drawing's (`$SPLINETYPE`, `$SPLINESEGS`): the command does not ask for
+them. A polyline's grips offer their established options as the hot
+grip's options on the command line, beside the grip modes (Enter still
+cycles the modes): a vertex grip Add Vertex and Remove Vertex, a
+segment's middle grip Add Vertex and Convert to Arc or Convert to Line;
+there is no grip menu.
 
 ### Sketches
 
@@ -651,7 +1500,13 @@ and a refusal by a policy names Design Policy… and its Movement setting.
     disabled by a condition of its own says why in its tooltip while it
     is (`CommandDef::disabledReason`, mitcad#2446): "Flat Pattern View:
     the design has no sheet-metal body", a lowercase reason after the
-    name.
+    name. A menu whose rows are commands shows their tooltips
+    (`QMenu::setToolTipsVisible`, mitcad#5524): the toolbar groups'
+    menus, their submenus and split buttons' arrow menus show the same
+    text as the command's button; a row that is no command sets no
+    tooltip of its own and shows none. A tab's own groups
+    (`Ribbon::createContentGroup`, the Render workspace's, mitcad#5582)
+    show their menus' and submenus' row tooltips likewise.
 12. **Counts** (mitcad#1758). A count goes into its text as `%n`, with the
     count given to `tr()` (`tr("%n face(s)", nullptr, faces)`), so that
     every language shows its own forms ("1 face", "3 faces";
@@ -700,6 +1555,18 @@ and a refusal by a policy names Design Policy… and its Movement setting.
     area of bodies*. A total that misses a value says so (*Total mass:
     unavailable (a body has no material)*); a component of several
     materials is *Mixed*.
+16. **Several selected items** (mitcad#5471, proposed for the maintainers
+    to confirm). A panel that edits several selected items at once uses
+    the single item's row names and controls. A value they share is shown
+    as for one item. Where they differ, the row is blank: a drop-down has
+    nothing chosen, a text field is empty with the placeholder *Varies*,
+    a button that names the value says *Varies*, a check box is partly
+    checked (a click checks it), and a row of icon buttons has none
+    checked. A blank row changes nothing until a value is chosen or
+    typed. The panel shows only the rows that every selected item has
+    (a drawing selection's *Color*, mitcad#3188, older, also when only
+    some take a color, and sets those; its *Text Color*, mitcad#5680, the
+    same for those that write a text).
 
 ## 3. Messages and severity
 
@@ -967,7 +1834,7 @@ Presentation rules:
 - **The required-pick prompt above the fields** (mitcad#3467, Blend
   Curve; `CommandDef::pickPromptAbove`): a deliberate exception to the
   hints' secondary text for the Hint that says which selection input is
-  still to be picked ("Select curve 1."). It sits under the panel's
+  still to be picked ("Select Curve 1."). It sits under the panel's
   title, 4 px below it, above the fields, in the window's primary text
   (`Text`, the theme's role in light and dark, never a literal white) at
   body size in DemiBold, wraps in a narrow panel and follows the picks:
@@ -1014,6 +1881,20 @@ Presentation rules:
   a warning only says what is wrong with the result and what to do, not
   how the export left something out on purpose (the preset's
   bookkeeping it never writes).
+- A drawing's fonts substituted or not found (mitcad#4903) are reported
+  the same way, once when the drawing opens: one status line warning
+  with their count, *4 fonts of the drawing substituted or not found.*,
+  never a message per font, and nothing when every font is there; its
+  row in the message history opens **Font Substitutions**, a line per
+  font saying what it is drawn with and why (*simplex (text style
+  Title): drawn with romans.shx, a font of its family.*), the fonts not
+  drawn apart, then the font folders. File names of fonts are what the
+  user looks for in the folders and appear there, not in the warning.
+- A drawing's external references not found when it opens (mitcad#5192)
+  are said the same way: one status line warning with their count, *1
+  external reference of the drawing not found.*, a sentence of its own
+  for those not loaded for a loop, nothing when every one was loaded;
+  neither the references' names nor their paths are in it.
 - Update and chat notices use the levels: an update that was not
   installed is an error, never shown as a success.
 - The message band's times are its own (below), the same in the Qt and
@@ -1633,7 +2514,7 @@ dynamic value.
 | | `TimelineMarker`, `GroupBand`, `ViewInk` | | the timeline marker, an open group's band, the ink in the boxes over the view | |
 | | `PopupBorder` | #7c828b / #707580 | the 1 px frame of every popup (drop-down lists, menus, completers) under Qt's portable style, at least 3:1 on the chrome's surfaces (mitcad#2081) | |
 | States | `BoundText`, `BoundFill` | #174ea6 / #d6e4ff on #dce8fb / #1e3a66 | a value bound to a formula or a configuration: one fx style | |
-| Command feedback | `Input1`–`Input4` | #1f7aff, #ff8c00, #2ca02c, #9b30ff | the command panel's selection inputs, one table for Qt and AppKit | |
+| Command feedback | `Input1`–`Input8` | #1f7aff, #ff8c00, #2ca02c, #9b30ff, #007c83 / #3eb9bf, #886345 / #c7996e, #ae3a77 / #ea86ac, #443c94 / #9b95e7 | the command panel's selection inputs, one table for Qt and AppKit | |
 | | `PreviewAdd`, `PreviewRemove` | blue, red | material added; material a cut removes (red: recorded exception) | |
 | | `PreviewFailed`, `Interference` | the error's ring | a failed feature's dashed outline; overlapping volume, drawn over the bodies that contain it, a fifth see-through with its boundary in the role (mitcad#5423); a Minimum Distance's line closer than its clearance (mitcad#2519) | |
 | | `PreviewTarget`, `ExtendedTool` | #00a6b4, #ff8c00 | what an inspection points at (a Minimum Distance's line between the closest points, mitcad#2519); a split's tool | |
@@ -1699,6 +2580,27 @@ a face in front that takes the sketch gets the face's hover instead, and
 a plane behind a face that cannot take it is not marked at all. The
 same in the Docked and the Floating layout.
 
+**A hover of something hidden** (mitcad#5486; the Browser row's hover of
+a body or component, mitcad#1022, and the timeline's hover of a step's
+faces, mitcad#1041): `Hover`, in two looks of one meaning. Where its
+faces are in sight they get the hover's tint (half the hover color over
+the face) at their own depth, so they are hidden exactly where another
+body's face is in front of them, at every zoom and in every visual style
+that draws faces or edges. Where other bodies hide them they show
+through as an x-ray: the faces at a quarter of the hover color, without
+depth, and their outline (the face boundaries, at the highlight's
+boundary width) opaque in the hover color. So a hover answers "where is
+it?" also for a body hidden behind or inside others, and the hidden part
+never reads as one in sight: the x-ray is fainter than the tint in sight
+(two hidden faces over one another, both sides of a thin stiffener behind
+a plate, reach about 0.44 of the way to the hover color, the tint in
+sight at least 0.5) and keeps its opaque outline, which a face in sight
+does not have through the bodies in front of it. The same in the four
+edge styles (Shaded with Visible Edges Only, Shaded with Hidden Edges,
+Wireframe with Visible Edges Only, Wireframe with Hidden Edges), in the
+Docked and the Floating layout. A selection's faint copy through the
+bodies is the selection's (View › Selection Through Bodies), not a hover.
+
 **A pick's marker** (mitcad#3467, Blend Curve's ends; `CommandDef::pickMarkers`
 and `hoverMarker`): the command inputs' colors, not a role of their own.
 The point a pick chooses (the end of Curve 1 or Curve 2 a Blend Curve
@@ -1723,6 +2625,16 @@ caption that says what the point is (*Circle center*, *Face center*,
 sentence case), on the same near-white box with the strip of the input's
 color, beside the ring on the side away from the arrow so that it never
 covers it.
+
+The command panel assigns **selection swatches** in palette order to the
+flat fields shown for the current inputs (mitcad#5679). A click-only field keeps the next flat field's swatch
+without advancing that order. Each list row takes the first swatch free of
+flat fields and earlier rows of any list. On exhaustion, a list cycles
+through its own swatches. A list that has yet to receive a swatch uses the
+first one free of flat fields, or a neutral swatch if the flat fields
+use the whole palette. A field's explicit `InputDef::color` takes precedence. The
+form and the view use the same swatch, with the appropriate variant of
+`Input5`–`Input8` for the view's background.
 
 **A selection field's picks under the pointer** (mitcad#4636, GitHub
 mitcad/Mitcad#1520; `CommandSession::hoverField`): the command inputs'
@@ -1872,11 +2784,89 @@ small x on a curve (a sketch curve, a body edge, a section curve, one
 alignment guide); an x inside the point's square at an intersection
 (also where two alignment guides cross); a circle with a small cross for
 a centre; a triangle for a midpoint (the constraint tools' midpoint cue
-is the same triangle); a diamond for a quadrant. The 3D sketch marks its
+is the same triangle); a diamond for a quadrant. The 2D drafting snaps
+(mitcad#4738) add their own of the same scale and line: a circle under a
+line touching it for a tangent point; a right angle's sign for a
+perpendicular foot; a circle with an x for a node (a point entity); two
+overlapping squares for an insertion point; an hourglass for the nearest
+point; two slanted parallel lines for parallel. The 3D sketch marks its
 snapped source and next point with the same square. The small square in
 the precision cross's gap is the cross's own and stays as it is. A new
 snap kind takes one of these shapes or a new one of the same scale and
 line, added to `sketch/SnapMarkers.hpp` and this list.
+
+**Drafting snaps and tracking** (mitcad#4738): while a 2D drafting command
+asks for a point, the drawing's view marks where a click lands with the
+snap markers above, in `Handle`, at the snapped point, not at the
+pointer. Beside it, above right, a short hint on a light plate names the
+snap ("Endpoint", "Intersection") or the guide with its distance and
+angle in the drawing's own formats ("Polar: 100.5000 < 0°"); the hint is
+the only text, and it goes when nothing snaps. A guide (polar, ortho,
+tracking, an extension) is a dotted 1 px line in `Handle` from where it
+starts through the point; each acquired tracking point is a small cross
+of the same line. The aperture is 10 px whatever the zoom; a pointer at
+rest on a snap point for 0.4 s acquires it, and resting on it again
+releases it. Nothing else follows the pointer: no tooltip box, no
+coordinates at the pointer (they are the command line's). The hint's
+wording (the snap's name) and the 0.4 s are the owner's decisions of
+14.12.2026.
+
+**Drafting previews** (mitcad#5542): while a 2D drafting command runs,
+the drawing area it runs in (the Model tab or the sheet's paper space)
+draws what the next click would do, following the snapped pointer, under
+the snap's marker and hint and over the drawing; never in a print.
+
+- **The rubber band**: a step with a base point (the prompt's `base`: a
+  line's last point, Move's base point, a circle's center, a second
+  point's first) draws a dashed 1 px line from it to the snapped pointer,
+  at once with each move, as the sheet's placing previews draw theirs.
+  A step without one draws none.
+- **What the step makes** (the model's `drafting_preview`, asked after
+  each snap answer): the entities it would add and the new form of those
+  it would change are drawn in `SketchPreview` (the drawing tools'
+  preview, its variant by the background drawn): lines 1.5 px whatever
+  their line weight, fills see-through, texts in their font. The present
+  form of what it would change or remove is painted over in the
+  background, see-through, so that it shows dimmed: the result reads at
+  once, the entity it replaces still placed.
+- **An entity step** (Trim's object, a dimension's line, Fillet's second
+  object) previews the result for the entity a click would pick under the
+  pointer; nothing under it, nothing previewed.
+- **The object a click takes** (mitcad#5562): at a step that takes
+  objects of some types (a dimension's line, arc or circle; also Linear's
+  and Aligned's first extension line origin, a point step that takes the
+  object clicked away from any snap point near the pointer) the object a
+  click would take is drawn under the pointer in the hover color, a
+  3 px line whatever its line weight, a polyline's side alone where the
+  step takes a side; a snap point near the pointer shows its marker
+  instead and the click gives the point. Shift held, or the object snaps
+  off, keeps a plain point and highlights nothing. The prompt names both
+  ("First extension line origin or pick an object").
+- **Never in the way**: the model is asked at most once a frame, after the
+  moves waiting, and an answer for a pointer or a step no longer current
+  is dropped. A step that refuses the pointer, a command without a
+  preview (Plot, Write Block, the clipboard, the references' and images'
+  attachments) and a point modifier taking its points show the band
+  alone; nothing is said of it, the command line says why at the click.
+  A new step, Esc, the command's end and the pointer leaving the area
+  clear the preview.
+
+**Drafting snap toggles** (the owner's decisions of 14.12.2026): the
+running object snaps, ortho, polar tracking and object snap tracking are
+turned on and off by **F3**, **F8**, **F10** and **F11**, the keys of the
+established drafting programs, and by four checkable status buttons,
+**Snaps**, **Ortho**, **Polar** and **Tracking**, in a row under the
+drafting command line (in both layouts: the drawing's own status row,
+not the window's). A button is checked while its toggle is on; its
+tooltip names its key. The keys hold while a drafting space has the
+keys (the sheet, the Model tab's drawing area, the command line) and
+take the key from the window there: F11 is Full Screen everywhere else,
+and Shift+F10 stays the context menu's. A toggle is the drawing's
+setting (`drafting_snap_settings`, one undo step), saved with it; turned
+while a drafting command runs, the command goes on, and its step joins
+that command's one undo step. On macOS, where the function keys are the
+system's by default, the keys need Fn as the system has it; the buttons
+do the same.
 
 **Move cursors** (mitcad#3347): what moves a piece of the interface
 itself (the orientation cube's handle) shows the system's
@@ -2041,6 +3031,46 @@ were what left the arrows far from the names. A flat list has no arrows.
    contents: one long line among the rows would leave every name a few
    letters. Command Search and Recent Commands follow this
    (`commandSearchColumns` in `app/framework/CommandSearchPlace.hpp`).
+5. **A panel list never scrolls sideways** (mitcad#5543). A list or tree
+   in a panel or a card (the drawing panel's layer list, Named views,
+   Shows, Column Order) is as wide as its panel: its horizontal scroll
+   bar is off (`Qt::ScrollBarAlwaysOff`), its last or name column
+   stretches over the room the others leave, and a text longer than its
+   room is elided at its end with "…", the whole text in its tooltip;
+   rule 4 then applies within that width. Columns that do not fit the
+   panel's least width go to a dialog (the drawing panel's Layer
+   Properties…) or to the selected row's fields below the list, never to
+   a sideways scroll. Only a dialog or a window the user resizes may
+   scroll a wide table sideways.
+6. **A column keeps its header's room** (mitcad#5572). No column of a
+   table is narrower than its header's label needs whole (with the sort
+   indicator's room in the sorted column); short columns of numbers, check
+   boxes or limits are as wide as their header and values need, not a
+   fixed guess, and the text column (a comment, a description) takes the
+   table's free width, never less than its own header. A header or cell
+   cut all the same (a column the user narrows) ends in "…", never in a
+   clipped letter (the header view's text elide mode is set explicitly),
+   and a cut text is whole in its tooltip. Edit
+   Parameters follows this (`fitParameterColumns` in
+   `app/browser/ParameterColumns.hpp`).
+   No column is wider than its longest text needs (mitcad#5632): a name,
+   formula or value column is as wide as its longest text (numbers on
+   their decimal axis), up to a most of its own, never a fixed guess that
+   cuts every formula while the short columns stand half empty; only the
+   text column takes the free width. A formula cut all the same loses its
+   middle, not its end ("XLOOKUP(Sys…Socket_Top)"), so that the name it
+   ends with stays in sight, and is whole in its tooltip. A column of row
+   buttons has a header too: the buttons' icon, its tooltip saying what
+   the buttons do and why some are dimmed.
+7. **Read-only text beside a name** (mitcad#5756). What a row's name
+   stands for elsewhere (Edit Parameters' `from Tube_Diameter` beside a
+   driven dimension of a linked projection) is drawn in the name's cell
+   after the name, a gap of two spaces between them, in `TextSecondary`,
+   cut at its end with "…" where the cell ends and left out when the name
+   alone fills the cell; the cell's tooltip says it whole in a sentence.
+   It is not part of the name: the rename editor holds the name alone, and
+   sorting and the name's search read the name. The column's width counts
+   it in (rule 4), up to the column's most.
 
 **Browser rows** (mitcad#2223). A Browser row reads, from the left: its
 component's color bar, the fold arrow, the **Show** eye, the icon, the
@@ -2061,6 +3091,14 @@ the radio button's place so that the eyes line up. The name is elided a
 gap before the column; the design policy's badge, the fx badge and the
 Make marker stay after the name. With the Rows background every row's box reaches the column at the
 card's right edge, and the card's width counts the column in.
+
+**The Browser's scroll bar** (mitcad#425, mitcad#5571). On its card
+(the Card background, and every other list in a card) the vertical
+scroll bar is at the card's right edge, inside the card's margins. With
+the Rows background it is at the card's left edge, beside the rows'
+start, next to the rows' boxes, on a box of the material of its own.
+Either way it is
+inside the card's rectangle and paints no track ([chapter 9](#9-corners)).
 
 **Rows of things not modeled** (mitcad#5005). A design's purchased items
 (grease, paint, fluids: rows of the Bill of Materials with no geometry) are
@@ -2534,7 +3572,9 @@ with nothing typed goes away when another one takes the keyboard.
 
 **A row's delete button** (mitcad#2202): a flat button with the `delete`
 icon at the end of the row, in a narrow column of its own that sorts
-nothing, on every row that can be deleted. It takes no focus. While the
+nothing, on every row that can be deleted; the column's header is the
+same icon, its tooltip saying when a button is dimmed (mitcad#5632). It
+takes no focus. While the
 row cannot be deleted it is disabled, its tooltip saying in words what
 keeps it. Deleting asks nothing where Undo brings the row back. The
 button is matched by **Delete** on the row's context menu and by the
@@ -2635,6 +3675,32 @@ test's fixture in `platform/macos/NativeTestInput.mm`.
 `repo.tree-indentation-self-test` checks the scan on planted sources,
 among them a view made without the helper.
 
+**A grid's tile** (mitcad#5613; the component picker, Insert from
+Library). A tile is its picture, its name under it and a dim line (its
+sizes, system or library) under the name. The name shows whole in up to
+two lines, centred, broken between words (inside a word only when the word
+alone is wider than the tile); only what is left after the second line is
+elided, at its end. The designs of one library often share a leading word,
+so the words after it, which tell them apart, are the ones that must show:
+at the default tile size and the default text the names of a library's
+designs read whole without hovering. The tile is as high as two name lines
+and the dim line, whatever the name, so that the rows line up; its text
+width is the picture's and a little more, and at least about 17 characters
+of the text's font, so that a larger text size widens the tiles rather
+than cutting the names (`tileBox`, `tileTextWidth`, `tileNameLines` in
+`library/PartGridLook`). A design without a picture shows the component
+icon in its theme's colours, muted (0.7 opacity, its outline still at
+least 3:1 on the tile) and centred at half the picture's size
+(`paintNoPicture`), so that it reads as "no picture" on both themes; only a
+picture still being read is the plain faint rounded square
+(`paintLoadingPicture`). A whole library to get (a tile of the Libraries
+group that is a library, not one of its components) shows the library
+icon in the same way, so that it does not read as a component; a
+component of a library not fetched yet has no picture until it is fetched
+and keeps the component icon (`noPictureIcon`, mitcad#5651).
+`part_grid_look` in app.unit checks the names' lines at several text
+sizes, and the placeholders on both themes.
+
 ## 7. Principles
 
 Chapters 7 to 19 are how the chrome around the 3D view is laid out and
@@ -2715,6 +3781,40 @@ exceptions to these chapters.
   freely (mitcad#1362), and *Modifiers in a running tool* (chapter 3)
   rules out Alt and Ctrl.
 
+### Context menus
+
+How long a context menu may be (mitcad#5601). A menu taller than its
+screen is never shown: Qt then wraps it into a second column beside a
+large empty area and opens it from the screen's top over the window's top
+bar.
+
+- **At most 36 rows at its top level** for the items a person
+  right-clicks most: a body or a face in the view, a component's or the
+  root's row in the Browser. Entries and submenus count as rows,
+  separators do not. 36 rows of the default font are about 960 px, so
+  the menu opens in one column on a 1080 px screen with its task bar,
+  with room left for the entries only some items add (a linked design's,
+  a pattern copy's, Paste, Isolate Component).
+- **Rarer entries go into a submenu named by their kind**, as the view's
+  Solid, Construct, Make, Inspect, Delete and Hide and the Browser's
+  Material, Color, Move to Folder, Sketches, Pose and a linked design's
+  Link (mitcad#5640: Update Link, Update All Links, Choose Linked Parts…,
+  Board Options… and the envelope's entries; Edit in Place and Open
+  Linked Design stay at the top); never a *More…* at
+  the end of the menu, and never a submenu of one entry: one entry alone
+  is an entry of the menu itself. The entries a person reaches for most
+  stay at the top level (Measure and Add Comment beside Inspect ▸; Edit,
+  Move/Copy, Hide, Isolate, Delete).
+- A submenu keeps its entries' own names (*Show All Sketches* in
+  Sketches ▸, *Assembly Pose* in Pose ▸), so that the command search, the
+  user guide and the menu say the same.
+- Checked by `tools/ui-context-menu-fits-test.sh` (the view's menu on a
+  body and the Browser's menu of a component and of a linked component
+  placed twice and shown by its envelope, in a 1280 x 800 window on a
+  1080 px tall screen, Floating and Docked: one column, inside the
+  screen; the test driver's `expect-popup-fits`). A menu that grows
+  is regrouped when it is changed, not when the test fails.
+
 ## 8. Spacing
 
 The base unit is **4 px** (logical pixels; Interface size scales them).
@@ -2768,6 +3868,22 @@ makes them so; a page set into one later is made see-through after
 `QScrollArea::setWidget`, which fills it), and the Start page's content
 shows its backdrop's surface, kept within the backdrop's rounding
 (`start::kContentPadding`, `start::contentInsideRounding`).
+
+A scroll bar in a card paints no track either (mitcad#5571): the card's
+material shows through it and through the corner between two bars. Its
+handle is a rounded bar of the text color, about a third opaque (more
+under the pointer and while dragged), inset across the bar, with half its
+width as its radius; its arrows are small triangles on no fill, with the
+hover tint of the control radius. The bar stays inside the card's
+margins, so that the card's rounded corners stay the only ones. On the
+Browser's Rows background, where no card is behind the rows, the bar has
+a box of the card's material of its own, with the control radius, as each
+row does. This is drawn by the application's style for every Floating
+card's scroll bars (the Browser, Configuration, the command panel, the
+tool cards; `IconSizeStyle`, `kCardMaterialProperty`, which `GlassCard`
+sets); a style whose bars are transient (macOS) keeps its own, and over a
+platform style other than Qt's portable one the bar keeps the style's
+handle and arrows, without the track.
 
 ## 10. Typography
 
@@ -2840,10 +3956,25 @@ so Text size scales them all.
 
 - Line icons from the SVG sources in `app/icons` (`themeIcon`; MitCad's
   own drawings, MIT): 24 × 24, a dark outline of 1.3, blue solids,
-  orange for the action (a plus, a turning arrow), drawn for the
+  the action's mark (a plus, an arrow, a turning arrow) in the theme's
+  action blue (`Action`, #1a6ee0 / #5aa2ff), drawn for the
   backdrop they stand on (`IconBackdrop`); one stroke weight across a
-  row. A command without an icon gets one drawn in this style, never
+  row. An add command's plus (`add`, `new-design`) is the action's mark
+  (source #e07b1a, the `Action` role, drawn in the action blue), never the
+  success's green or another status hue
+  (mitcad#5576, "4. Colors" rule 1; `app/tests/icon_colours.cpp` finds every
+  plus an icon draws and refuses a status colour on it). A command without an icon gets one drawn in this style, never
   third-party art.
+- **Colors are roles** (mitcad#230, mitcad#5605): every color of a
+  source stands for a role (`IconRole`, `app/framework/Icons.cpp`) drawn
+  in that role's color of the theme, not as written. The sources draw
+  the action's mark in orange (#e07b1a); the app draws it in the action
+  blue, so that a reviewer judges an icon by the app's picture, not by
+  its source. The only warm colors an icon shows are the construction
+  amber (planes, construction lines, measuring) and the warning's yellow;
+  the status colors that keep their own color are a blue (#2a5cc0)
+  and a purple (#8a3cc8), none of them warm (`app/tests/icon_colours.cpp`). A new
+  source color gets a role, or is added to that list in the test.
 - **A mark over a shape** (mitcad#3474): the dark theme draws the white
   (hollow) fill see-through, so a mark, a badge or a card drawn over
   another shape (the information mark, a shield, a front card) does not
@@ -2900,12 +4031,36 @@ so Text size scales them all.
   body: the project indicator, the project lists). A related command
   keeps its family's drawing and changes the part that says what it does
   (Stop Recording is Record Macro's page with the stop square; Insert
-  Points is Insert DXF's plane and arrow with points). A command shows the
+  Points is Insert DXF's plane and arrow with points). The part that says
+  what it does is large enough to tell the family apart at 16
+  (mitcad#5503): Insert DXF, Insert SVG and Insert Points draw their
+  drawing's outline, curve or points above the plane, not on it; Insert
+  Component, From an Open Design…, Component from Web… and Insert Board…
+  keep Insert Component's arrow beside a block, a design's window, a
+  globe and a circuit board. Commands that write different things keep
+  the action's mark and draw the thing they write (mitcad#5573): Export's
+  arrow out of a box (in the action blue), a design's page with a block (Save Component
+  as Design…), one joined body (Save as Single Body…), a tool holder, a
+  fixture and a mesh; a thing's bare drawing (the component's box) stays
+  the thing's, and a command acting on it adds its action (New
+  Component's plus, Move to Component's arrow in). A view command other
+  than Fit does not draw Fit's corner brackets (mitcad#5602): Zoom to Scale… is the zoom's magnifier with a
+  length above a ruler. A family's part that says what it does is large,
+  not a middle of a few pixels at 16: Pose Component… is the component's
+  box with Move's arrowheads at the edges, Move/Copy the cross of
+  arrows. A linked design's Show as Envelope… and Show All as Envelope…
+  draw the Envelope's light skin (`envelope`), the thing they show, and
+  Show in Full beside them keeps the component's box (mitcad#5620). A newly added command is checked against the commands beside it
+  in its menu, not only against the reviews' records. A command shows the
   same icon wherever it is offered: a menu that adds an entry of a command
   directly (the Browser's and the timeline's context menus) takes its key
   from where the command's definition takes it
   (`app/sketch/ProjectionIcons.hpp`), and a Start page tile or a banner
-  uses the command's or the thing's key. With the colours muted, the
+  uses the command's or the thing's key. A Start page row that runs a
+  command (Resources) takes the command's name and icon from its
+  definition, so that one command has one name in the menus and on the
+  page (mitcad#5576, `app/files/StartResources.hpp`); only its dim line is
+  the page's. With the colours muted, the
   outlines of icons that can stand side by side stay apart at 16, 24 and
   30 (`app/tests/distinct_icons.cpp`). The review and its record:
   [app/COMMANDS.md](../app/COMMANDS.md), "One icon, one meaning", and the
@@ -2947,6 +4102,16 @@ so Text size scales them all.
   Where a row means a body in general (the Bodies folder, Body Cycle, the
   Parameters dialog's body heading, the Configuration bindings page) it
   keeps `body`.
+- **The faces on the dark theme** (mitcad#5604): the faces keep the
+  light theme's order of contrast with the outline. The top face
+  (`TopFace`, #c9ddf6), white on light, is on dark the faint tint of the
+  hollow fill (#f0f6ff at 10 %), nearest the backdrop; the pale surface,
+  the side face and the far side come nearer the light outline in that
+  order. Flat shapes seen from the front (a screen, a window, a speech
+  bubble, a page) use the top face's fill, so the outline and the marks
+  over it (the action's blue, a graph, a bubble's dots) keep at least
+  3:1 against it on the dark surfaces, and a solid keeps its depth from
+  its side faces (`app/tests/dark_icon_fill.cpp`).
 
 ## 12. The top bar
 
@@ -3015,7 +4180,11 @@ tab), so it keeps its width when it is shown, plus its × and padding, up
 to 240 px for the name: a short name ("Untitled", "Bracket") is always
 whole, only a longer one is elided in the middle (mitcad#2060,
 mitcad#2082). The row narrows the tabs to their elided names only when it
-has no room for them.
+has no room for them. The tab measures its name again whenever the name,
+the font, the theme or the bar's place changes (the first design opened
+in a window, the bar moved into the top bar), and the row gives it that
+width: a tab never keeps a width taken in an earlier font or style
+(mitcad#5570).
 
 **The open designs' list button** (mitcad#4515): a button with the
 indicators' caret ˅ (mitcad#5008, "The bar's caret" above), as high and
@@ -3110,7 +4279,10 @@ shown last in it, at first on its first tab.
   by default the cube's whole corner (the cube, its house and arrows) is
   below the panel at the view's right edge, at every window size, and the
   panel is never cut. A tall card on the upper right starts below the
-  cube and scrolls rather than push it toward the view's middle, as long
+  cube, below the lowest its axis triad's ends and letters reach whichever
+  way the view turns (mitcad#5669; the triad reaches below the corner's
+  square, the X axis in the default view), so that no card covers them,
+  and scrolls rather than push it toward the view's middle, as long
   as that leaves the card at least half its room from the panel down (in
   a shorter window the card goes up and the cube left of it). With
   **Compact view** on (chapter 7; Preferences › Display, beside the
@@ -3214,7 +4386,10 @@ shown last in it, at first on its first tab.
   shows them by default in both layouts; a long name's short label is a
   word or two of the name itself, so that the button and the panel it
   opens say the same: *Split* for Split for Print Bed, not *Bed Split*,
-  mitcad#2691) and its caption with ˅ under them, which opens
+  mitcad#2691; never a word that reads as another button's of the same
+  tab, as *Notes* beside *Note* did, and whole under its icon, the
+  group's name completing it where needed: *Filters* in the Select group,
+  mitcad#5574) and its caption with ˅ under them, which opens
   the group's menu of all its commands. The buttons' icons are 30 px
   with 3 px around them and the thin outline ([Icons](#11-icons)); with
   Icons only the panel is lower than with labels, in every workspace and
@@ -3234,8 +4409,10 @@ shown last in it, at first on its first tab.
   high as the tallest group of any tab (`Ribbon::panelPageHeight`); a
   tab's own groups are that high as well.
 - **Narrow windows:** the groups at the right collapse first (the first
-  command's icon over the caption and ˅), then the last ones go into the
-  » menu at the row's end.
+  command's icon over the caption and ˅; with the labels shown, the
+  command's label under its icon as on the row's buttons, mitcad#5503, so
+  that no button of the row stands without one), then the last ones go
+  into the » menu at the row's end.
 - **Customize Toolbar:** each group's checkbox controls whether the toolbar
   shows the group. A hidden group takes no toolbar space and retains its
   button choices, pins and position. Its commands remain in command search.
@@ -3444,11 +4621,16 @@ anyway.
   selected outside commands and keep no room otherwise; an arrow whose
   step cannot be made is dimmed, never hidden alone. The tooltip names the
   command and its wheel gesture.
+- **The selection card's button rows** (Create, Component; mitcad#5574):
+  icon tiles with the name whole under the icon, never elided. The tiles
+  share the card's width; where it is too narrow for one row, they go on
+  more rows, spread evenly (five as three and two), rather than cut a
+  name.
 - **Sections** are flat folding headings in sentence case; no framed
   group boxes (`RenderWorkspace::flattenSections` turns them into
   headings).
 - **No horizontal scroll**: a card's content is as wide as the card; long
-  names elide.
+  names elide ([Lists and trees](#6-lists-and-trees) rule 5).
 - **Several fields on one line** (mitcad#2421): fields side by side in a
   card or panel (a command panel's list of values, Fillet's Mid Radii)
   stay on one line only when every field shows a short value whole (seven
@@ -3533,7 +4715,32 @@ anyway.
   a body face or body edges, and shows it again for a sketch profile);
   when the chosen option is no longer offered, the command sets it back
   to the first one offered. A row keeps Right-click › Make Default, as a
-  drop-down does.
+  drop-down does. The icon row stays the default; the one opt-in
+  exception (mitcad#5705, GitHub mitcad/Mitcad#1787) is Preferences ›
+  Display › *Use drop-down lists for Extrude options* (sentence case, as
+  every check box in Preferences, chapter 2), off by default: with it on,
+  the rows marked `withDropDownPreference()` (Extrude's Start, Direction,
+  Extent and Extent 2) are drop-downs of the same options, chosen when
+  the panel is made, for people who need to read the options' names. Such
+  a drop-down shows the chosen option's name, is reached by Tab and named
+  by its row's label for screen readers; a click on it leaves the
+  keyboard where it was, as other drop-downs in a panel do. The options,
+  their translated labels, the options offered (`withChoices`), Make
+  Default and the tooltips stay the same; no other choice follows the
+  setting.
+  In both themes, at every Text size and Icon size and in the
+  narrowest Docked panel or Floating card (mitcad#5716), such a
+  drop-down shows its option whole in the theme's text color (no color
+  of its own, chapter 4), beside its label while its longest option fits
+  there and under it otherwise, as an icon row goes, never over the next
+  row and never making the panel wider.
+- **Tool buttons in a panel** (mitcad#5543): a group of icon buttons that
+  each run a tool (the drawing panel's layer tools, its Quick Select and
+  Select Objects above New Entities) sits packed to the left, the room after it empty, in
+  lines that wrap at the panel's width only where the buttons do not all
+  fit in one (`FlowLayout`): never a fixed count to a row, never spread
+  across the panel, and never wider than the panel, so that it gives no
+  sideways scroll bar.
 - **A value field too narrow for its text** (an expression's long name,
   `connector_clearance`) ends it in "…" while it does not have the
   keyboard, and has its whole text in its tooltip, before what the field
@@ -3552,6 +4759,21 @@ anyway.
   instead, up to `-0000.000 mm` (mitcad#2759; its digits measured as the
   font's widest digit, mitcad#2835): such a field goes under its label
   while it holds that value.
+- **The drawing panel's rows** (the panel beside the sheet: a sheet's
+  Drawing settings, a view's, an annotation's, mitcad#5501) keep their
+  values whole at any width the panel has, its least 230 px too: a
+  drop-down stays beside its label only while its longest choice fits
+  there, and a value's text only while its whole line fits; otherwise it
+  goes under its label across the panel. The panel is not made wider for
+  it. The label column is at most 45 % of the panel's form and 220 px,
+  as a parameter form's: a longer label wraps its words at that width
+  (*Center Line Reach (mm)*, *New Sections Only Along the Line* beside
+  its check box), so that the fields keep their room beside the labels
+  and the panel does not grow past its window with every drop-down under
+  its label. A value's text wider than the whole panel wraps its words
+  too; nothing in the panel is elided. The workspace
+  logs what is still narrower than its whole text or longest choice
+  (`Drawing panel cut values: none` when nothing is).
 - **Tabs in a narrow card** (mitcad#2083): a row of tabs in a card or
   panel (the pages it shows, or what its list lists) stays tabs only
   when every tab shows its whole name at the card's narrowest width (the
@@ -3595,7 +4817,10 @@ anyway.
   new replies; the projects themselves are in the page's groups, not
   behind an Open button on the card. The same card material,
   header and rows as Resources, no decorative picture; where the window is
-  too low for the column, the rows are left out first.
+  too low for the column, the rows are left out first. Where it is still
+  too low, the Resources card's rows show their titles alone, each line in
+  its row's tooltip (mitcad#5502): the page never scrolls for a column
+  that can be made to fit.
 - **An activity feed on a card** (mitcad#2347, the MitCad Cloud card's
   Activity): a section heading (sentence case, small, DemiBold, dim) with
   the number of unread entries beside it as a small pill in the
@@ -3780,7 +5005,11 @@ shows it at the bottom again.
   `QDialogButtonBox` with the accept and reject roles, so that their order
   is the platform's (OK first on Windows and KDE, Cancel first on macOS
   and GNOME); the accept is the primary button, the cancel a secondary.
-  A panel lays the pair out by this rule, never as rows of its own in a
+  Both are text only: no platform icon on a standard button (OK, Cancel,
+  Apply, Close, Yes, No), as Qt's GTK platform theme would give its red
+  cross and green check; `IconSizeStyle` answers
+  `SH_DialogButtonBox_ButtonsHaveIcons` with 0 for every dialog and
+  message box (mitcad#5569). A panel lays the pair out by this rule, never as rows of its own in a
   form or in an order of its own. The sketch's pair, whose cancel takes
   back a whole sketch edit, keeps the *Kept apart* space of chapter 8
   between the two (mitcad#4622), still in one row in the same order.
@@ -3813,6 +5042,21 @@ shows it at the bottom again.
   Tab reaches the button (a click does not take the focus) and Down, F4
   or the Menu key open the menu. A variant chosen there becomes the
   button's icon and action. The toolbar keeps its split buttons.
+- **A grid of buttons with more commands than buttons** (mitcad#5482,
+  the Sketch Palette's Create, Modify and Constraints,
+  `sketch::PaletteMoreButton`): one more button, "…" (U+2026, drawn at
+  the Icon size, its text for screen readers) with the family buttons'
+  corner triangle, in the last column of the grid's last row, alone in
+  the last column of a new row when that row is full; the grid's columns
+  keep a button's width and the empty cells before it hold an empty
+  widget each (a column without one gets no spacing or extra room), so
+  it sits at the right end under the rows above in every layout. A click (or Tab, then Down, Alt+Down, F4, the Menu key, Space or
+  Enter) opens a menu of the commands without a button, A to Z by their
+  shown names in the UI language, each the command's text, icon, state,
+  tooltip and shortcut; a variant a shown family button reaches is not
+  repeated. Its tooltip says what it holds in words ("More Create
+  commands"). No button when every command has one. The Ellipsis rule of
+  [2. Text style](#2-text-style) is for labels and stays as it is.
 - **A window's bottom row** (mitcad#2202, the Parameters window): one
   row on the window's margins, the shown tab's actions on the left and
   the closing button (OK) on the right; a tab's actions are hidden while
@@ -3936,6 +5180,16 @@ shows it at the bottom again.
   Normal turns) is a marker, not a handle: a small arrow in ink, never in
   the handles' color, with a caption beside it that says what it is
   (**Plane normal**, a path's **Direction**), and it takes no press.
+  A **plane handle** (`Manipulator::Kind::Plane`, mitcad#5529: Edit Form's
+  Transform) is a small square between two arrows, in the color of the
+  axis square to its plane, faintly filled, that a drag moves in that
+  plane (both values at once). It follows the rules above: not drawn
+  while its plane is seen edge-on, and it never takes a press that an
+  arrow or a ring would take (only inside the square or right at its
+  outline); it sits near the middle, so that the rings, seen at an angle,
+  pass outside its middle, and clear of the arrows. A command that
+  shows Free Move's arrows and rings together may add the three squares;
+  a single arrow or ring gets none.
 
 ### A parameter form
 
@@ -3995,8 +5249,9 @@ shown:
   (mitcad#2691: they reached the form's right edge).
 - **One label column for the whole form** (mitcad#2691): as wide as the
   longest label of any field (the owner's leading rows and *Row* too), at
-  most 220 px (120 in the compact form) and at most 45 % of the form's
-  width; a section's labels are narrower by its rows' indentation, so that
+  most 220 px (120 in the compact form), in a narrow form at most 45 % of
+  its width ([A narrow form](#a-parameter-form) below says when); a
+  section's labels are narrower by its rows' indentation, so that
   the controls of every section and depth start at one x. Hidden fields
   count: a field hidden or shown never moves the column.
 - **A narrow form** (mitcad#2868: a tool card of 264 px): a row whose
@@ -4005,10 +5260,24 @@ shown:
   box its number and arrows, a drop-down its longest choice), puts its
   label above its control, 2 px over it, and the control takes the row's
   width; the column is then only as wide as the labels left on their lines
-  need. A value is never elided. A label is elided only as the last
-  resort, where the row itself is narrower than it, with its whole text
-  first in its tooltip. *Preset* and *Row* and the leading rows do the
-  same.
+  need. A control's room counts at least its least width (64 px), so
+  that a short value never takes the label's room (mitcad#5566: "W…"
+  beside a spin box with room to spare). The decision is made once for
+  a group of rows, laid out alike (mitcad#5566): the leading rows with
+  *Preset* and *Row*, the fields of no group, and each section's own
+  fields; never per row by a pixel or two. The column may first take its
+  whole most (220 px, 120 compact), so that a room with space for every
+  label and control (a dialog, a wide Docked card) stacks no row; it
+  keeps to 45 % of the form's width instead where that leaves more rows
+  on their lines. When a stacked row's value does not show whole even
+  beside the row's buttons (a long choice in a narrow panel), every
+  stacked row of the form has its reset, fx and help buttons on its
+  label's line, at the row's end where the other rows have them, and its
+  control takes the row's whole width. A value is never elided. A label
+  is elided only as the last resort, where the row itself (less the
+  buttons beside it, when they are above the control) is narrower than
+  it, with its whole text first in its tooltip. *Preset* and *Row* and
+  the leading rows do the same.
 - **One width for every control:** the controls take the room between the
   label column and the buttons, whatever their kind and whatever they hold
   (a spin box, a drop-down, a field, a slider with its 90 px value field,
@@ -4087,7 +5356,16 @@ shown:
   reaches, the fx buttons' tooltips what they do). On a tool card the form
   is compact (as the Published Parameters card's) and scrolls with the
   card's page as one, its OK and Cancel the panel's; nothing of it sizes
-  the card. Edit Options' scope, *Apply to* with *All N occurrences* and
+  the card. The card's own inputs above it (Place Component's Place On,
+  Mount Frame, Rotate, Offset) share the form's label column and its
+  controls' column (mitcad#5567): the column is as wide as the longest
+  label of both, and the card's fields start where the form's controls
+  start and end where they end, the room of the form's buttons kept after
+  them (`CommandPanel::alignInputs`, `ParameterForm::controlsStart`); a
+  field that does not fit there goes under its label as in any panel.
+  Neither does a card show a text box above the form: Place Component's
+  card before a pick shows none, the view's hint says where to click and
+  what Enter does. Edit Options' scope, *Apply to* with *All N occurrences* and
   *Only Cable box:1* (radio buttons in one row, All first and chosen), is
   the form's first row (`ParameterForm::addLeadingRow`): its label in the
   form's label column, whole, the choices where the controls start
@@ -4259,6 +5537,29 @@ project has them. A section whose every letter is taken by the dialog's
 other controls has no mnemonics (13. Mnemonics), with a comment in the
 code.
 
+### A file's form in its save dialog
+
+An export whose file can be written in more than one form of one format
+(a DXF file's length unit, mitcad#1408; its DXF version, mitcad#5131)
+offers the forms as the save dialog's file types, not as a dialog or a
+panel of its own before or after it (`dialogSaveDxf`,
+`dialogSaveDxfVersion`, `app/framework/Dialogs.cpp`):
+
+- **Words:** each type names the format and the form, in the words the
+  format's users know: *DXF drawing in millimeters (\*.dxf)*, *DXF R2018
+  (\*.dxf)*. One form per type, one pattern (the format's extension).
+- **Order and default:** the form the design or drawing already has
+  first and chosen (the design's length unit; the drawing's own DXF
+  version), then the rest in a fixed order (millimeters, centimeters,
+  meters, inches, feet; the versions from the newest). Keeping the first writes the file as the
+  export wrote it before the choice existed.
+- **What the form leaves out:** a form that cannot hold all of what is
+  written (an older DXF version without multileaders) writes the rest in
+  a form it has or leaves it out, and the status line says how many were
+  left out, in words; the list is in the log and the command's answer.
+- **The log:** the choice is logged as *<dialog title> dialog: <what>
+  <chosen> (<every one offered>)*, which the UI tests read.
+
 ## 17. States
 
 | State | Look |
@@ -4268,11 +5569,11 @@ code.
 | Pressed | the same tint, stronger (about 14 %) |
 | Disabled | the palette's disabled text color (further from `Text` than `TextSecondary`) and the icon's disabled form; no fill |
 | Checked / chosen | the accent: a filled rectangle (the shown tab: the toolbar panel's, and the active design's in the top bar, mitcad#2426), an outline (a toggle) |
-| Taking picks | a command panel's selection button whose input the next click in the view goes to: checked (the accent fill) and, in words, *Selecting…* (empty) or *Selecting… (2 selected)* (its own text in brackets; *Selecting… (2)* or *Selecting…* where the button's room is shorter: the state never moves a row or grows the panel); only one button at a time, the others their own text (*Select*, *None*, the count); its accessible description says it takes the picks. Qt and AppKit alike (mitcad#3541) |
+| Taking picks | a command panel's selection button whose input the next click in the view goes to: checked (the accent fill, with its text in `AccentText`) and, in words, *Selecting…* (empty) or *Selecting… (2 selected)* (its own text in brackets; *Selecting… (2)* or *Selecting…* where the button's room is shorter: the state never moves a row or grows the panel); only one button at a time, the others their own text (*Select*, *None*, the count); its accessible description says it takes the picks. The button's room is never less than *Selecting…* alone needs, in both states: a row too narrow for it has its field under its label (mitcad#5732). The same look in the Floating card and the Docked panel, whose platform-styled button draws the accent fill itself while it is checked (mitcad#5732). Qt and AppKit alike (mitcad#3541) |
 | Edited in the 3D View | a command panel's value whose value editor is open over the 3D View (a clicked arrow or ring, mitcad#3828, or the first key typed into a value field the panel gave the keyboard while its value has an arrow or a ring in the view, mitcad#4142): the field's label (with its parameter's name, *Distance (d4)*) in the accent and underlined, its weight and width as they are, so that no row moves; only one label at a time, plain again when the editor closes. The editor itself is a value field over the view (light, the selection's border, the error border while its text is no value), placed beside the handle's knob, out of the panels floating over the view and off the value boxes, inside the view, wide enough for an expression at the text size in use. Qt only: the AppKit frontend is not built (mitcad#3828) |
 | Dragged in the 3D View | an arrow or a ring of a command panel's value whose field may take the keyboard, while it is dragged (mitcad#4638): the value as the drag gives it in a read-only box at the knob, where the value editor would open (above the knob, else below or beside it, out of the panels floating over the view and off the value boxes, inside the view), light with the selection's border, following the knob, no step buttons; a handle with a value box of its own shows only that box. The value editor open as its own handle's drag begins stays open instead, its text following the value, and has the keyboard again with the text selected after the release; one box at the handle, never two |
 | Selected row | a band of the accent (`Action`, translucent) across the row's whole width, of the control radius, inset 2 px; also in a popup's list (the parameter suggestions), where a hovered row takes `HoverFill`, so that hover and selection differ |
-| Highlighted row of a pop-up list | the selected row's band, the row's text in its usual colour: every drop-down's list (a combo box's, editable or not), a completer's and a list in a pop-up window (Command Search), in both themes and layouts; never the system's highlight colour as a square band (mitcad#2084) |
+| Highlighted row of a pop-up list | the selected row's band, the row's text in its usual colour: every drop-down's list (a combo box's, editable or not), a completer's, a list in a pop-up window (Command Search) and every menu's, context menu's and submenu's (mitcad#5565), in both themes and layouts; never the system's highlight colour as a square band (mitcad#2084) |
 | Selected text | the palette's `Highlight` and `HighlightedText` (the accent with `AccentText`) in every field, also a field over the view (the sketch's value fields, in their light values, or their dark ones with *Dark value fields on a dark view* on a dark background, mitcad#5162); never `HoverFill` |
 | Selected object | `Select` in the 3D view, the sketch, the drawings, the pickers and the Timeline |
 | Focus | an accent ring on fields; none on flat buttons (they take no focus) |
@@ -4288,18 +5589,56 @@ which wraps the platform's style at every Icon size) calls it for a
 pop-up list's highlighted row, so no drop-down or completer needs a
 delegate of its own. The unit test `popup_list_rows` (app.unit) paints
 such rows with the palette's highlight set to pure red and fails on any
-red pixel, an edge the band reaches or a square corner. A table drawn
-by a tree view (Edit Parameters' rows, a group's and a parameter's) calls
+red pixel, an edge the band reaches or a square corner. A menu's
+highlighted row is the same band through the same style (mitcad#5565),
+checked by the unit test `accent_highlight` with an orange highlight. The
+palettes the platform gives (the application's, and the ones Qt's GTK
+theme gives menus, text fields and item views) take the accent as their
+Highlight, HighlightedText and Accent through the same style
+(`setAccentHighlight`), so that selected text, a focus ring and a slider's
+filled part are never the system's highlight colour; macOS keeps the
+system's accent (Colors rule 10). A table drawn
+by a tree view (Edit Parameters' rows, a group's and a parameter's; the
+Property Sets window's rows, a level's, a set's and a property's,
+`browser/PropertyTable.hpp`, mitcad#5606, checked by the unit test
+`property_table_band`) calls
 `paintTableRowBand` from its `drawRow`, which also turns the style's
 highlight off for every column's delegate (mitcad#2727), and every
 column of it (its default delegate too) paints its cells through
 `TableCellDelegate`, without the selected state, so that a style that
 fills a selected cell and colours its text in colours of its own, not
 the palette's, cannot hide a row's text under the band (mitcad#2955;
-`control_contrast` in app.unit checks it on such a style); a grid's
+`control_contrast` in app.unit checks it on such a style), and without the
+focus state, so that the current row, selected or not, has no square
+frame or fill of the style's across it (mitcad#5611: Edit Parameters'
+first group row framed in grey while nothing was selected). A table of
+cells (a `QTableWidget`, which has no `drawRow`: the Annotations window's
+rows, mitcad#5620) is a `BandTableWidget`
+(`framework/BandTable.hpp`): it paints the selected rows' bands under its
+cells before its own painting, across its columns so that the band
+scrolls with them, draws its cells with the style's highlight
+transparent, and paints every cell through `TableCellDelegate`, so that
+a cell's icon (the Annotations window's Color swatch, Auto's two inks
+and its frame) is drawn as on an unselected row, and without the focus
+state, so that its current cell has no square frame of the style's
+either: the current row shows as its band once selected, which the arrow
+keys do as they move (mitcad#5691); the unit test
+`annotation_table_band` checks it with a pure red highlight, on a
+style with its own selection colors and, focused, on a style that frames
+the current cell in red; a grid's
 selected tile (the component picker, Insert from Library) is the same band
 behind the whole tile, with its name in the text colour
-(`library/PartGridLook`).
+(`library/PartGridLook`), and so is the selected row of the Groups list
+beside it (`GroupListTree`, the same table band and cell delegate; the
+unit test `part_grid_look` paints it with a pure red highlight and a
+red focus frame and fails on any red pixel or a square corner). A plain
+list in a card or popup (the parameter suggestions; Measure's History,
+mitcad#5668) has `stylePanelListRows`'s `PanelListRowDelegate`
+(`app/framework/WindowStyle.hpp`): the selected row the band, a hovered
+one a band of the same place and radius in `HoverFill`, the style's own
+selection colours transparent, the style's row height; the unit test
+`measure_history_band` checks the band's rounded, inset corners in both
+themes with a pure red highlight.
 
 A drop-down option's picture that stands for text (a font's "Ag" sample
 in Edit Text, mitcad#2758) is a mask drawn in the colour of the text
@@ -4344,6 +5683,11 @@ changing the value or taking focus.
   and its ✕, and ▲▼ for an ordered input) has its top level with the
   first button's top; the list never stands in the middle of a taller
   row, and the row takes no spare height of the panel (mitcad#5437).
+- A panel's section of rows (Measure's checks and History under its
+  result) is as high as its rows in every state: a list in it that sets
+  its own height has a fixed vertical size policy, so unfolding it never
+  spreads the panel's spare height between the section's rows
+  (mitcad#5666).
 - Cards line up on the view margins and with each other: a column's
   cards share their left (or right) edge, the bottom bar's ends line up
   with the side cards above it.

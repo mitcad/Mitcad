@@ -1,0 +1,166 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ProjLib, BOPAlgo: the exact cut of two bodies 0.0001 mm apart with
+modelled threads in tapped bores (mitcad#5583).
+
+ProjLib_ComputeApprox: a cone's U at its apex. The projection of a curve
+that is not a line or a conic onto a cone is approximated from the cone's
+parameters of points along the curve (Function_Value). At the apex U is
+not defined, and ElSLib gave the angle of the point's offset from the
+apex: a rounding error's direction. A generatrix of a quarter cone,
+written as a B-spline ending 1e-13 mm from the apex, got a U 1.5 rad off
+there, and its p-curve ran diagonally across the other body's cone, about
+1 mm off the edge. The cut built that p-curve for the common edge of the
+two bodies' cones, raised the edge's tolerance to 1.06 mm, found no point
+inside the face (PointInFace) and so did not find the two cones the same
+face; the angle test at an edge then took the file's cone as inside the
+replay's body, and the split of the body made three solids turned inside
+out (-4.44 mm3). U at the apex is now taken where the curve leaves it, at
+a point of the curve a thousandth of its range away. (Function_SetUVBounds
+already stepped off an apex it met exactly.)
+
+BOPAlgo_PaveFiller::MakeBlocks: a section curve that lies, at its ends
+and at three points between them, on pave blocks both faces already have
+(ON or IN both) gets no vertices at its ends (PutBoundPaveOnCurve). Such
+curves are where a modelled thread's face touches the other body's bore
+along the crest and root helices both bodies have: 2470 curves of the
+cut, each end projected onto a thread's whole spline face and classified,
+about 2 ms each, and not one of them became a section edge, as their
+pave blocks are found existing. The results are unchanged; MakeBlocks'
+loop on the cut took 3.2 s in place of 11.7 s, single-threaded.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5583.
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index 8e63631d..1395177f 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -866,6 +866,83 @@ void BOPAlgo_PaveFiller::PerformFF(const Message_ProgressRange& theRange)
+   }
+ }
+ 
++//=======================================================================
++// mitcad#5583: whether the section curve theIC lies, at its ends and at
++// three points between them, on pave blocks that both faces already have
++// (theCommonPBs: the pave blocks ON or IN both faces), each point within the
++// curve's tolerance and the edge's of the pave block's range. Such a curve
++// is where the faces touch along an edge they share (a modelled thread's
++// face against the other body's bore, along the crest and root helices
++// both have): no section edge comes of it, as its pave blocks are found
++// existing, so its ends need no vertices of their own.
++//=======================================================================
++static bool LiesOnCommonPaveBlocks(const IntTools_Curve&                                theIC,
++                                   const double                                         theTol,
++                                   const NCollection_Map<occ::handle<BOPDS_PaveBlock>>& theCommonPBs,
++                                   const BOPDS_PDS&                                     theDS,
++                                   const occ::handle<IntTools_Context>&                 theContext)
++{
++  if (theCommonPBs.IsEmpty())
++  {
++    return false;
++  }
++  const occ::handle<Geom_Curve>& aC3D = theIC.Curve();
++  if (aC3D.IsNull() || !theIC.HasBounds())
++  {
++    return false;
++  }
++  double aT1, aT2;
++  gp_Pnt aP1, aP2;
++  theIC.Bounds(aT1, aT2, aP1, aP2);
++  const int aNbPnt = 5;
++  for (int i = 0; i < aNbPnt; ++i)
++  {
++    const gp_Pnt aP  = aC3D->Value(aT1 + (aT2 - aT1) * i / (aNbPnt - 1));
++    bool         bOn = false;
++    for (NCollection_Map<occ::handle<BOPDS_PaveBlock>>::Iterator aIt(theCommonPBs);
++         aIt.More() && !bOn;
++         aIt.Next())
++    {
++      const occ::handle<BOPDS_PaveBlock>& aPB = aIt.Value();
++      const int                           nE  = aPB->OriginalEdge();
++      if (nE < 0)
++      {
++        continue;
++      }
++      const BOPDS_ShapeInfo& aSIE = theDS->ShapeInfo(nE);
++      if (aSIE.HasFlag())
++      {
++        continue; // a degenerated edge
++      }
++      const TopoDS_Edge& aE   = TopoDS::Edge(aSIE.Shape());
++      const double       aTol = theTol + BRep_Tool::Tolerance(aE);
++      Bnd_Box            aBoxP;
++      aBoxP.Add(aP);
++      aBoxP.Enlarge(aTol);
++      if (aSIE.Box().IsOut(aBoxP))
++      {
++        continue;
++      }
++      GeomAPI_ProjectPointOnCurve& aProj = theContext->ProjPC(aE);
++      aProj.Perform(aP);
++      if (aProj.NbPoints() == 0)
++      {
++        continue;
++      }
++      double aTPB1, aTPB2;
++      aPB->Range(aTPB1, aTPB2);
++      const double aTE = aProj.LowerDistanceParameter();
++      bOn              = aProj.LowerDistance() <= aTol && aTE >= aTPB1 - Precision::PConfusion()
++            && aTE <= aTPB2 + Precision::PConfusion();
++    }
++    if (!bOn)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : UpdateSavedTolerance
+ // purpose  : Updates the saved tolerance of the vertices of the edge
+@@ -1147,7 +1224,12 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+         PutEFPavesOnCurve(aVC, j, aMI, aMVEF, aMVTol, aDMVLV);
+       }
+       //
+-      if (aIC.HasBounds())
++      if (aIC.HasBounds()
++          && !LiesOnCommonPaveBlocks(aIC,
++                                     std::max(aNC.Tolerance(), aNC.TangentialTolerance()),
++                                     aMPBCommon,
++                                     myDS,
++                                     myContext))
+       {
+         aLBV.Clear();
+         //
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
+index 543edac0..5443a894 100644
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
+@@ -131,6 +131,25 @@ static gp_Pnt2d Function_Value(const double                          U,
+     case GeomAbs_Cone: {
+       gp_Cone Cone = mySurface->Cone();
+       ElSLib::Parameters(Cone, P3d, S, T);
++      // At the apex the cone's U is not defined: ElSLib gives the angle of
++      // the point's offset from the apex, a rounding error's direction
++      // (mitcad#5583: a generatrix ending 1e-13 mm from the apex got a U
++      // 1.5 rad off there, and its approximated p-curve ran diagonally
++      // across the face, 1 mm off the edge). U is taken where the curve
++      // leaves the apex: at a point of the curve a thousandth of its range
++      // away, on the same sheet of the cone.
++      if (P3d.SquareDistance(Cone.Apex()) <= Precision::SquareConfusion())
++      {
++        const double aW1   = myCurve->FirstParameter();
++        const double aW2   = myCurve->LastParameter();
++        const double aStep = 1.e-3 * (aW2 - aW1);
++        if (aStep > Precision::PConfusion())
++        {
++          const double aW = (U - aW1 < aW2 - U) ? U + aStep : U - aStep;
++          double       aT = 0.;
++          ElSLib::Parameters(Cone, myCurve->Value(aW), S, aT);
++        }
++      }
+       break;
+     }
+     case GeomAbs_Sphere: {

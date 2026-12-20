@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# Context menus in one column inside the screen (mitcad#5601;
+# docs/ui-conventions.md, "Context menus"): in a 1280 x 800 window on a
+# 1080 px tall screen, the Browser's menu of a component (Part:1) and the
+# view's menu on a body (Body1, selected by its Browser row and
+# right-clicked in the view, so that the menu is the body's, not its
+# face's) each open in one column inside the screen (expect-popup-fits:
+# every entry at one left edge, the menu's frame within the screen).
+# The body's analyses are in Inspect ▸, Measure and Add Comment beside it
+# (Interference first: the linked design placed twice enables it,
+# mitcad#2685);
+# the component's Show All Sketches and Hide All Sketches in Sketches ▸,
+# Assembly Pose and Pose Component… in Pose ▸. The menu of a linked
+# component (Bracket:1, mitcad#5640) fits too, its own entries in Link ▸.
+#
+# Run by tools/ui-context-menu-fits-test.sh in the Floating and the Docked
+# layout, on the design tools/ui-scripts/context-menu-fits.json makes.
+
+expect-ever 'View area' 30
+wait-idle
+window-resize 1280 800
+wait-idle
+
+# The Browser's menu of a component: a context-menu event on its row (a
+# right click alone opens none there, mitcad#5490), the menu kept open.
+mark
+context-menu-logged '^Browser Root/Part:1 at ' keep-open
+wait-log '^Context menu: '
+expect-log '^Context menu Sketches: Show All Sketches [|] Hide All Sketches$'
+expect-log '^Context menu Pose: Assembly Pose [|] Pose Component…$'
+expect-log '^Context menu: .*[|] Sketches [|]'
+expect-log '^Context menu: .*[|] Pose [|]'
+expect-no-log '^Context menu: .*Show All Sketches'
+expect-popup-fits
+key Escape
+wait-idle
+key Escape
+wait-idle
+expect-selection 0 0
+
+# The Browser's menu of a linked component (mitcad#5640): Bracket:1, placed
+# twice and shown by its envelope, with every entry of its own (a board's
+# Board Options… aside) in Link ▸; Edit Options… stays at the top level.
+mark
+context-menu-logged '^Browser Root/Bracket:1 at ' keep-open
+wait-log '^Context menu: '
+expect-log '^Context menu Link: Show as Envelope… [|] Show All as Envelope… [|] Show in Full [|] Update Link [|] Update All Links [|] Choose Linked Parts…$'
+expect-log '^Context menu: .*[|] Edit Options… [|] Link [|]'
+expect-no-log '^Context menu: .*(Envelope|Show in Full|Update Link|Choose Linked Parts)'
+expect-popup-fits
+key Escape
+wait-idle
+key Escape
+wait-idle
+expect-selection 0 0
+
+# The view's menu on the body: the body selected by its Browser row, then
+# right-clicked in the view, where the click lands on a face of it (a
+# right click within what is selected keeps the selection). The Browser
+# opens expanded or folded by its height (Docked has less room for the
+# linked design's rows), so its rows are folded by Collapse All first and
+# Bodies opened by its arrow: Body1's row is then in sight in both layouts.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Body1 at ' 30
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Selected: 1 body '
+wait-idle
+mark
+click-logged '^Body F2[.]b0 at ' right
+wait-log '^Context menu: '
+expect-selection 1 0
+expect-log '^Context menu Inspect: Interference [|] Draft Analysis [|] .*Check Geometry'
+expect-log '^Context menu: .*[|] Inspect [|] Add Comment [|]'
+expect-no-log '^Context menu: .*Zebra'
+expect-popup-fits
+key Escape
+wait-idle

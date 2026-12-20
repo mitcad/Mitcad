@@ -4,7 +4,8 @@
 the reported design (mitcad#2624, GitHub mitcad/Mitcad#663), measured in a
 picture of the 3D view's framebuffer (the TestDriver's screenshot-view),
 for the UI tests that run tools/ui-scripts/wood-grain-reported.mitcad-ui
-(tools/ui-macos-wood-grain-reported-test.sh, mitcad#3775). The same
+(tools/ui-macos-wood-grain-reported-test.sh and
+tools/ui-windows-wood-grain-reported-test.ps1, mitcad#3775). The same
 measurement as tools/ui-wood-grain-reported-test.sh's `joint` on Linux,
 which reads a screen dump instead.
 
@@ -38,7 +39,9 @@ directions differ across the joint by at least <minimum> degrees,
 <factor> times and <margin> degrees more than within a body; else prints
 why and exits 1. same: exits 0 when two measurements found the same
 joint column and their across and within agree within 0.3 degrees.
-field: prints one value of a measurement.
+field: prints one value of a measurement. A <json> given as @<file> is read
+from the file (the Windows test, mitcad#3775: Windows PowerShell passes
+no double quotes inside a native program's argument).
 
 Only the standard library is used.
 """
@@ -191,23 +194,31 @@ def expect(d, minimum, factor, margin):
     return True, "ok across %s degrees, within %s" % (d["across"], d["within"])
 
 
+def load(text):
+    """A measurement given as JSON, or as @<file> holding it."""
+    if text.startswith("@"):
+        with open(text[1:], encoding="utf-8-sig") as stream:
+            return json.load(stream)
+    return json.loads(text)
+
+
 def main():
     args = sys.argv[1:]
     if len(args) in (3, 4) and args[0] == "measure":
         print(json.dumps(measure(args[1], args[2], args[3] if len(args) == 4 else "")))
         return 0
     if len(args) == 5 and args[0] == "expect":
-        ok, words = expect(json.loads(args[1]), *(float(v) for v in args[2:5]))
+        ok, words = expect(load(args[1]), *(float(v) for v in args[2:5]))
         print(words)
         return 0 if ok else 1
     if len(args) == 3 and args[0] == "same":
-        a, b = json.loads(args[1]), json.loads(args[2])
+        a, b = load(args[1]), load(args[2])
         if "error" in a or "error" in b:
             return 1
         same = a.get("joint") == b.get("joint") and all(abs(a[k] - b[k]) <= 0.3 for k in ("across", "within"))
         return 0 if same else 1
     if len(args) == 3 and args[0] == "field":
-        print(json.loads(args[1]).get(args[2], ""))
+        print(load(args[1]).get(args[2], ""))
         return 0
     sys.stderr.write(__doc__)
     return 2

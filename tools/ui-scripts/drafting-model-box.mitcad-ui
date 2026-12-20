@@ -1,0 +1,504 @@
+# SPDX-License-Identifier: MIT
+# Drawing and dimensioning a box on a drawing's Model tab as a user does
+# (mitcad#5346) on drafting-model-box.json: a block, no drawing.
+#   1. Create Drawing: Drawing1 (D1) opens with Base View on. Its Model
+#      tab ends Base View (its clicks were the hidden sheet's: nothing was
+#      drawn) and disables the tools that work on a sheet only; the
+#      drawing tools stay on.
+#   2. The ribbon's Rectangle on the Model tab runs the command line's
+#      Rectangle: two clicks draw a closed polyline in the model space.
+#      The ribbon's Line draws a box of four lines by clicks, Polyline
+#      typed (PL) a closed polyline by clicks and Close.
+#   3. Dimensions by clicks, each tied to its box: the ribbon's Dimension
+#      on the rectangle's side picked; Linear (DLI) between two corners
+#      snapped of each box; Aligned (DAL) on a line picked; Linear's
+#      object (Enter) on the polyline's closing side; Linear on the
+#      lines' top line clicked in its middle part, away from any snap
+#      point (mitcad#5562: highlighted under the pointer, taken at once);
+#      Angular (DAN)
+#      between the rectangle's two sides that have dimensions, each picked
+#      under a dimension's box (mitcad#5351); Ordinate (DOR) from a corner.
+#   4. Stretch (S) of the rectangle's right side by 10 and of the lines'
+#      by 5: the dimensions follow, their values updated.
+#   5. A slot drawn by Polyline (PL) with an arc segment (Arc); Radius
+#      (DRA), Diameter (DDI) and Arc Length (DAR) on the arc segment
+#      clicked, tied to it; Stretch of the slot's top: they follow, the
+#      arc's radius 15 (mitcad#5350).
+# The drawing's grid snap is on (5), tracking and polar off, so that each
+# click lands on whole units; corners are taken by the endpoint snap.
+# Run by tools/ui-windows-drafting-model-box-test.ps1 (Windows),
+# tools/ui-drafting-model-box-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-model-box-test.sh (macOS).
+wait-idle
+
+# 1. Create Drawing, then its Model tab.
+mark
+command file.create_drawing
+focus-dialog '^Create Drawing$'
+wait-log '^Create Drawing dialog opened'
+button '^OK$'
+focus-main
+wait-log '^Drawing created: D1 '
+wait-log '^Drawing opened: D1 '
+wait-log '^Drawing tool: Base View$'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1$'
+wait-log '^Drawing tool: selection$'
+wait-log '^Drafting view origin '
+wait-idle
+expect-command-enabled drawing.base_view false
+expect-command-enabled drawing.parts_list false
+expect-command-enabled drawing.rectangle true
+expect-command-enabled drawing.line true
+expect-command-enabled drawing.dimension true
+mark
+model-command '{"cmd":"drafting_snap_settings","drawing":"D1","grid_snap":true,"grid":[5,5],"tracking":false,"polar":false}'
+wait-log '^TestDriver model command: drafting_snap_settings'
+wait-idle
+
+# 2. The ribbon's Rectangle: two clicks.
+mark
+command drawing.rectangle
+wait-log '^Drawing tool Rectangle runs rectangle in the model space$'
+wait-log '^Drafting command line: (?=.*"command":"rectangle")(?=.*"prompt":"First corner point")'
+drafting-move 10 10
+drafting-click 10 10
+wait-log '^Drafting command line: (?=.*"command":"rectangle")(?=.*"prompt":"Other corner point")'
+drafting-move 50 30
+drafting-click 50 30
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Rectangle in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[30,10],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[30,10],"tolerance":0.5}' 'entity.closed' '^true$'
+capture-model-text rect '{"query":"drafting_pick","drawing":"D1","at":[30,10],"tolerance":0.5}' 'entity.handle'
+
+# The ribbon's Line: a box of four lines, the last click on the first's
+# start; Enter ends it.
+mark
+command drawing.line
+wait-log '^Drawing tool Line runs line in the model space$'
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+drafting-move 70 10
+drafting-click 70 10
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"Next point")'
+drafting-move 100 10
+drafting-click 100 10
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"base":.100,10.)'
+drafting-move 100 30
+drafting-click 100 30
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"base":.100,30.)'
+drafting-move 70 30
+drafting-click 70 30
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"base":.70,30.)'
+drafting-move 70 10
+drafting-click 70 10
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"base":.70,10.)'
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[85,10],"tolerance":0.5}' 'entity.type' '^LINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[70,20],"tolerance":0.5}' 'entity.type' '^LINE$'
+capture-model-text bottom '{"query":"drafting_pick","drawing":"D1","at":[85,10],"tolerance":0.5}' 'entity.handle'
+
+# Polyline typed: four clicks and Close.
+mark
+focus-widget draft_command_field
+type pl
+key Return
+wait-log '^Drafting command line: (?=.*"command":"polyline")'
+drafting-move 10 50
+drafting-click 10 50
+wait-log '^Drafting command line: (?=.*"command":"polyline")(?=.*"base":.10,50.)'
+drafting-move 50 50
+drafting-click 50 50
+wait-log '^Drafting command line: (?=.*"command":"polyline")(?=.*"base":.50,50.)'
+drafting-move 50 70
+drafting-click 50 70
+wait-log '^Drafting command line: (?=.*"command":"polyline")(?=.*"base":.50,70.)'
+drafting-move 10 70
+drafting-click 10 70
+wait-log '^Drafting command line: (?=.*"command":"polyline")(?=.*"base":.10,70.)'
+focus-widget draft_command_field
+type close
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Polyline in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[10,60],"tolerance":0.5}' 'entity.closed' '^true$'
+capture-model-text poly '{"query":"drafting_pick","drawing":"D1","at":[10,60],"tolerance":0.5}' 'entity.handle'
+
+# 3. The ribbon's Dimension: the rectangle's right side picked.
+mark
+command drawing.dimension
+wait-log '^Drawing tool Dimension runs dim_linear in the model space$'
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Object to dimension")'
+drafting-move 50 20
+drafting-click 50 20
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Dimension line location")'
+drafting-move 55 20
+drafting-click 55 20
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Linear in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[55,15],"tolerance":0.5}' 'entity.type' '^DIMENSION$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[55,15],"tolerance":0.5}' 'entity.measurement' '^20(\.0+)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[55,15],"tolerance":0.5}' 'entity.links.0.entity' '^${rect}$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[55,15],"tolerance":0.5}' 'entity.links.1.entity' '^${rect}$'
+capture-model-text side '{"query":"drafting_pick","drawing":"D1","at":[55,15],"tolerance":0.5}' 'entity.handle'
+
+# Linear typed: the rectangle's bottom corners snapped.
+mark
+focus-widget draft_command_field
+type dli
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"First extension line origin or pick an object")'
+drafting-move 10 10
+drafting-click 10 10
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Second extension line origin")'
+drafting-move 50 10
+drafting-click 50 10
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Dimension line location")'
+drafting-move 30 5
+drafting-click 30 5
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Linear in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[15,5],"tolerance":0.5}' 'entity.measurement' '^40(\.0+)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[15,5],"tolerance":0.5}' 'entity.links.0.entity' '^${rect}$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[15,5],"tolerance":0.5}' 'entity.links.1.entity' '^${rect}$'
+capture-model-text corners '{"query":"drafting_pick","drawing":"D1","at":[15,5],"tolerance":0.5}' 'entity.handle'
+
+# Aligned typed, Enter: the lines' bottom line picked.
+mark
+focus-widget draft_command_field
+type dal
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_aligned")(?=.*"prompt":"First extension line origin or pick an object")'
+focus-widget draft_command_field
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_aligned")(?=.*"prompt":"Object to dimension")'
+drafting-move 85 10
+drafting-click 85 10
+wait-log '^Drafting command line: (?=.*"command":"dim_aligned")(?=.*"prompt":"Dimension line location")'
+drafting-move 85 5
+drafting-click 85 5
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Aligned in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[75,5],"tolerance":0.5}' 'entity.measurement' '^30(\.0+)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[75,5],"tolerance":0.5}' 'entity.links.0.entity' '^${bottom}$'
+capture-model-text aligned '{"query":"drafting_pick","drawing":"D1","at":[75,5],"tolerance":0.5}' 'entity.handle'
+
+# Linear typed: the lines' right corners snapped.
+mark
+focus-widget draft_command_field
+type dli
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"First extension line origin or pick an object")'
+drafting-move 100 10
+drafting-click 100 10
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Second extension line origin")'
+drafting-move 100 30
+drafting-click 100 30
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Dimension line location")'
+drafting-move 105 20
+drafting-click 105 20
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Linear in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[105,15],"tolerance":0.5}' 'entity.measurement' '^20(\.0+)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[105,15],"tolerance":0.5}' 'entity.links.1.point' '^14$'
+capture-model-text right '{"query":"drafting_pick","drawing":"D1","at":[105,15],"tolerance":0.5}' 'entity.handle'
+
+# Linear typed: the polyline's bottom corners, then its closing side
+# picked (Enter: the object).
+mark
+focus-widget draft_command_field
+type dli
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"First extension line origin or pick an object")'
+drafting-move 10 50
+drafting-click 10 50
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Second extension line origin")'
+drafting-move 50 50
+drafting-click 50 50
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Dimension line location")'
+drafting-move 30 45
+drafting-click 30 45
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Linear in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[15,45],"tolerance":0.5}' 'entity.measurement' '^40(\.0+)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[15,45],"tolerance":0.5}' 'entity.links.0.entity' '^${poly}$'
+mark
+focus-widget draft_command_field
+type dli
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"First extension line origin or pick an object")'
+focus-widget draft_command_field
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Object to dimension")'
+drafting-move 10 60
+drafting-click 10 60
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Dimension line location")'
+drafting-move 5 60
+drafting-click 5 60
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Linear in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[5,55],"tolerance":0.5}' 'entity.measurement' '^20(\.0+)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[5,55],"tolerance":0.5}' 'entity.links.1.entity' '^${poly}$'
+
+# Linear typed: the lines' top line clicked in its middle part, away from
+# any snap point (mitcad#5562): the snap names the line, the preview picks
+# it (highlighted), the click takes it and the dimension line's place is
+# asked at once.
+capture-model-text topline '{"query":"drafting_pick","drawing":"D1","at":[85,30],"tolerance":0.5}' 'entity.handle'
+mark
+focus-widget draft_command_field
+type dli
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"First extension line origin or pick an object")(?=.*"types":\["LINE","ARC","LWPOLYLINE"\])'
+drafting-move 80 30
+wait-log '^Drafting snap: object ${topline} at '
+wait-log '^Drafting preview: dim_linear at [^:]*: .*, picks ${topline}$'
+drafting-click 80 30
+wait-log '^Drafting snap click: object ${topline} at '
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Dimension line location")'
+drafting-move 85 40
+drafting-click 85 40
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Linear in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[75,40],"tolerance":0.5}' 'entity.type' '^DIMENSION$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[75,40],"tolerance":0.5}' 'entity.measurement' '^30(\.0+)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[75,40],"tolerance":0.5}' 'entity.links.0.entity' '^${topline}$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[75,40],"tolerance":0.5}' 'entity.links.1.entity' '^${topline}$'
+capture-model-text top '{"query":"drafting_pick","drawing":"D1","at":[75,40],"tolerance":0.5}' 'entity.handle'
+
+# Angular typed: the rectangle's bottom and right sides picked again,
+# each lying under a dimension's box above (mitcad#5351): each step
+# names what it takes (a line or a polyline's segment), so the click takes
+# the side, not the dimension over it; and a dimension is found on its own
+# lines and text only.
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[50,20],"tolerance":0.5}' 'entity.handle' '^${rect}$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[30,10],"tolerance":0.5}' 'entity.handle' '^${rect}$'
+mark
+focus-widget draft_command_field
+type dan
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_angular")(?=.*"prompt":"Arc, circle or line")(?=.*"types":\["ARC","CIRCLE","LINE","LWPOLYLINE"\])'
+drafting-move 30 10
+drafting-click 30 10
+wait-log '^Drafting command line: (?=.*"command":"dim_angular")(?=.*"prompt":"Second line")(?=.*"types":\["LINE","LWPOLYLINE"\])'
+drafting-move 50 20
+drafting-click 50 20
+wait-log '^Drafting command line: (?=.*"command":"dim_angular")(?=.*"prompt":"Dimension arc line location")'
+drafting-move 45 15
+drafting-click 45 15
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Angular in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.kind=angular.links.0.entity' '^${rect}$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.kind=angular.links.3.entity' '^${rect}$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${side}.links.0.entity' '^${rect}$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${corners}.links.0.entity' '^${rect}$'
+
+# Ordinate typed: the rectangle's top right corner.
+mark
+focus-widget draft_command_field
+type dor
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_ordinate")(?=.*"prompt":"Feature location")'
+drafting-move 50 30
+drafting-click 50 30
+wait-log '^Drafting command line: (?=.*"command":"dim_ordinate")(?=.*"prompt":"Leader endpoint")'
+drafting-move 50 40
+drafting-click 50 40
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Ordinate in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[50,37],"tolerance":0.5}' 'entity.measurement' '^50(\.0+)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[50,37],"tolerance":0.5}' 'entity.links.0.entity' '^${rect}$'
+capture-model-text ordinate '{"query":"drafting_pick","drawing":"D1","at":[50,37],"tolerance":0.5}' 'entity.handle'
+expect-no-log '^Drawing command refused'
+
+# 4. Stretch typed: the rectangle's right side 10 to the right, the
+#    lines' right side 5.
+mark
+focus-widget draft_command_field
+type s
+key Return
+wait-log '^Drafting command line: (?=.*"command":"stretch")'
+type 52,7
+key Return
+type 47,35
+key Return
+wait-log '^Drafting command line: (?=.*"command":"stretch")(?=.*"prompt":"Base point")'
+type 0,0
+key Return
+type 10,0
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Stretch in the model space of )'
+wait-idle
+mark
+focus-widget draft_command_field
+type s
+key Return
+wait-log '^Drafting command line: (?=.*"command":"stretch")'
+type 102,7
+key Return
+type 97,35
+key Return
+wait-log '^Drafting command line: (?=.*"command":"stretch")(?=.*"prompt":"Base point")'
+type 0,0
+key Return
+type 5,0
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Stretch in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[59.5,15],[60.5,25]],"crossing":true,"types":["LWPOLYLINE"]}' 'entities.0.handle' '^${rect}$'
+# A stretched dimension's measurement is drawn again from its points:
+# the points tell where each went.
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${corners}.p13.0' '^10(\.0+)?$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${corners}.p14.0' '^60(\.0+)?$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${side}.p13.0' '^60(\.0+)?$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${side}.p14.0' '^60(\.0+)?$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${ordinate}.p13.0' '^60(\.0+)?$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${aligned}.p13.0' '^70(\.0+)?$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${aligned}.p14.0' '^105(\.0+)?$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${right}.p13.0' '^105(\.0+)?$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${right}.p14.0' '^105(\.0+)?$'
+# The top line was drawn from (100,30) to (70,30): its dimension's first
+# origin is the right end, stretched to 105, the second stays at 70 (35).
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${top}.p13.0' '^105(\.0+)?$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${top}.p14.0' '^70(\.0+)?$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${side}.links.0.entity' '^${rect}$'
+expect-no-log '^Drawing command refused'
+
+# 5. A polyline's arc segment (mitcad#5350): Polyline typed, a slot of a
+#    straight side, a half circle by Arc (center 90,70, radius 10) and a
+#    straight side, Close; Radius, Diameter and Arc Length typed, each
+#    taking the arc segment clicked at its right end (100,70), tied to
+#    the segment; Stretch of its top side 10 up: the half circle's radius
+#    15, the dimensions following.
+mark
+focus-widget draft_command_field
+type pl
+key Return
+wait-log '^Drafting command line: (?=.*"command":"polyline")'
+drafting-move 70 60
+drafting-click 70 60
+wait-log '^Drafting command line: (?=.*"command":"polyline")(?=.*"base":.70,60.)'
+drafting-move 90 60
+drafting-click 90 60
+wait-log '^Drafting command line: (?=.*"command":"polyline")(?=.*"base":.90,60.)'
+focus-widget draft_command_field
+type arc
+key Return
+wait-log '^Drafting command line: (?=.*"command":"polyline")(?=.*"prompt":"End point of arc")'
+drafting-move 90 80
+drafting-click 90 80
+wait-log '^Drafting command line: (?=.*"command":"polyline")(?=.*"base":.90,80.)'
+focus-widget draft_command_field
+type line
+key Return
+wait-log '^Drafting command line: (?=.*"command":"polyline")(?=.*"prompt":"Next point")'
+drafting-move 70 80
+drafting-click 70 80
+wait-log '^Drafting command line: (?=.*"command":"polyline")(?=.*"base":.70,80.)'
+focus-widget draft_command_field
+type close
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Polyline in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[100,70],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[100,70],"tolerance":0.5}' 'entity.vertices.1.bulge' '^(1(\.0+|\.0{6}[0-9]*)?|0\.9{6}[0-9]*)$'
+capture-model-text slot '{"query":"drafting_pick","drawing":"D1","at":[100,70],"tolerance":0.5}' 'entity.handle'
+
+# Radius typed: the arc segment clicked, the text above it (its line clear
+# of the place clicked, which the next commands click again).
+mark
+focus-widget draft_command_field
+type dra
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_radius")(?=.*"prompt":"Arc, circle or polyline.s arc segment")'
+drafting-move 100 70
+drafting-click 100 70
+wait-log '^Drafting command line: (?=.*"command":"dim_radius")(?=.*"prompt":"Dimension line location")'
+drafting-move 100 90
+drafting-click 100 90
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Radius in the model space of )'
+wait-idle
+capture-model-text radius '{"query":"drafting_query","drawing":"D1","window":[[60,40],[140,110]],"types":["DIMENSION"]}' 'entities.0.handle'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${radius}.kind' '^radius$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${radius}.measurement' '^(10(\.0+|\.0{6}[0-9]*)?|9\.9{6}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${radius}.links.0.entity' '^${slot}$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${radius}.links.0.at.segment_center' '^1$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${radius}.links.1.at.segment_on_curve.0' '^1$'
+
+# Diameter typed: the same place clicked, the text below it.
+mark
+focus-widget draft_command_field
+type ddi
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_diameter")(?=.*"prompt":"Arc, circle or polyline.s arc segment")'
+drafting-move 100 70
+drafting-click 100 70
+wait-log '^Drafting command line: (?=.*"command":"dim_diameter")(?=.*"prompt":"Dimension line location")'
+drafting-move 100 50
+drafting-click 100 50
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Diameter in the model space of )'
+wait-idle
+capture-model-text diameter '{"query":"drafting_query","drawing":"D1","window":[[60,40],[140,110]],"types":["DIMENSION"]}' 'entities.1.handle'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${diameter}.kind' '^diameter$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${diameter}.measurement' '^(20(\.0+|\.0{6}[0-9]*)?|19\.9{6}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${diameter}.links.0.entity' '^${slot}$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${diameter}.links.1.at.segment_on_curve.0' '^1$'
+
+# Arc Length typed: the same place clicked, its arc 15 from the center.
+mark
+focus-widget draft_command_field
+type dar
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_arc")(?=.*"prompt":"Arc or polyline.s arc segment")'
+drafting-move 100 70
+drafting-click 100 70
+wait-log '^Drafting command line: (?=.*"command":"dim_arc")(?=.*"prompt":"Arc length dimension location")'
+drafting-move 105 70
+drafting-click 105 70
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Arc Length in the model space of )'
+wait-idle
+capture-model-text arclength '{"query":"drafting_query","drawing":"D1","window":[[60,40],[140,110]],"types":["ARC_DIMENSION"]}' 'entities.0.handle'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC_DIMENSION"]}' 'entities.handle=${arclength}.measurement' '^31\.41'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC_DIMENSION"]}' 'entities.handle=${arclength}.links.0.at.vertex' '^1$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC_DIMENSION"]}' 'entities.handle=${arclength}.links.1.at.vertex' '^2$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC_DIMENSION"]}' 'entities.handle=${arclength}.links.2.at.segment_center' '^1$'
+expect-no-log '^Drawing command refused'
+
+# Stretch typed: the slot's top side 10 up (a crossing window round its
+# top corners). The half circle's chord is 30: radius 15, center 90,75.
+mark
+focus-widget draft_command_field
+type s
+key Return
+wait-log '^Drafting command line: (?=.*"command":"stretch")'
+type 93,94
+key Return
+type 65,75
+key Return
+wait-log '^Drafting command line: (?=.*"command":"stretch")(?=.*"prompt":"Base point")'
+type 0,0
+key Return
+type 0,10
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Stretch in the model space of )'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[80,90],"tolerance":0.5}' 'entity.handle' '^${slot}$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${radius}.measurement' '^(15(\.0+|\.0{6}[0-9]*)?|14\.9{6}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${radius}.definition.0' '^(90(\.0+|\.0{6}[0-9]*)?|89\.9{6}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${radius}.definition.1' '^(75(\.0+|\.0{6}[0-9]*)?|74\.9{6}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["DIMENSION"]}' 'entities.handle=${diameter}.measurement' '^(30(\.0+|\.0{6}[0-9]*)?|29\.9{6}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC_DIMENSION"]}' 'entities.handle=${arclength}.measurement' '^47\.12'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC_DIMENSION"]}' 'entities.handle=${arclength}.p14.1' '^(90(\.0+|\.0{6}[0-9]*)?|89\.9{6}[0-9]*)$'
+expect-model-text '{"query":"drafting_query","drawing":"D1","window":[[-1000,-1000],[1000,1000]],"types":["ARC_DIMENSION"]}' 'entities.handle=${arclength}.p15.1' '^(75(\.0+|\.0{6}[0-9]*)?|74\.9{6}[0-9]*)$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

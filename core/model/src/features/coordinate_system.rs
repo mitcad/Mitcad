@@ -7,19 +7,29 @@
 //! write the bodies in it (`coordinates: {"frame": ...}`, `exchange.rs`).
 //!
 //! - `origin`: a vertex, a construction point, the origin point, a circular
-//!   edge's center (a straight edge's middle) or a sketch point;
-//! - `z_axis`: an edge, an axis, a plane's or planar face's normal, or a
-//!   cylinder's, cone's or torus's axis; the component's Z when left out;
+//!   edge's center (a straight edge's middle), a sketch point or the center
+//!   of a sketch's circle or arc (mitcad#5478);
+//! - `z_axis`: an edge, an axis, a plane's or planar face's normal, a
+//!   cylinder's, cone's or torus's axis, a sketch circle's or arc's axis, a
+//!   curve feature's straight curve, or a point (the direction from the
+//!   origin to it, mitcad#5478); the component's Z when left out;
 //! - `x_axis`: the same, turned square to Z (projected onto the plane
 //!   normal to it); the component's X so turned when left out (its Y when X
 //!   is along Z);
+//! - `y_axis` (mitcad#5478): the same; with X and without Z, Z follows as X
+//!   × Y and Y is turned square to X; with Z (or the component's Z) and
+//!   without X, Y is turned square to Z and X follows as Y × Z. Two of the
+//!   three axes at most;
 //! - a straight edge points away from the origin: from its end nearer the
 //!   origin to the other one, so that edges picked at a corner point into
 //!   the body; another reference keeps its own direction (an edge's curve
-//!   direction for a circle, a face's outward normal);
-//! - `flip_z` and `flip_x` turn each axis round (Y follows, the frame stays
-//!   right-handed); `offset` moves the origin along Z (mm) and `angle` turns
-//!   X and Y about Z (radians), after the flips.
+//!   direction for a circle, a face's outward normal, a curve from its
+//!   start to its end);
+//! - `flip_z`, `flip_x` and `flip_y` turn their axis round and the axis
+//!   that follows with it (Y with Z and X, Z with X and Y, X with Z and Y),
+//!   so that the frame stays right-handed; the axis that follows takes no
+//!   flip of its own. `offset` moves the origin along Z (mm) and `angle`
+//!   turns X and Y about Z (radians), after the flips.
 //!
 //! The references are geometry of the feature's own component, in its
 //! coordinates, as a joint origin's.
@@ -28,7 +38,8 @@ use serde::{Deserialize, Serialize};
 
 use super::construction::{datum_kind, distinct, finite};
 use super::geom_ref::{
-    GeomRef, Resolver, Want, resolve_axis, resolve_curve, resolve_plane, resolve_surface,
+    GeomRef, Resolver, Want, resolve_axis, resolve_curve, resolve_plane, resolve_point,
+    resolve_surface,
 };
 use super::mapping::map_params;
 use super::pattern::none;
@@ -38,7 +49,8 @@ use super::{
 use crate::datum::{CurveGeometry, Datum, DatumKind, DatumPlane, SurfaceGeometry, Vec3};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
-use mitcad_vec3::{add, cross, dot, norm, scale, sub, unit};
+use mitcad_model_base::internal::datum::LINEAR;
+use mitcad_vec3::{add, cross, dot, norm, scale, sub, unit, unit_above};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,6 +70,13 @@ pub struct CoordinateSystemDef<P = ParamId> {
     /// Turns X round.
     #[serde(default, skip_serializing_if = "is_false")]
     pub flip_x: bool,
+    /// The direction of Y (mitcad#5478), given instead of Z or X: the
+    /// other one follows (see the module).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y_axis: Option<GeomRef>,
+    /// Turns the Y axis given round.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub flip_y: bool,
     /// Along Z, mm.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub offset: Option<P>,
@@ -78,6 +97,8 @@ impl<P> CoordinateSystemDef<P> {
             x_axis: None,
             flip_z: false,
             flip_x: false,
+            y_axis: None,
+            flip_y: false,
             offset: None,
             angle: None,
         }
@@ -90,13 +111,74 @@ impl<P> CoordinateSystemDef<P> {
             x_axis: clone,
             flip_z: copy,
             flip_x: copy,
+            y_axis: clone,
+            flip_y: copy,
             offset: option,
             angle: option,
         }
     }
 
     fn axes(&self) -> impl Iterator<Item = &GeomRef> {
-        self.z_axis.iter().chain(&self.x_axis)
+        self.z_axis.iter().chain(&self.x_axis).chain(&self.y_axis)
+    }
+
+    fn flips(&self) -> Flips {
+        Flips {
+            z: self.flip_z,
+            x: self.flip_x,
+            y: self.flip_y,
+        }
+    }
+}
+
+/// The flips of a frame's three axes (mitcad#5478).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Flips {
+    pub z: bool,
+    pub x: bool,
+    pub y: bool,
+}
+
+/// The axis of a frame that follows from the other two (mitcad#5478): Y
+/// unless a Y axis is given, then Z when X is given too, else X.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Follows {
+    Y,
+    Z,
+    X,
+}
+
+fn follows(x_given: bool, y_given: bool) -> Follows {
+    match (y_given, x_given) {
+        (false, _) => Follows::Y,
+        (true, true) => Follows::Z,
+        (true, false) => Follows::X,
+    }
+}
+
+/// The sine of the smallest angle between a Y axis and the axis it is
+/// turned square to (mitcad#5478): unit directions closer to each other
+/// than this lie along each other.
+const ACROSS: f64 = 1e-9;
+
+/// That all three axes are given (mitcad#5478).
+const THREE_AXES: &str = "a frame takes two of its Z, X and Y axes: leave one of them out";
+
+/// Checks the flips against the axis that follows (mitcad#5478): it takes
+/// no flip of its own (Y's is refused; the default frame of Z and X has
+/// none).
+fn check_flips(follows: Follows, flips: Flips) -> Result<(), String> {
+    match follows {
+        Follows::Y if flips.y => {
+            Err("Y follows from the Z and X axes: flip Z or X instead, or give a Y axis".to_owned())
+        }
+        Follows::Z if flips.z => {
+            Err("Z follows from the X and Y axes: flip X or Y instead".to_owned())
+        }
+        Follows::X if flips.x => {
+            Err("X follows from the Z and Y axes: flip Z or Y instead".to_owned())
+        }
+        _ => Ok(()),
     }
 }
 
@@ -111,12 +193,23 @@ impl FeatureInfo for CoordinateSystemDef {
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if self.z_axis.is_some() && self.x_axis.is_some() && self.y_axis.is_some() {
+            return Err(THREE_AXES.to_owned());
+        }
+        check_flips(
+            follows(self.x_axis.is_some(), self.y_axis.is_some()),
+            self.flips(),
+        )?;
         check_frame(
             ctx,
             &self.origin,
             self.z_axis.as_ref(),
             self.x_axis.as_ref(),
-        )
+        )?;
+        if let Some(y) = &self.y_axis {
+            check_direction(ctx, y)?;
+        }
+        distinct(&self.axes().collect::<Vec<_>>())
     }
 }
 
@@ -137,22 +230,18 @@ pub(crate) fn check_frame(
 }
 
 /// Checks that a reference can give an axis's direction: an axis or a line
-/// (a straight or circular edge, a sketch line, a face of revolution), or a
-/// plane (an origin or construction plane, a planar face, a fixed plane).
+/// (a straight or circular edge, a sketch line, circle or arc, a face of
+/// revolution, a curve feature's straight curve), a plane (an origin or
+/// construction plane, a planar face, a fixed plane), or a point (the
+/// direction from the frame's origin to it, mitcad#5478: the origin point,
+/// a construction point, a vertex, a sketch point, a fixed point).
 pub(crate) fn check_direction(ctx: &CheckContext<'_>, reference: &GeomRef) -> Result<(), String> {
     match reference {
-        GeomRef::Origin(origin) if origin.kind() == DatumKind::Point => Err(format!(
-            "{reference} is a point, which gives no direction for an axis"
-        )),
         GeomRef::Origin(_) => Ok(()),
         GeomRef::Datum(uid) => {
             let entry = ctx.feature(*uid)?;
             match datum_kind(&entry.def) {
-                Some(DatumKind::Plane | DatumKind::Axis) => Ok(()),
-                Some(DatumKind::Point) => Err(format!(
-                    "{} is a construction point, which gives no direction for an axis",
-                    entry.name
-                )),
+                Some(_) => Ok(()),
                 None => Err(format!(
                     "{} ({uid}) is not construction geometry",
                     entry.name
@@ -162,28 +251,79 @@ pub(crate) fn check_direction(ctx: &CheckContext<'_>, reference: &GeomRef) -> Re
         // A face may be planar (its normal) or round about an axis; only
         // evaluation can tell.
         GeomRef::FixedPlane { .. } => reference.check(ctx, Want::Plane),
+        GeomRef::Vertex { .. } | GeomRef::SketchPoint { .. } | GeomRef::FixedPoint(_) => {
+            reference.check(ctx, Want::Point)
+        }
         _ => reference.check(ctx, Want::Axis),
     }
 }
 
-/// The frame a point and two axes give (see the module): its origin, its
-/// unit X and its unit Z, X square to Z, after the flips.
-pub(crate) fn frame_from<K: Kernel>(
-    ctx: &mut EvalContext<'_, K>,
-    origin: &GeomRef,
-    z_axis: Option<&GeomRef>,
-    x_axis: Option<&GeomRef>,
-    flip_z: bool,
-    flip_x: bool,
+/// Checks a construction plane's reference direction
+/// (`perpendicular_at_point`, mitcad#2111): as [`check_direction`], but
+/// without points. A frame's axis runs from the frame's origin to a point
+/// (mitcad#5478); the plane's reference has no such origin of its own, so
+/// a point there gives no direction.
+pub(crate) fn check_reference_direction(
+    ctx: &CheckContext<'_>,
+    reference: &GeomRef,
+) -> Result<(), String> {
+    match reference {
+        GeomRef::Origin(origin) if origin.kind() == DatumKind::Point => Err(format!(
+            "{reference} is a point, which gives no direction for an axis"
+        )),
+        GeomRef::Datum(uid) => {
+            let entry = ctx.feature(*uid)?;
+            match datum_kind(&entry.def) {
+                Some(DatumKind::Point) => Err(format!(
+                    "{} is a construction point, which gives no direction for an axis",
+                    entry.name
+                )),
+                _ => check_direction(ctx, reference),
+            }
+        }
+        GeomRef::Vertex { .. } | GeomRef::SketchPoint { .. } | GeomRef::FixedPoint(_) => {
+            reference.check(ctx, Want::Axis)
+        }
+        _ => check_direction(ctx, reference),
+    }
+}
+
+/// The frame of a point and the directions of up to two of its three axes
+/// (mitcad#5478, see the module; unit, as [`direction`] gives them): its
+/// origin, its unit X and its unit Z, after the flips. Without a Y axis
+/// as [`frame_of`].
+pub(crate) fn frame_of_axes(
+    origin: Vec3,
+    z: Option<Vec3>,
+    x: Option<Vec3>,
+    y: Option<Vec3>,
+    flips: Flips,
 ) -> Result<(Vec3, Vec3, Vec3), String> {
-    let origin = ctx.point(origin)?;
-    let z = z_axis
-        .map(|reference| direction(ctx, reference, origin))
-        .transpose()?;
-    let x = x_axis
-        .map(|reference| direction(ctx, reference, origin))
-        .transpose()?;
-    frame_of(origin, z, x, flip_z, flip_x)
+    check_flips(follows(x.is_some(), y.is_some()), flips)?;
+    let turned = |v: Vec3, flip: bool| if flip { scale(v, -1.0) } else { v };
+    let Some(y) = y else {
+        return frame_of(origin, z, x, flips.z, flips.x);
+    };
+    match (z, x) {
+        (Some(_), Some(_)) => Err(THREE_AXES.to_owned()),
+        // Z follows from X and Y, Y turned square to X.
+        (None, Some(x)) => {
+            let x = turned(x, flips.x);
+            let y = turned(y, flips.y);
+            let z = unit_above(cross(x, y), ACROSS)
+                .ok_or("the Y axis is along the X axis: pick a Y axis across it")?;
+            Ok((origin, x, z))
+        }
+        // X follows from Z (the component's when left out) and Y, Y turned
+        // square to Z.
+        (z, None) => {
+            let z = turned(z.unwrap_or([0.0, 0.0, 1.0]), flips.z);
+            let y = unit_above(sub(y, scale(z, dot(y, z))), ACROSS)
+                .ok_or("the Y axis is along the Z axis: pick a Y axis across it")?;
+            let y = turned(y, flips.y);
+            Ok((origin, cross(y, z), z))
+        }
+    }
 }
 
 /// The frame of a point and the directions its two axes give (unit, as
@@ -231,14 +371,16 @@ pub(crate) fn offset_and_turned(
 
 impl<K: Kernel> Evaluate<K> for CoordinateSystemDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        let (origin, x, z) = frame_from(
-            ctx,
-            &self.origin,
-            self.z_axis.as_ref(),
-            self.x_axis.as_ref(),
-            self.flip_z,
-            self.flip_x,
-        )?;
+        let origin = ctx.point(&self.origin)?;
+        let mut along = |axis: &Option<GeomRef>| {
+            axis.as_ref()
+                .map(|reference| direction(ctx, reference, origin))
+                .transpose()
+        };
+        let z = along(&self.z_axis)?;
+        let x = along(&self.x_axis)?;
+        let y = along(&self.y_axis)?;
+        let (origin, x, z) = frame_of_axes(origin, z, x, y, self.flips())?;
         let angle = match self.angle {
             Some(id) => ctx.param(id)?,
             None => 0.0,
@@ -304,12 +446,32 @@ pub(crate) fn direction(
         GeomRef::Origin(datum) if datum.kind() == DatumKind::Plane => {
             resolve_plane(r, reference)?.normal()
         }
+        GeomRef::Origin(datum) if datum.kind() == DatumKind::Point => toward(r, reference, origin)?,
         GeomRef::FixedPlane { .. } => resolve_plane(r, reference)?.normal(),
         GeomRef::Datum(uid) => match r.datum(*uid)? {
             Datum::Plane(_) => resolve_plane(r, reference)?.normal(),
-            _ => resolve_axis(r, reference)?.direction,
+            Datum::Point(_) => toward(r, reference, origin)?,
+            Datum::Axis(_) => resolve_axis(r, reference)?.direction,
         },
+        GeomRef::Vertex { .. } | GeomRef::SketchPoint { .. } | GeomRef::FixedPoint(_) => {
+            toward(r, reference, origin)?
+        }
         _ => resolve_axis(r, reference)?.direction,
     };
     unit(along).ok_or_else(|| reference.error(|what| format!("{what} gives no direction")))
+}
+
+/// The direction from a frame's `origin` to a point (mitcad#5478): a point
+/// as an axis's direction. A point at the origin gives none.
+fn toward(r: &mut impl Resolver, reference: &GeomRef, origin: Vec3) -> Result<Vec3, String> {
+    let along = sub(resolve_point(r, reference)?, origin);
+    if norm(along) > LINEAR {
+        Ok(along)
+    } else {
+        Err(reference.error(|what| {
+            format!(
+                "{what} is at the frame's origin: it gives no direction, pick a point away from it"
+            )
+        }))
+    }
 }

@@ -183,6 +183,8 @@ Card projectCard(const BrowserEntry& entry, const QStringList& pinned) {
                                              : QDateTime();
   card.pinned = holdsPath(pinned, card.path);
   card.inProject = true;
+  card.projectRoot = entry.root;
+  card.projectPath = entry.path;
   return card;
 }
 
@@ -283,6 +285,45 @@ QString searchLine(const QVector<Card>& cards) {
     line += QStringLiteral(" (%1)").arg(keys.join(QStringLiteral(" | ")));
   }
   return line;
+}
+
+namespace {
+const QString kDesignSuffix = QStringLiteral(".mitcad");
+} // namespace
+
+bool designEditable(const Card& card, const QVector<ProjectRow>& projects) {
+  if (!card.inProject || card.projectRoot.isEmpty() || card.projectPath.isEmpty()) {
+    return false;
+  }
+  const ProjectRow* project = findProject(projects, card.projectRoot);
+  return project != nullptr &&
+         (project->kind == ProjectRow::Kind::Local || project->kind == ProjectRow::Kind::Cloud);
+}
+
+QString designBaseName(const Card& card) {
+  QString name = lastPart(card.projectPath.isEmpty() ? card.path : card.projectPath);
+  if (name.endsWith(kDesignSuffix, Qt::CaseInsensitive)) {
+    name.chop(kDesignSuffix.size());
+  }
+  return name;
+}
+
+QString renamedDesignPath(const Card& card, const QString& typed) {
+  QString name = typed.trimmed();
+  if (name.endsWith(kDesignSuffix, Qt::CaseInsensitive)) {
+    name.chop(kDesignSuffix.size());
+    name = name.trimmed();
+  }
+  static const QString forbidden = QStringLiteral("/\\<>:\"|?*");
+  bool bad = name.isEmpty() || name.startsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char('.'));
+  for (const QChar c : name) {
+    bad = bad || forbidden.contains(c) || c.category() == QChar::Other_Control;
+  }
+  if (bad || card.projectPath.isEmpty()) {
+    return {};
+  }
+  const QString folder = card.projectPath.section(QLatin1Char('/'), 0, -2);
+  return folder.isEmpty() ? name + kDesignSuffix : folder + QLatin1Char('/') + name + kDesignSuffix;
 }
 
 } // namespace mitcad::start

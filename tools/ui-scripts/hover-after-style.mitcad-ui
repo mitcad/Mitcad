@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+# The timeline's hover of a body in sight after a change of the visual
+# style (mitcad#5486), on edges-behind-plate.json: the plate Body1 (F2.b0,
+# Extrude1) from (0, 0, 0) to (2000, 1500, 5), the stiffener Body2 (F4.b0,
+# Extrude2) under it. In the isometric view at 10 mm per pixel, Shaded
+# with Visible Edges Only, the plate's pixel at (1000, 400, 5) under the
+# hover of Extrude1 is nearer the Hover colour than the plate's own colour
+# (the hover's tint in sight, half the hover colour, with the faint copy
+# through the bodies): 1. first; 2. after a change to Wireframe with Hidden
+# Edges and back, nothing hovered there (the plate's own colour as before
+# it); 3. after Extrude2 was hovered in Wireframe with Hidden Edges and the
+# style changed back. Each in that order, so that the first failing step
+# tells which change loses the tint. The view logs how the hover's faces
+# in sight are drawn (View hover faces in sight). Run by
+# tools/ui-hover-after-style-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 2 17000000
+
+# The setup: Selection Through Bodies off (a setting the app keeps, on
+# again at the end), the style and the projection set each run.
+mark
+command view.selection_through
+wait-log '^View selection through bodies: off$'
+wait-idle
+mark
+command view.style.wireframe
+wait-log '^Visual style Wireframe$' 10
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+view-scale 10
+wait-idle
+
+# 1. The first hover.
+capture-view-point-pixel plate 1000,400,5
+mark
+hover-logged '^Timeline Extrude1 at '
+wait-log '^Timeline hover highlighted: F2 ' 20
+wait-log '^View highlights on bodies: F2[.]b0$' 20
+wait-idle
+expect-view-point-pixel 1000,400,5 nearer Hover '${plate}'
+timeline-leave
+expect-timeline-hover none
+wait-log '^View highlights on bodies: none$' 20
+wait-idle
+
+# 2. After a change of the style and back, nothing hovered meanwhile.
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+capture-view-point-pixel plateBack 1000,400,5
+expect-colors-near '${plate}' '${plateBack}' 12
+mark
+hover-logged '^Timeline Extrude1 at '
+wait-log '^Timeline hover highlighted: F2 ' 20
+wait-log '^View highlights on bodies: F2[.]b0$' 20
+wait-idle
+expect-view-point-pixel 1000,400,5 nearer Hover '${plate}'
+timeline-leave
+expect-timeline-hover none
+wait-log '^View highlights on bodies: none$' 20
+wait-idle
+
+# 3. Extrude2 hovered in Wireframe with Hidden Edges, the style changed
+# back, then Extrude1.
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+mark
+hover-logged '^Timeline Extrude2 at '
+wait-log '^Timeline hover highlighted: F4 ' 20
+wait-log '^View highlights on bodies: F4[.]b0$' 20
+wait-idle
+timeline-leave
+expect-timeline-hover none
+wait-log '^View highlights on bodies: none$' 20
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+mark
+hover-logged '^Timeline Extrude1 at '
+wait-log '^Timeline hover highlighted: F2 ' 20
+wait-log '^View highlights on bodies: F2[.]b0$' 20
+wait-idle
+expect-view-point-pixel 1000,400,5 nearer Hover '${plate}'
+timeline-leave
+expect-timeline-hover none
+wait-idle
+
+# Selection Through Bodies on again for the next run.
+mark
+command view.selection_through
+wait-log '^View selection through bodies: on$'
+wait-idle
+expect-model-bodies 2 17000000

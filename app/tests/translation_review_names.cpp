@@ -107,6 +107,27 @@ const Name kNames[] = {
     {"lv", "body kinds", {"ModelMessage"}, {"virsbūv"}},
     {"lv", "Selected bodies (%1)", {"QObject"}, {"virsbūv"}},
     {"et", "My library", {"mitcad::CamMachinesDialog", "mitcad::CamLibrariesDialog", "QObject"}, {"raamatukogu"}},
+    // The texts that quote these names (the closing review's second round).
+    {"lt", "Fillet: in the corner. Groove: a butt joint's V. Spot: nuggets on a lap. Stake: through the other",
+     {"QObject"}, {"kniedij"}},
+    {"et", "Fillet: in the corner. Groove: a butt joint's V. Spot: nuggets on a lap. Stake: through the other",
+     {"QObject"}, {"needist"}},
+    {"lv", "Fillet: in the corner. Groove: a butt joint's V. Spot: nuggets on a lap. Stake: through the other",
+     {"QObject"}, {"fiksē"}},
+    {"sv", "Add a setup on a router first: New Setup with a milling machine.", {"mitcad::MainWindow"}, {"ställ"}},
+    {"sv", "Add a setup on a lathe first: New Setup with a lathe as its machine.", {"mitcad::MainWindow"}, {"ställ"}},
+    {"sv", "The slicer or other program that opens the files, or Folder only", {"mitcad::MainWindow"}, {"skivare"}},
+    {"lv", "Setup Sheet", {"mitcad::MainWindow"}, {"uzstādīšan"}},
+    {"lv", "Setup Sheet…", {"mitcad::BrowserController"}, {"uzstādīšan"}},
+    {"lv", "Wrote the setup sheet to %1; it opens in your browser to print.", {"mitcad::MainWindow"}, {"uzstādīšan"}},
+    {"lv", "The setup has no machine to add the tool to.", {"mitcad::MainWindow"}, {"uzstādīšan"}},
+    {"lv", "The setup's fixtures: the vise, clamps or plate that hold the stock", {"mitcad::CamPlayerDock"}, {"uzstādīšan"}},
+    {"lv", "The setup whose stock it holds: it is put under it and joins its Fixtures", {"mitcad::CamLibrariesDialog"},
+     {"uzstādīšan"}},
+    {"lv", "The bead stands out of the sketch's face, or is pressed into it", {"QObject"}, {"lodīt", "sejas"}},
+    {"lv", "The inside radius of the bead's bends", {"QObject"}, {"lodīt"}},
+    {"lt", "The desi&gn", {"mitcad::report::FeedbackDialog"}, {"dizain"}},
+    {"sk", "The desi&gn", {"mitcad::report::FeedbackDialog"}, {"dizajn"}},
 };
 
 bool load(QTranslator& translator, const QString& code) {

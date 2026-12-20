@@ -313,10 +313,19 @@ set(row_8e2936f1 "CirPattern1 +CircularPatternFeature +parametric")
 # was read and whether it was taken.
 function(listed_trace part var)
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1
+                          MITCAD_IMPORT_TRACE_LACK=1
                           "${CLI}" import-sldprt "${part}" --check
                   RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
   string(REGEX MATCHALL "sldprt: [^\n]*it lists[^\n]*" lines "${err}")
   string(REPLACE ";" "\n" lines "${lines}")
+  # The replay's check of the listed regions against the stored bodies
+  # (mitcad#5499): taken or why not, region by region; the stored bodies'
+  # material each item leaves the replay short of, and the final
+  # comparison (the first item that deviates).
+  string(REGEX MATCHALL "import:[^\n]*(regions the file lists|listed check|a region box the file lists|material the replay lacks|the replay's bodies measure| comparing |faces only in the replay)[^\n]*"
+         checked "${err}")
+  string(REPLACE ";" "\n" checked "${checked}")
+  string(APPEND lines "\n${checked}")
   set(${var} "listed regions and contours read (trace):\n${lines}\n" PARENT_SCOPE)
 endfunction()
 

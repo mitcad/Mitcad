@@ -5,6 +5,7 @@
 # check-all sources: app/MainWindow.cpp app/framework/TestDriverWidgets.cpp tools/cli
 # check-all sources: tools/ui-scripts/cube-corner.mitcad-ui tools/ui-scripts/invert-selection.json
 # check-all sources: app/framework/CompactView.cpp app/framework/CompactView.hpp app/view/ViewController.cpp
+# check-all sources: app/view/ViewCube.cpp app/view/ViewCube.hpp app/OcctViewerCubePlace.cpp
 # The orientation cube's corner in the Floating layout (mitcad#2872, GitHub
 # mitcad/Mitcad#916; mitcad#3093) through the real UI, the input script
 # tools/ui-scripts/cube-corner.mitcad-ui on two blocks that mitcad-cli makes

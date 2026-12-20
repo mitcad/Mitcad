@@ -61,6 +61,18 @@ public:
   // resumed".
   void setPaused(bool paused);
   bool isPaused() const { return m_paused; }
+  // An output render runs (mitcad#5741: Render Image, the Render
+  // workspace's Render and Render All Shots, Export Turntable's rendered
+  // frames): the live view rests while any `holder` asks it to. Its worker
+  // stops, so that the output render has the render device, its memory and
+  // the processor to itself; the last frame stays shown, and camera, size,
+  // scene and environment changes meanwhile reach no worker. Once the last
+  // holder lets go (or is destroyed), a worker starts again (with Pause on,
+  // at Resume) and gets the view, the scene and the environment of then.
+  // Logged as "Rendered view rests during an output render: …" and
+  // "Rendered view rests no longer…".
+  void rest(const QObject* holder, bool resting);
+  bool isResting() const { return !m_restHolders.empty(); }
   // The samples a view is refined to (MITCAD_RENDER_SAMPLES, else 64).
   static int liveSamples();
 
@@ -79,6 +91,10 @@ public:
   // The render worker's choice in Preferences changed (mitcad#1332): a
   // running worker starts again as the chosen one.
   void workerChanged();
+  // The device the worker renders on as Preferences names it ("CPU:
+  // <name>", or the GPU's label; mitcad#5527); empty until a worker was
+  // ready.
+  QString deviceInUse() const { return m_client->deviceChoiceText(); }
 
 signals:
   // The mode ended by itself (the worker died).
@@ -89,6 +105,8 @@ signals:
   // The picked render worker gave way to the shipped one (mitcad#1332):
   // a message for the status bar.
   void workerFallback(const QString& text);
+  // The device in use is known or changed (deviceInUse, mitcad#5527).
+  void deviceInUseChanged();
 
 protected:
   // The view's size and new children, and the view's banner coming, going
@@ -98,6 +116,9 @@ protected:
 private:
   void workerReady(const QString& renderer);
   void workerFailed(const QString& reason);
+  // Starts the worker a rest stopped or kept from starting, once nothing
+  // holds the rest and Pause is off (rest, setPaused).
+  void wake();
   // The bodies changed: a new scene once the model is idle.
   void scheduleScene();
   void sendScene();
@@ -147,6 +168,13 @@ private:
   bool m_enabled = false;
   bool m_documentVisible = true;
   bool m_paused = false; // Pause live (mitcad#2013)
+  // The holders of a rest (mitcad#5741) with their "destroyed" connection,
+  // whether a rest stopped the worker (or kept it from starting) and it
+  // waits to start, and whether a new worker gets the view even when the
+  // camera and size are the last ones sent.
+  std::map<const QObject*, QMetaObject::Connection> m_restHolders;
+  bool m_held = false;
+  bool m_viewResend = false;
   bool m_ready = false;
   bool m_scenePending = false;
   // Scene updates: their sequence number, the mesh files the worker has not

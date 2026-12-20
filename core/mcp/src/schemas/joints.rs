@@ -205,7 +205,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "start": {"type": "object", "description": format!("The motions' values where the joint starts, {MOTION_VALUES} (numbers only)"),
                           "propertyNames": {"enum": MOTIONS}},
                 "name": text("Its name; default the next Joint<n>"),
-                "component": component()
+                "component": component(),
+                "name_by_kind": flag(false, "Without a name: named after its kind (Revolute1) instead of Joint<n>")
             },
             "required": ["kind", "a", "b"],
             "examples": [
@@ -292,7 +293,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "offset": value_input("b's value where a's is zero"),
                 "as_built": {"type": "boolean", "description": "Without an offset: keep the joints where they are (the default for every coupling but a cam)"},
                 "name": text("Its name"),
-                "component": component()
+                "component": component(),
+                "name_by_kind": flag(false, "Without a name: named after its type (Gears1, RackPinion1, Screw1, Ratio1, Cam1) instead of MotionLink<n>")
             },
             "required": ["a", "b", "coupling"],
             "examples": [{"cmd": "add_motion_link", "a": {"joint": "Revolute1", "motion": "rz"}, "b": {"joint": "Slider1", "motion": "tz"}, "coupling": {"type": "ratio", "ratio": 2}}]

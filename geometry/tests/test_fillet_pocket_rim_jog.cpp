@@ -29,7 +29,14 @@
 //     (radius 2.5) would cross itself; it fails in words that say so and
 //     name the radius that fits there (at most about 2.5 mm), not the
 //     corner's "cannot end the rounding at a vertex", with no names in the
-//     message and the edge painted.
+//     message and the edge painted;
+//   - Fillet 0.4 on a plate with a second pocket beside the U whose outline
+//     closes with a jog of its own, in no chain of the rim (as the
+//     reporter's other letters): the whole U rim rounded, the second
+//     pocket's band kept (taking the U's band out used to leave the body
+//     open at the second pocket's short edge on the top);
+//   - the same with every face holding its wires reversed (as a STEP
+//     import's faces may): no degenerated edge left there either.
 
 #include <array>
 #include <cmath>
@@ -52,6 +59,8 @@
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepTools_ReShape.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -63,6 +72,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
@@ -142,18 +152,88 @@ int short_edges(const TopoDS_Shape& shape, double limit) {
   return count;
 }
 
-// The plate with its pocket; its faces named top, bottom, floor, side_<n>
-// (the plate's sides) and wall_<n> (the pocket's walls, the jog's band
-// among them).
-ShapePtr plate() {
-  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(-20.0, -20.0, 0.0), gp_Pnt(20.0, 35.0, kTop)).Shape();
-  BRepBuilderAPI_MakeFace face(outline(), true);
+// A second pocket's outline beside the U, a rectangle 5 x 20 from x = 12 to
+// 17, its left side's last line ending kJog across the outline from its
+// start, closed by a line that short: a jog of its own, in no chain of the
+// U's rim.
+TopoDS_Wire other_outline() {
+  BRepBuilderAPI_MakeWire wire;
+  wire.Add(line(12.0, 0.0, 12.0, -10.0));
+  wire.Add(line(12.0, -10.0, 17.0, -10.0));
+  wire.Add(line(17.0, -10.0, 17.0, 10.0));
+  wire.Add(line(17.0, 10.0, 12.0, 10.0));
+  wire.Add(line(12.0, 10.0, 12.0 + kJog, 0.0));
+  wire.Add(line(12.0 + kJog, 0.0, 12.0, 0.0));
+  CHECK(wire.IsDone());
+  return wire.Wire();
+}
+
+// The material a pocket of the outline takes, up through the top.
+TopoDS_Shape pocket_of(const TopoDS_Wire& wire) {
+  BRepBuilderAPI_MakeFace face(wire, true);
   CHECK(face.IsDone());
-  const TopoDS_Shape pocket = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0.0, 0.0, kTop)).Shape();
-  BRepAlgoAPI_Cut cut(block, pocket);
+  return BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0.0, 0.0, kTop)).Shape();
+}
+
+// How many degenerated edges the shape has.
+int degenerated_edges(const TopoDS_Shape& shape) {
+  int count = 0;
+  ShapeMap edges;
+  TopExp::MapShapes(shape, TopAbs_EDGE, edges);
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    if (BRep_Tool::Degenerated(TopoDS::Edge(edges(i)))) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+// The shape with each face's wires held reversed by the face, each edge
+// reversed in them, so that every face bounds what it did (as a STEP
+// import holds a bound whose sense is false).
+TopoDS_Shape with_reversed_wires(const TopoDS_Shape& shape) {
+  BRep_Builder builder;
+  const occ::handle<BRepTools_ReShape> reshape = new BRepTools_ReShape();
+  ShapeMap faces;
+  TopExp::MapShapes(shape, TopAbs_FACE, faces);
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    const TopoDS_Shape face = faces(i).Oriented(TopAbs_FORWARD);
+    TopoDS_Shape made = face.EmptyCopied();
+    for (TopoDS_Iterator w(face, false, false); w.More(); w.Next()) {
+      TopoDS_Wire again;
+      builder.MakeWire(again);
+      for (TopoDS_Iterator e(w.Value(), false, false); e.More(); e.Next()) {
+        builder.Add(again, e.Value().Reversed());
+      }
+      again.Closed(w.Value().Closed());
+      again.Location(w.Value().Location());
+      again.Orientation(TopAbs::Reverse(w.Value().Orientation()));
+      builder.Add(made, again);
+    }
+    reshape->Replace(face, made);
+  }
+  return reshape->Apply(shape);
+}
+
+// The plate with its pocket (and with `other`, the second pocket too; with
+// `reversed`, its faces' wires held reversed); its faces named top,
+// bottom, floor, side_<n> (the plate's sides) and wall_<n> (the pockets'
+// walls, the jogs' bands among them).
+ShapePtr plate(bool other = false, bool reversed = false) {
+  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(-20.0, -20.0, 0.0), gp_Pnt(20.0, 35.0, kTop)).Shape();
+  BRepAlgoAPI_Cut cut(block, pocket_of(outline()));
   cut.Build();
   CHECK(cut.IsDone());
-  const TopoDS_Shape body = cut.Shape();
+  TopoDS_Shape body = cut.Shape();
+  if (other) {
+    BRepAlgoAPI_Cut second(body, pocket_of(other_outline()));
+    second.Build();
+    CHECK(second.IsDone());
+    body = second.Shape();
+  }
+  if (reversed) {
+    body = with_reversed_wires(body);
+  }
   std::vector<Shape::NamedFace> faces;
   int sides = 0;
   int walls = 0;
@@ -239,6 +319,9 @@ void check_whole_rim(const Shape& body, const ShapePtr& result, double taken, co
   std::printf("%s: %.4f mm3 taken, %.4f expected\n", what, removed, taken);
   CHECK_NEAR_TOL(removed, taken, 0.05);
   CHECK(short_edges(result->occt(), 1.0e-4) == 0);
+  // Nor a degenerated edge (the plate has no surface with a singular point):
+  // the jogs' edges the sewing dropped are gone from their faces' wires.
+  CHECK(degenerated_edges(result->occt()) == 0);
 }
 
 void test_the_body_has_the_jog() {
@@ -271,6 +354,53 @@ void test_chamfer_bevels_the_whole_rim() {
   set.spec.distance = 0.4;
   // The bevel's section: d^2 / 2, its centroid d / 3 in.
   check_whole_rim(*body, chamfer("C", *body, {set}), 0.5 * 0.4 * 0.4 * centroid_path(0.4 / 3.0), "chamfer 0.4");
+}
+
+// How many faces of the shape are smaller than `limit` (mm2).
+int small_faces(const TopoDS_Shape& shape, double limit) {
+  int count = 0;
+  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(f.Current(), props);
+    if (props.Mass() < limit) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+// The U's rim rounded on a plate with a second pocket whose outline closes
+// with a jog of its own, in no chain of the rim (as the reporter's other
+// letters): taking the U's band out sews the top face, whose edge as short
+// as the jog at the second pocket's band is shared with that band; that
+// band is sewn too, so the edge goes from both and the body closes again
+// (before, it stayed open: "the body does not close again without its
+// faces narrower than the tolerance", and the rounding failed at the U's
+// jog). The whole U rim is rounded; the second pocket's band stays. With
+// `reversed`, every face holds its wires reversed (as a STEP import's
+// faces may): the edges the sewing left degenerated in them are taken out
+// too (before, those stayed, edges of no length in the result).
+void test_fillet_beside_a_jog_in_no_chain(bool reversed) {
+  const ShapePtr body = plate(true, reversed);
+  CHECK(short_edges(body->occt(), 1.0e-4) == 4);
+  CHECK(small_faces(body->occt(), 1.0e-2) == 2);
+  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+  FilletSet set;
+  set.edges = {right_rim(*body)};
+  set.radius = 0.4;
+  set.tangent_chain = true;
+  const double section = (1.0 - 0.25 * kPi) * 0.4 * 0.4;
+  const double offset = 0.4 * (10.0 - 3.0 * kPi) / (12.0 - 3.0 * kPi);
+  ShapePtr result;
+  try {
+    result = fillet("F", *body, {set});
+  } catch (const std::exception& failure) {
+    std::fprintf(stderr, "fillet 0.4 beside a jog in no chain: %s\n", failure.what());
+  }
+  check_whole_rim(*body, result, section * centroid_path(offset), "fillet 0.4 beside a jog in no chain");
+  if (result) {
+    CHECK(small_faces(result->occt(), 1.0e-2) == 1);
+  }
 }
 
 void test_a_rounding_past_the_tongue_says_what_fits() {
@@ -315,6 +445,9 @@ MITCAD_BUNDLED_TEST(fillet_pocket_rim_jog) {
   test::guarded("fillet 1 rounds the whole rim", [] { test::test_fillet_rounds_the_whole_rim(1.0); });
   test::guarded("chamfer 0.4 bevels the whole rim", test::test_chamfer_bevels_the_whole_rim);
   test::guarded("a rounding past the tongue says what fits", test::test_a_rounding_past_the_tongue_says_what_fits);
+  test::guarded("fillet 0.4 beside a jog in no chain", [] { test::test_fillet_beside_a_jog_in_no_chain(false); });
+  test::guarded("fillet 0.4 beside a jog in no chain, wires held reversed",
+                [] { test::test_fillet_beside_a_jog_in_no_chain(true); });
   if (test::failures == 0) {
     std::puts("test_fillet_pocket_rim_jog: all checks passed");
   }

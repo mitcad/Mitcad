@@ -230,7 +230,8 @@ QVector<QPair<QString, QString>> MainWindow::otherExports() const {
         {"drawing.export_pdf", tr("Drawing as PDF (*.pdf)")},
         {"drawing.export_svg", tr("Drawing as SVG (*.svg)")},
         {"drawing.export_dxf", tr("Drawing as DXF (*.dxf)")},
-        {"drawing.export_dwg", tr("Drawing as DWG (*.dwg)")}};
+        {"drawing.export_dwg", tr("Drawing as DWG (*.dwg)")},
+        {"drawing.export_drafting_dxf", tr("Drawing's model and layouts as DXF (*.dxf)")}};
     for (const auto& [id, text] : drawing) {
       if (offered(QString::fromLatin1(id))) {
         others.append({QString::fromLatin1(id), text});

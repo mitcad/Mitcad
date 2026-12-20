@@ -141,7 +141,7 @@ pub(crate) fn tools() -> Vec<Value> {
             &format!(
                 "Export geometry to a new file inside the workspace. Defaults are metric.\n\
                  {EXPORT_FILES}\n\
-                 Bodies and mesh: optionally select bodies; {EXPORT_MESH}\n\
+                 Bodies and mesh: {EXPORT_BODIES}; {EXPORT_MESH}\n\
                  {EXPORT_DXF}\n\
                  Drawings: {EXPORT_DRAWING} (sheet, orientation, scale, projection, views, section, hidden_lines, ...; model_reference {{\"section\": \"Exporting drawings\"}}).\n\
                  {EXPORT_3MF}\n\
@@ -153,7 +153,7 @@ pub(crate) fn tools() -> Vec<Value> {
                 "document": document,
                 "path": path,
                 "format": {"type": "string", "enum": ["step", "iges", "brep", "stl", "obj", "3mf", "usdz", "urdf", "dxf", "pdf", "svg"]},
-                "bodies": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS}, "description": "Optional body identities, for example F7.b0"},
+                "bodies": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS}, "description": "Optional body identities, for example F7.b0; a hidden body listed is written, [] lists every body, hidden ones too. Left out: an STL or 3MF (with dialect or on_bed too) writes the bodies the design shows, as File > Export's Visible bodies (hidden bodies, those of hidden occurrences and, while something is isolated, what the isolation hides left out; each body at its shown placements), and is refused, writing nothing, when nothing is shown; plates, plate, occurrence, occurrences and whole choose for themselves; the other formats write every body"},
                 "sketch": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "Sketch feature identity for DXF, or for IGES (its curves as wire geometry, in sketch coordinates), for example F2"},
                 "construction": {"type": "boolean", "default": false, "description": "With sketch: also write its construction curves and center lines, on the layer construction (left out by default)"},
                 "points": {"type": "boolean", "default": true, "description": "With sketch: also write its free-standing points (not curve ends or centres) as POINT entities on the layer POINTS, for example hole marks; false leaves them out"},
@@ -161,6 +161,15 @@ pub(crate) fn tools() -> Vec<Value> {
                 "drawing": {"type": "object", "description": "Drawing options (export_drawing without cmd, path and bodies), for example {\"sheet\": \"A3\", \"views\": [\"front\", \"top\", \"right\", \"iso\"], \"hidden_lines\": true}"},
                 "cut_sheet": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "A cut sheet kept in the design (its id like D2, or its name) written as DXF or SVG: its parts' outlines at 1:1 on the layers CUT_OUTER and CUT_INNER"},
                 "labels": {"type": "boolean", "default": false, "description": "With cut_sheet: each part's name as text on the layer LABEL"},
+                // A drawing's 2D drafting as DXF (mitcad#5131).
+                "drafting": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "DXF: a drawing's 2D drafting (its id like D1, or its name) written as drafting_export_dxf writes it: its model space, each sheet as a layout"},
+                "block": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "With drafting: one of the drawing's blocks alone, by name"},
+                // Write Block's objects and the model space alone (mitcad#5223).
+                "handles": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 16}, "minItems": 1, "description": "With drafting: these entities of a space alone (their hex handles), with only what they use"},
+                "sheet": {"type": "integer", "minimum": 0, "description": "With drafting and handles: the sheet (from 0) whose paper space holds them; the model space when left out"},
+                "base": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "With drafting and handles: the point that becomes the file's origin ([0, 0] by default)"},
+                "space": {"type": "string", "enum": ["model"], "description": "With drafting: model writes the model space alone, with only what it uses"},
+                "version": {"type": "string", "enum": ["r2000", "r2004", "r2007", "r2010", "r2013", "r2018"], "description": "With drafting: the DXF version written (the drawing's own by default); what the version has no form for is written in one it has or left out, the result's notes say which"},
                 "plates": {"type": "string", "enum": ["one_file", "file_per_plate"], "description": "3MF: the design's print plates instead of bodies, on the print bed: one_file every plate in path (Bambu Studio, OrcaSlicer, QIDI Studio, PrusaSlicer 2.9+), file_per_plate a file per plate beside path, '<name> - <plate name>.3mf' (Cura, older PrusaSlicer); no bodies, occurrence, occurrences, whole or bed_face with it (model_reference {\"section\": \"Print plates\"})"},
                 "plate": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "3MF: one print plate (its id like plate2, or its name) alone, in path, on the print bed"},
                 "dialect": {"type": "string", "enum": ["bambu_studio", "orcaslicer", "qidi_studio", "prusaslicer", "cura"], "description": "3MF: the slicer whose print settings go with the bodies (model_reference {\"section\": \"Export to a slicer\"})"},
@@ -250,9 +259,13 @@ fn import_properties(document: &Value) -> Value {
 
 // model_export's description in labelled lines (mitcad#1897), the lines
 // both servers share.
-const EXPORT_FILES: &str = "Files: an existing file is replaced only with overwrite: true (each file the export writes, checked before any is written).";
+const EXPORT_FILES: &str = "Files: existing files are replaced only with overwrite: true (each checked before any is written).";
+// The bodies written when none are listed (mitcad#5702, GitHub #1788), as
+// File › Export's Visible bodies.
+const EXPORT_BODIES: &str =
+    "STL and 3MF write the visible bodies unless bodies lists some ([] all)";
 const EXPORT_MESH: &str = "refinement sets the mesh of STL, OBJ, 3MF, USDZ and URDF (low, medium by default, high, or {\"deviation\": mm, \"angle\": radians}; model_reference {\"section\": \"Mesh refinement\"}).";
-const EXPORT_DXF: &str = "DXF: a sketch handle, or a sheet-metal body whose Flat Pattern is written, instead of bodies, unless drawing or cut_sheet is given; cut_sheet writes a cut sheet kept in the design (DXF or SVG at 1:1; model_reference {\"section\": \"Cut sheets\"}).";
+const EXPORT_DXF: &str = "DXF: a sketch handle, or a sheet-metal body whose Flat Pattern is written, instead of bodies, unless drawing, cut_sheet or drafting is given; cut_sheet writes a saved cut sheet (DXF or SVG at 1:1; model_reference {\"section\": \"Cut sheets\"}).";
 const EXPORT_DRAWING: &str = "PDF and SVG (and DXF with drawing) draw the bodies: views with hidden lines removed, overall dimensions, hole diameters, a hole table and a title block; drawing holds the export_drawing options";
 const EXPORT_3MF: &str = "3MF for a slicer: plates writes the design's print plates (one_file: every plate in one file, for Bambu Studio, OrcaSlicer, QIDI Studio and PrusaSlicer 2.9+; file_per_plate: a file per plate beside path, for Cura and older PrusaSlicer; model_reference {\"section\": \"Print plates\"}), plate one of them, dialect the slicer whose settings go with the bodies (bambu_studio, orcaslicer, qidi_studio, prusaslicer, cura); on_bed, center, drop, auto_orient, bed_face and spacing lay the pieces on the print bed (also STL and OBJ; model_reference {\"section\": \"Print bed faces\"}), occurrences and whole pick placements.";
 const EXPORT_RESULT: &str = "Result: the export command's (plates with each plate's path, origin, bed and warnings, and files).";
@@ -535,7 +548,7 @@ pub(crate) fn live_tools() -> Vec<Value> {
                 tool["description"] = json!(format!(
                     "Export the open document's geometry to a new file in a folder the user allows agents to use (document_list lists them); the document does not change. Defaults are metric.\n\
                      {EXPORT_FILES}\n\
-                     Bodies and mesh: bodies selects what is written; {EXPORT_MESH}\n\
+                     Bodies and mesh: {EXPORT_BODIES}; {EXPORT_MESH}\n\
                      {EXPORT_DXF}\n\
                      Drawings: {EXPORT_DRAWING} (model_reference {{\"section\": \"Exporting drawings\"}}).\n\
                      {EXPORT_3MF}\n\

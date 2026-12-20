@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SurfaceCommands.cpp core/model/src/features/boundary_surface.rs
 # check-all sources: geometry/src/surface_fills.cpp core/cpp/bridge/surface_fills.cpp tools/cli
-# check-all sources: app/framework/InputPicks.cpp tools/ui-scripts/surface-boundary-chains-hover.mitcad-ui
+# check-all sources: app/framework/InputPicks.cpp app/framework/Theme.cpp tools/ui-scripts/surface-boundary-chains-hover.mitcad-ui
 # Boundary Surface's Fill a Loop over the edges of two surface bodies, each
 # chain with its own continuity (mitcad#4146, GitHub mitcad/Mitcad#1393),
 # through the real UI (core/model-api/src/reference/sweeps-surfaces.md, "A loop over the
@@ -124,8 +124,8 @@ kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the chain field hover's driver tim
 wait "$UI_RUNNER" || { tail -n 80 "$UI_LOG" >&2; ui_fail "the chain field hover's steps failed"; }
 UI_RUNNER=""
 unset MITCAD_TEST_INPUT
-ui_expect_log "Boundary Surface field own_continuity.0.chain highlighted in #ff8c00: " \
-  "the row's Chain field under the pointer draws its chain orange"
+ui_expect_log "Boundary Surface field own_continuity.0.chain highlighted in #886345: " \
+  "the row's Chain field under the pointer draws its chain brown"
 ui_expect_log "Boundary Surface field highlighted: none" "leaving the field returns the chain to purple"
 ui_expect_log "TestDriver: done" "the chain field hover's steps passed"
 ui_finish "surface boundary over the edges of two bodies"

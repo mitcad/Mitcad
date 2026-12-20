@@ -185,6 +185,11 @@ struct BrowserNode {
     // opens Edit Purchased Item…, Delete removes it.
     PurchasedItems,
     PurchasedItem,
+    // Display States (mitcad#5530): the root's Display States folder after
+    // Named Views while the design has a state, and a row per state (uid
+    // and name its name). A double-click applies it in one undo step.
+    DisplayStates,
+    DisplayState,
   };
 
   Type type = Type::None;
@@ -273,7 +278,7 @@ struct BrowserNode {
            type == Type::ImageReferences || type == Type::Features || type == Type::CamFolder ||
            type == Type::BodyFolder || type == Type::SketchBlocks || type == Type::ComponentFolder ||
            type == Type::SelectionSets || type == Type::PointClouds || type == Type::Decals ||
-           type == Type::ConstructionSet || type == Type::PurchasedItems;
+           type == Type::ConstructionSet || type == Type::PurchasedItems || type == Type::DisplayStates;
   }
   // The selection item the row stands for; invalid for folders and settings.
   SelectionItem item() const;
@@ -892,6 +897,9 @@ signals:
   // a formula, in the Formula Editor.
   void nameFormulaRequested(const mitcad::BrowserNode& node);
   void doubleClicked(const mitcad::BrowserNode& node);
+  // A plain left click on a named view's row (mitcad#5677): the view is
+  // shown, as by its menu's Show View.
+  void namedViewClicked(const mitcad::BrowserNode& node);
   // The Delete key: the selected rows rowsToDelete gives for the current
   // row (a selection set's member rows alone on a member row, mitcad#2219).
   void deleteRequested(const QVector<mitcad::BrowserNode>& nodes);
@@ -1142,6 +1150,7 @@ private:
   // The Sketch Blocks folder's rows as last logged (mitcad#2110).
   QString m_loggedSketchBlocks;
   QString m_loggedPurchasedItems; // mitcad#5005
+  QString m_loggedDisplayStates;  // mitcad#5530
   // The Selection Sets folder's rows as last logged (mitcad#2192).
   QString m_loggedSelectionSets;
   // The selection sets' eyes (mitcad#3263), set after the rebuild built

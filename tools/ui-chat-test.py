@@ -50,8 +50,13 @@ discovery and chat folders:
             broken SVG pasted as a copied file, refused with the reason
             while the draft and the other pictures stay; Send gives the
             agent the pictures in their order with their names and page
-            numbers. Where the build has no WebP plugin or no Qt PDF, those
-            files are refused with the reason instead
+            numbers. Only where the build is configured without Qt's WebP
+            plugin or without Qt PDF (its Qt lacks the module; the setup
+            scripts install both) are those files refused with the reason
+            instead: a build configured with them must read them
+            (mitcad#5480, cmake/ChatReferenceFormats.cmake), so a plugin
+            or library lost on the way fails the run, and the package
+            checks require both in every package
   references-docked  the Docked layout: a PDF file dropped, pages 1-2
             chosen, sent with their names
   new-design  a design from a design (mitcad#1266): the agent reads the
@@ -513,7 +518,8 @@ def lines(path):
 
 
 # A WebP photo of one pixel (lossless), as browsers' feature checks carry
-# it (mitcad#3550).
+# it (mitcad#3550). Its 34 bytes are fewer than the 40 Qt's WebP plugin
+# reads first, which the app fills in (mitcad#5589).
 WEBP_PIXEL = "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="
 
 # An SVG drawing in millimetres (mitcad#3550): a dimension line and its text
@@ -571,12 +577,21 @@ def reference_runs(app, stub, out, probe_log):
     File…, a drop and pastes, in the Floating and the Docked layout, sent to
     the agent with their names and page numbers in their order."""
     import base64
-    readable = re.search(r"Chat references: WebP (readable|not readable), PDF (readable|not readable)", probe_log)
+    readable = re.search(r"Chat references: WebP (readable|not readable), PDF (readable|not readable); "
+                         r"configured: WebP (yes|no), PDF (yes|no)", probe_log)
     if readable is None:
-        raise RuntimeError("the panel did not say which references this build reads")
+        raise RuntimeError("the panel did not say which references this build reads and is configured with")
     webp = readable.group(1) == "readable"
     pdf = readable.group(2) == "readable"
-    print("references: WebP %s, PDF %s" % (readable.group(1), readable.group(2)))
+    print("references: WebP %s, PDF %s; configured: WebP %s, PDF %s" % readable.groups())
+    # The refusal branches below are only for a build configured without
+    # Qt's WebP plugin or Qt PDF (mitcad#5480): one configured with them
+    # (as the setup scripts install them) that cannot read them lost the
+    # plugin or the library on the way, and fails here.
+    if readable.group(3) == "yes" and not webp:
+        raise RuntimeError("the build is configured with Qt's WebP plugin, but the app cannot read WebP files")
+    if readable.group(4) == "yes" and not pdf:
+        raise RuntimeError("the build is configured with Qt PDF, but the app cannot read PDF files")
 
     with tempfile.TemporaryDirectory(prefix="chat-references-", dir=out) as temporary:
         work = Path(temporary)
@@ -2006,7 +2021,10 @@ def api_runs(app, out):
                 "wait-idle",
                 "expect-ever 'Chat: history of [1-9][0-9]* entries shown, session " + session + " to resume'",
                 "command view.chat",
-                "wait-log 'Chat: Anthropic API uses ANTHROPIC_API_KEY|Chat panel: ready' 60",
+                # The key of the environment on its own (mitcad#5480): the
+                # panel's ready line alone does not show where the key came
+                # from.
+                "wait-log '^Chat: Anthropic API uses ANTHROPIC_API_KEY$' 60",
                 "wait-log 'Chat panel: ready' 60",
                 *send("hello after reopening"),
                 "wait-log 'Chat: Anthropic API started \\(resuming session " + session + "\\)' 30",
@@ -2017,6 +2035,8 @@ def api_runs(app, out):
             resumed = [entry for entry in lines(requests) if entry.get("text") == "hello after reopening"]
             if not resumed or resumed[-1]["messages"] < 3:
                 raise RuntimeError("the reopened design's conversation did not go to the service")
+            if any(entry["key"] != API_KEY for entry in resumed):
+                raise RuntimeError("the reopened design's requests did not carry ANTHROPIC_API_KEY of the environment")
         finally:
             server.shutdown()
 

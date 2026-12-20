@@ -12,14 +12,17 @@
 //! point. Points the model makes again or moves itself are never merged
 //! away: projected points (they follow their source), points a derived
 //! offset computes, the points of patterns (originals, copies and
-//! centres) and the points of sketch block instances.
+//! centres) and the points of sketch block instances. A joint is separated
+//! again by `separate.rs` (mitcad#5551).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::cleanup::remap_dimension;
+use super::def::SketchDef;
 use super::edit::SketchEdit;
 use super::geometry::{P2, dist};
 use super::modify::remap;
+use super::offset::derived_entities;
 use super::pattern::PatternKind;
 use super::{ConstraintKind, ConstraintUid, EntityIndex, Ref};
 use crate::ids::EntityUid;
@@ -152,54 +155,8 @@ impl SketchEdit<'_> {
     /// projection lists), not computed by a derived offset, not a point
     /// of a pattern and not a block instance's.
     pub(crate) fn mergeable_point(&self, p: EntityUid) -> bool {
-        let Some(e) = self.def.entity(p) else {
-            return false;
-        };
-        let projected = e.reference
-            || self
-                .def
-                .projections
-                .iter()
-                .any(|pr| pr.entities.contains(&Ref::Point(p)));
-        !projected
-            && self.computing_offset(p).is_none()
-            && !self.pattern_point(p)
-            && !self.block_point(p)
-    }
-
-    /// Whether a block instance owns a point (mitcad#2110): one of its
-    /// points, its base point or its direction line's tip. Merging it away
-    /// would drop the instance (its base point gone) or leave its geometry
-    /// naming a point it does not own; a Coincident on it stays a
-    /// constraint.
-    fn block_point(&self, p: EntityUid) -> bool {
-        self.def.blocks.iter().any(|b| {
-            b.base == p
-                || b.entities.values().any(|r| *r == Ref::Point(p))
-                || self
-                    .def
-                    .entity(b.direction)
-                    .is_some_and(|e| e.kind.points().contains(&p))
-        })
-    }
-
-    /// Whether a pattern uses a point: its centre, an original or a point
-    /// of an original curve, or a copy.
-    fn pattern_point(&self, p: EntityUid) -> bool {
-        self.def.patterns.iter().any(|pattern| {
-            matches!(pattern.kind, PatternKind::Circular { center, .. } if center == p)
-                || pattern.entities.iter().any(|r| {
-                    r.uid() == p
-                        || self
-                            .def
-                            .entity(r.uid())
-                            .is_some_and(|e| e.kind.points().contains(&p))
-                })
-                || pattern
-                    .copies
-                    .iter()
-                    .any(|c| c.entities.iter().any(|(o, m)| o.uid() == p || m.uid() == p))
-        })
+        let derived = derived_entities(&self.def.offsets, &EntityIndex::new(&self.def.entities));
+        own_point(&self.def, p, &derived)
     }
 
     /// Whether a point is an end of a curve.
@@ -341,4 +298,53 @@ impl SketchEdit<'_> {
             })?;
         Some((found, self.mergeable_point(found)))
     }
+}
+
+/// [`SketchEdit::mergeable_point`] of a definition, with the entities its
+/// derived offsets compute (`derived`, [`derived_entities`]): a point of
+/// the sketch's own, which may be merged into another or separated again
+/// (mitcad#5551).
+pub(crate) fn own_point(def: &SketchDef, p: EntityUid, derived: &BTreeSet<EntityUid>) -> bool {
+    let Some(e) = def.entity(p) else {
+        return false;
+    };
+    let projected = e.reference
+        || def
+            .projections
+            .iter()
+            .any(|pr| pr.entities.contains(&Ref::Point(p)));
+    !projected && !derived.contains(&p) && !pattern_point(def, p) && !block_point(def, p)
+}
+
+/// Whether a block instance owns a point (mitcad#2110): one of its
+/// points, its base point or its direction line's tip. Merging it away
+/// would drop the instance (its base point gone) or leave its geometry
+/// naming a point it does not own; a Coincident on it stays a
+/// constraint.
+fn block_point(def: &SketchDef, p: EntityUid) -> bool {
+    def.blocks.iter().any(|b| {
+        b.base == p
+            || b.entities.values().any(|r| *r == Ref::Point(p))
+            || def
+                .entity(b.direction)
+                .is_some_and(|e| e.kind.points().contains(&p))
+    })
+}
+
+/// Whether a pattern uses a point: its centre, an original or a point
+/// of an original curve, or a copy.
+fn pattern_point(def: &SketchDef, p: EntityUid) -> bool {
+    def.patterns.iter().any(|pattern| {
+        matches!(pattern.kind, PatternKind::Circular { center, .. } if center == p)
+            || pattern.entities.iter().any(|r| {
+                r.uid() == p
+                    || def
+                        .entity(r.uid())
+                        .is_some_and(|e| e.kind.points().contains(&p))
+            })
+            || pattern
+                .copies
+                .iter()
+                .any(|c| c.entities.iter().any(|(o, m)| o.uid() == p || m.uid() == p))
+    })
 }

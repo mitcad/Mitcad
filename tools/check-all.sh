@@ -995,22 +995,36 @@ printf 'step\tseconds\tresult\n' > "$TIMINGS"
 CATEGORY_FILE=""
 CATEGORY_CHANGES=""
 CATEGORY_CHANGED=""
-declare -A UI_CATEGORY=()
 # BEGIN category functions (tools/test_ctest_fingerprints.py sources this block)
-# category_ui_load file: UI_CATEGORY from a categories file's ui-<name> lines.
+UI_CATEGORY_NAMES=()
+UI_CATEGORY_VALUES=()
+# category_ui_load file: the name and category of each listed UI test.
 category_ui_load() {
   local name word
-  UI_CATEGORY=()
+  UI_CATEGORY_NAMES=()
+  UI_CATEGORY_VALUES=()
   while IFS=$'\t' read -r name word _; do
     case $name in ui-*) ;; *) continue ;; esac
-    case $word in bundle | twice-daily) UI_CATEGORY[${name#ui-}]=$word ;; esac
+    case $word in
+      bundle | twice-daily)
+        UI_CATEGORY_NAMES+=("${name#ui-}")
+        UI_CATEGORY_VALUES+=("$word")
+        ;;
+    esac
   done < "$1"
 }
-# ui_category_out name: the UI test's category (its line, else "bundle") is
-# not among CATEGORIES (comma-separated; empty: every category runs).
+# ui_category_out name: the UI test's category (its last line, else "bundle")
+# is not among CATEGORIES (comma-separated; empty: every category runs).
 ui_category_out() {
   [ -n "$CATEGORIES" ] || return 1
-  [[ ",$CATEGORIES," != *",${UI_CATEGORY[$1]:-bundle},"* ]]
+  local index category=bundle
+  for ((index=${#UI_CATEGORY_NAMES[@]}-1; index>=0; index--)); do
+    if [[ "${UI_CATEGORY_NAMES[index]}" == "$1" ]]; then
+      category=${UI_CATEGORY_VALUES[index]}
+      break
+    fi
+  done
+  [[ ",$CATEGORIES," != *",$category,"* ]]
 }
 # END category functions
 categories_setup() {
@@ -2750,6 +2764,12 @@ run_ui() {
       case $kept in *.failed.app.log) continue ;; esac
       [ -f "$kept" ] && mv -f "$kept" "${kept%.app.log}.failed.app.log"
     done
+    # Its pictures of the screen at the failure and its crashes' backtraces
+    # (mitcad#5742), as ui-<name>.failed.fail-<line>.png and
+    # ui-<name>.failed.crash-<n>.txt.
+    for kept in "$LOGS/ui-$1".fail-*.png "$LOGS/ui-$1".crash-*.txt; do
+      [ -f "$kept" ] && mv -f "$kept" "$LOGS/ui-$1.failed.${kept#"$LOGS/ui-$1".}"
+    done
   fi
   start=$(now_us)
   if [ "$host" != local ]; then
@@ -2986,6 +3006,13 @@ ui_failure_line() {
     echo "   ui-$1 ($2): no failure line (tools/ui-failure-line.py failed)"
 }
 
+# ui_log_tail name: a failed UI test's last 40 lines below its failure line,
+# without the slow steps it printed at its end (mitcad#5740: "slow step …",
+# in check-logs/ui-slow-steps.tsv), which would push its failure out.
+ui_log_tail() {
+  grep -v '^slow step ' "$LOGS/ui-$1.log" | tail -n 40
+}
+
 # ui_ended pid: records the UI test of the background job that has ended and
 # been waited for (nothing for a job that is not a UI test, such as the
 # queue round's sleep); a pass in a run that built is kept for the test's
@@ -3020,7 +3047,7 @@ ui_ended() {
     echo "   $result ui-$name ($seconds s, ${UI_BESIDE[$name]:-0} beside it): again after the others," \
       "with fewer beside it"
     ui_failure_line "$name" "$result" "$status" "$seconds"
-    tail -n 40 "$LOGS/ui-$name.log"
+    ui_log_tail "$name"
     UI_AGAIN+=("$name")
     UI_FIRST_BESIDE[$name]=${UI_BESIDE[$name]:-0}
     return 0
@@ -3029,7 +3056,7 @@ ui_ended() {
   echo "   $result ui-$name ($seconds s)"
   if [ "$result" != ok ] && [ "$result" != ok-again ]; then
     ui_failure_line "$name" "$result" "$status" "$seconds" "$LOGS/ui-failures.tsv"
-    tail -n 40 "$LOGS/ui-$name.log"
+    ui_log_tail "$name"
   fi
   record "ui-$name" "$seconds" "$result"
   # A crash (the app's crash handler logged its stack) runs the test once
@@ -3403,7 +3430,23 @@ ui_step() {
   if [ "$TESTRUN" != off ] && [ -x "$TESTRUN_BIN" ] && [ -s "$LOGS/ui-runs.tsv" ]; then
     "$TESTRUN_BIN" --record-ui "$LOGS/ui-runs.tsv" --ui-max "${MITCAD_UI_JOBS:-$UI_JOBS}" \
       > "$LOGS/ui-runs.log" 2>&1 || echo "   the test runner did not take the UI runs (check-logs/ui-runs.log)"
+    ui_slow_steps_summary
   fi
+}
+
+# ui_slow_steps_summary: the UI tests' steps over 1 s (mitcad#5740), which
+# the runner's --record-ui gathered from their logs into
+# check-logs/ui-slow-steps.tsv (each test's own log has its lines, "slow
+# step …"; the check history takes the table): how many, and the 10
+# slowest.
+ui_slow_steps_summary() {
+  local table=$LOGS/ui-slow-steps.tsv rows tests
+  [ -s "$table" ] || return 0
+  rows=$(($(wc -l < "$table") - 1))
+  [ "$rows" -gt 0 ] || return 0
+  tests=$(tail -n +2 "$table" | cut -f1 | sort -u | wc -l)
+  echo "== UI steps over 1 s: $rows in $tests tests (check-logs/ui-slow-steps.tsv), the slowest:"
+  tail -n +2 "$table" | head -n 10 | awk -F '\t' '{ printf "   %6s s  %s  %s (%s): %s\n", $4, $1, $3, $2, substr($5, 1, 110) }'
 }
 
 # The steps' order (tools/check-step-order.sh, mitcad#2886). With the

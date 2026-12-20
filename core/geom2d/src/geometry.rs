@@ -1121,17 +1121,32 @@ impl Curve2 {
             _ => {
                 #[cfg(test)]
                 WHOLE_SEARCHES.with(|n| n.set(n.get() + 1));
-                // Samples, then Newton on (C(t) - p) . C'(t) = 0.
+                // Samples, then Newton on (C(t) - p) . C'(t) = 0 from the
+                // nearest few of the samples' local minima: where the
+                // curve comes back near itself, the nearest sample can be
+                // on the other pass (mitcad#5220).
                 let params = self.sample_params(lo, hi);
-                let mut best = (lo, f64::INFINITY);
-                for t in &params {
-                    let d = dist(p, self.point(*t));
-                    if d < best.1 {
-                        best = (*t, d);
+                let near: Vec<(f64, f64)> = params
+                    .iter()
+                    .map(|t| (*t, dist(p, self.point(*t))))
+                    .collect();
+                let mut minima: Vec<(f64, f64)> = (0..near.len())
+                    .filter(|&i| {
+                        let d = near[i].1;
+                        (i == 0 || near[i - 1].1 >= d)
+                            && (i + 1 == near.len() || near[i + 1].1 >= d)
+                    })
+                    .map(|i| near[i])
+                    .collect();
+                minima.sort_by(|a, b| a.1.total_cmp(&b.1));
+                let mut best = minima.first().copied().unwrap_or((lo, f64::INFINITY));
+                for start in minima.iter().take(4) {
+                    let (t, d) = self.newton_closest(p, start.0);
+                    if d <= best.1 {
+                        best = (t, d);
                     }
                 }
-                let (t, d) = self.newton_closest(p, best.0);
-                if d <= best.1 { (t, d) } else { best }
+                best
             }
         }
     }

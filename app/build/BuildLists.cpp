@@ -30,6 +30,7 @@
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QJsonArray>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -152,6 +153,62 @@ QTableWidget* newTable(const QString& name, QHeaderView* header = nullptr) {
 QStringList logLines(const QString& text) {
   return text.split(QStringLiteral("\r\n"), Qt::SkipEmptyParts);
 }
+
+// The Bill of Materials' column filter field (mitcad#5646) is a frame in
+// the window itself, over its table: Enter, Return and Esc in the field
+// close it and do not reach the window (its default button, its Esc that
+// closes it); a press anywhere outside the frame closes it as a popup
+// closes, and so does a resize of the window it sits in. Watches the field
+// always and the application (installed by openFilter) while it is open.
+class FilterCloser : public QObject {
+public:
+  FilterCloser(QFrame* frame, QLineEdit* field, std::function<void()> close)
+      : QObject(frame), m_frame(frame), m_field(field), m_close(std::move(close)) {
+    m_field->installEventFilter(this);
+  }
+
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    switch (event->type()) {
+    case QEvent::ShortcutOverride:
+    case QEvent::KeyPress:
+      if (watched == m_field) {
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Escape) {
+          // Taken by the field: the override keeps the key from the
+          // window's shortcuts, the press closes the field.
+          event->accept();
+          if (event->type() == QEvent::KeyPress) {
+            m_close();
+          }
+          return true;
+        }
+      }
+      break;
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonDblClick:
+      if (m_frame->isVisible()) {
+        const auto* widget = qobject_cast<const QWidget*>(watched);
+        if (widget != nullptr && widget != m_frame && !m_frame->isAncestorOf(widget)) {
+          m_close();
+        }
+      }
+      break;
+    case QEvent::Resize:
+      if (m_frame->isVisible() && watched == m_frame->parentWidget()) {
+        m_close();
+      }
+      break;
+    default:
+      break;
+    }
+    return QObject::eventFilter(watched, event);
+  }
+
+private:
+  QFrame* m_frame;
+  QLineEdit* m_field;
+  std::function<void()> m_close;
+};
 
 } // namespace
 
@@ -1840,10 +1897,17 @@ void BuildListsDialog::openFilter(int column) {
   }
   if (m_filterPopup == nullptr) {
     // A field under the header that filters while it is typed in; Enter or
-    // Esc closes it, the filter stays.
-    m_filterPopup = new QFrame(this, Qt::Popup);
+    // Esc closes it, the filter stays. A frame of this window over its
+    // table, not a window of its own (mitcad#5646): this window, which is
+    // modal, has the system's focus, so the field that has the window's
+    // focus has the system's input method too (a Japanese one), on every
+    // platform. As a popup window it had to take the focus from this modal
+    // window, which it did not on Linux (mitcad#5556).
+    m_filterPopup = new QFrame(this);
     m_filterPopup->setObjectName(QStringLiteral("buildPartsFilterPopup"));
     m_filterPopup->setFrameShape(QFrame::StyledPanel);
+    m_filterPopup->setAutoFillBackground(true);
+    m_filterPopup->hide();
     auto* popupLayout = new QHBoxLayout(m_filterPopup);
     popupLayout->setContentsMargins(4, 4, 4, 4);
     m_filterField = new QLineEdit;
@@ -1851,7 +1915,7 @@ void BuildListsDialog::openFilter(int column) {
     m_filterField->setClearButtonEnabled(true);
     m_filterField->setToolTip(tr("Shows the rows with this text in the column; * and ? are wildcards"));
     popupLayout->addWidget(m_filterField);
-    connect(m_filterField, &QLineEdit::returnPressed, m_filterPopup, &QWidget::close);
+    m_filterCloser = new FilterCloser(m_filterPopup, m_filterField, [this] { closeFilter(); });
     connect(m_filterField, &QLineEdit::textChanged, this, [this](const QString& typed) {
       if (m_filterHeading.isEmpty()) {
         return;
@@ -1871,21 +1935,41 @@ void BuildListsDialog::openFilter(int column) {
   }
   m_filterField->setPlaceholderText(tr("Filter %1").arg(m_filterHeading));
   m_filterField->selectAll();
-  // Under the column's header, at least as wide as the field needs.
+  // Under the column's header, at least as wide as the field needs, inside
+  // the window: moved left where the column is near its right edge.
   const int left = std::max(0, m_partsHeader->sectionViewportPosition(column));
-  const QPoint below = m_partsHeader->viewport()->mapToGlobal(QPoint(left, m_partsHeader->viewport()->height()));
-  m_filterPopup->resize(std::max(m_partsHeader->sectionSize(column), 240), m_filterPopup->sizeHint().height());
-  m_filterPopup->move(below);
+  const QPoint below = m_partsHeader->viewport()->mapTo(this, QPoint(left, m_partsHeader->viewport()->height()));
+  const int fieldWidth = std::min(std::max(m_partsHeader->sectionSize(column), 240), width());
+  m_filterPopup->setGeometry(std::clamp(below.x(), 0, std::max(0, width() - fieldWidth)), below.y(), fieldWidth,
+                             m_filterPopup->sizeHint().height());
+  if (!m_filterPopup->isVisible()) {
+    qApp->installEventFilter(m_filterCloser);
+  }
   m_filterPopup->show();
+  m_filterPopup->raise();
+  // The window's focus, and with it the system's input method (a Japanese
+  // one, mitcad#5556), is the field's.
   m_filterField->setFocus(Qt::PopupFocusReason);
   qInfo().noquote() << QStringLiteral("Build BOM filter opened: %1").arg(m_filterHeading);
 }
 
+void BuildListsDialog::closeFilter() {
+  if (m_filterPopup == nullptr || !m_filterPopup->isVisible()) {
+    return;
+  }
+  qApp->removeEventFilter(m_filterCloser);
+  // The table has the keyboard again, as before the field opened; hidden
+  // with the focus, the field would give it to the next control instead.
+  if (m_filterPopup->isAncestorOf(QApplication::focusWidget())) {
+    m_partsTable->setFocus(Qt::PopupFocusReason);
+  }
+  m_filterPopup->hide();
+  qInfo().noquote() << QStringLiteral("Build BOM filter closed: %1").arg(m_filterHeading);
+}
+
 void BuildListsDialog::clearFilters() {
   m_filters.clear();
-  if (m_filterPopup != nullptr) {
-    m_filterPopup->close();
-  }
+  closeFilter();
   qInfo().noquote() << QStringLiteral("Build BOM filters cleared");
   showParts();
 }

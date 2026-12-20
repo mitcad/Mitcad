@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: MIT
+# The reporter's 2 x 2 table built with Custom Table (mitcad#5430, GitHub
+# mitcad/Mitcad#1721) on drawing-view-sketch.json: Drawing1's A3 sheet
+# with a plate's top view about (150, 150), the sheet's right half free.
+#   1. Custom Table's click at (250, 250) places an empty 2 x 2 table there
+#      (40 mm columns, 8 mm rows), one step.
+#   2. The table selected, its panel shows its first cell; Insert Row Below
+#      adds a third row and Delete Row takes it away again; Insert Column
+#      Right and Delete Column the same for a column; each one step.
+#   3. A double-click on each cell types its text in place: LENGTH, 120,
+#      WIDTH, 45.5; each one step.
+#   4. The second column chosen by a click on its cell: Column Alignment
+#      Right puts its numbers right, Column Width (mm) 30; the first row's
+#      Row Height (mm) 10; LENGTH's cell Bold; each one step, Bold undone
+#      and redone.
+#   5. The first column's right border dragged on the sheet: its width; the
+#      first row's lower border dragged: its height; each one step.
+# Each step is checked by what the sheet draws ("Drawing custom table 1:
+# <rows> x <columns>; columns <width> <alignment> | …; rows <height> | …;
+# cells "<text>" <alignment> <style> | … / …").
+# Run by tools/ui-drawing-custom-table-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. The table placed by a click.
+mark
+command drawing.custom_table
+wait-log '^Drawing tool: Custom Table'
+wait-idle
+drawing-sheet-click 250 250
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"custom_table")'
+wait-log '^Drawing custom table 1: 2 x 2; columns 40[.]0 left [|] 40[.]0 left; rows 8[.]0 [|] 8[.]0; cells "" left normal [|] "" left normal / "" left normal [|] "" left normal$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+wait-log '^Drawing annotation 1 at '
+wait-log '^Drawing table 1 cell 2,2 at '
+capture-undo-depth start
+
+# 2. Rows and columns added and deleted from the panel.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected$'
+wait-log '^Drawing table 1 panel cell 1,1$'
+wait-idle
+expect-widget-property drawingTableDeleteRow enabled true
+expect-widget-property drawingTableColumnWidth text 40
+mark
+invoke-widget drawingTableInsertRowBelow click
+wait-log '^Drawing custom table 1: 3 x 2; columns 40[.]0 left [|] 40[.]0 left; rows 8[.]0 [|] 8[.]0 [|] 8[.]0;'
+wait-log '^Drawing table 1 panel cell 2,1$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+invoke-widget drawingTableDeleteRow click
+wait-log '^Drawing custom table 1: 2 x 2; columns 40[.]0 left [|] 40[.]0 left; rows 8[.]0 [|] 8[.]0;'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 2
+mark
+invoke-widget drawingTableInsertColumnRight click
+wait-log '^Drawing custom table 1: 2 x 3; columns 40[.]0 left [|] 40[.]0 left [|] 40[.]0 left;'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+invoke-widget drawingTableDeleteColumn click
+wait-log '^Drawing custom table 1: 2 x 2; columns 40[.]0 left [|] 40[.]0 left;'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 4
+
+# 3. The cells typed in place.
+mark
+dblclick-logged '^Drawing table 1 cell 1,1 at '
+wait-log '^Drawing table 1 cell 1,1 edited in place$'
+wait-idle
+type 'LENGTH'
+key Return
+wait-log '^Drawing custom table 1: 2 x 2; .*; cells "LENGTH" left normal [|] "" left normal / '
+wait-idle
+mark
+dblclick-logged '^Drawing table 1 cell 1,2 at '
+wait-log '^Drawing table 1 cell 1,2 edited in place$'
+wait-idle
+type '120'
+key Return
+wait-log '^Drawing custom table 1: 2 x 2; .*; cells "LENGTH" left normal [|] "120" left normal / '
+wait-idle
+mark
+dblclick-logged '^Drawing table 1 cell 2,1 at '
+wait-log '^Drawing table 1 cell 2,1 edited in place$'
+wait-idle
+type 'WIDTH'
+key Return
+wait-log '^Drawing custom table 1: 2 x 2; .* / "WIDTH" left normal [|] "" left normal$'
+wait-idle
+mark
+dblclick-logged '^Drawing table 1 cell 2,2 at '
+wait-log '^Drawing table 1 cell 2,2 edited in place$'
+wait-idle
+type '45.5'
+key Return
+wait-log '^Drawing custom table 1: 2 x 2; columns 40[.]0 left [|] 40[.]0 left; rows 8[.]0 [|] 8[.]0; cells "LENGTH" left normal [|] "120" left normal / "WIDTH" left normal [|] "45[.]5" left normal$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 8
+
+# 4. The numbers' column right-aligned and narrower, the first row taller,
+# LENGTH bold.
+mark
+click-logged '^Drawing table 1 cell 1,2 at '
+wait-log '^Drawing table 1 panel cell 1,2$'
+wait-idle
+expect-widget-property drawingTableCellText text 120
+qt-choice drawingTableColumnAlignment Right
+wait-log '^Drawing custom table 1: 2 x 2; columns 40[.]0 left [|] 40[.]0 right; .*; cells "LENGTH" left normal [|] "120" right normal / "WIDTH" left normal [|] "45[.]5" right normal$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 9
+focus-widget drawingTableColumnWidth
+key ctrl+a
+type '30'
+key Return
+wait-log '^Drawing custom table 1: 2 x 2; columns 40[.]0 left [|] 30[.]0 right; rows 8[.]0 [|] 8[.]0;'
+wait-idle
+expect-undo-depth ${start} 10
+focus-widget drawingTableRowHeight
+key ctrl+a
+type '10'
+key Return
+wait-log '^Drawing custom table 1: 2 x 2; columns 40[.]0 left [|] 30[.]0 right; rows 10[.]0 [|] 8[.]0;'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 11
+mark
+click-logged '^Drawing table 1 cell 1,1 at '
+wait-log '^Drawing table 1 panel cell 1,1$'
+wait-idle
+invoke-widget drawingTableCellStyleBold click
+wait-log '^Drawing command: (?=.*"custom_table_edit")(?=.*"style":\{"bold":true\})'
+wait-log '^Drawing custom table 1: 2 x 2; columns 40[.]0 left [|] 30[.]0 right; rows 10[.]0 [|] 8[.]0; cells "LENGTH" left bold [|] "120" right normal / "WIDTH" left normal [|] "45[.]5" right normal$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 12
+mark
+command edit.undo
+wait-log '^Drawing custom table 1: 2 x 2; .*; cells "LENGTH" left normal [|] "120" right normal / '
+wait-idle
+expect-undo-depth ${start} 11
+mark
+command edit.redo
+wait-log '^Drawing custom table 1: 2 x 2; .*; cells "LENGTH" left bold [|] "120" right normal / '
+wait-idle
+expect-undo-depth ${start} 12
+
+# 5. The first column's and the first row's borders dragged on the sheet.
+# The sheet logs its places only when they change, and cell 1,1 is already
+# the chosen one: another cell first, so the borders are logged anew.
+mark
+click-logged '^Drawing table 1 cell 2,2 at '
+wait-log '^Drawing table 1 panel cell 2,2$'
+wait-log '^Drawing table 1 column 1 border at '
+wait-log '^Drawing table 1 row 2 border at '
+wait-idle
+mark
+click-logged '^Drawing table 1 cell 1,1 at '
+wait-log '^Drawing table 1 panel cell 1,1$'
+wait-idle
+wait-log '^Drawing table 1 column 0 border at '
+wait-log '^Drawing table 1 row 1 border at '
+mark
+drag-from '^Drawing table 1 column 0 border at ' 40 0
+wait-log '^Drawing command: (?=.*"custom_table_edit")(?=.*"columns":\[\{"index":0,"width":)'
+wait-log '^Drawing custom table 1: 2 x 2; columns (?!40[.]0 )[0-9.]+ left [|] 30[.]0 right; rows 10[.]0 [|] 8[.]0;'
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing annotation moved: '
+wait-idle
+expect-undo-depth ${start} 13
+mark
+drag-from '^Drawing table 1 row 1 border at ' 0 30
+wait-log '^Drawing table 1 row 1 dragged to [0-9.]+ mm$'
+wait-log '^Drawing command: (?=.*"custom_table_edit")(?=.*"rows":\[\{"height":)'
+wait-log '^Drawing custom table 1: 2 x 2; columns [0-9.]+ left [|] 30[.]0 right; rows (?!10[.]0 )[0-9.]+ [|] 8[.]0;'
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing annotation moved: '
+wait-idle
+expect-undo-depth ${start} 14

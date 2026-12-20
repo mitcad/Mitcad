@@ -66,6 +66,7 @@
 #include "../library/SupplierShops.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "Libraries.hpp"
+#include "LibraryAttribution.hpp"
 #include "LibraryAutoUpdate.hpp"
 #include "RemoteTask.hpp"
 #include "mitcad_bridge/lib.h"
@@ -1488,8 +1489,12 @@ void LibraryBrowser::showVersion() {
           .arg(str(component, "name"), str(manifest, "name"),
                authors.isEmpty() ? tr("unknown authors") : authors.join(QStringLiteral(", ")),
                license.isEmpty() ? tr("no license") : license);
-  if (!str(m_shown, "url").isEmpty()) {
-    attribution += QStringLiteral(", ") + str(m_shown, "url");
+  // Where it comes from: its homepage, else the address it was got from,
+  // never a folder of this computer (mitcad#5612: a library fetched from a
+  // folder named the folder's path).
+  const QString address = libraryAttributionAddress(str(manifest, "homepage"), str(m_shown, "url"));
+  if (!address.isEmpty()) {
+    attribution += QStringLiteral(", ") + address;
   }
   QStringList details{tr("<h3>%1</h3>").arg(escaped(str(component, "name")))};
   if (!str(component, "description").isEmpty()) {
@@ -1704,6 +1709,11 @@ void LibraryBrowser::placeVersion() {
   // The Part row (mitcad#2947) stays under it when the form holds Version.
   m_detailsForm->setRowVisible(m_versionHome, !m_withForm);
   m_versionRow->setVisible(!m_withForm || m_detailsForm->isRowVisible(m_part));
+  if (m_withForm && m_form != nullptr) {
+    // Its versions now: whether the row shows its value whole on its line
+    // (mitcad#5566: a longer version was cut).
+    m_form->relayout();
+  }
 }
 
 void LibraryBrowser::fitDetails() {

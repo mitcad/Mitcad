@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# Profile Frame (mitcad#5579), on build-line-frame.json: four profiles of
+# the test library's square bar (rows Small 20 x 20 and Large 30 x 30) in
+# Small along the four lines of a 600 x 400 rectangle, placed as one frame,
+# Frame 1 (one component, one folded timeline group), 800000 mm3.
+#   1. The frame's timeline group is folded when the design opens.
+#   2. The group's Edit Frame opens Profile Frame on the frame (4
+#      profiles); its saved default Small makes no preview, even when the
+#      fetched library defaults to Large. Change is disabled, and the
+#      frame and undo stack stay as they were.
+#   3. Size Large, previewed, Change: one build_edit with `set`,
+#      every profile 30 x 30 (1800000 mm3), each 30 mm longer than its line
+#      (630, 430 mm), the miters kept, one undo step; Undo restores Small.
+# Run by the Linux, Windows and macOS Profile Frame test wrappers.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-idle
+expect-model-bodies 4 800000
+capture-undo-depth start
+capture-model-number features_before '{"query":"document"}' features
+expect-model-text '{"query":"build_parts"}' parts.0.config '^null$'
+
+# 1. One folded timeline group.
+expect-ever '^Timeline group Frame 1 folded at first$'
+expect-ever '^Timeline group Frame 1 at '
+capture-model-number bottom '{"query": "build_parts"}' parts.0.length
+expect-near ${bottom} 620
+
+# 2. Opening Edit Frame leaves the implicit default size alone.
+mark
+context-menu-logged '^Timeline group Frame 1 at ' 'Edit Frame'
+wait-log '^Edit Frame of group Frame 1$' 30
+wait-log '^BUILD parts profile read from .*v1[.]1[.]0' 30
+wait-log '^BUILD profile frame Frame 1: 4 profile[(]s[)] of ' 30
+wait-log '^Preview Profile Frame: not built: The frame.*choose another[.]$' 30
+wait-idle 30
+expect-widget-property input_frame_size currentText Small
+expect-widget-property commandOk enabled false
+expect-no-log '^Preview Profile Frame: .*bodies shown as a preview'
+expect-undo-depth ${start} 0
+capture-model-number features_after '{"query":"document"}' features
+expect-near ${features_after} ${features_before} 0 0
+expect-model-text '{"query":"build_parts"}' parts.0.config '^null$'
+expect-model-bodies 4 800000
+
+# 3. Size Large for every profile, one undo step.
+mark
+qt-choice input_frame_size 'Large'
+wait-log '^BUILD profile frame Frame 1: 4 profile[(]s[)] become .*Large$' 60
+wait-log '^Preview Profile Frame: 4 new bodies shown as a preview$' 60
+wait-idle
+mark
+key Return
+wait-log '^Done Profile Frame$' 60
+wait-idle 30
+expect-never 'TestDriver: FAIL'
+expect-undo-depth ${start} 1
+expect-model-bodies 4 1800000
+expect-model-text '{"query":"build_parts"}' parts.0.config '^Large$'
+capture-model-number bottom '{"query": "build_parts"}' parts.0.length
+expect-near ${bottom} 630
+capture-model-number right '{"query": "build_parts"}' parts.1.length
+expect-near ${right} 430
+capture-model-number cut '{"query": "build_parts"}' parts.0.ends.a.angle
+expect-near ${cut} 0.785398
+command edit.undo
+wait-idle 30
+expect-model-bodies 4 800000
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"build_parts"}' parts.0.config '^null$'
+expect-never 'TestDriver: FAIL'

@@ -70,6 +70,13 @@ pub struct Limits {
     /// entry itself, the CPU gate and the tests at once count this instead
     /// of `cores`. 0 (or at least `cores`): the same as `cores`.
     pub full_cores: f64,
+    /// From which predicted wall time an entry that is not a UI entry keeps
+    /// a whole core on the host too (mitcad#4906, `whole_cores`): on a
+    /// cluster node the cluster folder's `whole-core-from`
+    /// (`processor::Shares::whole_core_from`, by default
+    /// `cluster::NODE_WALL`). 0 (the machine of the run): the long entries
+    /// only (`LONG_WALL`); above `LONG_WALL` counts as `LONG_WALL`.
+    pub whole_core_from: f64,
 }
 
 impl Limits {
@@ -81,6 +88,29 @@ impl Limits {
         } else {
             self.cores
         }
+    }
+
+    /// From which `core_wall` a running entry or a candidate makes the host
+    /// count its whole cores (`whole_core_from`, at most `LONG_WALL`).
+    pub fn whole_from(&self) -> f64 {
+        if self.whole_core_from > 0.0 {
+            self.whole_core_from.min(LONG_WALL)
+        } else {
+            LONG_WALL
+        }
+    }
+}
+
+/// The predicted wall time by which an entry keeps a whole core on its host
+/// (mitcad#4906, `whole_cores`, `Limits::whole_from`): its own for an entry
+/// that is not a UI entry and for a long entry; 0 for a UI entry below
+/// `LONG_WALL`, whose room among the UI entries sets its neighbours (as
+/// `cluster::node_wall` keeps `LONG_WALL` for it).
+pub fn core_wall(c: &Candidate) -> f64 {
+    if c.ui && !long_entry(c) {
+        0.0
+    } else {
+        c.prediction.wall
     }
 }
 
@@ -133,6 +163,10 @@ pub struct Running {
     /// The long entries running on the host (`long_entry`, mitcad#4906:
     /// the host then keeps its CPU gate on its whole cores, `whole_cores`).
     pub long: usize,
+    /// The longest `core_wall` of the entries running on the host
+    /// (mitcad#4906): at the host's `Limits::whole_from` or more, its CPU
+    /// gate counts its whole cores (`whole_cores`).
+    pub core_wall: f64,
 }
 
 impl Running {
@@ -148,6 +182,7 @@ impl Running {
         if long_entry(c) {
             self.long += 1;
         }
+        self.core_wall = self.core_wall.max(core_wall(c));
         if c.sensitive {
             self.sensitive += 1;
         }
@@ -363,9 +398,27 @@ fn admit_within(
 /// beside the most other tests, so they lost the most. The measured load
 /// (a share of `cores`) is counted against the whole cores; elsewhere, and
 /// on a host whose cores have one thread each, nothing changes.
+///
+/// On a cluster node the same holds for an entry that is not a UI entry and
+/// is predicted at the node's `Limits::whole_from` or more (by default
+/// `cluster::NODE_WALL`, 75 s; `core_wall`): the four tests of mitcad#4906
+/// are predicted at 87 to 200 s from their calm runs, below `LONG_WALL`.
+/// With the long entries' rule only, on the nodes of 6 performance cores
+/// with two threads and 8 efficiency cores (bundle-dev-1007 to -1060),
+/// they took 1.2 to 1.3 times their calmest run's CPU time at the median
+/// (`geometry.flex_route` 140 to 206 s, more where the node's threads were
+/// busier: 171 to 176 s at 0.39 to 0.44 of its 20 threads, 184 to 206 s at
+/// 0.47 to 0.56). Counted by the 10 whole cores, the gate holds the busy
+/// threads near 9 (0.45). The machine of the run keeps the long entries'
+/// rule only (`whole_core_from` 0): there such entries start only when no
+/// node will take them, and a run without nodes would otherwise run at half
+/// its threads for most of its length.
 pub fn whole_cores(c: &Candidate, running: &Running, now: &Now, limits: &Limits) -> (Now, Limits) {
     let whole = limits.whole();
-    if (running.long == 0 && !long_entry(c)) || whole >= limits.cores {
+    let from = limits.whole_from();
+    let keeps =
+        running.long > 0 || long_entry(c) || running.core_wall >= from || core_wall(c) >= from;
+    if !keeps || whole >= limits.cores {
         return (*now, *limits);
     }
     let now = Now {
@@ -780,6 +833,7 @@ mod tests {
         pair_weight: 0.5,
         memory_floor: 1536 * 1024 * 1024,
         full_cores: 0.0,
+        whole_core_from: 0.0,
     };
 
     fn gib(n: f64) -> u64 {
@@ -898,6 +952,80 @@ mod tests {
         // The running long entries are counted.
         let with_long = running(&[long.clone(), one.clone(), shorter.clone()]);
         assert_eq!(with_long.long, 1);
+    }
+
+    #[test]
+    fn an_entry_from_the_hosts_whole_core_wall_keeps_a_core_too() {
+        // mitcad#4906, round 3: the fillet and flex tests are predicted at
+        // 87 to 200 s, below `LONG_WALL`, so the long entries' rule left
+        // them beside a node filled to its capacity. A host whose
+        // `whole_core_from` is 75 s (a cluster node by default) counts its
+        // whole cores beside such an entry, and for it.
+        let node = Limits {
+            cores: 32.0,
+            full_cores: 16.0,
+            max_parallel: 32,
+            budget: 64 * 1024 * 1024 * 1024,
+            whole_core_from: 75.0,
+            ..LIMITS
+        };
+        let now = Now::default();
+        let fillet = test(200.0, 1.0, 1.0);
+        assert!(!long_entry(&fillet));
+        let one = test(30.0, 1.0, 0.25);
+        assert_eq!(starts_beside(&fillet, &one, &now, &node), 13);
+        assert_eq!(starts_beside(&test(75.0, 1.0, 1.0), &one, &now, &node), 13);
+        assert_eq!(starts_beside(&test(74.0, 1.0, 1.0), &one, &now, &node), 27);
+        // The running entries' longest such wall is kept.
+        let beside = running(&[one.clone(), fillet.clone(), one.clone()]);
+        assert_eq!(beside.core_wall, 200.0);
+        assert_eq!(beside.long, 0);
+        // For the entry itself: 15 busy threads of 32 are 0.94 of the 16
+        // whole cores, so it waits where a one-core test of 30 s starts.
+        let busy = Now {
+            load: 15.0 / 32.0,
+            ..Now::default()
+        };
+        let small = running(std::slice::from_ref(&one));
+        assert_eq!(admit(&one, &small, &busy, &node), Ok(()));
+        assert_eq!(admit(&fillet, &small, &busy, &node), Err(Refusal::Cpu));
+        // A UI entry below `LONG_WALL` does not keep one (its room among the
+        // UI entries sets its neighbours), one from `LONG_WALL` does.
+        let ui = Candidate {
+            ui: true,
+            ..test(200.0, 1.0, 1.0)
+        };
+        assert_eq!(core_wall(&ui), 0.0);
+        assert_eq!(starts_beside(&ui, &one, &now, &node), 27);
+        let long_ui = Candidate {
+            ui: true,
+            ..test(LONG_WALL, 1.0, 1.0)
+        };
+        assert_eq!(core_wall(&long_ui), LONG_WALL);
+        // The machine of the run (`whole_core_from` 0): the long entries
+        // only, as before.
+        let here = Limits {
+            whole_core_from: 0.0,
+            ..node
+        };
+        assert_eq!(here.whole_from(), LONG_WALL);
+        assert_eq!(starts_beside(&fillet, &one, &now, &here), 27);
+        assert_eq!(
+            starts_beside(&test(LONG_WALL, 1.0, 1.0), &one, &now, &here),
+            13
+        );
+        // A setting above `LONG_WALL` does not take the long entries' rule
+        // away.
+        let above = Limits {
+            whole_core_from: 600.0,
+            ..node
+        };
+        assert_eq!(above.whole_from(), LONG_WALL);
+        assert_eq!(
+            starts_beside(&test(300.0, 1.0, 1.0), &one, &now, &above),
+            13
+        );
+        assert_eq!(starts_beside(&fillet, &one, &now, &above), 27);
     }
 
     #[test]

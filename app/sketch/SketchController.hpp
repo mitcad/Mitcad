@@ -668,8 +668,20 @@ public:
   bool pointAlignment() const { return m_pointAlignment; }
   void setPointAlignment(bool on);
   // The points acquired by resting the pointer on them, oldest first (at
-  // most two; originPick() for an origin the sketch has no point for).
+  // most two; originPick() for an origin the sketch has no point for; the
+  // midpoint id, SketchModel::midpointId, for the midpoint of a line or an
+  // arc, mitcad#5755).
   const QStringList& alignPoints() const { return m_alignPoints; }
+  // Where the cursor would have snapped onto an acquired point's guide
+  // while Preferences › Sketch › Snap to alignment guides is off
+  // (mitcad#5755): the overlay draws its dashed guides, and the tool gets
+  // snapped() without them (no position, no marker, no constraint from
+  // the guide). Kind None when no guide is near or the setting is on.
+  const Snap& guideOnlySnap() const { return m_guideOnlySnap; }
+  // A sketch action ended with a change in the undo history
+  // (SketchOp::commit): a point a click placed counts as accepted for the
+  // release of the acquired points (mitcad#5755).
+  void noteActionCommitted() { ++m_actionsCommitted; }
   // Constraints a click added level or plumb with an acquired point
   // (mitcad#4282), drawn highlighted for 500 ms (SketchOp::commit).
   void flashConstraints(const QStringList& ids);
@@ -1123,6 +1135,13 @@ public:
   void setStalePreview(const QJsonObject& answer);
   const StalePreview& stalePreview() const { return m_stalePreview; }
 
+  // Simplify Spline (mitcad#5550): the spline as it was before the
+  // previewed change, drawn dashed in the guide color behind the preview
+  // until the panel ends; `curve` names it in the log ("Preview original:
+  // c12", "Preview original: none" for UI tests).
+  void setPreviewOriginal(const std::optional<Curve2>& original, const QString& curve);
+  const std::optional<Curve2>& previewOriginal() const { return m_previewOriginal; }
+
   // Selects curves and points of the edited sketch by id, in place of the
   // selection, as clicks would (Delete and the other selection commands
   // take them); ids the sketch lacks are left out. With `reveal` the view
@@ -1542,6 +1561,27 @@ private:
   QStringList m_alignPoints;
   // Every acquired point released, for `why` (the log's reason).
   void releaseAlignPoints(const QString& why);
+  // A guide shown without snapping (guideOnlySnap(), mitcad#5755), and
+  // what the log said of it last (for UI tests, when it changes).
+  Snap m_guideOnlySnap;
+  QString m_loggedGuideOnly;
+  // How far the running tool had got before an input that may place a
+  // point (mitcad#5755): the points of its shape in progress
+  // (SketchTool::pointsHeld) and the actions committed so far.
+  struct ToolProgress {
+    int held = 0;
+    int committed = 0;
+  };
+  int m_actionsCommitted = 0;
+  ToolProgress toolProgress() const;
+  // After a click or Enter: when the tool took a point (it holds more
+  // points of its shape, or an action was committed), the acquired points
+  // are released, `onGuide` saying whether the point went onto one of
+  // their guides; a click the tool refused keeps them.
+  void releaseAlignPointsAfter(const ToolProgress& before, bool onGuide);
+  // The acquired points whose source the sketch no longer has (a deleted
+  // point or curve, an undo) released after a reload.
+  void releaseGoneAlignPoints();
   // The constraints drawn highlighted after a click aligned a point, until
   // m_flashTimer (500 ms) ends it.
   QStringList m_flashed;
@@ -1710,6 +1750,8 @@ private:
 
   // Clean Up Stale Projections' preview (mitcad#252).
   StalePreview m_stalePreview;
+  // Simplify Spline's original behind its preview (mitcad#5550).
+  std::optional<Curve2> m_previewOriginal;
 
   // Body edges and vertices in the sketch plane (mitcad#256): what was read,
   // for which sketch, geometry key and tool session.

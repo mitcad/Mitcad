@@ -336,6 +336,51 @@ struct Variation {
   double carried = 0.0;
 };
 
+// The smallest turn of the tangent where a path's edges meet that a taper
+// takes as a corner (mitcad#4681): as the pipe's mitres (port patch 1662);
+// through a smaller kink the copies of the profile are lofted on.
+constexpr double kCornerTurn = 1.0e-4;
+
+// (mitcad#5468) Where a varied sweep's part of the path is cut into runs
+// lofted each on its own: its ends, and each place where two of its curves
+// meet without a corner (their tangents within kCornerTurn) but bend
+// differently there (a line and an arc, arcs of other radii or in other
+// planes; the curvature vectors apart by more than a thousandth of the
+// larger). There the swept walls lose their continuous curvature (with a
+// twist they even turn a little), and the copies' points change their
+// spacing at once: one smooth loft through all the copies overshoots
+// between those on either side, a dent and a crease near the place (a
+// twisted drop along a line, arcs in two planes and a line). Each run is
+// smooth, its copies' points evenly spaced, and its loft follows it. A
+// corner stays inside its run, rounded over as before.
+std::vector<double> run_ends(const Spine& spine) {
+  const double length = spine.length();
+  const double inside = 1e-9 * std::max(1.0, length);
+  const auto bend = [&spine](int i, double local) {
+    const std::optional<std::pair<double, gp_Dir>> found = spine.edge_bend(i, local);
+    return found ? gp_Vec(found->second) * found->first : gp_Vec(0.0, 0.0, 0.0);
+  };
+  std::vector<double> ends{0.0};
+  for (int i = 1; i < spine.edge_count(); ++i) {
+    const double s = spine.edge_start(i);
+    if (s <= ends.back() + inside || s >= length - inside) {
+      continue;
+    }
+    const double before_length = spine.edge_length(i - 1);
+    if (spine.edge_tangent(i - 1, before_length).Angle(spine.edge_tangent(i, 0.0)) > kCornerTurn) {
+      continue;
+    }
+    const gp_Vec before = bend(i - 1, before_length);
+    const gp_Vec after = bend(i, 0.0);
+    const double jump = (after - before).Magnitude();
+    if (jump > 1e-3 * std::max(before.Magnitude(), after.Magnitude()) && jump * length > 1e-6) {
+      ends.push_back(s);
+    }
+  }
+  ends.push_back(length);
+  return ends;
+}
+
 // The rail's points at the stations by the plane rule (mitcad#469; see
 // SweepSpec): where it crosses each station's plane square to the path.
 // `frames` are the stations' frames (z along the path), `k0` the
@@ -412,18 +457,35 @@ ShapePtr lofted_sweep(const SweepSpec& spec, const std::vector<detail::SweepFace
   const Spine spine(part);
   const double length = spine.length();
   const double s0 = std::clamp(at - range.from, 0.0, length);
-  int segments = 8 * spine.edge_count();
-  segments = std::max(segments, static_cast<int>(std::ceil(std::abs(variation.twist) / (kPi / 36.0))));
-  if (variation.rail) {
-    segments = std::max(segments, 8 * variation.rail->edge_count());
-  }
-  if (variation.rail2) {
-    segments = std::max(segments, 8 * variation.rail2->edge_count());
-  }
-  segments = std::clamp(segments, 8, 120);
-  std::vector<double> stations;
-  for (int i = 0; i <= segments; ++i) {
-    stations.push_back(length * i / segments);
+  // The copies along each run (run_ends, mitcad#5468), evenly spaced: 8 per
+  // curve or one per 5 degrees of twist, whichever is more (and 8 per curve
+  // of a rail), for the run's share of the part; the runs' ends are copies
+  // of their own. (One run: the whole part, as before.)
+  const std::vector<double> ends = run_ends(spine);
+  std::vector<double> stations{0.0};
+  for (std::size_t r = 0; r + 1 < ends.size(); ++r) {
+    const double from = ends[r];
+    const double to = ends[r + 1];
+    const double share = (to - from) / length;
+    int curves = 0;
+    for (int i = 0; i < spine.edge_count(); ++i) {
+      const double middle = spine.edge_start(i) + spine.edge_length(i) / 2.0;
+      if (middle > from && middle < to) {
+        ++curves;
+      }
+    }
+    int segments = 8 * std::max(curves, 1);
+    segments = std::max(segments, static_cast<int>(std::ceil(std::abs(variation.twist) * share / (kPi / 36.0))));
+    if (variation.rail) {
+      segments = std::max(segments, static_cast<int>(std::ceil(8.0 * variation.rail->edge_count() * share)));
+    }
+    if (variation.rail2) {
+      segments = std::max(segments, static_cast<int>(std::ceil(8.0 * variation.rail2->edge_count() * share)));
+    }
+    segments = std::clamp(segments, 8, 120);
+    for (int i = 1; i <= segments; ++i) {
+      stations.push_back(i == segments ? to : from + (to - from) * i / segments);
+    }
   }
   stations.push_back(s0);
   std::sort(stations.begin(), stations.end());
@@ -437,6 +499,25 @@ ShapePtr lofted_sweep(const SweepSpec& spec, const std::vector<detail::SweepFace
     }
   }
   stations[k0] = s0;
+  // The stations where the runs end, in order (the first and the last
+  // station among them).
+  std::vector<std::size_t> cuts;
+  for (const double end : ends) {
+    std::size_t nearest = 0;
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+      if (std::abs(stations[i] - end) < std::abs(stations[nearest] - end)) {
+        nearest = i;
+      }
+    }
+    if (cuts.empty() || nearest > cuts.back()) {
+      cuts.push_back(nearest);
+    }
+  }
+  cuts.front() = 0;
+  if (cuts.size() < 2) {
+    cuts.push_back(stations.size() - 1);
+  }
+  cuts.back() = stations.size() - 1;
   const gp_Dir t0 = spine.tangent(s0);
   const std::optional<gp_Dir> plane = spine.plane_normal();
   const gp_Dir n0 = plane ? plane->Crossed(t0) : detail::any_normal(t0);
@@ -572,24 +653,34 @@ ShapePtr lofted_sweep(const SweepSpec& spec, const std::vector<detail::SweepFace
     if (variation.tip && loops.size() != 1) {
       throw std::invalid_argument("a sweep to a point takes a profile without holes");
     }
-    std::vector<ShapePtr> solids;
-    for (std::size_t l = 0; l < loops.size(); ++l) {
-      std::vector<TopoDS_Shape> sections;
-      for (std::size_t i = 0; i < stations.size(); ++i) {
-        // (mitcad#4115) The point at its station.
-        if (at_tip(i)) {
-          sections.push_back(BRepBuilderAPI_MakeVertex(*variation.tip).Vertex());
-        } else {
-          sections.push_back(at_station[i][l].wire);
+    // Run by run (mitcad#5468), each run's loft from the copy where the run
+    // before it ends; the caps at the part's ends, the walls of the runs'
+    // faces fused (`#k` pieces of each face's name).
+    for (std::size_t r = 0; r + 1 < cuts.size(); ++r) {
+      const std::size_t first = cuts[r];
+      const std::size_t last = cuts[r + 1];
+      const bool opens = r == 0;
+      const bool closes = r + 2 == cuts.size();
+      std::vector<ShapePtr> solids;
+      for (std::size_t l = 0; l < loops.size(); ++l) {
+        std::vector<TopoDS_Shape> sections;
+        for (std::size_t i = first; i <= last; ++i) {
+          // (mitcad#4115) The point at its station.
+          if (at_tip(i)) {
+            sections.push_back(BRepBuilderAPI_MakeVertex(*variation.tip).Vertex());
+          } else {
+            sections.push_back(at_station[i][l].wire);
+          }
         }
+        // The run's first section's own edges carry the names of the faces
+        // swept; its last one's where a point is first (mitcad#4115: the
+        // profile's, with one run).
+        const NamedWire& named = at_station[at_tip(first) ? last : first][l];
+        solids.push_back(detail::through_sections(sections, named, l == 0 && opens ? caps.first : NameList{},
+                                                  l == 0 && closes ? caps.second : NameList{}, false, false));
       }
-      // The first section's own edges carry the names of the faces swept;
-      // the profile's when a point is first (mitcad#4115).
-      const NamedWire& named = variation.tip ? at_station[k0][l] : at_station.front()[l];
-      solids.push_back(detail::through_sections(sections, named, l == 0 ? caps.first : NameList{},
-                                                l == 0 ? caps.second : NameList{}, false, false));
+      parts.push_back(detail::with_holes(solids.front(), {solids.begin() + 1, solids.end()}, "the sweep"));
     }
-    parts.push_back(detail::with_holes(solids.front(), {solids.begin() + 1, solids.end()}, "the sweep"));
   }
   return detail::fused(parts, "the sweep");
 }
@@ -1178,11 +1269,6 @@ std::string taper_closes_message(const std::vector<detail::SweepFace>& faces, do
          " mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the "
          "path shorter";
 }
-
-// The smallest turn of the tangent where a path's edges meet that a taper
-// takes as a corner (mitcad#4681): as the pipe's mitres (port patch 1662);
-// through a smaller kink the copies of the profile are lofted on.
-constexpr double kCornerTurn = 1.0e-4;
 
 // The faces moved rigidly, each edge with its names.
 std::vector<detail::SweepFace> moved_faces(const std::vector<detail::SweepFace>& faces, const gp_Trsf& move) {

@@ -31,7 +31,9 @@
 #      nothing.
 #   2. mitcad-cli runs a script of the repository; with the toolchain (Qt,
 #      vcpkg, Rust, Visual Studio) removed from PATH from here on.
-#   3. mitcad.exe --version loads Qt with its plugins. The render worker
+#   3. mitcad.exe --version loads Qt with its plugins; mitcad.exe
+#      --chat-references says it reads WebP and PDF files (Qt's WebP
+#      plugin and Qt PDF installed, mitcad#5480). The render worker
 #      (mitcad#51): mitcad-render.exe, Open Image Denoise's DLLs and the
 #      renderer's licences are installed, and the worker renders its test
 #      scene headless. A build with Cycles' CUDA device (mitcad#202) has
@@ -436,6 +438,16 @@ function Test-Programs([string]$Install) {
   $versionText = if (Test-Path $versionOut) { (Get-Content $versionOut -Raw) } else { '' }
   if ($proc.ExitCode -eq 0 -and $versionText -cmatch '^MitCad ') { Pass "mitcad.exe --version: $($versionText.Trim())" }
   else { Fail "mitcad.exe --version exit code $($proc.ExitCode), output '$versionText'" }
+  # The chat's WebP and PDF references (mitcad#5480): every package reads
+  # both (Qt's WebP plugin and Qt PDF installed with it), whatever the
+  # build was configured with.
+  $referencesOut = Join-Path $Out 'chat-references.txt'
+  $proc = Start-Process -FilePath (Join-Path $bin 'mitcad.exe') -ArgumentList '--chat-references' `
+    -RedirectStandardOutput $referencesOut -RedirectStandardError (Join-Path $Out 'chat-references-err.txt') -Wait -PassThru
+  $referencesText = if (Test-Path $referencesOut) { (Get-Content $referencesOut -Raw) } else { '' }
+  if ($proc.ExitCode -eq 0 -and $referencesText -cmatch 'Chat references: WebP readable, PDF readable;') {
+    Pass "mitcad.exe --chat-references: $($referencesText.Trim())"
+  } else { Fail "the installed MitCad does not read both WebP and PDF files: exit code $($proc.ExitCode), output '$referencesText'" }
   # The render worker with the installation's libraries only (no OpenGL).
   $renderLog = Join-Path $Out 'render.log'
   $proc = Start-Process -FilePath (Join-Path $bin 'mitcad-render.exe') `

@@ -34,6 +34,7 @@
 #include "commands/Commands.hpp"
 #include "commands/SheetProcess.hpp"
 #include "drawings/DrawingTools.hpp"
+#include "files/Print3d.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/CommandSession.hpp"
 #include "framework/Dialogs.hpp"
@@ -269,20 +270,14 @@ void MainWindow::toggleFlatPattern(const QString& body) {
 
 void MainWindow::exportFlatPattern(const QString& body) {
   const QString name = bodyName(body);
-  const QString suggested = QDir(dialogFolder(DialogGroup::Export)).filePath(name + QStringLiteral(".dxf"));
-  // In the design's length unit unless another is chosen (mitcad#1408).
-  QString unit = lengthUnit();
-  const QString path = dialogSaveDxf(this, tr("Export Flat Pattern"), suggested, unit);
-  if (path.isEmpty()) {
-    return;
-  }
-  rememberDialogFolder(DialogGroup::Export, path);
   // A pattern laid flat by triangulation (mitcad#2442): its fold lines on
   // the bend layers too, when asked for.
   bool approximate = false;
+  int sheets = 0;
   try {
     for (const QJsonValue& value : queryArray(QStringLiteral("sheet_bodies"))) {
       const QJsonObject sheet = value.toObject();
+      ++sheets;
       if (sheet.value(QStringLiteral("body")).toString() == body) {
         approximate = sheet.value(QStringLiteral("flat_pattern"))
                           .toObject()
@@ -292,6 +287,19 @@ void MainWindow::exportFlatPattern(const QString& body) {
     }
   } catch (const std::exception&) {
   }
+  // The design's file name (mitcad#5484), with the body's name when the
+  // design has more than one sheet-metal body; the body's name while the
+  // design has no file.
+  const QString suggested = QDir(dialogFolder(DialogGroup::Export))
+                                .filePath(designItemFileBase(m_filePath, name, sheets) + QStringLiteral(".dxf"));
+  qInfo().noquote() << QStringLiteral("Export Flat Pattern suggests %1").arg(QFileInfo(suggested).fileName());
+  // In the design's length unit unless another is chosen (mitcad#1408).
+  QString unit = lengthUnit();
+  const QString path = dialogSaveDxf(this, tr("Export Flat Pattern"), suggested, unit);
+  if (path.isEmpty()) {
+    return;
+  }
+  rememberDialogFolder(DialogGroup::Export, path);
   const bool folds =
       approximate && sheetQuestion(this, tr("Export Flat Pattern"),
                                    tr("The flat pattern of %1 is laid flat by triangulation. Write the lines it "

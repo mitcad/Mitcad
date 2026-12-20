@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# A sheet of before looks the same after the upgrade (mitcad#4734) on the
+# design its test writes (tools/ui-windows-drafting-sheet-upgrade-test.ps1,
+# tools/ui-drafting-sheet-upgrade-test.sh,
+# tools/ui-macos-drafting-sheet-upgrade-test.sh): Drawing1's Sheet1 keeps a
+# thick line from 20,20 to 60,20 and a dashed arc about 65,110 of radius 10
+# from 0 to 90 degrees as a design of before did (moved into its paper
+# space as the design opens), its Sheet2 has the same drawn now.
+#   1. Drawing1 opened on Sheet1: the sheet's picture, with the line's and
+#      the arc's ink where they lie and paper beside them.
+#   2. Sheet2's tab: its picture, the same ink; the test compares the two
+#      pictures, which must be the same.
+# Windows' session 0 never exposes the window, so the sheet is painted only
+# when a screenshot grabs it: each picture is waited for as laid out and
+# shown, and its paint is then expected since the step's mark.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 2'
+wait-log '^Drawing sheet view '
+wait-log '^Drawing Sheet tab 2 at '
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/sheet-upgraded.png'
+expect-log '^Drawing sheet painted '
+# The thick line all along its middle; the dashed arc over at least half of
+# its quarter; nothing 15 mm above the line nor on the arc's opposite
+# quarter (the points land on the paper, not beside it).
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-upgraded.png' 90 100 25,20 55,20
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-upgraded.png' 50 100 75,110 74.848,111.736 74.397,113.42 73.66,115 72.66,116.428 71.428,117.66 70,118.66 68.42,119.397 66.736,119.848 65,120
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-upgraded.png' 0 0 25,35 55,35
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-upgraded.png' 0 0 55,110 55.341,107.412 56.34,105 57.929,102.929 60,101.34 62.412,100.341 65,100
+
+# 2. The sheet drawn now.
+mark
+click-logged '^Drawing Sheet tab 2 at '
+wait-log '^Drawing sheet 2 shown$'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/sheet-now.png'
+expect-log '^Drawing sheet painted '
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-now.png' 90 100 25,20 55,20
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-now.png' 50 100 75,110 74.848,111.736 74.397,113.42 73.66,115 72.66,116.428 71.428,117.66 70,118.66 68.42,119.397 66.736,119.848 65,120
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-now.png' 0 0 25,35 55,35
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-now.png' 0 0 55,110 55.341,107.412 56.34,105 57.929,102.929 60,101.34 62.412,100.341 65,100
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

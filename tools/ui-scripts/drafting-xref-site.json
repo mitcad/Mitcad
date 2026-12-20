@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The second drawing of tools/ui-scripts/drafting-xref.mitcad-ui (mitcad#4755): the wrappers save it and write its Drawing1 as site.dxf (mitcad-cli convert) beside the design that attaches it. Its model space has two lines, (0,0)-(100,0) and (100,0)-(100,50), in millimeters."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1",
+   "entities": [{"type": "LINE", "start": [0, 0], "end": [100, 0]},
+                {"type": "LINE", "start": [100, 0], "end": [100, 50]}]}
+]

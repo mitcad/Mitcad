@@ -20,7 +20,8 @@
 //! as before.
 //!
 //! A bold or an italic text without full-width characters (a table's
-//! styled header, mitcad#5247) names a style of its face, in Arial's
+//! styled header, mitcad#5247; a styled text, note, title block field or
+//! custom table cell, mitcad#5430) names a style of its face, in Arial's
 //! TrueType file of that face, which every Windows system has and other
 //! programs map to their Helvetica: a shape font has no bold face.
 //!

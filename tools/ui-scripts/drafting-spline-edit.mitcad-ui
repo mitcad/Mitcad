@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: MIT
+# Edit Spline of 2D drafting (mitcad#5220) on drafting-spline-edit.json:
+# Drawing1 whose model space has a spline through the fit points 10,10,
+# 20,25, 35,10 and 50,25, in the Model tab's drawing area.
+#   1. Edit Spline (SPE): the spline selected by a click and Enter, Fit
+#      data, Add after the fit point 20,25 the new point 27,20, Enter back
+#      to the spline's options and Enter to end: one undo step.
+#   2. The spline selected by a click shows its five fit points' grips; a
+#      press on the new one's grip starts Grip Edit, and 5 up typed moves
+#      it to 27,25: the spline is fitted through it.
+#   3. Edit Spline on the spline still selected: Close, then Convert to
+#      polyline at a precision of 4: a closed polyline in its place, one
+#      undo step.
+# Windows' session 0 paints a widget only when it is grabbed: the drawing
+# area is painted by a screenshot (screenshot-widget) before the
+# selection's grips are asked for (as drafting-selection.mitcad-ui).
+# Run by tools/ui-windows-drafting-spline-edit-test.ps1 (Windows),
+# tools/ui-drafting-spline-edit-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-spline-edit-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+
+# The command line takes the keys (as drafting-command-line.mitcad-ui:
+# session 0 activates no window).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# The model space shown whole.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/spline-edit-whole.png'
+wait-log '^Drafting view origin '
+wait-idle
+# The Model tab took the focus: the command line takes the keys again.
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 1. Edit Spline: a fit point added after 20,25.
+mark
+type spe
+key Return
+wait-log '^Drafting command line: (?=.*"command":"splinedit")(?=.*"prompt":"Select a spline")'
+drafting-click 10 10
+wait-log '^Drafting selection: 1 selected by click'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Spline option")'
+look-picture spline-edit-spline-options
+type f
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Fit data option")'
+look-picture spline-edit-spline-fit-data-options
+type a
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Fit point to add next to")'
+type 20,25
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"New fit point")'
+look-picture spline-edit-spline-new-fit-point
+type 27,20
+key Return
+wait-idle
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Fit point to add next to")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Fit data option")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Spline option")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Spline in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[10,10],"tolerance":0.5}' 'entity.fit' '^\[\[10,10\],\[20,25\],\[27,20\],\[35,10\],\[50,25\]\]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. The fit points' grips; the new one dragged 5 up by Grip Edit.
+mark
+drafting-click 10 10
+wait-log '^Drafting selection: 1 selected by click'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/spline-edit-grips.png'
+wait-log '^Drafting selection shown: 1 selected, 5 grips, 1 drawn$'
+look-picture spline-edit-spline-grips
+wait-idle
+mark
+drafting-click 27 20
+wait-log '^Drafting grip edit at 27,20 \(fit\)$'
+wait-log '^Drafting command line: (?=.*"command":"grip_edit")(?=.*"prompt":"Stretch to point")'
+look-picture spline-edit-spline-grip-edit
+drafting-move 27 21
+wait-idle
+type @0,5
+key Return
+wait-log '^Drafting command line: (?=.*"undo":"Grip Edit in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[10,10],"tolerance":0.5}' 'entity.fit' '^\[\[10,10\],\[20,25\],\[(26\.9|27(\.0)?)[0-9]*,(24\.9|25(\.0)?)[0-9]*\],\[35,10\],\[50,25\]\]$'
+expect-model-text '{"query":"drafting_selection","drawing":"D1"}' 'count' '^1$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Closed and converted to a polyline: the selected spline is taken.
+mark
+type spe
+key Return
+wait-log '^Drafting command line: (?=.*"command":"splinedit")(?=.*"prompt":"Spline option")'
+type cl
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Spline option")(?=.*"Open")'
+type co
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Precision [(]0 to 99[)]")'
+look-picture spline-edit-spline-convert-precision
+type 4
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Spline in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[10,10],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[10,10],"tolerance":0.5}' 'entity.closed' '^true$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-never 'TestDriver: FAIL'

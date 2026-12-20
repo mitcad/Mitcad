@@ -646,6 +646,11 @@ const DECODER_ONLY: &[&str] = &[
     // reference decoder did not read.
     ".timeline.items[].detail.dimensions[]._f3d.angular",
     ".timeline.items[].detail.constraints[]._f3d.tangency",
+    // The component whose origin an origin plane or axis is (mitcad#5112),
+    // which the reference decoder did not read.
+    ".timeline.items[].detail.referencePlane._f3d_origin_component",
+    ".timeline.items[].detail.axis._f3d_origin_component",
+    ".timeline.items[].detail.mirrorPlane._f3d_origin_component",
 ];
 
 /// Fields this decoder fills where the reference decoder has an empty

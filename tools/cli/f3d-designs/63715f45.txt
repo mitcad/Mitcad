@@ -9,17 +9,16 @@
 # `rounded` profile, the end found by a probe a twentieth of a pitch
 # past it and a sizing of the face alone bring both in. Every item
 # parametric but the canvas (#0) and the occurrences (#1, #7, #11),
-# which build nothing. The threads' flanks come in whole, their rounded
-# crests' and roots' arcs (rational surfaces) a face a turn: joined too,
-# they took both threads, on faces sized by offsets, past the time the
-# import gives them, and both fell back (mitcad#4833). The stored
-# bodies' volumes within 2e-5.
+# which build nothing. The threads' flanks come in whole, and their
+# rounded crests' and roots' arcs (rational surfaces) whole too since
+# mitcad#5517 (a face a turn before: joined, #9 fell back, mitcad#4833,
+# mitcad#5398, below). The stored bodies' volumes within 2e-5.
 # Final bodies against the stored ones (mitcad#4794, the checks of 14.
 # and 15.12.2026, mitcad#4964, both threads parametric and verified): the
-# threaded body 86 faces against the file's 38, the rounded crests' and
-# roots' arcs a face a turn (78 more while all the threads' faces were a
-# face a turn), the surfaces within 0.00007 mm.
-# The probe (mitcad#5261): imported once more with the rounded threads'
+# threaded body 86 faces against the file's 38 while the rounded crests'
+# and roots' arcs were a face a turn (78 more while all the threads' faces
+# were a face a turn), the surfaces within 0.00007 mm.
+# The probe (mitcad#5261, until mitcad#5517): imported once more with the rounded threads'
 # arcs joined too, so that the bundle check shows where that costs the
 # threads their time (the join itself, the threads' checks of the joined
 # faces, or the offsets after them) without a run of its own; the probe
@@ -33,12 +32,33 @@
 # (6.7e-3 of the body's size), past the history's match (1e-3). So #4 fell
 # back to the stored body. #9 then sized the stored body's face by
 # offsets, and its definitions 2 and 3 ran past their time share without
-# finishing a thread: 6 thread lines against 8. The arcs stay a face a turn
-# until the joined faces measure as their pieces do (mitcad#5398); the
-# probe stays for that (geometry.thread_whole_faces prints each joined
-# face against its pieces).
-probe: MITCAD_THREAD_JOIN_ARCS=1
-face difference: 48
+# finishing a thread: 6 thread lines against 8.
+# The cause (mitcad#5398): the bodies' measure left out the knots of a
+# B-spline of degree 7 (OCCT counts its simple knots as smooth and gives
+# no intervals), so a joined arc, all its turns along the helix, was
+# integrated along the helix in one piece. About the body's vertex mean,
+# off the axis, its moments across the axis were 3 % off. The measure now
+# takes the B-splines' own knots. With the arcs joined (bundle-dev-1066),
+# #4 then comes in parametric and verified, but #9 still falls back. #4's
+# joined arcs are on the body #9 threads. #9's sizing definitions (2, 3)
+# offset a face of it first, and the geometry kernel's offset of the
+# body, which fails within 1.6 s with the arcs a face a turn (then the
+# regions the faces enclose move them in 0.9 s), has not ended when the
+# definitions' 6 s are up. So the arcs stay a face a turn, and the probe
+# stays: it shows that offset's time with the arcs joined.
+# Where that offset's time goes (mitcad#5517): the probe wrote the offset's
+# exact input (`MITCAD_OFFSET_DUMP`), and the OCCT lab ran it alone. Of its
+# 13.9 s, 12.2 s were the search of a crease's corner (OCCT port patch
+# 4164): a whole circle along the thread's crest intersected with a joined
+# arc's whole surface, hundreds of crossings over all the turns, for the
+# one nearest to the corner's vertex. OCCT port patch 5517 searches near
+# the vertex first; the offset then ends in 1 s, with the error it ends
+# with when the arcs are a face a turn, and #9 moves the face by the
+# regions it encloses as before. So the thread joins the arcs by default
+# (`MITCAD_THREAD_JOIN_ARCS=0` leaves them a face a turn), the probe is
+# gone, and the threaded body has the joined arcs' 45 faces fewer: 41
+# against the file's 38 (#4's 27 arcs' pieces 4 faces, #9's 26 also 4).
+face difference: 3
 parametric: #2,#3,#4,#5,#6,#8,#9,#10,#12,#13,#14,#15
 volume tolerance: 1e-4
 check time: 31

@@ -210,6 +210,13 @@ void test_rounding_over_slot_mouths_stopped_by_a_user_break() {
     return;
   }
 
+  // The input's tolerances before any build (mitcad#5493): the construction
+  // over the mouths runs its destructive booleans on a copy of the body, so
+  // that every build, whole or broken, leaves them as they were (before, one
+  // that built raised 274 of them in place, its result sharing them).
+  const std::vector<double> before = tolerances_of(body);
+  const int faces = port::count_of(body, TopAbs_FACE);
+
   // Unbroken: built over the mouths, and asking all along.
   {
     const occ::handle<BreakInPhase> never = new BreakInPhase(0.0, -1.0);
@@ -221,16 +228,67 @@ void test_rounding_over_slot_mouths_stopped_by_a_user_break() {
     CHECK(done);
     CHECK(mitcad::test_time::within(never->longest_gap(), kLongestGap,
                                     "the longest time between two questions of the lip's build"));
+    const std::vector<double> after = tolerances_of(body);
+    int changed = 0;
+    for (std::size_t i = 0; i < before.size() && i < after.size(); ++i) {
+      changed += before[i] != after[i] ? 1 : 0;
+    }
+    std::printf("the input's tolerances after the unbroken build: %d of %zu changed\n", changed, before.size());
+    CHECK(port::valid(body));
+    CHECK(port::count_of(body, TopAbs_FACE) == faces);
+    CHECK(after == before);
+  }
+
+  // The unbroken build's history: each of the input's faces is deleted or
+  // has an image in the result (the faces left as they were are copies now,
+  // given as their images), and each face of the result has an origin in
+  // the input (an image of its face or generated from a rounded edge) or is
+  // one of its faces.
+  {
+    BRepFilletAPI_MakeFillet fillet(body);
+    for (const TopoDS_Edge& edge : rim) {
+      fillet.Add(kRadius, edge);
+    }
+    fillet.Build();
+    CHECK(fillet.IsDone());
+    if (fillet.IsDone()) {
+      const TopoDS_Shape result = fillet.Shape();
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> result_faces;
+      TopExp::MapShapes(result, TopAbs_FACE, result_faces);
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> from_input;
+      int without_image = 0;
+      for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next()) {
+        bool imaged = result_faces.Contains(f.Current());
+        if (imaged) {
+          from_input.Add(f.Current());
+        }
+        for (const TopoDS_Shape& image : fillet.Modified(f.Current())) {
+          if (result_faces.Contains(image)) {
+            imaged = true;
+            from_input.Add(image);
+          }
+        }
+        without_image += !imaged && !fillet.IsDeleted(f.Current()) ? 1 : 0;
+      }
+      for (const TopoDS_Edge& edge : rim) {
+        for (const TopoDS_Shape& image : fillet.Generated(edge)) {
+          if (result_faces.Contains(image)) {
+            from_input.Add(image);
+          }
+        }
+      }
+      std::printf("the unbroken build's history: %d of the input's faces kept without an image, %d of the "
+                  "result's %d faces from the input\n",
+                  without_image, from_input.Extent(), result_faces.Extent());
+      CHECK(without_image == 0);
+      CHECK(from_input.Extent() == result_faces.Extent());
+    }
+    CHECK(tolerances_of(body) == before);
   }
 
   // A break inside the construction over the mouths, counted from the end of
-  // the build's progress (the computation's end). The input's tolerances are
-  // taken after the unbroken build: a construction that builds its result
-  // keeps the tolerances its booleans set on the body's sub-shapes, which the
-  // result shares (port patch 1210's construction, unchanged here). One
-  // stopped by a break builds nothing and puts them back.
-  const std::vector<double> before = tolerances_of(body);
-  const int faces = port::count_of(body, TopAbs_FACE);
+  // the build's progress (the computation's end): one stopped by a break
+  // builds nothing and leaves the input as it was too.
   for (const double after : kBreaksIn) {
     const occ::handle<BreakInPhase> breaker = new BreakInPhase(1.0, after);
     const Clock::time_point start = Clock::now();

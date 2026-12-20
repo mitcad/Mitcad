@@ -7,8 +7,10 @@
 # apart in the isometric view; the nearest to the eye is (22, 21.5, 20.5).
 #   1. Bodies, Point to Point, Origin Point active: the pointer over the tip
 #      marks the point a click takes ("View point pick cue").
-#   2. A press held still there lists the corners under it and shows the
-#      close-up beside the list, with a mark per point; the pointer over the
+#   2. A press held still there lists the corners under it, first, then the
+#      edges and faces under it (mitcad#5474: their middles are points of a
+#      move too), and shows the close-up beside the list, with a mark per
+#      point, the edges' and faces' middles among them; the pointer over the
 #      list's second row marks that point in the close-up and in the view,
 #      over the close-up's first mark the first row; a click on that mark
 #      fills Origin Point with the nearest corner, as its row would, and
@@ -59,11 +61,16 @@ screenshot-view '${MITCAD_TEST_WORK}/move-point-cue.png'
 # --- 2. Held: the list and the close-up beside it.
 mark
 hold-view-point 22,21.5,20.5
-wait-log '^Pick list at [0-9]+,[0-9]+: [2-9][0-9]* items: vertex \S+ of F5[.]b0 '
+# Two or more items and points ([2-9] or 10 and more): the corners, the
+# edges' and faces' middles.
+wait-log '^Pick list at [0-9]+,[0-9]+: ([2-9]|[1-9][0-9]+) items: vertex \S+ of F5[.]b0 '
 capture tip '^Pick list row 1 vertex (\S+) of F5[.]b0 '
-wait-log '^Pick close-up at [0-9]+,[0-9]+: [0-9]+x[0-9]+, 2x of [0-9]+x[0-9]+ at [0-9]+,[0-9]+: [2-9][0-9]* points$'
+wait-log '^Pick list row [0-9]+ edge \S+ of F5[.]b0 '
+wait-log '^Pick close-up at [0-9]+,[0-9]+: [0-9]+x[0-9]+, 2x of [0-9]+x[0-9]+ at [0-9]+,[0-9]+: ([2-9]|[1-9][0-9]+) points$'
 wait-log '^Pick close-up point 1 vertex ${tip:re} of F5[.]b0 \[.*\] at [0-9]+,[0-9]+$'
-wait-log '^Pick close-up point [2-9][0-9]* vertex \S+ of F5[.]b0 '
+wait-log '^Pick close-up point ([2-9]|[1-9][0-9]+) vertex \S+ of F5[.]b0 '
+wait-log '^Pick close-up point [0-9]+ edge \S+ of F5[.]b0 '
+wait-log '^Pick close-up point [0-9]+ face \S+ of F5[.]b0 '
 expect-no-log '^Move/Copy Origin Point: '
 screenshot-view '${MITCAD_TEST_WORK}/move-point-close-up.png'
 # The list's second row: that point marked in the close-up and in the view.

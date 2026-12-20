@@ -210,8 +210,14 @@ impl DocState {
         let Some(wanted) = source.library_sources.get(id) else {
             return id;
         };
+        // A section of a sketch of the other design (mitcad#5762) comes as
+        // the shape it has there: its sketch is not in this design, and a
+        // sketch here that has the same uid is another one.
+        let mut wanted = wanted.clone();
+        wanted.section = None;
         let same = self.library_sources.iter().find(|s| {
-            s.library == wanted.library
+            s.section.is_none()
+                && s.library == wanted.library
                 && s.name == wanted.name
                 && s.standard == wanted.standard
                 && s.design == wanted.design
@@ -223,7 +229,7 @@ impl DocState {
         if let Some(same) = same {
             return same.id;
         }
-        let mut added = wanted.clone();
+        let mut added = wanted;
         added.id = self.library_sources.next_id();
         let new = added.id;
         self.library_sources.0.push(added);
@@ -1579,6 +1585,13 @@ impl CopyReferences<'_> {
                     copy.links.insert(mapped, link);
                 }
                 self.datum_links(&mut copy.datum_links, &original.datum_links, component)?;
+                // Other components' origin datums (mitcad#5112): seen
+                // where the copy's component is.
+                copy.origin_links.clear();
+                for (origin, link) in &original.origin_links {
+                    let (link, _) = self.link(link, component)?;
+                    copy.origin_links.insert(*origin, link);
+                }
             }
             // Axes' and points' faces, edges and vertices on other
             // components' bodies (mitcad#1029): as a plane's.

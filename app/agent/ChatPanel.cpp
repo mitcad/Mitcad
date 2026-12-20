@@ -791,9 +791,9 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   m_attachImage->setToolButtonStyle(Qt::ToolButtonIconOnly);
   // WebP, SVG and PDF too (mitcad#3550); which of them this build reads.
   m_attachImage->setToolTip(tr("Attach a picture, an SVG drawing or PDF pages to the message"));
-  qInfo().noquote() << QStringLiteral("Chat references: WebP %1, PDF %2")
-                           .arg(webpReadable() ? QStringLiteral("readable") : QStringLiteral("not readable"),
-                                pdfReadable() ? QStringLiteral("readable") : QStringLiteral("not readable"));
+  // With what the build was configured with (mitcad#5480): the tests
+  // require "readable" for each configured one.
+  qInfo().noquote() << referenceFormatsLine();
   m_send = new QPushButton(tr("Send"));
   m_send->setObjectName(QStringLiteral("chatSend"));
   m_send->setDefault(true);

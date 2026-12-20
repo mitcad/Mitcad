@@ -6,8 +6,9 @@
 #   1. Property Sets (nothing selected: the root's) shows the design's
 #      Decimals (Automatic) and Thousands separator (off), the values as
 #      before.
-#   2. Decimals 3 there: the mass reads 1234.500 kg; Thousands separator
-#      on: 1,234.500 kg.
+#   2. Decimals 3 there: the mass reads 1234.500 kg, the gauge on
+#      Automatic 12.460 mm (mitcad#5675); Thousands separator on:
+#      1,234.500 kg.
 #   3. The Gauge row's Decimals… (its right-click menu): 1 of its own, the
 #      row reads 12.5 mm; F2 edits the mass as its value, 1234.5 kg.
 #   4. Physical Properties shows the same Decimals and Thousands separator;
@@ -30,7 +31,8 @@ mark
 invoke-widget propertySetsDecimals setCurrentText '3'
 wait-log '^Property sets decimals: 3$' 30
 wait-log '^Property sets row: component Physical/Mass = 1234[.]500 kg [(]user[)]$' 30
-wait-log '^Property sets row: component Sizes/Gauge = 12[.]46 mm [(]user[)]$' 30
+# The stored length on Automatic follows the design's Decimals (mitcad#5675).
+wait-log '^Property sets row: component Sizes/Gauge = 12[.]460 mm [(]user[)]$' 30
 mark
 invoke-widget propertySetsThousands click
 wait-log '^Property sets thousands separator: on$' 30

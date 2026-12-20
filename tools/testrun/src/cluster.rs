@@ -277,6 +277,11 @@ pub struct Reading {
     /// while a long entry runs there (`schedule::whole_cores`). `cores`
     /// while its processor is not known.
     pub full_cores: f64,
+    /// From which predicted wall time an entry that is not a UI entry
+    /// keeps a whole core on the node (mitcad#4906, the cluster folder's
+    /// `processor::Shares::whole_core_from`, `node_limits`); 0 while not
+    /// set: the long entries only (`schedule::LONG_WALL`).
+    pub whole_core_from: f64,
 }
 
 impl Reading {
@@ -316,13 +321,17 @@ pub fn parse_reading(json: &str) -> Result<Reading, String> {
         load: load.clamp(0.0, 1.0),
         cores: threads as f64,
         full_cores: threads as f64,
+        whole_core_from: 0.0,
     })
 }
 
 /// The reading with the node's processor (mitcad#4938): `cores` its
 /// capacity with the shares when the processor read has as many threads as
 /// the agent tells (another count is another machine's, or threads taken
-/// offline since: its threads then).
+/// offline since: its threads then); and from which predicted wall time an
+/// entry keeps a whole core there (mitcad#4906, the shares'
+/// `whole_core_from`; with its threads counted the whole cores are its
+/// threads, so that changes nothing).
 pub fn with_processor(
     reading: Reading,
     processor: Option<&Processor>,
@@ -335,6 +344,7 @@ pub fn with_processor(
     Reading {
         cores,
         full_cores,
+        whole_core_from: shares.whole_core_from,
         ..reading
     }
 }
@@ -564,6 +574,26 @@ pub fn node_budget(reading: &Reading, reserve: u64, running_memory: u64, unseen:
     )
 }
 
+/// What a test may predict at most on a node for "a node could take it"
+/// (`may_leave`, `stays_here`; mitcad#5656): what the node can give once
+/// it is idle, its `node_cap` or, where lower, the budget it had while it
+/// ran nothing (`idle_available`: the smallest available memory an idle
+/// reading of it showed; None while none is known). An idle node of 16 GiB
+/// reads about 13.3 to 13.6 GiB available, so its budget is about 11.3 to
+/// 11.6 GiB against a cap of 13.6 GiB: a rerun predicted between the two
+/// waited for an idle node (`here_first`) that never admitted it
+/// (`schedule::admit_node`), and the run hung with its last test waiting.
+pub fn idle_cap(reading: &Reading, reserve: u64, idle_available: Option<u64>) -> u64 {
+    let cap = node_cap(reading.total, reserve);
+    idle_available.map_or(cap, |available| {
+        let idle = Reading {
+            available,
+            ..*reading
+        };
+        node_budget(&idle, reserve, 0, 0).min(cap)
+    })
+}
+
 /// What decides whether a test may run on a node at all.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Movable {
@@ -723,7 +753,8 @@ pub struct Host {
 /// tests at once (mitcad#4946: tests predicted at less than a core each
 /// filled a node's 20 threads past what it runs at full speed), at most its
 /// threads; and its whole cores (`Reading::full_cores`, mitcad#4906), which
-/// the gate counts while a long entry runs there (`schedule::whole_cores`).
+/// the gate counts while a long entry runs there (`schedule::whole_cores`),
+/// or an entry predicted at its `Reading::whole_core_from` or more.
 pub fn node_limits(base: &Limits, budget: u64, reading: &Reading) -> Limits {
     let threads = reading.threads.max(1);
     Limits {
@@ -731,6 +762,7 @@ pub fn node_limits(base: &Limits, budget: u64, reading: &Reading) -> Limits {
         cores: reading.cores.max(1.0),
         max_parallel: (reading.cores.round().max(1.0) as usize).min(threads),
         full_cores: reading.full_cores,
+        whole_core_from: reading.whole_core_from,
         ..*base
     }
 }
@@ -1318,6 +1350,7 @@ mod tests {
         pair_weight: 0.5,
         memory_floor: 1536 << 20,
         full_cores: 0.0,
+        whole_core_from: 0.0,
     };
 
     fn gib(n: f64) -> u64 {
@@ -1360,6 +1393,7 @@ mod tests {
             load: 0.1,
             cores: 20.0,
             full_cores: 20.0,
+            whole_core_from: 0.0,
         };
         node_of(&reading, running)
     }
@@ -1402,6 +1436,7 @@ mod tests {
             load: busy / 20.0,
             cores: 20.0,
             full_cores: 20.0,
+            whole_core_from: 0.0,
         };
         with_processor(reading, Some(&processor), processor::Shares::default())
     }
@@ -1422,6 +1457,7 @@ mod tests {
             load: 0.0,
             cores: 32.0,
             full_cores: 32.0,
+            whole_core_from: 0.0,
         };
         with_processor(reading, Some(&processor), processor::Shares::default())
     }
@@ -1465,10 +1501,33 @@ mod tests {
         let long = test(300.0, 1.0, 1.0);
         assert!(schedule::long_entry(&long));
         assert_eq!(filled_beside(&reading, std::slice::from_ref(&long)), 13);
-        // Beside a test that is not a long entry the node still fills up
-        // to its capacity: 17 one-core tests beside it, 18 busy threads.
-        let shorter = test(200.0, 1.0, 1.0);
+        // Beside a test below the entries that wait for a node (`NODE_WALL`)
+        // the node still fills up to its capacity: 17 one-core tests beside
+        // it, 18 busy threads.
+        let shorter = test(NODE_WALL - 1.0, 1.0, 1.0);
         assert_eq!(filled_beside(&reading, &[shorter]), 17);
+        // An entry of 75 s or more keeps a whole core too (the cluster
+        // folder's `whole-core-from`, by default `NODE_WALL`): the fillet
+        // and flex tests, predicted at 87 to 200 s, are no long entries.
+        let fillet = test(200.0, 1.0, 1.0);
+        assert!(!schedule::long_entry(&fillet));
+        assert_eq!(filled_beside(&reading, std::slice::from_ref(&fillet)), 13);
+        let from_node_wall = test(NODE_WALL, 1.0, 1.0);
+        assert_eq!(filled_beside(&reading, &[from_node_wall]), 13);
+        // With `whole-core-from 240` only the long entries keep one.
+        let long_only = Reading {
+            whole_core_from: schedule::LONG_WALL,
+            ..reading
+        };
+        assert_eq!(filled_beside(&long_only, std::slice::from_ref(&fillet)), 17);
+        assert_eq!(filled_beside(&long_only, std::slice::from_ref(&long)), 13);
+        // A UI entry below the long entries' 240 s does not (it does not
+        // wait for a node either, `node_wall`).
+        let ui = Candidate {
+            ui: true,
+            ..test(200.0, 1.0, 1.0)
+        };
+        assert_eq!(filled_beside(&reading, &[ui]), 17);
         // A node whose processor is not known counts its threads, as
         // before: up to 0.9 of 32, the long entry and 27 more.
         let unknown = Reading {
@@ -1483,7 +1542,8 @@ mod tests {
         let hybrid = hybrid_node(0.0);
         assert!((hybrid.full_cores - 10.0).abs() < 1e-9);
         assert_eq!(filled_beside(&hybrid, std::slice::from_ref(&long)), 8);
-        assert_eq!(filled_beside(&hybrid, &[test(200.0, 1.0, 1.0)]), 9);
+        assert_eq!(filled_beside(&hybrid, std::slice::from_ref(&fillet)), 8);
+        assert_eq!(filled_beside(&hybrid, &[test(60.0, 1.0, 1.0)]), 9);
     }
 
     #[test]
@@ -1596,6 +1656,7 @@ mod tests {
         // Counted as 20 equal threads, the node took it beside 10.5 too.
         let threads = Reading {
             cores: 20.0,
+            full_cores: 20.0,
             ..hybrid_node(10.5)
         };
         let (host, cap) = node_of(&threads, &beside);
@@ -1799,6 +1860,7 @@ mod tests {
             load: 0.5,
             cores: threads as f64,
             full_cores: threads as f64,
+            whole_core_from: 0.0,
         };
         let readings = [reading(16.0, 20), reading(32.0, 12)];
         let room = smallest_room(&readings, gib(4.0)).unwrap();
@@ -1819,6 +1881,7 @@ mod tests {
             load: 0.0,
             cores: 20.0,
             full_cores: 20.0,
+            whole_core_from: 0.0,
         };
         // 16 GiB: at most 13.6 GiB of tests, 2 GiB kept.
         assert_eq!(node_cap(gib(16.0), DEFAULT_RESERVE), gib(13.6));
@@ -2579,9 +2642,15 @@ mod tests {
             }
             on_node.len() - 2
         };
-        let hybrid = hybrid_node(0.0);
+        // Counted without mitcad#4906's whole cores for the entries of 75 s
+        // or more (`whole-core-from 240`), as this rule was made.
+        let hybrid = Reading {
+            whole_core_from: schedule::LONG_WALL,
+            ..hybrid_node(0.0)
+        };
         let threads = Reading {
             cores: 20.0,
+            full_cores: 20.0,
             ..hybrid
         };
         assert_eq!(fill(&threads, &small), 14);
@@ -2592,6 +2661,13 @@ mod tests {
         let tiny = test(30.0, 0.1, 0.25);
         assert_eq!(fill(&threads, &tiny), 18);
         assert_eq!(fill(&hybrid, &tiny), 10);
+        // mitcad#4906: the two entries of 200 s keep whole cores by default,
+        // so the gate counts the node's 10 whole cores (6 performance cores
+        // and 8 efficiency cores at half): 0.9 of 10 less their 4 cores
+        // leaves 5 one-core tests, and 8 tiny ones (10 tests at once).
+        let whole = hybrid_node(0.0);
+        assert_eq!(fill(&whole, &small), 5);
+        assert_eq!(fill(&whole, &tiny), 8);
     }
 
     #[test]

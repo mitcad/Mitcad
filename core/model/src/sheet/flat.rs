@@ -334,7 +334,6 @@ fn current<S>(
     body: BodyUid,
     words: &FeatureWords<'_>,
 ) -> Result<(SheetState, f64, String), FlatFailure> {
-    let name = words.name;
     // In words for a person, the body's id for agents (mitcad#1639).
     let unavailable =
         |shown: &str, detail: String| FlatFailure::told("unavailable", shown.to_owned(), detail);
@@ -358,6 +357,19 @@ fn current<S>(
             "sheet state does not match current geometry",
         ));
     }
+    usable(state, result.sheet_rules.get(&state.value.rules), words)
+}
+
+/// A sheet state current with its geometry, as a Flat Pattern develops
+/// it: valid, with its sheet rules as they were when it was made (`rules`,
+/// those its rules feature has now) and charts of this algorithm; its
+/// thickness and its version.
+fn usable(
+    state: &crate::recompute::Versioned<SheetState>,
+    rules: Option<&crate::recompute::Versioned<crate::features::sheet::SheetRulesDef<f64>>>,
+    words: &FeatureWords<'_>,
+) -> Result<(SheetState, f64, String), FlatFailure> {
+    let name = words.name;
     let status = state.value.status();
     if status != "valid" {
         return Err(FlatFailure {
@@ -380,9 +392,7 @@ fn current<S>(
             details: Vec::new(),
         });
     }
-    let rules = result
-        .sheet_rules
-        .get(&state.value.rules)
+    let rules = rules
         .filter(|r| format!("{:032x}", r.version) == state.value.rules_version)
         .ok_or_else(|| {
             FlatFailure::new(
@@ -457,8 +467,68 @@ pub(crate) fn evaluate<K: Kernel>(
     def: &FlatPatternDef,
     words: &FeatureWords<'_>,
 ) -> Result<FlatPattern<K::Shape>, FlatFailure> {
-    let name = words.name;
     let (state, thickness, sheet_version) = current(result, body, words)?;
+    develop(kernel, body, state, thickness, sheet_version, def, words)
+}
+
+/// The settings a new Flat Pattern item of a sheet gets: its first panel
+/// fixed, that panel's x axis, seen from the front; None for a sheet
+/// without a panel.
+pub(crate) fn new_settings(state: &SheetState) -> Option<FlatPatternDef> {
+    let stationary = state
+        .charts
+        .iter()
+        .filter_map(|p| match p.domain {
+            SheetDomainRef::Panel(id) => Some(id),
+            SheetDomainRef::Bend(_) => None,
+        })
+        .min()?;
+    Some(FlatPatternDef {
+        stationary,
+        x_axis: FlatXAxis::PanelX,
+        reference_side: SheetReferenceSide::Front,
+        shown: false,
+        bend_order: Vec::new(),
+        seen_side: true,
+    })
+}
+
+/// The Flat Pattern of a body's sheet as a feature at its place in the
+/// timeline reads it (mitcad#5629: a Measured Parameter of its boundary):
+/// `state` the sheet there, current with the body's geometry, and `rules`
+/// its sheet rules there; developed with the settings a new Flat Pattern
+/// item gets ([`new_settings`]). The blank's lengths and areas are the
+/// same with any settings: another fixed panel, x axis or side moves or
+/// mirrors the blank, which keeps its sizes.
+pub(crate) fn evaluate_state<K: Kernel>(
+    kernel: &K,
+    body: BodyUid,
+    state: &crate::recompute::Versioned<SheetState>,
+    rules: Option<&crate::recompute::Versioned<crate::features::sheet::SheetRulesDef<f64>>>,
+    words: &FeatureWords<'_>,
+) -> Result<FlatPattern<K::Shape>, FlatFailure> {
+    let (state, thickness, sheet_version) = usable(state, rules, words)?;
+    let def = new_settings(&state).ok_or_else(|| {
+        FlatFailure::told(
+            "invalid",
+            "this sheet has no panel".to_owned(),
+            format!("sheet {body} has no panel"),
+        )
+    })?;
+    develop(kernel, body, state, thickness, sheet_version, &def, words)
+}
+
+/// Develops a valid sheet state (`sheet_version` its version) with `def`.
+fn develop<K: Kernel>(
+    kernel: &K,
+    body: BodyUid,
+    state: SheetState,
+    thickness: f64,
+    sheet_version: String,
+    def: &FlatPatternDef,
+    words: &FeatureWords<'_>,
+) -> Result<FlatPattern<K::Shape>, FlatFailure> {
+    let name = words.name;
     let def = &settled(&state, def);
     let invalid = |m: String| FlatFailure::named("invalid", &m, name);
     overlay_refusal(&state, words)?;
@@ -1130,6 +1200,88 @@ impl<S> FlatPattern<S> {
             }));
         }
         Err("the point is not on the sheet's material".into())
+    }
+}
+
+impl<S> FlatPattern<S> {
+    /// Where a straight piece of the folded body, `from` to `to` (a
+    /// cosmetic thread's axis), lies on the developed solid (mitcad#5757):
+    /// carried with the planar panel whose material it crosses, as that
+    /// panel is laid out flat, in the body's coordinates (where the
+    /// developed solid is shown). The points `ring` from the axis where it
+    /// crosses the panel's middle (a tapped hole's material around its
+    /// thread) must all lie on that panel's material. None where no planar
+    /// panel takes the piece: one on a bend or across a panel's edge, one
+    /// along the sheet, or a pattern laid flat by triangulation, which has
+    /// no exact place for its points (mitcad#2442).
+    pub fn placed_axis(
+        &self,
+        current: &SheetState,
+        from: [f64; 3],
+        to: [f64; 3],
+        ring: f64,
+    ) -> Option<([f64; 3], [f64; 3])> {
+        use mitcad_vec3::{add, cross, scale, sub, unit};
+        if self.developed.approximation.is_some() || ring.is_nan() || ring <= 0.0 {
+            return None;
+        }
+        let t = self.thickness;
+        let axis = unit(sub(to, from))?;
+        // Two directions square to the axis, for the ring's points.
+        let helper = if axis[0].abs() < 0.9 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        let u = unit(cross(axis, helper))?;
+        let v = cross(axis, u);
+        for patch in &current.charts {
+            if !matches!(patch.domain, SheetDomainRef::Panel(_))
+                || !matches!(patch.embedding, SheetEmbedding::Plane { .. })
+            {
+                continue;
+            }
+            let Some(developed) = self
+                .developed
+                .charts
+                .iter()
+                .find(|p| p.domain == patch.domain)
+                .filter(|p| matches!(p.embedding, SheetEmbedding::Plane { .. }))
+            else {
+                continue;
+            };
+            let (Some((_, d0)), Some((_, d1))) = (
+                chart_coordinates(&patch.embedding, from, t),
+                chart_coordinates(&patch.embedding, to, t),
+            ) else {
+                continue;
+            };
+            // The piece crosses the panel's thickness, not along it.
+            let (low, high) = (d0.min(d1), d0.max(d1));
+            if high < -TOLERANCE || low > t + TOLERANCE || high - low <= TOLERANCE {
+                continue;
+            }
+            let middle = (low.max(0.0) + high.min(t)) / 2.0;
+            let centre = add(from, scale(sub(to, from), (middle - d0) / (d1 - d0)));
+            let on_panel = (0..8).all(|k| {
+                let angle = f64::from(k) * std::f64::consts::TAU / 8.0;
+                let p = add(
+                    centre,
+                    add(scale(u, ring * angle.cos()), scale(v, ring * angle.sin())),
+                );
+                chart_coordinates(&patch.embedding, p, t)
+                    .is_some_and(|(uv, _)| developed.regions.iter().any(|r| contains(r, uv)))
+            });
+            if !on_panel {
+                continue;
+            }
+            let carry = |p: [f64; 3]| {
+                chart_coordinates(&patch.embedding, p, t)
+                    .map(|(uv, depth)| chart_point(&developed.embedding, uv, depth, t))
+            };
+            return Some((carry(from)?, carry(to)?));
+        }
+        None
     }
 }
 

@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+# The Properties of the Model tab's selection (mitcad#5217) on
+# drafting-properties-model.json: Drawing1 whose model space has a circle
+# at 20,20 of radius 5, a rectangle (40,10 to 80,40) hatched with ANSI31
+# at scale 1, and a reference of the block Tag (a line 100,10 to 120,10,
+# its attribute NUMBER D1), with the layer Walls; and the door of
+# tools/ui-scripts/drafting-dynamic-door.dxf (MITCAD_DRAFTING_DXF; its
+# dynamic block reference at 100,100, handle 28), read as the drawing
+# Door (D2). Each selection is made in the drawing area and each value
+# changed in the drawing panel's Properties section:
+#   1. The circle picked by a window: its Radius typed, 8.
+#   2. The hatch clicked: its Scale typed, 2.
+#   3. The block reference clicked: its attribute NUMBER typed, D9.
+#   4. Everything picked by a window (seven entities of four kinds): their
+#      Layer chosen, Walls, as one step.
+#   5. The door's reference clicked in Door's Model tab: its dynamic
+#      property Visibility State chosen, Closed.
+# Windows' session 0 paints a widget only when it is grabbed: the drawing
+# area is painted by a screenshot (screenshot-widget) before it is
+# clicked. The Model tab shows the extents and 5 % round them, and only
+# that is sure to be in sight whatever the window's shape: every click and
+# drag is there.
+# Run by tools/ui-windows-drafting-properties-model-test.ps1 (Windows),
+# tools/ui-drafting-properties-model-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-properties-model-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/properties-whole.png'
+wait-log '^Drafting view origin '
+wait-idle
+
+# 1. The circle: its Radius typed.
+mark
+drafting-drag 13 13 27 27
+wait-log '^Drafting selection: 1 selected by window'
+wait-log '^Drafting properties: (?=.*"count":1)(?=.*"type":"CIRCLE")'
+look-picture properties-model-properties-circle
+wait-idle
+reveal-widget draftGeometry_radius
+qt-type-now draftGeometry_radius '8'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"drafting_set_properties")(?=.*"selected":true)(?=.*"radius":"8")'
+wait-log '^Drafting properties: (?=.*"type":"CIRCLE")(?=.*"key":"radius")(?=.*"shown":"8)'
+look-picture properties-model-properties-circle-radius-8
+wait-idle
+expect-model-text '{"query":"drafting_properties","drawing":"D1","selected":true}' 'rows.key=radius.value' '^8([.]0)?$'
+expect-model-text '{"query":"document"}' 'undo' '^Change the properties of an entity of the model space of Drawing1$'
+expect-no-log '^Drawing command refused'
+
+# 2. The hatch: its Scale typed.
+mark
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/properties-circle.png'
+drafting-click 60 25
+wait-log '^Drafting selection: 1 selected by click'
+wait-log '^Drafting properties: (?=.*"count":1)(?=.*"type":"HATCH")'
+look-picture properties-model-properties-hatch
+wait-idle
+reveal-widget draftGeometry_pattern_scale
+qt-type-now draftGeometry_pattern_scale '2'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"drafting_set_properties")(?=.*"pattern_scale":"2")'
+wait-idle
+expect-model-text '{"query":"drafting_properties","drawing":"D1","selected":true}' 'rows.key=pattern_scale.value' '^2([.]0)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[60,25],"tolerance":0.2}' 'entity.scale' '^2([.]0)?$'
+expect-no-log '^Drawing command refused'
+
+# 3. The block reference: its attribute's value typed.
+mark
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/properties-hatch.png'
+drafting-click 110 10
+wait-log '^Drafting selection: 1 selected by click'
+wait-log '^Drafting properties: (?=.*"count":1)(?=.*"type":"INSERT")(?=.*"key":"attribute:NUMBER")'
+look-picture properties-model-properties-block-reference
+wait-idle
+reveal-widget draftGeometry_attribute_NUMBER
+qt-type-now draftGeometry_attribute_NUMBER 'D9'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"drafting_set_properties")(?=.*"attribute:NUMBER":"D9")'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[110,10],"tolerance":0.2}' 'entity.attributes.0.text' '^D9$'
+expect-no-log '^Drawing command refused'
+
+# 4. Everything: seven entities of four kinds, their Layer chosen.
+mark
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/properties-reference.png'
+drafting-drag 10 4 134 41
+wait-log '^Drafting selection: 7 selected by window'
+wait-log '^Drafting properties: (?=.*"count":7)(?=.*"type":null)'
+look-picture properties-model-properties-seven-entities
+wait-idle
+reveal-widget draftPropertiesLayer
+qt-choice draftPropertiesLayer Walls
+wait-log '^Drafting properties: (?=.*"count":7)(?=.*"layer":"Walls")'
+look-picture properties-model-properties-seven-on-walls
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Change the properties of 7 entities of the model space of Drawing1$'
+expect-no-log '^Drawing command refused'
+
+# 5. The door's dynamic property Visibility State chosen.
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_DRAFTING_DXF}","name":"Door"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+# (With Drawing1 open the browser's Drawings rows are under the card:
+# Door opened from its sheet row on the Drawings card.)
+mark
+click-logged '^Drawings card Door/Sheet1 at '
+wait-log '^Drawing opened: D2 Door, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D2'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/properties-door.png'
+drafting-click 110 102
+wait-log '^Drafting selection: 1 selected by click'
+wait-log '^Drafting properties: (?=.*"count":1)(?=.*"type":"INSERT")(?=.*"key":"dynamic:Visibility State")'
+look-picture properties-model-properties-dynamic-block
+wait-idle
+reveal-widget draftGeometry_dynamic_Visibility_State
+qt-choice draftGeometry_dynamic_Visibility_State Closed
+wait-log '^Drawing command: (?=.*"cmd":"drafting_set_properties")(?=.*"dynamic:Visibility State":"Closed")'
+wait-idle
+expect-model-text '{"query":"drafting_dynamic_blocks","drawing":"D2","references":["28"]}' 'references.0.visibility_state' '^Closed$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

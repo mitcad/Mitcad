@@ -20,3 +20,5 @@ serde_json.workspace = true
 mitcad-cam = { path = "../../cam" }
 # The api's commands for the mock kernel, compiled there once (mitcad#2867).
 mitcad-model-tests-support = { path = "../support" }
+# The 2D test drawing of every version for drafting_import_dwg (mitcad#4752).
+mitcad-dwg = { path = "../../dwg", default-features = false }

@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <utility>
 
 #include <BRep_Tool.hxx>
@@ -21,6 +22,7 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include "mitcad/io/apex_mesh.hpp"
 #include "mitcad/io/body.hpp"
 
 namespace mitcad::io {
@@ -40,6 +42,13 @@ std::uint32_t index_of(std::size_t i) {
 
 FaceMeshes face_meshes(const TopoDS_Shape& shape, const MeshOptions& options) {
   const TopoDS_Shape meshed = triangulate(shape, options);
+  // Shaded as the view shades (mitcad#5624): a vertex at an apex for each
+  // triangle there, with the surface's normal beside the apex at its place
+  // round it. Only in the copy triangulate made: a shape it returns as it
+  // is keeps its triangulations.
+  if (!meshed.IsSame(shape)) {
+    split_apex_nodes(meshed);
+  }
   FaceMeshes mesh;
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
   TopExp::MapShapes(meshed, TopAbs_FACE, faces);
@@ -130,12 +139,24 @@ FaceMeshes face_meshes(const TopoDS_Shape& shape, const MeshOptions& options) {
     const std::uint32_t first = index_of(mesh.vertices.size());
     const gp_Trsf to_shape = surface_location.Transformation();
     GeomLProp_SLProps props(surface, 1, 1e-9);
+    const ApexNormals apex(face);
     for (int n = 1; n <= nodes; ++n) {
       gp_Vec normal = around[static_cast<std::size_t>(n - 1)];
       if (triangulation->HasUVNodes()) {
         const gp_Pnt2d uv = triangulation->UVNode(n);
         props.SetParameters(uv.X(), uv.Y());
-        if (props.IsNormalDefined()) {
+        // At an apex the surface has no normal: the one beside it at the
+        // vertex's place round it (apex_mesh.hpp), in the triangulation's
+        // frame, placed as the vertices are.
+        const std::optional<gp_Dir> at_apex = apex.possible() ? apex.at(uv) : std::nullopt;
+        if (at_apex) {
+          gp_Vec apex_normal(at_apex->XYZ());
+          apex_normal.Transform(placement);
+          if (reversed) {
+            apex_normal.Reverse();
+          }
+          normal = apex_normal;
+        } else if (props.IsNormalDefined()) {
           gp_Vec surface_normal(props.Normal());
           surface_normal.Transform(to_shape);
           if (reversed) {

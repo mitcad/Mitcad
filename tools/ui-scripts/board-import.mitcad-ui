@@ -40,7 +40,7 @@ mark
 # The board went into the new design's active component (Component1):
 # its row is under that component's. The design is not saved yet, so the
 # board is not read again (as Update Link): said, no dialog.
-context-menu-logged '^Browser Root/(.*/)?sample:1 at ' 'Board Options…'
+context-menu-logged '^Browser Root/(.*/)?sample:1 at ' 'Link/Board Options…'
 wait-log '^Board Options of sample: the design is not saved$'
 expect-no-log 'Board Options dialog opened'
 wait-idle
@@ -58,7 +58,7 @@ wait-log '^Saved ${MITCAD_TEST_WORK:re}/holder[.]mitcad$' 30
 wait-idle
 
 mark
-context-menu-logged '^Browser Root/(.*/)?sample:1 at ' 'Board Options…'
+context-menu-logged '^Browser Root/(.*/)?sample:1 at ' 'Link/Board Options…'
 wait-log '^Board Options dialog opened: sample$'
 focus-dialog '^Board Options$'
 expect-widget-property boardCopper checked false

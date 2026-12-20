@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# Plot to the system's printer (mitcad#4756) on drafting-plot.json:
+# Drawing1 with Sheet1 (A3, a line, plotted at its size) and Sheet2 (A3,
+# its page setup: fitted to A4 paper with monochrome.ctb). The print
+# dialog is skipped: each plot goes to the PDF file MITCAD_TEST_PRINT_PDF
+# names, never to a printer.
+#   1. Plot typed on the command line asks which sheets ("Sheets to
+#      plot", Current by default); Enter plots the current sheet: one A3
+#      page in current.pdf, nothing in the drawing changed.
+#   2. Print (Plot's alias) with All: both sheets, the second on its A4
+#      paper with its plot style table, in all.pdf.
+# The wrapper reads the PDF files' pages and sizes.
+# Run by tools/ui-windows-drafting-plot-test.ps1 (Windows),
+# tools/ui-drafting-plot-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-plot-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 2'
+wait-log '^Drawing command line at '
+wait-idle
+
+# The field takes the keys (see drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 1. Plot, Enter: the current sheet.
+mark
+set-env MITCAD_TEST_PRINT_PDF "${MITCAD_TEST_WORK}/current.pdf"
+type plot
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plot")(?=.*"prompt":"Sheets to plot")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"plot":[{]"scope":"current","sheets":[[]0[]][}])'
+wait-log '^Drafting plot asked: current, sheets 1$'
+wait-log '^Print dialog skipped [(]test[)]: printing to .*current[.]pdf$'
+wait-log '^Plotted drawing Drawing1: 1 page[(]s[)], sheet 1 [(]420 x 297 mm, 1:1, no plot style table[)] to .*current[.]pdf$' 30
+expect-file "${MITCAD_TEST_WORK}/current.pdf"
+expect-no-log '^Plot of .* failed: '
+expect-no-log '^Drawing command refused'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[200,40],"tolerance":0.5}' 'entity.type' '^LINE$'
+wait-idle
+
+# 2. Print (the alias), All: both sheets, each on its plot's paper.
+mark
+focus-widget draft_command_field
+set-env MITCAD_TEST_PRINT_PDF "${MITCAD_TEST_WORK}/all.pdf"
+type print
+key Return
+wait-log '^Drafting command line: (?=.*"command":"plot")(?=.*"prompt":"Sheets to plot")'
+type a
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"plot":[{]"scope":"all","sheets":[[]0,1[]][}])'
+wait-log '^Drafting plot asked: all, sheets 1, 2$'
+wait-log '^Plotted drawing Drawing1: 2 page[(]s[)], sheet 1 [(]420 x 297 mm, 1:1, no plot style table[)], sheet 2 [(]297 x 210 mm, fit, monochrome[.]ctb[)] to .*all[.]pdf$' 30
+expect-file "${MITCAD_TEST_WORK}/all.pdf"
+expect-no-log '^Plot of .* failed: '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-never 'TestDriver: FAIL'

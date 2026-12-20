@@ -305,6 +305,31 @@ pub struct DeviationPart {
     pub every_face: bool,
 }
 
+/// One side of a body's surface deviation ([`BodyReport::deviation_sides`],
+/// mitcad#4992): its points measured to the other body's surface, and
+/// where their time went.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
+pub struct DeviationSide {
+    /// The largest distance of its points measured, mm.
+    pub max: f64,
+    /// The points measured, of `points` sampled.
+    pub measured: usize,
+    pub points: usize,
+    /// Every face had a point measured.
+    pub every_face: bool,
+    /// Their time, s.
+    pub seconds: f64,
+    /// The points not found within the comparison's resolution of a face
+    /// (searched through every face and edge near them), and their time.
+    pub searched: usize,
+    pub searched_seconds: f64,
+    /// The time of the kernel's searches on free-form faces, of all points.
+    pub free_form_seconds: f64,
+    /// The time of the questions whether points lie in a face, of all
+    /// points.
+    pub classified_seconds: f64,
+}
+
 /// One body stored in the file against the replay.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BodyReport {
@@ -327,6 +352,10 @@ pub struct BodyReport {
     /// points measured. None when every point was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deviation_in_part: Option<DeviationPart>,
+    /// How each side's points were measured, the replay's then the file's
+    /// (mitcad#4992): with the deviation, None without.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deviation_sides: Option<[DeviationSide; 2]>,
     /// (|A − B| + |B − A|) / max(|A|, |B|) from the boolean differences.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relative_difference: Option<f64>,

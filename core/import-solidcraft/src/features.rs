@@ -135,8 +135,13 @@ impl<K: Kernel> Importer<'_, '_, K> {
     }
 }
 
+/// The first format whose Join extrudes To Object also joined the body
+/// they ran to: designs saved before it get `to_body_apart` as they are
+/// read (`third_party/solidcraft/format.rs`, `join_to_body_apart`).
+const LEGACY_JOIN_TO_BODY: u32 = 40;
+
 thread_local! {
-    pub(crate) static CURRENT: std::cell::RefCell<Option<Feature>> = const { std::cell::RefCell::new(None) };
+    pub(crate) static CURRENT:std::cell::RefCell<Option<Feature>> = const { std::cell::RefCell::new(None) };
 }
 
 thread_local! {
@@ -254,6 +259,8 @@ fn map_kind<K: Kernel>(
         "frame_end_cap" => im.frame_end_cap(f, component)?,
         // Cell grids (mitcad#2238).
         "cell_grid" => cell_grid(im, f, component)?,
+        // Captured positions (format 69, mitcad#5520).
+        "capture_position" => im.capture_position(f, component)?,
         other if im.report.newer.is_some() => {
             return Err(NotMapped::Unmapped(format!(
                 "saved by a newer SolidCraft: a `{other}` feature, which this import does not know"
@@ -319,7 +326,12 @@ fn extrude<K: Kernel>(
     }
     // Where the other components stood when its object was picked (format
     // 57): MitCad measures against the placements the file shows.
-    if moved_since_picked(im.design, f.component, &e.extent.picked_placements) {
+    if moved_since_picked(
+        im.design,
+        &im.poses,
+        f.component,
+        &e.extent.picked_placements,
+    ) {
         notes.push(
             "it runs to its object where the components stand now, where the file measures against where they stood when the object was picked"
                 .to_owned(),
@@ -370,7 +382,12 @@ fn from_face_slanted<K: Kernel>(
 
 /// Whether a component of `pins` (an extrude's `picked_placements`,
 /// relative to its own component `own`) stands elsewhere now.
-fn moved_since_picked(design: &mitcad_solidcraft::Design, own: u64, pins: &[Value]) -> bool {
+fn moved_since_picked(
+    design: &mitcad_solidcraft::Design,
+    poses: &super::captures::Poses,
+    own: u64,
+    pins: &[Value],
+) -> bool {
     use mitcad_solidcraft::document::Mat;
     pins.iter().any(|pin| {
         let Some(component) = pin.get("component").and_then(Value::as_u64) else {
@@ -379,20 +396,22 @@ fn moved_since_picked(design: &mitcad_solidcraft::Design, own: u64, pins: &[Valu
         let Ok(placement) = serde_json::from_value::<Mat>(pin["placement"].clone()) else {
             return false;
         };
-        moved_since(design, own, component, &placement)
+        moved_since(design, poses, own, component, &placement)
     })
 }
 
-/// Whether component `other` stands elsewhere now than `placement`
-/// (relative to component `own`, saved when it was picked) puts it.
+/// Whether component `other` stands elsewhere now (at the point of the
+/// timeline being mapped, mitcad#5520) than `placement` (relative to
+/// component `own`, saved when it was picked) puts it.
 pub(super) fn moved_since(
     design: &mitcad_solidcraft::Design,
+    poses: &super::captures::Poses,
     own: u64,
     other: u64,
     placement: &mitcad_solidcraft::document::Mat,
 ) -> bool {
-    let then = mitcad_solidcraft::document::mat_mul(&design.component_world(own), placement);
-    let now = design.component_world(other);
+    let then = mitcad_solidcraft::document::mat_mul(&poses.world(design, own), placement);
+    let now = poses.world(design, other);
     then.iter()
         .flatten()
         .zip(now.iter().flatten())
@@ -521,11 +540,19 @@ pub(super) fn extrude_def<K: Kernel>(
         }
     };
     let (mut operation, mut participants) = im.operation(e.operation, &e.targets, component)?;
-    // A Join To Object that keeps the body it runs to apart (format 49,
-    // and every design before format 40): only its targets take the tool.
-    // Not when it has no body to join, which is a new body already
-    // (mitcad#4408).
+    // A Join To Object that keeps the body it runs to apart, in a design
+    // saved before format 40 (the field its upgrade step sets): only its
+    // targets take the tool, the body it runs to not even when it is one
+    // of them (mitcad#1603). Not when it has no body to join, which is a
+    // new body already (mitcad#4408). A design that saved the field itself
+    // (format 49 and later) keeps the body it runs to out of what the join
+    // reaches besides its targets: its targets, that body among them when
+    // it is one, and without targets its component's bodies take the tool
+    // (SolidCraft's `boolean_targets` and the `to_body` of its extrude,
+    // `crates/doc/src/eval.rs`), which is what MitCad's participants give
+    // (mitcad#5520).
     if x.to_body_apart
+        && im.report.format < LEGACY_JOIN_TO_BODY
         && e.operation == Operation::Join
         && operation == Operation::Join.as_str()
         && let Some(to) = x.to
@@ -1306,8 +1333,37 @@ fn combine<K: Kernel>(
     if c.operation.as_str() == "join" {
         def["one_body"] = json!(true);
     }
+    // Tools of other components than the one the combine is built in (its
+    // target's, mitcad#5520) are linked where their occurrences show them:
+    // SolidCraft moves a tool into its target's frame where the design
+    // shows both (`tool_frame` in its `crates/doc/src/eval.rs`), as
+    // MitCad's `tool_links` read a tool through the placements.
+    let host = im.host.get().unwrap_or(component);
+    let mut links = serde_json::Map::new();
+    for name in c.tools.iter().filter(|n| n.as_str() != "*") {
+        let body = im.body(name)?;
+        let Some(owner) = im.doc.body_component(body) else {
+            continue;
+        };
+        if owner != host
+            && let Some(link) = im.occurrence_link(owner, host)
+        {
+            links.insert(body.to_string(), link);
+        }
+    }
+    let linked = !links.is_empty();
+    if linked {
+        def["tool_links"] = Value::Object(links);
+    }
     im.add(&def, Some(&f.name), component)?;
-    Ok(Mapped::parametric())
+    Ok(Mapped::partial(if linked {
+        vec![
+            "a tool of it is a body of another component, linked there so it is taken where that component stands"
+                .to_owned(),
+        ]
+    } else {
+        Vec::new()
+    }))
 }
 
 fn construction_plane<K: Kernel>(

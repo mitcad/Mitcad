@@ -280,7 +280,8 @@ impl Turn {
             | GeomRef::Body(_)
             | GeomRef::SketchCurves { .. }
             | GeomRef::SketchPoint { .. }
-            | GeomRef::Mount { .. } => reference.clone(),
+            | GeomRef::Mount { .. }
+            | GeomRef::FeatureCurve(_) => reference.clone(),
         }
     }
 

@@ -31,6 +31,13 @@
 //! profiles cut through the thickness at right angles to the flat facet
 //! whose front or back their sketch lies on (developed), or swept along
 //! the sketch's normal (straight), and the sheet follows the result.
+//!
+//! A Contour Roll's sheet of its own (mitcad#5356) takes cuts the same way
+//! ([`Developed`]): its cut's front edges are laid into the rolled blank
+//! by the chart's own map (a line where they lie on one there, otherwise a
+//! spline), and a developed Sheet Cut is drawn on the front or the back of
+//! a flat region of the roll, a line of its profile at right angles to its
+//! axis.
 
 use mitcad_vec3::{add, distance, dot, scale, sub};
 
@@ -72,6 +79,146 @@ const ON: f64 = 1e-4;
 const SQUARE: f64 = 0.01;
 /// The samples of an edge (and its spline's stations in the chart).
 const SAMPLES: usize = 64;
+
+/// The chart a sheet's cuts are laid into, whose body is its feature's
+/// result rather than the sheet construction's: a Lofted Flange's
+/// transition, or a Contour Roll's rolled blank (mitcad#5356), which takes
+/// holes and cuts through its thickness the same way.
+#[derive(Debug, Clone)]
+enum Developed {
+    Lofted(LoftedEmbedding),
+    Rolled(RolledEmbedding),
+}
+
+/// A body point located on a [`Developed`] chart.
+#[derive(Debug, Clone, Copy)]
+struct On {
+    chart: [f64; 2],
+    depth: f64,
+    front_to_back: V3,
+}
+
+impl Developed {
+    /// The chart's index in the sheet, its panel and its surface.
+    fn of(state: &SheetState) -> Result<(usize, PanelId, Self), String> {
+        let none = || "the sheet has no lofted flange's or contour roll's chart".to_owned();
+        let index = state
+            .charts
+            .iter()
+            .position(|p| {
+                matches!(
+                    p.embedding,
+                    SheetEmbedding::Lofted(_) | SheetEmbedding::Rolled(_)
+                )
+            })
+            .ok_or_else(none)?;
+        let patch = &state.charts[index];
+        let SheetDomainRef::Panel(panel) = patch.domain else {
+            return Err("the lofted flange's chart is not a panel".into());
+        };
+        let surface = match &patch.embedding {
+            SheetEmbedding::Lofted(l) => Self::Lofted(l.clone()),
+            SheetEmbedding::Rolled(r) => Self::Rolled(r.clone()),
+            _ => return Err(none()),
+        };
+        Ok((index, panel, surface))
+    }
+
+    /// The refusal of a change that adds material (each refusal whole, so
+    /// that the model messages' catalogs hold it).
+    fn adds_material(&self) -> &'static str {
+        match self {
+            Self::Lofted(_) => {
+                "it adds material to the sheet: a lofted flange's sheet takes holes and cuts \
+                 through its thickness"
+            }
+            Self::Rolled(_) => {
+                "it adds material to the sheet: a contour roll's sheet takes holes and cuts \
+                 through its thickness"
+            }
+        }
+    }
+
+    /// The refusal of a cut whose walls are not square to the sheet.
+    fn slanted(&self) -> &'static str {
+        match self {
+            Self::Lofted(_) => {
+                "a cut in a lofted flange's sheet runs through its thickness at right angles to \
+                 it: this one is slanted, or does not go through"
+            }
+            Self::Rolled(_) => {
+                "a cut in a contour roll's sheet runs through its thickness at right angles to \
+                 it: this one is slanted, or does not go through"
+            }
+        }
+    }
+
+    /// The refusal of a change that takes the whole sheet away.
+    fn removes_all(&self) -> &'static str {
+        match self {
+            Self::Lofted(_) => "it removes all of the lofted flange's sheet",
+            Self::Rolled(_) => "it removes all of the contour roll's sheet",
+        }
+    }
+
+    /// The refusal of a change that parts the sheet.
+    fn parts(&self) -> &'static str {
+        match self {
+            Self::Lofted(_) => {
+                "it parts the lofted flange's sheet in pieces: its sheet stays one piece"
+            }
+            Self::Rolled(_) => {
+                "it parts the contour roll's sheet in pieces: its sheet stays one piece"
+            }
+        }
+    }
+
+    /// The refusal of a Sheet Cut that parts the sheet.
+    fn cut_parts(&self) -> &'static str {
+        match self {
+            Self::Lofted(_) => {
+                "the cut parts the lofted flange's sheet in pieces: its sheet stays one piece"
+            }
+            Self::Rolled(_) => {
+                "the cut parts the contour roll's sheet in pieces: its sheet stays one piece"
+            }
+        }
+    }
+
+    /// A point of the body on the chart, nearest to `target` behind the
+    /// front (on a lofted flange within `slack` beside the transition, on
+    /// a roll on the section through the point, within [`ON`] of the
+    /// profile's normal: not past its ends).
+    fn locate(&self, p: V3, target: f64, slack: f64) -> Option<On> {
+        match self {
+            Self::Lofted(l) => located(l, p, target, slack).map(|at| On {
+                chart: at.chart,
+                depth: at.depth,
+                front_to_back: at.front_to_back,
+            }),
+            Self::Rolled(r) => {
+                let (chart, depth) = r.coordinates(p)?;
+                if distance(r.point(chart, depth), p) > ON {
+                    return None;
+                }
+                let [_, _, _, front_to_back] = r.tangent(chart)?;
+                Some(On {
+                    chart,
+                    depth,
+                    front_to_back,
+                })
+            }
+        }
+    }
+
+    /// The body point of a chart point `depth` behind the front.
+    fn point(&self, chart: [f64; 2], depth: f64) -> V3 {
+        match self {
+            Self::Lofted(l) => super::chart_point(l, chart, depth),
+            Self::Rolled(r) => r.point(chart, depth),
+        }
+    }
+}
 
 /// An edge's points at `SAMPLES + 1` equal steps of its parameter, None
 /// for a point or a helix.
@@ -144,36 +291,45 @@ fn to_polyline(p: V3, points: &[V3], reach: f64) -> f64 {
     best
 }
 
-/// A front edge laid into the chart: exactly by a facet's map where every
-/// point of it lies on that facet, otherwise a spline through its points
-/// laid flat one by one.
+/// A front edge laid into the chart: on a lofted flange exactly by a
+/// facet's map where every point of it lies on that facet, on a contour
+/// roll as a line where its points lie on one in the chart (mitcad#5356),
+/// otherwise a spline through its points laid flat one by one.
 fn charted(
-    l: &LoftedEmbedding,
+    surface: &Developed,
     curve: &Curve3,
     points: &[V3],
     slack: f64,
 ) -> Result<SegmentGeometry, String> {
     let lost = || "an edge of the cut could not be laid flat with the sheet".to_owned();
-    let at = |p: V3| located(l, p, 0.0, slack).ok_or_else(lost);
-    let middle = at(points[points.len() / 2])?;
-    let frame = middle.frame;
-    let mut one_facet = true;
-    for p in points {
-        let here = at(*p)?;
-        let d = sub(*p, frame.origin);
-        let by_frame = [dot(d, frame.x_axis), dot(d, frame.y_axis)];
-        if (by_frame[0] - here.chart[0]).hypot(by_frame[1] - here.chart[1]) > 1e-7 {
-            one_facet = false;
-            break;
+    if let Developed::Lofted(l) = surface {
+        let at = |p: V3| located(l, p, 0.0, slack).ok_or_else(lost);
+        let middle = at(points[points.len() / 2])?;
+        let frame = middle.frame;
+        let mut one_facet = true;
+        for p in points {
+            let here = at(*p)?;
+            let d = sub(*p, frame.origin);
+            let by_frame = [dot(d, frame.x_axis), dot(d, frame.y_axis)];
+            if (by_frame[0] - here.chart[0]).hypot(by_frame[1] - here.chart[1]) > 1e-7 {
+                one_facet = false;
+                break;
+            }
+        }
+        if one_facet {
+            return crate::sheet::rederive::planar_curve(curve, &frame);
         }
     }
-    if one_facet {
-        return crate::sheet::rederive::planar_curve(curve, &frame);
-    }
+    let at = |p: V3| surface.locate(p, 0.0, slack).ok_or_else(lost);
     let chart: Vec<[f64; 2]> = points
         .iter()
         .map(|p| at(*p).map(|a| a.chart))
         .collect::<Result<_, _>>()?;
+    if matches!(surface, Developed::Rolled(_))
+        && let Some(line) = chart_line(&chart)
+    {
+        return Ok(line);
+    }
     let h = 1e-5;
     let mut derivatives = Vec::with_capacity(chart.len());
     for i in 0..chart.len() {
@@ -187,9 +343,32 @@ fn charted(
     Ok(super::geometry::chart_spline(&chart, &derivatives))
 }
 
-/// The sheet of a lofted flange's body re-derived after an ordinary
-/// feature changed it from `before` to `shape` (see the module
-/// documentation): its chart with the cuts taken out.
+/// The line through laid points that lie on one, in order, from the first
+/// to the last (within 0.1 nm); None for any other points.
+fn chart_line(chart: &[[f64; 2]]) -> Option<SegmentGeometry> {
+    let (&start, &end) = (chart.first()?, chart.last()?);
+    let d = [end[0] - start[0], end[1] - start[1]];
+    let length = d[0].hypot(d[1]);
+    if length <= 1e-7 {
+        return None;
+    }
+    let mut last = -1e-7;
+    for p in chart {
+        let w = [p[0] - start[0], p[1] - start[1]];
+        let along = (w[0] * d[0] + w[1] * d[1]) / length;
+        let off = (w[0] * d[1] - w[1] * d[0]).abs() / length;
+        if off > 1e-7 || along < last - 1e-7 || along > length + 1e-7 {
+            return None;
+        }
+        last = along;
+    }
+    Some(SegmentGeometry::Line { start, end })
+}
+
+/// The sheet of a lofted flange's or a contour roll's body (mitcad#5356)
+/// re-derived after an ordinary feature changed it from `before` to
+/// `shape` (see the module documentation): its chart with the cuts taken
+/// out.
 pub(crate) fn rederived<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     mut state: SheetState,
@@ -197,31 +376,13 @@ pub(crate) fn rederived<K: Kernel>(
     before: &K::Shape,
     shape: &K::Shape,
 ) -> Result<SheetState, Refused> {
-    let index = state
-        .charts
-        .iter()
-        .position(|p| matches!(p.embedding, SheetEmbedding::Lofted(_)))
-        .ok_or("the sheet has no lofted flange's chart")?;
-    let (domain, l) = match &state.charts[index] {
-        SheetPatch {
-            domain: domain @ SheetDomainRef::Panel(_),
-            embedding: SheetEmbedding::Lofted(l),
-            ..
-        } => (*domain, l.clone()),
-        _ => return Err("the lofted flange's chart is not a panel".into()),
-    };
-    let SheetDomainRef::Panel(panel) = domain else {
-        return Err("the lofted flange's chart is not a panel".into());
-    };
+    let (index, panel, surface) = Developed::of(&state)?;
+    let domain = SheetDomainRef::Panel(panel);
     let v0 = kernel(ctx.kernel.mass_properties(before))?.volume;
     let v1 = kernel(ctx.kernel.mass_properties(shape))?.volume;
     let size = v0.abs().max(1.0);
     if v1 > v0 + 1e-6 * size {
-        return Err(
-            "it adds material to the sheet: a lofted flange's sheet takes holes and \
-                    cuts through its thickness"
-                .into(),
-        );
+        return Err(surface.adds_material().into());
     }
     let slack = 2.0 * thickness + 1e-3;
     let faces = kernel(ctx.kernel.face_geometries(shape))?;
@@ -253,7 +414,9 @@ pub(crate) fn rederived<K: Kernel>(
             };
             let on = |depth: f64| {
                 points.iter().all(|p| {
-                    located(&l, *p, depth, slack).is_some_and(|at| (at.depth - depth).abs() <= ON)
+                    surface
+                        .locate(*p, depth, slack)
+                        .is_some_and(|at| (at.depth - depth).abs() <= ON)
                 })
             };
             if on(0.0) {
@@ -267,7 +430,7 @@ pub(crate) fn rederived<K: Kernel>(
     let regions = state.charts[index].regions.clone();
     let mut laid: Vec<(SegmentGeometry, &[V3])> = Vec::new();
     for (curve, points) in &front {
-        let geometry = charted(&l, curve, points, slack)?;
+        let geometry = charted(&surface, curve, points, slack)?;
         if !on_boundary(&geometry, &regions)? {
             laid.push((geometry, points.as_slice()));
         }
@@ -287,24 +450,22 @@ pub(crate) fn rederived<K: Kernel>(
     // edge to a back edge.
     for (_, points) in &laid {
         for p in points.iter() {
-            let at = located(&l, *p, 0.0, slack).ok_or("a cut's edge lies off the sheet")?;
+            let at = surface
+                .locate(*p, 0.0, slack)
+                .ok_or("a cut's edge lies off the sheet")?;
             let through = add(*p, scale(at.front_to_back, thickness));
             let off = back
                 .iter()
                 .map(|b| to_polyline(through, b, 2.0 * thickness))
                 .fold(f64::INFINITY, f64::min);
             if off > SQUARE {
-                return Err(
-                    "a cut in a lofted flange's sheet runs through its thickness at right angles \
-                     to it: this one is slanted, or does not go through"
-                        .into(),
-                );
+                return Err(surface.slanted().into());
             }
         }
     }
     let curves: Vec<SegmentGeometry> = laid.into_iter().map(|(g, _)| g).collect();
     let probe = Probe {
-        l: &l,
+        surface: &surface,
         thickness,
         shape,
     };
@@ -324,12 +485,10 @@ pub(crate) fn rederived<K: Kernel>(
         .find(|p| p.domain == domain)
         .map_or(0, |p| p.regions.len());
     if left == 0 {
-        return Err("it removes all of the lofted flange's sheet".into());
+        return Err(surface.removes_all().into());
     }
     if left > pieces {
-        return Err(
-            "it parts the lofted flange's sheet in pieces: its sheet stays one piece".into(),
-        );
+        return Err(surface.parts().into());
     }
     state.shape_generation.clear();
     Ok(state)
@@ -361,7 +520,7 @@ fn on_boundary(geometry: &SegmentGeometry, regions: &[MaterialRegion]) -> Result
 /// What tells which side of a cut lost its material: the result, and the
 /// chart's points in it.
 struct Probe<'a, S> {
-    l: &'a LoftedEmbedding,
+    surface: &'a Developed,
     thickness: f64,
     shape: &'a S,
 }
@@ -583,8 +742,7 @@ fn cut_tools<K: Kernel>(
         let left = [-d[1] / length, d[0] / length];
         let step = (0.25 * probe.thickness).min(0.01);
         let beside = |s: f64| {
-            super::chart_point(
-                probe.l,
+            probe.surface.point(
                 [m[0] + s * step * left[0], m[1] + s * step * left[1]],
                 probe.thickness / 2.0,
             )
@@ -719,11 +877,18 @@ fn facet_side(l: &LoftedEmbedding, frame: &SketchFrame, thickness: f64) -> Optio
 /// profiles of each sketch lying on the front or the back of a flat facet
 /// cut through the thickness at right angles to it, and the sheet
 /// re-derived from the result as for an ordinary feature's cut ([`rederived`]):
-/// holes and cut-outs, and notches that reach the sheet's edge.
+/// holes and cut-outs, and notches that reach the sheet's edge. A contour
+/// roll's sheet (mitcad#5356) is cut the same way from a sketch on the
+/// front or the back of a flat region of the roll ([`roll::flat_side`]).
+///
+/// [`roll::flat_side`]: super::super::roll::flat_side
 pub(crate) fn sheet_cut<K: Kernel>(
     d: &SheetCutDef<f64>,
     ctx: &mut EvalContext<'_, K>,
 ) -> Result<FeatureOutput<K::Shape>, String> {
+    if super::super::roll::is_rolled(ctx, d.body) {
+        return rolled_cut(d, ctx);
+    }
     let (state, rules) = super::super::read_any(ctx, d.body)?;
     let panel = super::lofted_panel(&state).ok_or("the sheet has no lofted flange's chart")?;
     if d.profiles.is_empty() {
@@ -754,6 +919,73 @@ pub(crate) fn sheet_cut<K: Kernel>(
         _ => return Err("the sheet has no lofted flange's chart".into()),
     };
     let t = rules.thickness;
+    let surface = Developed::Lofted(l.clone());
+    cut_through(ctx, d, state, &rules, &surface, &|frame| {
+        facet_side(&l, frame, t).ok_or(
+            "the cut's sketch does not lie on the front or the back of a flat facet of the lofted \
+             flange",
+        )
+    })
+}
+
+/// A developed Sheet Cut on a contour roll's sheet (mitcad#5356): as on a
+/// lofted flange's, from sketches on the front or the back of a flat
+/// region of the roll.
+fn rolled_cut<K: Kernel>(
+    d: &SheetCutDef<f64>,
+    ctx: &mut EvalContext<'_, K>,
+) -> Result<FeatureOutput<K::Shape>, String> {
+    let (state, rules) = super::super::read_rolled(ctx, d.body)?;
+    let panel =
+        super::super::roll::rolled_panel(&state).ok_or("the sheet has no contour roll's chart")?;
+    if d.profiles.is_empty() {
+        return Err("no profiles selected".into());
+    }
+    if d.stationary.is_some_and(|s| s != panel) {
+        return Err(
+            "a sheet cut on a contour roll's sheet cuts the roll: pick a face of the roll".into(),
+        );
+    }
+    if !d.open_bends.is_empty() {
+        return Err(
+            "a sheet cut on a contour roll's sheet opens no bends yet: draw the cut on a flat \
+             region of the roll, where a line of its profile lies at right angles to its axis"
+                .into(),
+        );
+    }
+    if d.second_stationary.is_some() {
+        return Err(
+            "a sheet cut on a contour roll's sheet cuts one face: a second face is not taken"
+                .into(),
+        );
+    }
+    let r = match &super::super::chart(&state, panel)?.embedding {
+        SheetEmbedding::Rolled(r) => r.clone(),
+        _ => return Err("the sheet has no contour roll's chart".into()),
+    };
+    let t = rules.thickness;
+    let surface = Developed::Rolled(r.clone());
+    cut_through(ctx, d, state, &rules, &surface, &|frame| {
+        super::super::roll::flat_side(&r, frame, t).ok_or(
+            "the cut's sketch does not lie on the front or the back of a flat region of the \
+             contour roll, where a line of its profile lies at right angles to its axis: a cut \
+             on its curved regions would not develop exactly",
+        )
+    })
+}
+
+/// The profiles of `d` cut through the thickness of a [`Developed`]
+/// sheet, each sketch's along the material direction `side` finds for its
+/// plane (or refuses in words), and the sheet re-derived from the result.
+fn cut_through<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    d: &SheetCutDef<f64>,
+    state: SheetState,
+    rules: &SheetRulesDef<f64>,
+    surface: &Developed,
+    side: &dyn Fn(&SketchFrame) -> Result<V3, &'static str>,
+) -> Result<FeatureOutput<K::Shape>, String> {
+    let t = rules.thickness;
     let current = ctx.body(d.body)?;
     let mut sketches: Vec<crate::ids::FeatureUid> = d.profiles.iter().map(|p| p.sketch).collect();
     sketches.sort();
@@ -763,10 +995,7 @@ pub(crate) fn sheet_cut<K: Kernel>(
     for uid in sketches {
         let sketch = ctx.sketch(uid)?;
         let frame = sketch.frame;
-        let direction = facet_side(&l, &frame, t).ok_or(
-            "the cut's sketch does not lie on the front or the back of a flat facet of the lofted \
-             flange",
-        )?;
+        let direction = side(&frame)?;
         // Each region once, a stored piece inside an area found whole left
         // out (mitcad#4410, mitcad#4490).
         let regions = super::super::cut::found_profiles_of(
@@ -796,10 +1025,7 @@ pub(crate) fn sheet_cut<K: Kernel>(
             continue;
         }
         let [piece] = cut.pieces.as_slice() else {
-            return Err(
-                "the cut parts the lofted flange's sheet in pieces: its sheet stays one piece"
-                    .into(),
-            );
+            return Err(surface.cut_parts().into());
         };
         shape = piece.shape.clone();
         touched = true;
@@ -807,10 +1033,10 @@ pub(crate) fn sheet_cut<K: Kernel>(
     let mut output = FeatureOutput::default();
     if !touched {
         ctx.warn("the cut profiles do not reach the sheet material");
-        super::super::finish(&mut output, state, &rules, current)?;
+        super::super::finish(&mut output, state, rules, current)?;
         return Ok(output);
     }
     let state = rederived(ctx, state, t, &current, &shape).map_err(refusal)?;
-    super::super::finish(&mut output, state, &rules, shape)?;
+    super::super::finish(&mut output, state, rules, shape)?;
     Ok(output)
 }

@@ -1272,6 +1272,24 @@ as places:
   construction, naming them, with the advice to change the angle, length or
   position or to put those edges in flanges of their own.
 
+**Edges in one line.** Two of the edges that lie next to
+each other on one face, the second starting where the first ends and
+running on in its line (a straight side split in two: by collinear sketch
+lines, or by a [Face joined in the panel's
+plane](#face-joined-in-a-panels-plane) whose side continues the panel's),
+make no corner. They are one edge of the flange, a straight run: one bend
+and one wall along all of it, as on a face whose side there is one edge
+(`run`, [a straight run](#flange-a-straight-run-and-the-reliefs-at-the-edges-ends)),
+with no miter, no corner gap and no gap recorded between them; the Flat
+Pattern shows one wall. The run takes the bend and wall slot (and curves)
+of its edge first in the list; the slots of its other edges stay unused.
+The run's ends meet the other edges as one edge's do, so a corner at the
+run's end is mitred as any corner. [sheet_flange_corners](#sheet_flange_corners)
+names a run by its first index, and a `corner_miters` entry is read by run
+(one naming two edges of a run is left out, as there is no corner).
+Edges in one line on two faces (a seam between them) still meet at a
+corner, mitred as walls in one plane are.
+
 The same holds for a [Contour Flange](#sheet_contour_flange) on several
 edges.
 
@@ -1395,6 +1413,10 @@ plane mitred on the bend's bisecting line; gap 0 refused),
 meeting a plain flange on the face's side across the bend, 1 mm short of it
 with the volume and the measured gap, the existing wall uncut, gap 0
 refused; the `sheet_flange_corners` query),
+`cli.sheet_flange_edges_line` (a side split by a Face joined in the
+panel's plane: one wall along it with the volume and flat area of a whole
+edge's, a real corner at its end with its gap, the same for a Contour
+Flange; unit tests in `flange_edges_line_5746_tests.rs`),
 `cli.sheet_flange_edges_apart_reported` on a reported design (skipped
 without it: the edges along the four walls on the joined caps are their
 straight boundaries, one Flange on the four edges has the volume of the
@@ -2307,7 +2329,23 @@ corners and rounds them with `radius` instead of `distances`.
   inside corner (it would add material across the bend), between two bends
   (Corner Relief's), where the bend's side is not straight there, and where
   it would remove a whole wall or bend. Other tangent-port corners (a seam
-  between coplanar panels) are refused.
+  between coplanar panels) are refused. A round there whose other side is
+  an arc is tangent to the bend's side and to the arc. A side
+  square to the bend line runs on straight into the bend's side, so the
+  flat outline has no corner there: refused in words.
+- **A corner at a bend's end**, where the panel's side runs
+  on along the bend line past the end of a bend over part of the edge (a
+  Flange at Edge with offsets; a Tear's slit between them, whose corners
+  are this corner), is the inside corner of the developed outline between
+  that side and the bend's side. Its round or bevel adds material to the
+  bend beyond its end and joins it to the panel's side over the stretch the
+  round takes (the slit there closed), as a `sheet_cut` across the bend
+  with a rounded corner leaves it; the Flat Pattern has it. Refused in
+  words when it takes more than the panel's side or the bend's side allows.
+- **Refusals** are worded with the feature's name, what limits the corner
+  and what to change (`Corner Round1 cannot round a corner of the sheet
+  through its thickness: the round is larger than the sides of the corner
+  allow; make it smaller.`), as an ordinary Fillet's on sheet corners.
 - Saved `corner_slots` keep removed selections as tombstones, so reordering
   or adding a corner again does not change its provenance.
 
@@ -2517,7 +2555,7 @@ step). The geometry and its conventions are in
 | Field | Meaning |
 |---|---|
 | `rules` | The `sheet_rules` feature (or its definition inline, above). |
-| `sketch`, `curves` | Sketch lines joined end to end, in the order the chain runs: the first line runs away from the second; a single line runs from its start. A line touching none of the chain before it starts a further chain (below). |
+| `sketch`, `curves` | Sketch lines joined end to end, in the order the chain runs: the first line runs away from the second; a single line runs from its start. A line touching none of the chain before it starts a further chain (below). An arc between two lines is the bend there ([Arcs in a Contour Flange's chain](#arcs-in-a-contour-flanges-chain)). |
 | `width` | The sheet's extent along the sketch's normal (against it with `reverse`); with `symmetric`, its whole width. Above 0. |
 | `side` | `right` (the default) or `left` of travel, seen from the sketch's front: the material's side of the chain; `center`: the lines are the sheet's middle (below). |
 | `reverse` | The width runs against the sketch's normal (with `width2`, both widths turn). |
@@ -2861,11 +2899,18 @@ The Flat Pattern ([set_flat_pattern](#set_flat_pattern),
 [flat_pattern](#flat_pattern), `export_flat_pattern_dxf`) is the blank, each
 arc a bend line across it (`bends`: its inside radius, its angle, positive
 when its inside is the back, the allowance its developed width, its centre
-line and tangent lines from the roll's start to its end). Other sheet metal
-features, and the sheet's re-derivation after an ordinary feature changes the
-body, refuse a contour roll's sheet in words (`a contour roll's sheet is
-changed by editing the contour roll: other features do not take it as sheet
-metal yet`); it is changed by editing the roll.
+line and tangent lines from the roll's start to its end). A contour roll of
+its own takes [sheet_cut](#sheet_cut) and the holes and cuts of ordinary
+features through its thickness, laid into its blank ("Sheet Cut: on a
+contour roll's sheet"). Other sheet metal features refuse its sheet in words
+(`a contour roll's sheet takes Sheet Cut, and holes and cuts through its
+thickness made by other features; other sheet metal features do not take it
+yet: edit the contour roll itself`); on a roll joined to a sheet's edge
+every feature, and the re-derivation after an ordinary feature changes the
+body, refuse it (`a contour roll joined to a sheet's edge is changed by
+editing the contour roll: other features do not take it as sheet metal
+yet`). Its front and back faces stand for its panel in picks
+([sheet_reference](#sheet_reference)).
 
 #### Contour Roll: along a path
 
@@ -3399,8 +3444,9 @@ same).
 ```
 
 On the sheet of a [sheet_lofted_flange](#sheet_lofted_flange) the lofted
-flange is the fixed panel (`stationary` names it; left out with
-`straight`), and `open_bends` must be empty. A developed cut's sketch lies on
+flange is the fixed panel (`stationary` names it, also when it comes from a
+pick of any of its front or back faces: [sheet_reference](#sheet_reference);
+left out with `straight`), and `open_bends` must be empty. A developed cut's sketch lies on
 the front or the back of a flat facet (else refused: `the cut's sketch does
 not lie on the front or the back of a flat facet of the lofted flange`), and
 its profiles are cut through the thickness at right angles to that facet. A
@@ -3417,6 +3463,50 @@ Code: `core/model/src/sheet/folded/lofted_cut.rs`. Tests:
 `lofted_cut_tests.rs`, `cli.sheet_lofted_flange_sheet_features` (a developed
 and a straight Sheet Cut on a press brake rectangle to a circle against the
 facets less the cut-outs; a cut on no facet refused).
+
+#### Sheet Cut: on a contour roll's sheet
+
+```json
+{"type":"sheet_cut","body":"F3.b0","stationary":{"feature":"F3","slot":0},
+ "profiles":[{"sketch":"F6","region":"r{c1}"}]}
+{"type":"sheet_cut","body":"F3.b0","mode":"straight","extent":{"type":"through_all"},
+ "profiles":[{"sketch":"F8","region":"r{c1}"}]}
+```
+
+On the sheet of a [sheet_contour_roll](#sheet_contour_roll) of its own (not
+joined to a sheet's edge) the roll is the fixed panel (`stationary` names
+it, as a pick of its front or back face gives it; left out with
+`straight`). The sheet follows the cut as a lofted flange's does: the body is
+the cut's result, and the cut's walls met on the front are laid into the
+rolled blank by the chart's map (a straight edge as a line, others as a
+spline), so [flat_pattern](#flat_pattern) and `export_flat_pattern_dxf` show
+them. Holes and cuts of ordinary features through the roll's thickness
+(Hole, a cutting Extrude) are taken the same way.
+
+- A developed cut's sketch lies on the front or the back plane of a flat
+  region of the roll, where a line of the profile lies at right angles to
+  the axis (along a path, to the path's plane); its profiles are cut through
+  the thickness at right angles to it. Else refused: `the cut's sketch does
+  not lie on the front or the back of a flat region of the contour roll,
+  where a line of its profile lies at right angles to its axis: a cut on its
+  curved regions would not develop exactly`.
+- `open_bends` is refused (`a sheet cut on a contour roll's sheet opens no
+  bends yet: …`), and so are a second face and a `stationary` of another
+  feature (`… cuts the roll: pick a face of the roll`).
+- The cut's walls run through the thickness at right angles to the sheet
+  (0.01 mm), else `a cut in a contour roll's sheet runs through its
+  thickness at right angles to it: this one is slanted, or does not go
+  through`; a cut that adds material, parts the sheet or takes it all is
+  refused in words.
+
+Code: `core/model/src/sheet/folded/lofted_cut.rs` (`Developed`,
+`rolled_cut`), `core/model/src/sheet/folded/roll.rs` (`flat_side`,
+`is_rolled`), `core/model/src/sheet/folded/mod.rs` (`read_rolled`),
+`core/model/src/sheet/rederive.rs` (`adapted`). Tests: `roll_tests.rs`,
+`lofted_cut_tests.rs`, `cli.sheet_contour_roll_cut` (a flat ring rolled a
+quarter turn: a developed Sheet Cut, a straight one and an Extrude's hole,
+each a loop of the blank of the area the chart's map gives; a sketch off
+the flat regions and a slanted cut refused).
 
 #### Sheet Cut: To Plane
 
@@ -4775,10 +4865,19 @@ hidden `flange_wall` construction plane on the wall and a sketch on it
 (`Plane1`, `Sketch2`), both at the marker, before the flange, in one undo
 step `Add Sketch2 as a flange's profile`. The sketch holds the wall the
 flange's length and width give: a rectangle over the part of the boundary
-the bend covers (an overhang past the boundary's ends is left to the
-sketch), its two corners on the bend line fixed there, its sides vertical,
-its far side horizontal and its length along the wall a dimension (a flange
-without a wall starts with 10 mm).
+the bend covers, its two corners on the bend line fixed there, its sides
+vertical, its far side horizontal and its length along the wall a dimension
+(a flange without a wall starts with 10 mm). A width from the middle that
+passes the boundary's ends gives the wall as the flange builds it: the
+side on the bend line over the boundary, and beside it
+each overhang, stepped out at its root (the width's `root`, or the bend
+relief's depth) and reaching past the end up to the wall's length; 8 lines
+with both overhangs, 6 with one, each side but the one on the bend line
+vertical or horizontal, the wall's length the distance from the bend line
+to the far side. Unchanged, it gives the flange as it was. (An overhang
+with a root of 0 runs along the bend line past the boundary, which a
+profile does not take: such a sketch is refused until its overhangs are
+stepped up from the bend line.)
 
 For a `def` that has a `profile` already, the command makes that profile's
 plane a `flange_wall` plane (a fixed plane of an older design) with its
@@ -5280,13 +5379,23 @@ optional `at` (a point of the pick in the body's coordinates) and optional
   (`front`, `back`), when exactly one straight boundary piece of the panels'
   charts holds both its ends. A planar face such a feature named, with `at`, is
   the panel whose surface holds that point on its material (`domain`).
+- A [sheet_lofted_flange](#sheet_lofted_flange)'s front and back faces
+  (`<F>:lofted_front(<i>)`, `<F>:lofted_back(<i>)`, one for each region of
+  the transition) are its one panel, `{"kind": "panel", "id": {"feature":
+  "<F>", "slot": 0}}`. A [sheet_contour_roll](#sheet_contour_roll)'s faces
+  named after its section's front and back curves (`<F>:side(c<k>)`, `k`
+  from 1 to the profile's pieces `m` and from `m + 2` to `2m + 1`) are the
+  roll's panel; the lines across the section's ends and the roll's start and
+  end are no surface and fail. So Sheet Cut's and
+  [set_flat_pattern](#set_flat_pattern)'s `stationary` come from a pick of
+  either body's face; the Flat Pattern keeps the chart's own layout.
 - A face of another kind, a domain the sheet does not have, or a body that is
   no sheet at the marker fail.
 
 It is an MCP read-only query. Code: `core/model/src/document/flat_patterns.rs`
 (`sheet_reference_json`), `core/model/src/sheet/pick.rs` (`boundary`,
 `picked_reference`, `reference_kept`, `coplanar_panels`,
-`between_panel_walls`, `along`, `line`). Tests:
+`between_panel_walls`, `along`, `line`, `parse_face`, `rolled_face`). Tests:
 `core/model/src/sheet/pick_tests.rs` and the unit tests of `pick.rs` (`along`;
 `a_wall_on_a_joined_cap_of_coplanar_panels_is_its_panels_boundary`).
 
@@ -5345,7 +5454,9 @@ edges).
 edges that meet, by their indices, and the corner's point (the middle of
 the two ends on the front surface; across a recorded corner gap, where the
 two edges' lines come closest). Edges that meet none of the others have no
-corner; more than two edges at one corner are refused in words (`More than
+corner, nor have edges of one face that run on from each other in one
+line: their run is one edge, named by its first index, and
+its ends meet the others; more than two edges at one corner are refused in words (`More than
 two of the flange's edges meet at one corner; …`). The panel takes a picked
 corner (an edge or a vertex) as the corner nearest the pick. Tests:
 `cli.sheet_flange_edges_existing`, the model's `sheet_edges_tests.rs` (the
@@ -6128,3 +6239,39 @@ lines of their points; where two lines meet the corner is mitred, a mitre
 longer than four times the offset bevelled; where an arc meets another
 piece the path turns about the corner outside it, or both end where they
 cross inside it.
+
+### Arcs in a Contour Flange's chain
+
+A [sheet_contour](#sheet_contour)'s `curves` may hold a sketch arc between
+two of its lines: the arc is the bend at their corner. It has
+to be tangent to both lines at its ends, the chain running on along it, and
+to turn as they do (an arc at a chain's end, two arcs in a row, an arc that
+is not tangent or that runs the long way round are refused in words). The
+corner is the lines' virtual sharp and the arc is the bend's surface on the
+chain, so its inside radius is the arc's radius where the chain is the
+bend's inside (the material on the side away from the arc's centre) and the
+arc's radius less the thickness where the chain is its outside; with
+`side: center` the arc is the middle, the inside radius the arc's less half
+the thickness. An arc not larger than that is refused. The lines' panels
+are the lines as drawn; `radius` and the rules' bend radius shape only the
+corners where two lines meet. Panels and bends keep their slots by the
+lines and corners (an arc takes no slot of its own).
+
+```json
+{"type":"sheet_contour","rules":"F1","sketch":"F2","curves":["c3","c6","c8"],"width":50}
+```
+
+(`c3` a line from (0, 0) to (40, 0), `c6` a quarter arc of radius 10 about
+(40, 10) on to (50, 10), `c8` a line up to (50, 40): with the material on the
+right a bend of inside radius 10 at the corner (50, 0), panels 40 and 30.)
+
+The Contour Flange command's *Section* takes such arcs too; on an edge
+([sheet_contour_flange](#sheet_contour_flange)) the section stays lines
+only. The `.sldprt` import reads a base flange whose profile draws an arc
+between its walls as such a chain (`core/sldprt/README.md`).
+
+Code: `core/model/src/sheet/folded/contour.rs` (`chains_of`). Tests: its
+unit tests (`contour_tests.rs`: the corner and radius of an arc's bend, the
+chain listed either way, refusals) and `cli.sheet_contour_arc` (OCCT
+volumes, boxes, bends and Flat Pattern areas with the material on either
+side, centred, and with a corner of two lines after the arc).

@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MIT
+# 2D drafting external references (mitcad#4755) on drafting-xref.json:
+# Drawing1 with an empty model space, saved beside the second drawing
+# site.dxf (tools/ui-scripts/drafting-xref-site.json written by
+# mitcad-cli convert: two lines, in millimeters). Everything is typed at the command line on
+# the Model tab.
+#   1. Attach External Reference (XATTACH): site.dxf, found in the design's
+#      folder, attached at 10,10: the block site holds its two lines and
+#      the reference is in the model space.
+#   2. External References (XREF), Reload: site read again.
+#   3. External References, Bind: site is a block of the drawing, no
+#      external reference any more.
+# Run by tools/ui-windows-drafting-xref-test.ps1 (Windows),
+# tools/ui-drafting-xref-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-xref-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+wait-idle
+
+# 1. site.dxf attached at 10,10.
+mark
+type xattach
+key Return
+wait-log '^Drafting command line: (?=.*"command":"xattach")(?=.*"prompt":"Drawing file to attach")'
+type site.dxf
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Reference type")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Insertion point")'
+type 10,10
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Scale")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Attach External Reference in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=site.xref' '^true$'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=site.entities' '^2$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[60,10],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. Reloaded from its file.
+mark
+type xref
+key Return
+wait-log '^Drafting command line: (?=.*"command":"xref")(?=.*"prompt":"External references")'
+type reload
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Reference name")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"External References in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=site.entities' '^2$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Bound: a block of the drawing.
+mark
+type xr
+key Return
+wait-log '^Drafting command line: (?=.*"command":"xref")(?=.*"prompt":"External references")'
+type bind
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Reference name")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Bind type")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"External References in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=site.xref' '^false$'
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=site.entities' '^2$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[60,10],"tolerance":0.2}' 'entity.type' '^INSERT$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

@@ -19,6 +19,7 @@
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 expect-ever '^Start page card open-a\.mitcad at ' 10
+expect-document-frame-design none
 capture-document-window A
 
 # 1. open-a's card double-clicked at launch.

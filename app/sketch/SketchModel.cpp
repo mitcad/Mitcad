@@ -227,6 +227,18 @@ bool SketchModel::load(const QJsonObject& sketch) {
   m_pointIndex = IdIndex();
   m_curveIndex = IdIndex();
   constraints.clear();
+  // Shared curve ends that can be separated (mitcad#5551).
+  joints.clear();
+  m_jointIndex = IdIndex();
+  for (const QJsonValue& value : sketch.value(QStringLiteral("joints")).toArray()) {
+    const QJsonObject j = value.toObject();
+    JointData joint;
+    joint.id = j.value(QStringLiteral("point")).toString();
+    for (const QJsonValue& curve : j.value(QStringLiteral("curves")).toArray()) {
+      joint.curves << curve.toString();
+    }
+    joints.push_back(joint);
+  }
   dimensions.clear();
   texts.clear();
   conflicts.clear();
@@ -477,6 +489,16 @@ bool SketchModel::load(const QJsonObject& sketch) {
     text.yExpression = followedNumber("y");
     text.angleExpression = followedNumber("angle");
     text.spacingExpression = followedNumber("spacing");
+    // Line Spacing, Width Scale (%), Frame Margin and Fit to Frame
+    // (mitcad#5708).
+    text.lineSpacing = number(t, "line_spacing");
+    text.widthScale = t.value(QStringLiteral("width_scale")).toDouble(100.0);
+    text.frameMargin = number(t, "frame_margin");
+    text.fitFrame = flag(t, "fit_frame");
+    text.heightUsed = number(t, "height_used");
+    text.lineSpacingExpression = followedNumber("line_spacing");
+    text.widthScaleExpression = followedNumber("width_scale");
+    text.frameMarginExpression = followedNumber("frame_margin");
     texts.push_back(text);
   }
   // The regions a text's contours bound, letters and counters (mitcad#1369).
@@ -789,6 +811,8 @@ const ConstraintData* SketchModel::constraint(const QString& id) const {
   }
   return nullptr;
 }
+
+const JointData* SketchModel::joint(const QString& point) const { return findById(joints, m_jointIndex, point); }
 
 const DimensionData* SketchModel::dimension(const QString& id) const {
   for (const DimensionData& d : dimensions) {

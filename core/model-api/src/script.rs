@@ -30,7 +30,8 @@
 //!   result (objects: the keys given; arrays: element by element; numbers
 //!   within the relative `"tolerance"`, default 1e-6); with `"none"` or
 //!   `"some"` (mitcad#1702), no element or at least one element of the
-//!   answer (an array) contains the given value the same way; a spline in the
+//!   answer (an array, or the array at the key path `"at"` of the answer,
+//!   mitcad#5614) contains the given value the same way; a spline in the
 //!   answer is compared by where it runs with `"runs": {"ends", "through",
 //!   "length", "tolerance"}` in its expected geometry (mitcad#1669: in
 //!   millimetres, default 1e-6), not by its control points, which the
@@ -121,8 +122,8 @@ struct Expectation {
     min_face_area: Option<f64>,
     // Envelopes (mitcad#1271): light bodies.
     max_triangles: Option<usize>,
-    // A query's answer, an array (mitcad#1702): no element / some element
-    // contains this.
+    // A query's answer, an array (mitcad#1702), or the array at `at`
+    // (mitcad#5614): no element / some element contains this.
     none: Option<Value>,
     some: Option<Value>,
     // A body's volume kept for later steps, and compared with (mitcad#2568).
@@ -207,7 +208,15 @@ pub trait ScriptApi<K: Kernel> {
     /// line per command or expectation, `Timing steps[3] sketch.drag:
     /// 1.25 ms` (an expectation's name is `expect`, with its query's name
     /// when it has one), in the format of the application's
-    /// MITCAD_LOG_TIMING lines.
+    /// MITCAD_LOG_TIMING lines. With MITCAD_LOG_TIMING on (not `0`) the
+    /// script writes `Timing script steps: started` on standard error as
+    /// it starts and each step a line as it ends (mitcad#5512), after the
+    /// `Timing evaluate` lines of the features it evaluated:
+    /// `Timing script steps[3] set_parameter: 2340.87 ms, processor
+    /// 2290.11 ms`, the processor time of every thread of the process
+    /// during the step (`processor none` on a system without that clock),
+    /// so that a timing test sees what each step evaluated and tells its
+    /// own work from its waits for a processor.
     fn run_script_timed(
         &mut self,
         json: &str,
@@ -248,11 +257,23 @@ impl<K: Kernel> ScriptApi<K> for Document<K> {
         let Value::Array(steps) = read_json(json)? else {
             return Err(ApiError("a script is a JSON array of steps".to_owned()));
         };
+        // The 2D drafting's dimensions drawn as the sheets' (mitcad#4745),
+        // as `command` installs it: the steps run their commands directly,
+        // and without it a script's DXF export wrote dimensions without
+        // their blocks (mitcad#5033).
+        mitcad_model_drawing::annotate::drafting::install();
         let mut results = Vec::new();
         let mut kept = Kept::new();
+        if log_steps() {
+            // The evaluations logged before it were the design's opening.
+            eprintln!("Timing script steps: started");
+        }
         for (i, step) in steps.into_iter().enumerate() {
             let fail = |e: ApiError| ApiError(format!("steps[{i}]: {e}"));
             let started = std::time::Instant::now();
+            let processor = log_steps()
+                .then(mitcad_test_time::process_cpu_time)
+                .flatten();
             let name = if let Some(expect) = step.get("expect") {
                 let expectation: Expectation = serde_json::from_value(expect.clone())
                     .map_err(|e| fail(ApiError(format!("invalid expectation: {e}"))))?;
@@ -312,12 +333,41 @@ impl<K: Kernel> ScriptApi<K> for Document<K> {
                 results.push(Some(self.run_command(step).map_err(fail)?));
                 name
             };
+            let ms = started.elapsed().as_secs_f64() * 1e3;
+            if log_steps() {
+                log_step(i, &name, ms, processor);
+            }
             if let Some(times) = times.as_deref_mut() {
-                let ms = started.elapsed().as_secs_f64() * 1e3;
                 times.push_str(&format!("Timing steps[{i}] {name}: {ms:.2} ms\n"));
             }
         }
         Ok(results)
+    }
+}
+
+/// Whether `MITCAD_LOG_TIMING` (not `0`) asks for a line on standard error
+/// per script step (mitcad#5512), as the recompute writes one per
+/// evaluated feature.
+fn log_steps() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var_os("MITCAD_LOG_TIMING").is_some_and(|v| v != "0" && !v.is_empty())
+    })
+}
+
+/// A script step's line on standard error: its wall time `ms` and the
+/// process's processor time since `processor`, read as the step started.
+/// (A log: the translations' message scan passes `eprintln!` texts by.)
+fn log_step(i: usize, name: &str, ms: f64, processor: Option<std::time::Duration>) {
+    let used = processor.and_then(|start| {
+        let now = mitcad_test_time::process_cpu_time()?;
+        Some(now.saturating_sub(start).as_secs_f64() * 1e3)
+    });
+    match used {
+        Some(used) => {
+            eprintln!("Timing script steps[{i}] {name}: {ms:.2} ms, processor {used:.2} ms")
+        }
+        None => eprintln!("Timing script steps[{i}] {name}: {ms:.2} ms, processor none"),
     }
 }
 
@@ -636,7 +686,19 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
                     .map_err(|e| ApiError(format!("expected {e} in the answer to {query}")))?;
             }
             let tolerance = expect.tolerance.unwrap_or(1e-6);
-            let elements = answer.as_array().map(Vec::as_slice).unwrap_or_default();
+            // The array at `at` when given beside `none` or `some`
+            // (mitcad#5614: the `timeline` query's `features`), else the
+            // answer itself.
+            let listed = match &expect.at {
+                Some(at) if expect.none.is_some() || expect.some.is_some() => {
+                    match value_at(&answer, at).filter(|value| value.is_array()) {
+                        Some(list) => list,
+                        None => return fail(format!("an array at {at} in the answer to {query}")),
+                    }
+                }
+                _ => &answer,
+            };
+            let elements = listed.as_array().map(Vec::as_slice).unwrap_or_default();
             let holds = |wanted: &Value| {
                 elements
                     .iter()
@@ -775,7 +837,11 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
 
     fn check_kept(&self, expect: &Expectation, kept: &mut Kept) -> Result<(), ApiError> {
         let fail = |message: String| Err(ApiError(format!("expected {message}")));
-        if expect.at.is_some() || expect.value_kept.is_some() {
+        // `at` beside `none` or `some` alone picks the array they look in
+        // (mitcad#5614); otherwise it keeps or compares a number.
+        let lists = expect.none.is_some() || expect.some.is_some();
+        if expect.value_kept.is_some() || (expect.at.is_some() && (expect.keep.is_some() || !lists))
+        {
             return self.check_kept_value(expect, kept);
         }
         if expect.added.is_some() && expect.volume_kept.is_none() {
@@ -866,12 +932,7 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
         }
         let answer: Value =
             serde_json::from_str(&self.query(&query.to_string())?).expect("queries answer JSON");
-        // A key path: object keys and array indices, joined by dots.
-        let value = at.split('.').try_fold(&answer, |value, key| match value {
-            Value::Array(items) => key.parse::<usize>().ok().and_then(|i| items.get(i)),
-            _ => value.get(key),
-        });
-        let Some(number) = value.and_then(Value::as_f64) else {
+        let Some(number) = value_at(&answer, at).and_then(Value::as_f64) else {
             return fail(format!("a number at {at} in the answer to {query}"));
         };
         if let Some(name) = &expect.value_kept {
@@ -898,6 +959,15 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
         }
         Ok(())
     }
+}
+
+/// The value at a key path of a query's answer: object keys and array
+/// indices, joined by dots (`bounds.min.0`).
+fn value_at<'a>(answer: &'a Value, at: &str) -> Option<&'a Value> {
+    at.split('.').try_fold(answer, |value, key| match value {
+        Value::Array(items) => key.parse::<usize>().ok().and_then(|i| items.get(i)),
+        _ => value.get(key),
+    })
 }
 
 /// Checks that `actual` contains `expected`; the error names the first

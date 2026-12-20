@@ -39,7 +39,9 @@ QString text(const QJsonObject& object, const char* field) {
   return object.value(QLatin1String(field)).toString();
 }
 
-// The editors a field can have: the model's name and the shown one.
+// The editors a field can have: the model's name and the shown one; the
+// types Add Property offers, in its order, with Choice (mitcad#5675). The
+// design's own types follow them in the list.
 struct EditorKind {
   const char* id;
   const char* label;
@@ -47,10 +49,30 @@ struct EditorKind {
 
 constexpr EditorKind kEditors[] = {
     {"text", QT_TRANSLATE_NOOP("mitcad::PropertyFormEditor", "Text")},
+    {"integer", QT_TRANSLATE_NOOP("mitcad::PropertyFormEditor", "Integer")},
     {"number", QT_TRANSLATE_NOOP("mitcad::PropertyFormEditor", "Number")},
+    {"length", QT_TRANSLATE_NOOP("mitcad::PropertyFormEditor", "Length")},
+    {"area", QT_TRANSLATE_NOOP("mitcad::PropertyFormEditor", "Area")},
+    {"volume", QT_TRANSLATE_NOOP("mitcad::PropertyFormEditor", "Volume")},
+    {"mass", QT_TRANSLATE_NOOP("mitcad::PropertyFormEditor", "Mass")},
+    {"angle", QT_TRANSLATE_NOOP("mitcad::PropertyFormEditor", "Angle")},
     {"yes_no", QT_TRANSLATE_NOOP("mitcad::PropertyFormEditor", "Yes/No")},
+    {"date", QT_TRANSLATE_NOOP("mitcad::PropertyFormEditor", "Date")},
     {"choice", QT_TRANSLATE_NOOP("mitcad::PropertyFormEditor", "Choice")},
 };
+
+// An own type's field (mitcad#5675): the model's editor, and the prefix of
+// its item's data in the Editor list before the type's name.
+const QString kOwnTypeEditor = QStringLiteral("own_type");
+const QString kOwnTypePrefix = QStringLiteral("own_type:");
+
+// Whether an editor reads a quantity: a number in the type's unit, a value
+// with its unit or one parameter (mitcad#5675).
+bool quantityEditor(const QString& editor) {
+  static const QStringList quantities{QStringLiteral("length"), QStringLiteral("area"), QStringLiteral("volume"),
+                                      QStringLiteral("mass"), QStringLiteral("angle")};
+  return quantities.contains(editor);
+}
 
 // The columns of the form editor's table of fields.
 enum FieldColumn { kSet, kKey, kLabel, kEditor, kChoices, kDefault, kRequired, kColumns };
@@ -61,6 +83,7 @@ struct FieldRow {
   QString key;
   QString label;
   QString editor = QStringLiteral("text");
+  QString ownType; // an own type's field's type (mitcad#5675)
   QString choices; // separated by commas
   QString defaultText;
   bool required = false;
@@ -78,13 +101,14 @@ QString defaultText(const QJsonValue& value) {
 }
 
 // The editor a property set and key is best edited with, from the
-// property as Property Sets gives it: yes/no, a number, its type's
-// choices, else text.
+// property as Property Sets gives it: yes/no, its type's choices, its own
+// type, else its standard type's editor (mitcad#5675), else text.
 FieldRow rowOfProperty(const QJsonObject& property) {
   FieldRow row;
   row.set = text(property, "set");
   row.key = text(property, "key");
   const QString base = text(property, "base");
+  const QString type = text(property, "type");
   const QJsonArray choices = property.value(QStringLiteral("choices")).toArray();
   if (base == QStringLiteral("boolean")) {
     row.editor = QStringLiteral("yes_no");
@@ -95,13 +119,20 @@ FieldRow rowOfProperty(const QJsonObject& property) {
       names << choice.toString();
     }
     row.choices = names.join(QStringLiteral(", "));
+  } else if (!type.isEmpty() && type != base) {
+    row.editor = kOwnTypeEditor;
+    row.ownType = type;
   } else if (base == QStringLiteral("integer") || base == QStringLiteral("number") ||
-             base == QStringLiteral("length") || base == QStringLiteral("area") ||
-             base == QStringLiteral("volume") || base == QStringLiteral("mass") ||
-             base == QStringLiteral("angle")) {
-    row.editor = QStringLiteral("number");
+             base == QStringLiteral("date") || quantityEditor(base)) {
+    row.editor = base;
   }
   return row;
+}
+
+// A field's item data in the Editor list: the editor, an own type's field
+// its type after kOwnTypePrefix.
+QString editorData(const FieldRow& row) {
+  return row.editor == kOwnTypeEditor ? kOwnTypePrefix + row.ownType : row.editor;
 }
 
 // New Property Form and Edit Property Form: the form's name and its fields
@@ -146,6 +177,17 @@ public:
     m_property->setToolTip(tr("The property a new field writes: one the levels have, or a new one"));
     top->addRow(tr("Property"), m_property);
     layout->addLayout(top);
+    // The design's own types, after the standard ones in the Editor list
+    // as Add… lists them (mitcad#5675).
+    try {
+      const QJsonObject answer =
+          m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("property_types")}});
+      for (const QJsonValue& value : answer.value(QStringLiteral("types")).toArray()) {
+        m_ownTypes << text(value.toObject(), "name");
+      }
+    } catch (const std::exception&) {
+      // The standard types only.
+    }
 
     m_table = new QTableWidget(0, kColumns);
     m_table->setObjectName(QStringLiteral("propertyFormFields"));
@@ -156,7 +198,8 @@ public:
     m_table->horizontalHeader()->setSectionResizeMode(kChoices, QHeaderView::Stretch);
     m_table->verticalHeader()->setVisible(false);
     layout->addWidget(m_table, 1);
-    auto* hint = new QLabel(tr("Choices are separated by commas. A yes/no default is yes or no."));
+    auto* hint = new QLabel(tr("Choices are separated by commas. A yes/no default is yes or no; a length or "
+                               "another quantity may have its unit, a date is YYYY-MM-DD."));
     hint->setWordWrap(true);
     layout->addWidget(hint);
 
@@ -200,6 +243,7 @@ public:
       row.key = text(field, "key");
       row.label = text(field, "label");
       row.editor = text(field, "editor");
+      row.ownType = text(field, "own_type");
       QStringList choices;
       for (const QJsonValue& choice : field.value(QStringLiteral("choices")).toArray()) {
         choices << choice.toString();
@@ -231,7 +275,13 @@ private:
       row.key = cell(r, kKey);
       row.label = cell(r, kLabel);
       if (const auto* editor = qobject_cast<QComboBox*>(m_table->cellWidget(r, kEditor))) {
-        row.editor = editor->currentData().toString();
+        const QString data = editor->currentData().toString();
+        if (data.startsWith(kOwnTypePrefix)) {
+          row.editor = kOwnTypeEditor;
+          row.ownType = data.mid(kOwnTypePrefix.size());
+        } else {
+          row.editor = data;
+        }
       }
       row.choices = cell(r, kChoices);
       row.defaultText = cell(r, kDefault);
@@ -254,7 +304,16 @@ private:
       for (const EditorKind& kind : kEditors) {
         editor->addItem(tr(kind.label), QString::fromLatin1(kind.id));
       }
-      editor->setCurrentIndex(std::max(0, editor->findData(row.editor)));
+      // The design's own types by their names (mitcad#5675); a field's
+      // type the design does not have stays listed, so that it is kept.
+      QStringList own = m_ownTypes;
+      if (row.editor == kOwnTypeEditor && !row.ownType.isEmpty() && !own.contains(row.ownType, Qt::CaseInsensitive)) {
+        own << row.ownType;
+      }
+      for (const QString& type : own) {
+        editor->addItem(type, kOwnTypePrefix + type);
+      }
+      editor->setCurrentIndex(std::max(0, editor->findData(editorData(row), Qt::UserRole, Qt::MatchFixedString)));
       m_table->setCellWidget(r, kEditor, editor);
       m_table->setItem(r, kChoices, new QTableWidgetItem(row.choices));
       m_table->setItem(r, kDefault, new QTableWidgetItem(row.defaultText));
@@ -324,6 +383,9 @@ private:
       if (!row.label.isEmpty()) {
         field.insert(QStringLiteral("label"), row.label);
       }
+      if (row.editor == kOwnTypeEditor) {
+        field.insert(QStringLiteral("own_type"), row.ownType);
+      }
       if (row.editor == QStringLiteral("choice")) {
         QJsonArray choices;
         for (const QString& choice : row.choices.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
@@ -358,6 +420,7 @@ private:
   QString m_saved;
   QLineEdit* m_name;
   QComboBox* m_property;
+  QStringList m_ownTypes; // the design's own types (mitcad#5675)
   QTableWidget* m_table;
   QPushButton* m_removeField;
   QPushButton* m_up;
@@ -506,16 +569,23 @@ void PropertyFormsDialog::fill() {
     row.editor = text(field, "editor");
     row.label = text(field, "label");
     const QJsonValue current = field.value(QStringLiteral("value"));
-    if (row.editor == QStringLiteral("yes_no") || row.editor == QStringLiteral("choice")) {
+    // An own type's field (mitcad#5675) as its type is edited: yes or no,
+    // one of the values it allows, else typed.
+    const bool ownType = row.editor == kOwnTypeEditor;
+    const bool yesNo =
+        row.editor == QStringLiteral("yes_no") || (ownType && text(field, "base") == QStringLiteral("boolean"));
+    const QJsonArray choices =
+        field.value(ownType ? QStringLiteral("values") : QStringLiteral("choices")).toArray();
+    if (yesNo || row.editor == QStringLiteral("choice") || (ownType && !choices.isEmpty())) {
       auto* combo = new QComboBox;
       // Empty: no value (a required field then cannot be applied).
       combo->addItem(QString(), QVariant());
-      if (row.editor == QStringLiteral("yes_no")) {
+      if (yesNo) {
         combo->addItem(tr("Yes"), true);
         combo->addItem(tr("No"), false);
         combo->setCurrentIndex(current.isBool() ? (current.toBool() ? 1 : 2) : 0);
       } else {
-        for (const QJsonValue& choice : field.value(QStringLiteral("choices")).toArray()) {
+        for (const QJsonValue& choice : choices) {
           combo->addItem(choice.toString(), choice.toString());
         }
         // A stored value that is none of the choices shows as it is; Apply
@@ -530,6 +600,12 @@ void PropertyFormsDialog::fill() {
       auto* edit = new QLineEdit(current.isString() ? current.toString() : QString());
       if (row.editor == QStringLiteral("number")) {
         edit->setPlaceholderText(tr("A number"));
+      } else if (row.editor == QStringLiteral("integer")) {
+        edit->setPlaceholderText(tr("A whole number"));
+      } else if (quantityEditor(row.editor)) {
+        edit->setPlaceholderText(tr("A number, a value with its unit or {param:Name}"));
+      } else if (row.editor == QStringLiteral("date")) {
+        edit->setPlaceholderText(tr("YYYY-MM-DD"));
       }
       row.widget = edit;
     }

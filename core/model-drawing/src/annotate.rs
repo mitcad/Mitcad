@@ -45,13 +45,18 @@ use super::P2;
 use super::Standard;
 use super::clip::ViewMap;
 use super::compose::{
-    ARROW_LENGTH, Bounds, EXTENSION_BEYOND, TEXT_GAP, arrow, broken_line, reach_along,
+    Bounds, arrow, arrow_length, broken_line, extension_beyond, reach_along, text_gap,
     unidirectional_middle, upright,
 };
+// The sheets' own sizes, which the tests measure against.
+#[cfg(test)]
+use super::compose::{ARROW_LENGTH, EXTENSION_BEYOND, TEXT_GAP};
 // ASME's elbows and arrows outside (mitcad#2621).
 use super::compose::{ASME_SHOULDER, arrows_outside, dimension_arrows, elbow_line, elbowed};
 // Arrows outside a small circle and by choice (mitcad#4120).
 use super::compose::too_short_for_arrows;
+// One end of a dimension hidden (mitcad#5481).
+use super::compose::dimension_arrow;
 use super::sheet::{Anchor, Group, Item, Pen, text_width, text_width_in};
 // Edge break symbols (mitcad#3793).
 pub use super::edge_break::EDGE_BREAK_SHIFT;
@@ -158,17 +163,20 @@ pub fn lay_out_sketch(item: &SketchItem, map: &ViewMap, text: f64) -> Laid {
             text: words,
             at,
             height,
+            style,
             ..
         } => {
             let h = height.unwrap_or(text);
             let start = map.at(*at);
+            // In its style (mitcad#5430).
             for (i, line) in words.lines().enumerate() {
-                g.text(
+                g.text_in_style(
                     [start[0], start[1] - i as f64 * h * 1.6],
                     h,
                     0.0,
                     Anchor::Start,
                     line.trim_end(),
+                    *style,
                 );
             }
         }
@@ -177,7 +185,11 @@ pub fn lay_out_sketch(item: &SketchItem, map: &ViewMap, text: f64) -> Laid {
         SketchItem::Hatch { .. } => {}
     }
     let bounds = group_bounds(&g);
-    Laid { group: g, bounds }
+    Laid {
+        group: g,
+        bounds,
+        ends: None,
+    }
 }
 
 /// A hatch drawn in a view laid out on the sheet (mitcad#3323): its area's
@@ -203,7 +215,11 @@ pub fn lay_out_hatch(
         super::hatching::HatchPattern { angle, spacing },
     );
     let bounds = group_bounds(&g);
-    Laid { group: g, bounds }
+    Laid {
+        group: g,
+        bounds,
+        ends: None,
+    }
 }
 
 /// A body's named edges, round faces and planar faces, in its own
@@ -1067,9 +1083,9 @@ impl ValueText {
     /// gap left of it (-1).
     fn write_beside(&self, group: &mut Group, at: P2, side: f64, h: f64) {
         let (x, anchor) = if side > 0.0 {
-            (at[0] + TEXT_GAP, Anchor::Start)
+            (at[0] + text_gap(), Anchor::Start)
         } else {
-            (at[0] - TEXT_GAP, Anchor::End)
+            (at[0] - text_gap(), Anchor::End)
         };
         for (i, line) in self.lines().iter().enumerate() {
             let y = at[1] - h / 2.0 - i as f64 * h * LINE_PITCH;
@@ -1187,7 +1203,47 @@ pub fn extension_start(from: P2, out: P2, frame: &Frame<'_>) -> f64 {
 pub struct Laid {
     pub group: Group,
     pub bounds: Bounds,
+    /// A dimension's two ends as the sheet shows them (mitcad#5481), what
+    /// its Ends choice names: its first's and its second's name
+    /// ([`end_names`]), for what can hide one of its ends; None for the
+    /// rest.
+    pub ends: Option<[&'static str; 2]>,
 }
+
+/// How far from level or upright a dimension line may lie and still name
+/// its ends left and right, or top and bottom (mitcad#5481): the sine of
+/// about a tenth of a degree.
+const END_LEVEL: f64 = 2e-3;
+
+/// The names of a dimension line's ends at `first` and `second` (sheet,
+/// mitcad#5481), as its Ends choice shows them: `top` and `bottom` on an
+/// upright line, `left` and `right` on a level one, else `first` and
+/// `second`.
+pub fn end_names(first: P2, second: P2) -> [&'static str; 2] {
+    let d = sub2(second, first);
+    let length = len2(d);
+    if length <= 1e-9 {
+        ["first", "second"]
+    } else if d[0].abs() <= END_LEVEL * length {
+        if d[1] < 0.0 {
+            ["top", "bottom"]
+        } else {
+            ["bottom", "top"]
+        }
+    } else if d[1].abs() <= END_LEVEL * length {
+        if d[0] > 0.0 {
+            ["left", "right"]
+        } else {
+            ["right", "left"]
+        }
+    } else {
+        ["first", "second"]
+    }
+}
+
+/// How far past its value a dimension line with one end hidden runs
+/// (mitcad#5481), paper mm.
+pub const HALF_RUN_ON: f64 = 2.0;
 
 /// The value a dimension measures in its view: a length (view mm, the
 /// model's) or an angle (radians); None for what is not a dimension.
@@ -1511,18 +1567,22 @@ pub fn lay_out(
         _ => "dimension",
     });
     g.id = Some(format!("A{}", annotation.id));
-    // Its own color, the whole of it (mitcad#3188).
-    g.color = annotation.color.filter(|_| annotation.kind.takes_color());
+    // Its own color (mitcad#3188), its texts' apart from it (mitcad#5680).
+    paint(&mut g, annotation);
     let words = || value.cloned().unwrap_or_default();
+    // A dimension's ends, which it may hide one of (mitcad#5481).
+    let mut ends = None;
     match annotation.kind {
         AnnotationType::Linear => {
             let (_, d) = linear_axes(annotation.along, annotation.turn, seen)?;
-            linear(&mut g, annotation, seen, d, frame, &words());
+            let [fa, fb] = linear(&mut g, annotation, seen, d, frame, &words());
+            ends = Some(end_names(fa, fb));
         }
         AnnotationType::Ordinate => ordinate(&mut g, annotation, seen, frame, &words()),
         AnnotationType::Angle => angle(&mut g, annotation, seen, frame, &words())?,
         AnnotationType::Radius | AnnotationType::Diameter => {
-            round(&mut g, annotation, &seen[0], frame, &words())?
+            ends = round(&mut g, annotation, &seen[0], frame, &words())?
+                .map(|[first, second]| end_names(first, second));
         }
         // As always unless its ends or its pattern were set by hand
         // (mitcad#3466).
@@ -1586,7 +1646,12 @@ pub fn lay_out(
                 .lines()
                 .map(|l| l.trim_end().to_owned())
                 .collect();
-            leader_text(&mut g, tip, add2(tip, shift), &lines, h);
+            // Its shoulder as long as its lines in their face, its texts
+            // in its style (mitcad#5430).
+            let from = g.items.len();
+            let face = super::sheet::face_of(annotation.style);
+            leader_text_in(&mut g, tip, add2(tip, shift), &lines, h, face);
+            g.style_texts(from, annotation.style);
         }
         AnnotationType::HoleCallout => {
             // Its lines as the caller wrote them (`hole_callout_text`), one
@@ -1692,7 +1757,11 @@ pub fn lay_out(
         }
     }
     let bounds = group_bounds(&g);
-    Ok(Laid { group: g, bounds })
+    Ok(Laid {
+        group: g,
+        bounds,
+        ends,
+    })
 }
 
 /// A balloon: a circle with the number (`h` high) at `at` and a leader
@@ -1720,27 +1789,67 @@ fn balloon(g: &mut Group, tip: P2, at: P2, number: &str, h: f64) {
 /// leader); `text`: its letters' height without its own (the drawing's,
 /// mitcad#729).
 pub fn lay_out_note(note: &SheetNote, text: f64) -> Laid {
+    let mut laid = lay_out_note_in_ink(note, text);
+    // Its own color and its texts' (mitcad#5680).
+    laid.group.paint(note.color, note.text_color);
+    laid
+}
+
+/// An annotation's colors on its group (mitcad#3188, mitcad#5680): its
+/// own color where its kind takes one, its texts' where its kind writes
+/// texts; Auto and Same as Color otherwise. A table's group (laid out by
+/// [`super::tables::lay_out_table`]) takes them so too.
+pub fn paint(group: &mut Group, annotation: &ViewAnnotation) {
+    let kind = annotation.kind;
+    group.paint(
+        annotation.color.filter(|_| kind.takes_color()),
+        annotation.text_color.filter(|_| kind.takes_text_color()),
+    );
+}
+
+/// [`lay_out_note`] in the sheet's ink.
+fn lay_out_note_in_ink(note: &SheetNote, text: f64) -> Laid {
     let h = note.height.unwrap_or(text);
+    // A custom table of the sheet (mitcad#5430).
+    if let Some(table) = &note.table {
+        let g = super::custom_table::lay_out(note.id, table, note.at, h);
+        let bounds = group_bounds(&g);
+        return Laid {
+            group: g,
+            bounds,
+            ends: None,
+        };
+    }
     if let Some(finish) = &note.finish {
         let mut g = Group::new("surface-finish");
         g.id = Some(format!("A{}", note.id));
         surface_finish(&mut g, note.at, note.at, finish, h, finish_up(finish, None));
         let bounds = group_bounds(&g);
-        return Laid { group: g, bounds };
+        return Laid {
+            group: g,
+            bounds,
+            ends: None,
+        };
     }
     let mut g = Group::new("note");
     g.id = Some(format!("A{}", note.id));
+    // In its style (mitcad#5430).
     for (i, line) in note.text.lines().enumerate() {
-        g.text(
+        g.text_in_style(
             [note.at[0], note.at[1] - i as f64 * h * 1.6],
             h,
             0.0,
             Anchor::Start,
             line.trim_end(),
+            note.style,
         );
     }
     let bounds = group_bounds(&g);
-    Laid { group: g, bounds }
+    Laid {
+        group: g,
+        bounds,
+        ends: None,
+    }
 }
 
 /// Where the dimension line of a linear dimension lies: across it from the
@@ -1815,7 +1924,8 @@ fn anchor_of(seen: &Seen, frame: &Frame<'_>, toward: impl Fn(P2) -> f64) -> P2 {
 }
 
 /// A linear dimension between two picks along `d` (unit, the view's and
-/// the sheet's axes agree).
+/// the sheet's axes agree). Returns its feet, its first pick's and its
+/// second's.
 fn linear(
     g: &mut Group,
     annotation: &ViewAnnotation,
@@ -1823,10 +1933,11 @@ fn linear(
     d: P2,
     frame: &Frame<'_>,
     words: &ValueText,
-) {
+) -> [P2; 2] {
     let n = perp(d);
     let [a, b, fa, fb] = linear_feet(annotation, seen, d, frame);
     dimension_line(g, a, b, fa, fb, n, annotation, words, frame);
+    [fa, fb]
 }
 
 /// Where a linear dimension between two picks along `d` (unit) has its
@@ -1892,6 +2003,11 @@ fn line_towards(fa: P2, fb: P2, n: P2) -> P2 {
 /// moved past an end), its letters the frame's height. Under ASME
 /// (mitcad#2047) the text is horizontal in a break of the line, beyond an
 /// end when it does not fit between the arrows.
+///
+/// With one end hidden (mitcad#5481) neither its extension line nor its
+/// arrow is drawn, and the line runs from the other end's arrow to the
+/// value and [`HALF_RUN_ON`] past it ([`half_line_end`]); the arrow that
+/// stays follows the arrows' side as both would.
 #[allow(clippy::too_many_arguments)]
 fn dimension_line(
     g: &mut Group,
@@ -1905,9 +2021,14 @@ fn dimension_line(
     frame: &Frame<'_>,
 ) {
     let h = frame.text;
+    let hidden = annotation.hidden_end();
     // Each from the drawing's gap off its pick, past a centre mark's arm
-    // it runs along (mitcad#4359); none where the foot lies within.
-    for (from, foot) in [(a, fa), (b, fb)] {
+    // it runs along (mitcad#4359); none where the foot lies within, nor at
+    // a hidden end.
+    for (end, from, foot) in [(DimensionEnd::First, a, fa), (DimensionEnd::Second, b, fb)] {
+        if hidden == Some(end) {
+            continue;
+        }
         let reach = len2(sub2(foot, from));
         if reach <= 1e-9 {
             continue;
@@ -1918,7 +2039,7 @@ fn dimension_line(
             g.line(
                 Pen::Thin,
                 add2(from, mul2(out, start)),
-                add2(foot, mul2(out, EXTENSION_BEYOND)),
+                add2(foot, mul2(out, extension_beyond())),
             );
         }
     }
@@ -1932,31 +2053,96 @@ fn dimension_line(
             .find(|x| x.abs() > 1e-9)
             .map_or(1.0, f64::signum);
         let outside = unidirectional_text(g, fa, fb, towards, away, annotation, words, h);
-        dimension_arrows(g, fa, fb, towards, outside);
+        end_arrows(g, fa, fb, towards, outside, hidden);
         return;
     }
-    g.line(Pen::Thin, fa, fb);
-    // Too short: the arrows outside, pointing in; or where its own choice
-    // puts them (mitcad#4120).
-    let outside = annotation.outside_arrows(arrows_outside(fa, fb, None));
-    dimension_arrows(g, fa, fb, towards, outside);
     // The text moves along the way it reads (as a drag and a place keep
     // it), whichever way the picks run.
     let [u, v] = annotation.text_offset.unwrap_or([0.0, 0.0]);
     let along = upright_along(towards);
     let middle = add2(mid(fa, fb), mul2(along, u));
+    // Too short: the arrows outside, pointing in; or where its own choice
+    // puts them (mitcad#4120).
+    let outside = annotation.outside_arrows(arrows_outside(fa, fb, None));
+    match hidden {
+        None => {
+            g.line(Pen::Thin, fa, fb);
+            dimension_arrows(g, fa, fb, towards, outside);
+        }
+        Some(end) => {
+            // From the arrow that stays to the value along the line, its
+            // letters' half width, and on (mitcad#5481).
+            let (shown, way) = shown_end(end, fa, fb, towards);
+            let to = half_line_end(shown, way, middle, words.width(h) / 2.0);
+            g.line(Pen::Thin, shown, to);
+            end_arrows(g, fa, fb, towards, outside, hidden);
+        }
+    }
     if u.abs() > length / 2.0 {
         let fb_ahead = dot2(sub2(fb, fa), along) >= 0.0;
-        let end = if fb_ahead == (u > 0.0) { fb } else { fa };
-        g.line(Pen::Thin, end, middle);
+        let at_fb = fb_ahead == (u > 0.0);
+        let end = if at_fb { fb } else { fa };
+        // Past a hidden end the line from the other one reaches the text.
+        if !past_hidden_end(hidden, at_fb) {
+            g.line(Pen::Thin, end, middle);
+        }
     }
     let angle = upright(towards);
     let up = [-angle.sin(), angle.cos()];
     // Its lowest letters' foot the text gap off the line: a stacked
     // tolerance's lower value reaches below the baseline (mitcad#4100).
     let (low, _) = words.rise(h);
-    let at = add2(middle, mul2(up, TEXT_GAP + v - low));
+    let at = add2(middle, mul2(up, text_gap() + v - low));
     words.write(g, at, angle, Anchor::Middle, h);
+}
+
+/// The foot of a dimension line from `fa` to `fb` (along the unit
+/// `towards`) whose arrow stays when the end `hidden` is hidden
+/// (mitcad#5481), and the way from it towards the hidden end (unit).
+fn shown_end(hidden: DimensionEnd, fa: P2, fb: P2, towards: P2) -> (P2, P2) {
+    match hidden {
+        DimensionEnd::First => (fb, mul2(towards, -1.0)),
+        DimensionEnd::Second => (fa, towards),
+    }
+}
+
+/// Where a dimension line with one end hidden stops (mitcad#5481): from
+/// its foot `shown` the way `way` (unit, towards the hidden end) to its
+/// value's middle `text`, on by `reach` (how far the value's box reaches
+/// along the line from its middle) and [`HALF_RUN_ON`] past it; at least
+/// past the shown arrow's length, wherever the value was moved.
+fn half_line_end(shown: P2, way: P2, text: P2, reach: f64) -> P2 {
+    let along = dot2(sub2(text, shown), way) + reach + HALF_RUN_ON;
+    add2(shown, mul2(way, along.max(arrow_length() + HALF_RUN_ON)))
+}
+
+/// Whether the end a value moved past lies at a hidden end (mitcad#5481):
+/// `at_fb`, the second end's foot, else the first's.
+fn past_hidden_end(hidden: Option<DimensionEnd>, at_fb: bool) -> bool {
+    match hidden {
+        Some(DimensionEnd::First) => !at_fb,
+        Some(DimensionEnd::Second) => at_fb,
+        None => false,
+    }
+}
+
+/// A dimension line's arrows at its feet `fa` and `fb` ([`dimension_arrows`]),
+/// the arrow of a `hidden` end left out (mitcad#5481).
+fn end_arrows(
+    g: &mut Group,
+    fa: P2,
+    fb: P2,
+    towards: P2,
+    outside: bool,
+    hidden: Option<DimensionEnd>,
+) {
+    match hidden {
+        None => dimension_arrows(g, fa, fb, towards, outside),
+        Some(end) => {
+            let (shown, way) = shown_end(end, fa, fb, towards);
+            dimension_arrow(g, shown, mul2(way, -1.0), outside);
+        }
+    }
 }
 
 /// ASME's dimension line from `fa` to `fb` (mitcad#2047): its value
@@ -2006,14 +2192,14 @@ fn unidirectional_text(
         } else {
             away
         };
-        let beside = sideways.abs() - half[0] - TEXT_GAP;
+        let beside = sideways.abs() - half[0] - text_gap();
         let c = elbow_line(g, fa, fb, along, u, side, beside, half);
         words.write_level(g, c, h);
         // Inside by its own choice (mitcad#4120): the line from its end to
         // where the elbow's run starts, which the arrow outside draws.
         let outside = annotation.outside_arrows(true);
         if !outside {
-            let reach = length / 2.0 + ARROW_LENGTH + 2.0;
+            let reach = length / 2.0 + arrow_length() + 2.0;
             let out = if u.is_some_and(|u| u < -reach) {
                 mul2(along, -1.0)
             } else {
@@ -2032,14 +2218,28 @@ fn unidirectional_text(
         Some([u, v]) => add2(add2(mid(fa, fb), mul2(along, u)), mul2(across, v)),
         None => unidirectional_middle(fa, fb, towards, half),
     };
-    broken_line(g, fa, fb, c, half);
-    // Past an end, the line runs on to the text (its foot on the line).
+    let hidden = annotation.hidden_end();
+    match hidden {
+        None => broken_line(g, fa, fb, c, half),
+        Some(end) => {
+            // From the arrow that stays past the value's break, and on
+            // (mitcad#5481).
+            let (shown, way) = shown_end(end, fa, fb, towards);
+            let to = half_line_end(shown, way, c, reach_along(way, half) + text_gap());
+            broken_line(g, shown, to, c, half);
+        }
+    }
+    // Past an end, the line runs on to the text (its foot on the line);
+    // past a hidden end the line from the other one reaches it.
     let u = dot2(sub2(c, mid(fa, fb)), along);
     if u.abs() > length / 2.0 {
         let fb_ahead = dot2(sub2(fb, fa), along) >= 0.0;
-        let end = if fb_ahead == (u > 0.0) { fb } else { fa };
+        let at_fb = fb_ahead == (u > 0.0);
+        let end = if at_fb { fb } else { fa };
         let on = add2(mid(fa, fb), mul2(along, u));
-        broken_line(g, end, on, c, half);
+        if !past_hidden_end(hidden, at_fb) {
+            broken_line(g, end, on, c, half);
+        }
     }
     words.write_level(g, c, h);
     annotation.outside_arrows(arrows_outside(fa, fb, Some((c, half))))
@@ -2084,7 +2284,7 @@ fn ordinate(
     if frame.standard.unidirectional() {
         // Its box beyond the line's end, the text gap between.
         let (half, _) = words.half_box(frame.text);
-        let reach = reach_along(out, half) + TEXT_GAP;
+        let reach = reach_along(out, half) + text_gap();
         let c = add2(add2(end, mul2(out, reach)), mul2(perp(n), -shift[0]));
         words.write_level(g, c, frame.text);
         return;
@@ -2194,12 +2394,12 @@ fn angle(
         let along = perp(middle);
         let (half, _) = words.half_box(frame.text);
         let [u, v] = annotation.text_offset.unwrap_or([0.0, 0.0]);
-        let reach = reach_along(along, half) + TEXT_GAP;
-        let room = radius * sweep - 2.0 * ARROW_LENGTH;
+        let reach = reach_along(along, half) + text_gap();
+        let room = radius * sweep - 2.0 * arrow_length();
         let lift = if 2.0 * reach <= room {
             0.0
         } else {
-            reach_along(middle, half) + TEXT_GAP
+            reach_along(middle, half) + text_gap()
         };
         let c = add2(
             add2(center, mul2(middle, radius + lift + v)),
@@ -2226,12 +2426,12 @@ fn angle(
             g.line(
                 Pen::Thin,
                 add2(center, mul2(ray, far + gap)),
-                add2(center, mul2(ray, radius + EXTENSION_BEYOND)),
+                add2(center, mul2(ray, radius + extension_beyond())),
             );
         } else if radius < near - gap {
             g.line(
                 Pen::Thin,
-                add2(center, mul2(ray, radius - EXTENSION_BEYOND)),
+                add2(center, mul2(ray, radius - extension_beyond())),
                 add2(center, mul2(ray, near - gap)),
             );
         }
@@ -2240,11 +2440,11 @@ fn angle(
     // length back, so its base's middle lies on the arc and it carries
     // the arc on whatever the radius.
     let on_arc = |a: f64| add2(center, mul2([a.cos(), a.sin()], radius));
-    let back = 2.0 * (ARROW_LENGTH / (2.0 * radius)).clamp(-1.0, 1.0).asin();
+    let back = 2.0 * (arrow_length() / (2.0 * radius)).clamp(-1.0, 1.0).asin();
     // Outside by its own choice (mitcad#4120), where the arc run on past
     // both arrows stays short of a whole circle: the arrows beyond its
     // ends pointing in, the arc run on an arrow and 2 mm beyond each.
-    let run = (ARROW_LENGTH + 2.0) / radius;
+    let run = (arrow_length() + 2.0) / radius;
     let out = annotation.outside_arrows(false) && sweep + 2.0 * run < TAU - 1e-9;
     if out {
         for from_angle in [start - run, start + sweep] {
@@ -2288,9 +2488,9 @@ fn angle(
     let up = [-angle.sin(), angle.cos()];
     let (low, high) = words.rise(frame.text);
     let lift = if dot2(up, middle) >= 0.0 {
-        TEXT_GAP - low
+        text_gap() - low
     } else {
-        TEXT_GAP + high
+        text_gap() + high
     };
     let at = add2(
         add2(center, mul2(middle, radius + lift + v)),
@@ -2351,7 +2551,7 @@ fn angle_run_on(
 /// counter-clockwise) broken where it passes a horizontal text's box
 /// (`c ± half`, the text gap around it; ASME, mitcad#2047).
 fn broken_arc(g: &mut Group, center: P2, radius: f64, start: f64, sweep: f64, c: P2, half: P2) {
-    let clear = [half[0] + TEXT_GAP, half[1] + TEXT_GAP];
+    let clear = [half[0] + text_gap(), half[1] + text_gap()];
     let inside = |a: f64| {
         let p = add2(center, mul2([a.cos(), a.sin()], radius));
         (p[0] - c[0]).abs() <= clear[0] && (p[1] - c[1]).abs() <= clear[1]
@@ -2390,14 +2590,16 @@ fn broken_arc(g: &mut Group, center: P2, radius: f64, start: f64, sweep: f64, c:
 /// from its text to the rim with its arrow there ([`radius_end_on`]), a
 /// diameter's line across it with an arrow at each end, run on to the text
 /// ([`diameter_end_on`]), the text on a shoulder outside; of a circle or
-/// round face seen from the side, a linear dimension across it.
+/// round face seen from the side, a linear dimension across it. Returns
+/// its first and its second end (sheet) where it may hide one of them
+/// (mitcad#5481): a diameter's, a radius's seen from the side.
 fn round(
     g: &mut Group,
     annotation: &ViewAnnotation,
     seen: &Seen,
     frame: &Frame<'_>,
     words: &ValueText,
-) -> Result<(), String> {
+) -> Result<Option<[P2; 2]>, String> {
     let diameter = annotation.kind == AnnotationType::Diameter;
     let scale = frame.map.scale;
     match *seen {
@@ -2418,12 +2620,24 @@ fn round(
             let outside = len2(shift) > r;
             let side = if shift[0] >= 0.0 { 1.0 } else { -1.0 };
             let width = words.width(frame.text) + 1.0;
+            // A diameter's ends, the one away from its text first
+            // (mitcad#5481); a radius has one end only.
+            let mut ends = None;
             if diameter {
                 // Its arrows outside the rim, pointing in, where the circle
                 // is too small for two inside, or by its own choice
                 // (mitcad#4120).
                 let arrows_out = annotation.outside_arrows(too_short_for_arrows(2.0 * r));
-                diameter_end_on(g, c, r, toward, arc, outside.then_some(text_at), arrows_out);
+                ends = Some(diameter_end_on(
+                    g,
+                    c,
+                    r,
+                    toward,
+                    arc,
+                    outside.then_some(text_at),
+                    arrows_out,
+                    annotation.hidden_end(),
+                ));
             } else {
                 radius_end_on(g, c, r, toward, arc, outside.then_some(text_at));
             }
@@ -2434,7 +2648,7 @@ fn round(
                 let end = add2(text_at, [side * ASME_SHOULDER, 0.0]);
                 g.line(Pen::Thin, text_at, end);
                 words.write_beside(g, end, side, frame.text);
-                return Ok(());
+                return Ok(ends);
             }
             if outside {
                 g.line(Pen::Thin, text_at, add2(text_at, [side * width, 0.0]));
@@ -2449,7 +2663,7 @@ fn round(
             // (mitcad#4100).
             let (low, _) = words.rise(frame.text);
             words.write(g, [x, text_at[1] + 1.0 - low], 0.0, anchor, frame.text);
-            return Ok(());
+            return Ok(ends);
         }
         Seen::Circle { .. } | Seen::Axis { .. } => {}
         _ => return Err("the pick is not a circle or a round face".to_owned()),
@@ -2460,7 +2674,7 @@ fn round(
     };
     let [sa, sb, fa, fb] = side.ends;
     dimension_line(g, sa, sb, fa, fb, side.n, annotation, words, frame);
-    Ok(())
+    Ok(Some([fa, fb]))
 }
 
 /// A radius's or a diameter's dimension across a circle or a round face
@@ -2474,21 +2688,106 @@ struct SideOn {
     c: f64,
 }
 
+/// How near an arc seen from the side reaches as far into one half of its
+/// circle as into the other for its radius to stay on the half chosen
+/// (mitcad#5481), a fraction of the radius: more than its points' spacing
+/// leaves off its farthest reach.
+const HALF_REACH_SLACK: f64 = 0.01;
+
+/// Which way along `across` from its centre a radius of a circle or a
+/// round face seen from the side runs (mitcad#5481): +1, or -1 on the
+/// `other_half`. An arc (`arc`, how far it reaches along `across` from the
+/// centre, the lower and the higher) keeps it on the half it reaches
+/// farther, unless it reaches about as far into both
+/// ([`HALF_REACH_SLACK`]).
+fn radius_way(other_half: bool, arc: Option<(f64, f64)>, radius: f64) -> f64 {
+    let wanted = if other_half { -1.0 } else { 1.0 };
+    let Some((low, high)) = arc else {
+        return wanted;
+    };
+    let reach = |way: f64| if way > 0.0 { high } else { -low };
+    if reach(-wanted) > reach(wanted) + HALF_REACH_SLACK * radius {
+        -wanted
+    } else {
+        wanted
+    }
+}
+
+/// Which half of a circle or a round face seen from the side the point
+/// `p` (sheet) lies on (mitcad#5481), as `other_half` has it: true against
+/// its `across`, false along it. None on its axis or for anything else.
+fn half_at(seen: &Seen, frame: &Frame<'_>, p: P2) -> Option<bool> {
+    let (center, across) = match *seen {
+        Seen::Circle {
+            center,
+            across,
+            end_on: false,
+            ..
+        } => (center, across),
+        Seen::Axis { a, b, .. } => (mid(a, b), perp(unit2(sub2(b, a)))),
+        _ => return None,
+    };
+    let c = frame.at(center);
+    let way = sub2(frame.at(add2(center, across)), c);
+    let side = dot2(sub2(p, c), way);
+    (side.abs() > 1e-9).then_some(side < 0.0)
+}
+
+/// A radius seen from the side whose value a drag takes to `to` (sheet,
+/// on its line; mitcad#5481): across the axis from the rim it runs to, it
+/// goes to the other half, its value at `to` along its new line, `v` (its
+/// value's offset across the line) kept. An arc that reaches one half only
+/// keeps its radius there ([`radius_way`]).
+fn flip_half(annotation: &mut ViewAnnotation, seen: &Seen, frame: &Frame<'_>, to: P2, v: f64) {
+    let Some(before) = side_on(annotation, seen, frame) else {
+        return;
+    };
+    let [_, _, fa, fb] = before.ends;
+    if dot2(sub2(to, fa), sub2(fb, fa)) >= 0.0 {
+        return;
+    }
+    let Some(other) = half_at(seen, frame, to) else {
+        return;
+    };
+    let was = annotation.other_half;
+    annotation.other_half = other;
+    let Some(after) = side_on(annotation, seen, frame) else {
+        annotation.other_half = was;
+        return;
+    };
+    let [_, _, ga, gb] = after.ends;
+    if dot2(sub2(gb, ga), sub2(fb, fa)) >= 0.0 {
+        // Its arc keeps it where it is.
+        annotation.other_half = was;
+        return;
+    }
+    let along = upright_along(line_towards(ga, gb, after.n));
+    annotation.text_offset = Some([dot2(sub2(to, mid(ga, gb)), along), v]);
+}
+
 /// [`SideOn`] of a radius or a diameter; None for a circle seen end on or
 /// a pick that is no circle or round face.
 fn side_on(annotation: &ViewAnnotation, seen: &Seen, frame: &Frame<'_>) -> Option<SideOn> {
-    let (center, radius, across, axis) = match *seen {
+    let (center, radius, across, axis, arc) = match *seen {
         Seen::Circle { end_on: true, .. } => return None,
         Seen::Circle {
             center,
             radius,
             across,
+            arc,
             ..
-        } => (center, radius, across, None),
-        Seen::Axis { a, b, radius } => (mid(a, b), radius, perp(unit2(sub2(b, a))), Some((a, b))),
+        } => (center, radius, across, None, arc),
+        Seen::Axis { a, b, radius } => (
+            mid(a, b),
+            radius,
+            perp(unit2(sub2(b, a))),
+            Some((a, b)),
+            None,
+        ),
         _ => return None,
     };
-    // Across the circle or face, along `across`.
+    // Across the circle or face, along `across`; its normal the same
+    // whichever half a radius lies on, so that its line keeps its place.
     let d = across;
     let n = perp(d);
     let from = if annotation.kind == AnnotationType::Diameter {
@@ -2496,7 +2795,12 @@ fn side_on(annotation: &ViewAnnotation, seen: &Seen, frame: &Frame<'_>) -> Optio
     } else {
         center
     };
-    let to = add2(center, mul2(d, radius));
+    // A radius from the axis to the rim on its half (mitcad#5481).
+    let way = match annotation.kind {
+        AnnotationType::Radius => radius_way(annotation.other_half, arc, radius),
+        _ => 1.0,
+    };
+    let to = add2(center, mul2(d, way * radius));
     let (a, b) = (frame.at(from), frame.at(to));
     let middle = mid(a, b);
     let c = match annotation.line_offset {
@@ -2634,6 +2938,14 @@ fn radius_end_on(
 /// both ends, pointing in, the line run on beyond each end past its arrow:
 /// at the text's end along the leader as far as it runs that way, then on
 /// its own.
+///
+/// With one end `hidden` (mitcad#5481; the first the end away from the
+/// text, the second the text's), its arrow is left out, and the line
+/// across from the other end stops [`HALF_RUN_ON`] past the centre (no
+/// farther than the rim), unless it is the text's leader: the second end
+/// hidden with the text outside, the line runs on to the text. Returns
+/// its first and its second end.
+#[allow(clippy::too_many_arguments)]
 fn diameter_end_on(
     g: &mut Group,
     c: P2,
@@ -2642,7 +2954,8 @@ fn diameter_end_on(
     arc: Option<(f64, f64)>,
     text: Option<P2>,
     arrows_out: bool,
-) {
+    hidden: Option<DimensionEnd>,
+) -> [P2; 2] {
     let angle = toward[1].atan2(toward[0]);
     let mut u = toward;
     let mut elbow = None;
@@ -2655,9 +2968,22 @@ fn diameter_end_on(
     }
     let rim = add2(c, mul2(u, r));
     let opposite = sub2(c, mul2(u, r));
+    if hidden.is_some() {
+        diameter_half_end_on(g, c, r, u, text, arrows_out, elbow, hidden);
+        if let Some(text_at) = text {
+            match elbow {
+                Some(elbow) => {
+                    g.line(Pen::Thin, rim, elbow);
+                    g.line(Pen::Thin, elbow, text_at);
+                }
+                None => g.line(Pen::Thin, rim, text_at),
+            }
+        }
+        return [opposite, rim];
+    }
     g.line(Pen::Thin, opposite, rim);
     if arrows_out {
-        let run = ARROW_LENGTH + 2.0;
+        let run = arrow_length() + 2.0;
         g.line(Pen::Thin, opposite, sub2(opposite, mul2(u, run)));
         // How far beyond the rim the leader runs on along the line.
         let leader = match (text, elbow) {
@@ -2686,6 +3012,67 @@ fn diameter_end_on(
             }
             None => g.line(Pen::Thin, rim, text_at),
         }
+    }
+    [opposite, rim]
+}
+
+/// [`diameter_end_on`]'s line across and its arrow with one end `hidden`
+/// (mitcad#5481), `u` the way from the centre `c` to the text's end, the
+/// text's leader drawn by the caller.
+#[allow(clippy::too_many_arguments)]
+fn diameter_half_end_on(
+    g: &mut Group,
+    c: P2,
+    r: f64,
+    u: P2,
+    text: Option<P2>,
+    arrows_out: bool,
+    elbow: Option<P2>,
+    hidden: Option<DimensionEnd>,
+) {
+    let rim = add2(c, mul2(u, r));
+    let opposite = sub2(c, mul2(u, r));
+    let past = HALF_RUN_ON.min(r);
+    let run = arrow_length() + 2.0;
+    match hidden {
+        Some(DimensionEnd::First) => {
+            // The text's end stays: from its rim through the centre.
+            g.line(Pen::Thin, rim, sub2(c, mul2(u, past)));
+            if arrows_out {
+                let leader = match (text, elbow) {
+                    (Some(_), Some(_)) => RADIAL_LEADER,
+                    (Some(text_at), None) => (len2(sub2(text_at, c)) - r).max(0.0),
+                    (None, _) => 0.0,
+                };
+                if leader < run {
+                    g.line(
+                        Pen::Thin,
+                        add2(rim, mul2(u, leader)),
+                        add2(rim, mul2(u, run)),
+                    );
+                }
+                arrow(g, rim, mul2(u, -1.0));
+            } else {
+                arrow(g, rim, u);
+            }
+        }
+        Some(DimensionEnd::Second) => {
+            // The end away from the text stays: through the centre, on to
+            // the rim when the line leads to the text outside.
+            let to = if text.is_some() {
+                rim
+            } else {
+                add2(c, mul2(u, past))
+            };
+            g.line(Pen::Thin, opposite, to);
+            if arrows_out {
+                g.line(Pen::Thin, opposite, sub2(opposite, mul2(u, run)));
+                arrow(g, opposite, u);
+            } else {
+                arrow(g, opposite, mul2(u, -1.0));
+            }
+        }
+        None => {}
     }
 }
 
@@ -3663,7 +4050,7 @@ fn edge_extension(
                 g.line(
                     Pen::Thin,
                     add2(near, mul2(out, gap)),
-                    add2(corner, mul2(out, EXTENSION_BEYOND)),
+                    add2(corner, mul2(out, extension_beyond())),
                 );
             }
             Ok(())
@@ -3705,7 +4092,7 @@ pub fn extension_line(
             }
             let (near, far) = if ta.abs() <= tb.abs() { (a, b) } else { (b, a) };
             let out = unit2(sub2(corner, near));
-            Ok((far, add2(corner, mul2(out, EXTENSION_BEYOND / scale))))
+            Ok((far, add2(corner, mul2(out, extension_beyond() / scale))))
         }
         _ => Err("an edge extension takes one or two straight edges".to_owned()),
     }
@@ -3936,7 +4323,7 @@ fn run_on_extension(
     (len2(sub2(tip, end)) > gap).then(|| {
         (
             add2(end, mul2(out, gap)),
-            add2(tip, mul2(out, EXTENSION_BEYOND)),
+            add2(tip, mul2(out, extension_beyond())),
         )
     })
 }
@@ -3944,8 +4331,24 @@ fn run_on_extension(
 /// A leader from `tip` (its arrow there) to text lines on a shoulder at
 /// `knee`, the shoulder and the text (`h` high) running away from the tip.
 fn leader_text(g: &mut Group, tip: P2, knee: P2, lines: &[String], h: f64) {
+    leader_text_in(g, tip, knee, lines, h, super::sheet::TextFace::default());
+}
+
+/// [`leader_text`] with its lines measured in a face (mitcad#5430: a bold
+/// note's shoulder as long as its bold lines).
+fn leader_text_in(
+    g: &mut Group,
+    tip: P2,
+    knee: P2,
+    lines: &[String],
+    h: f64,
+    face: super::sheet::TextFace,
+) {
     let side = if knee[0] >= tip[0] { 1.0 } else { -1.0 };
-    let width = lines.iter().map(|l| text_width(l, h)).fold(0.0, f64::max);
+    let width = lines
+        .iter()
+        .map(|l| text_width_in(l, h, face))
+        .fold(0.0, f64::max);
     g.line(Pen::Thin, tip, knee);
     g.line(Pen::Thin, knee, add2(knee, [side * (width + 2.0), 0.0]));
     arrow(g, tip, unit2(sub2(tip, knee)));
@@ -3973,9 +4376,9 @@ fn leader_beside(g: &mut Group, tip: P2, knee: P2, lines: &[String], h: f64) {
     g.line(Pen::Thin, knee, end);
     arrow(g, tip, unit2(sub2(tip, knee)));
     let (x, anchor) = if side > 0.0 {
-        (end[0] + TEXT_GAP, Anchor::Start)
+        (end[0] + text_gap(), Anchor::Start)
     } else {
-        (end[0] - TEXT_GAP, Anchor::End)
+        (end[0] - text_gap(), Anchor::End)
     };
     for (i, line) in lines.iter().enumerate() {
         let y = end[1] - h / 2.0 - i as f64 * h * LINE_PITCH;
@@ -4571,6 +4974,13 @@ pub fn moved(
                 let [u, v] = annotation.text_offset.or(drawn).unwrap_or([0.0, 0.0]);
                 let along = upright_along(line_towards(fa, fb, n));
                 annotation.text_offset = Some([u + dot2(delta, along), v]);
+                // A radius's value dragged across the axis takes it to the
+                // other half (mitcad#5481), the value where the drag left
+                // it along the line.
+                if annotation.kind == AnnotationType::Radius {
+                    let to = add2(mid(fa, fb), mul2(along, u + dot2(delta, along)));
+                    flip_half(annotation, seen, frame, to, v);
+                }
             }
             None => {}
         },
@@ -4787,6 +5197,13 @@ pub fn placed_at(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'
                     frame.at(add2(center, mul2(across, radius))),
                 );
                 annotation.line_offset = Some(dot2(sub2(at, middle), n));
+                // A radius on the half of its circle or face the click lies
+                // on (mitcad#5481).
+                if annotation.kind == AnnotationType::Radius
+                    && let Some(other) = half_at(seen, frame, at)
+                {
+                    annotation.other_half = other;
+                }
             }
             None => {}
         },
@@ -5790,13 +6207,7 @@ mod tests {
         center_mark(&mut g, [50.0, 50.0], 10.0);
         let b = group_bounds(&g);
         assert!((b.width() - 2.0 * (10.0 + CENTER_BEYOND)).abs() < 1e-9);
-        let note = SheetNote {
-            id: 5,
-            text: "ALL EDGES\nDEBURRED".to_owned(),
-            at: [20.0, 40.0],
-            height: None,
-            finish: None,
-        };
+        let note = SheetNote::text(5, "ALL EDGES\nDEBURRED", [20.0, 40.0]);
         note.check().unwrap();
         let laid = lay_out_note(&note, DIMENSION_TEXT);
         assert_eq!(laid.group.items.len(), 2);
@@ -6065,13 +6476,7 @@ mod tests {
         note.text = Some("A\nB".to_owned());
         let laid = lay_out(&note, &seen[..1], &frame(2.5), None, &[]).unwrap();
         assert_eq!(heights(&laid), [2.5, 2.5]);
-        let sheet_note = SheetNote {
-            id: 3,
-            text: "C".to_owned(),
-            at: [0.0, 0.0],
-            height: None,
-            finish: None,
-        };
+        let sheet_note = SheetNote::text(3, "C", [0.0, 0.0]);
         assert_eq!(heights(&lay_out_note(&sheet_note, 7.0)), [7.0]);
         // Checked.
         assert!(check_height(0.0).unwrap_err().contains("high"));
@@ -6187,6 +6592,7 @@ mod tests {
             text: "KEEP\nCLEAR".to_owned(),
             at: [0.0, 10.0],
             height: None,
+            style: Default::default(),
         };
         text.check().unwrap();
         assert_eq!(text.label(), "KEEP / CLEAR");
@@ -7462,3 +7868,15 @@ mod mirror_4781_tests;
 #[cfg(test)]
 #[path = "annotate_curve_circle_5409_tests.rs"]
 mod curve_circle_5409_tests;
+
+#[cfg(test)]
+#[path = "annotate_radius_half_5481_tests.rs"]
+mod radius_half_5481_tests;
+
+#[cfg(test)]
+#[path = "annotate_hide_end_5481_tests.rs"]
+mod hide_end_5481_tests;
+
+// The sheets' dimension drawing for the 2D drafting (mitcad#4745).
+#[path = "annotate_drafting.rs"]
+pub mod drafting;

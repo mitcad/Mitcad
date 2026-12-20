@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: MIT
+# User coordinate systems on the Model tab (mitcad#4902) on drafting-ucs.json:
+# Drawing1 with a line from 0,-50 to 100,-50 in its model space and its
+# grid on, every 10.
+#   1. The Model tab shows the UCS icon of the world's coordinates and the
+#      grid on the world's axes.
+#   2. UCS by two points, typed: the origin 50,20 and a point on the x
+#      axis 50,30; the icon and the grid turn.
+#   3. Line typed in the UCS: 0,0 and 10,0 are drawn from 50,20 to 50,30;
+#      with * the points are the world's: from 0,0 to 10,0.
+#   4. UCS with Enter: the world's coordinates again.
+#   5. A UCS turned 30 degrees (mitcad#5015): the origin 0,0 and a point
+#      on the x axis at 30 degrees; the grid's points turn with it.
+# Windows' session 0 paints a widget only when it is grabbed: the drawing
+# area is painted by a screenshot of it (screenshot-widget) before the
+# icon's and the grid's logs are read.
+# Run by tools/ui-windows-drafting-ucs-test.ps1 (Windows),
+# tools/ui-drafting-ucs-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-ucs-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+
+# 1. The Model tab: the world's icon.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Drafting view: '
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/ucs-world.png'
+wait-log '^Drafting UCS icon: (at the origin|in the corner), world$'
+wait-log '^Drafting grid: every 10 at 0 degrees$'
+wait-idle
+
+# 2. UCS by two points. The command line takes the keys as in
+#    drafting-command-line.mitcad-ui (session 0 activates no window).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+type ucs
+key Return
+wait-log '^Drafting command line: (?=.*"command":"ucs")(?=.*"prompt":"Origin of the new UCS")'
+type 50,20
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Point on the x axis")'
+type 50,30
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"UCS in the model space of Drawing1")'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/ucs-turned.png'
+wait-log '^Drafting UCS icon: (at the origin|in the corner), UCS 50,20 at 90 degrees$'
+wait-log '^Drafting grid: every 10 at 90 degrees$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Points typed in the UCS, then with * in the world's.
+mark
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 0,0
+key Return
+type 10,0
+key Return
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[50,25],"tolerance":0.5}' 'entity.start' '^\[50,20\]$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[50,25],"tolerance":0.5}' 'entity.end' '^\[50,30\]$'
+mark
+type l
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type *0,0
+key Return
+type *10,0
+key Return
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[5,0],"tolerance":0.5}' 'entity.start' '^\[0,0\]$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[5,0],"tolerance":0.5}' 'entity.end' '^\[10,0\]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. UCS with Enter: World, its default.
+mark
+type ucs
+key Return
+wait-log '^Drafting command line: (?=.*"command":"ucs")(?=.*"prompt":"Origin of the new UCS")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"UCS in the model space of Drawing1")'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/ucs-world-again.png'
+wait-log '^Drafting UCS icon: (at the origin|in the corner), world$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 5. A UCS turned 30 degrees: its x axis through 8.660254037844386,5.
+mark
+type ucs
+key Return
+wait-log '^Drafting command line: (?=.*"command":"ucs")(?=.*"prompt":"Origin of the new UCS")'
+type 0,0
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Point on the x axis")'
+type 8.660254037844386,5
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"UCS in the model space of Drawing1")'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/ucs-grid-30.png'
+wait-log '^Drafting UCS icon: (at the origin|in the corner), UCS 0,0 at (30|29\.99999\d*) degrees$'
+wait-log '^Drafting grid: every 10 at (30|29\.99999\d*) degrees$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

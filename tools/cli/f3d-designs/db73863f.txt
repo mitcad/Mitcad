@@ -57,26 +57,40 @@
 # `carried:` holds the checks of the former f3d.sweep_carried for #19, #93,
 # #137 and #143: each verified against the file's history, with no base
 # feature in its component before the next item's feature (mitcad#5252).
-# The final bodies (core/import/docs/f3d-final-bodies.md): 25 faces more
-# than the file's in all (the plug 48 against 35, the ring 10 against 9,
-# the nut 445 against 434) and the surfaces up to 0.49 mm off the file's
-# where measured (the nut, of over 300 faces, was not), as measured while
-# the design was in the lab queue; their causes are traced in mitcad#5255.
-# Since mitcad#5240 the nut is measured by its points as well (the row
-# gives a surface deviation); if it lies farther than 0.49 mm, the row
-# takes the bundle check's measured value with mitcad#5255.
-# The reports of 16.12.2026 had the ring's volume the file's (9e-14) and
-# its faces one more after its only rounding (#139, radius 0.5 on both
-# edges of a lip 1 mm tall: a full round, one half torus in the file), the
-# plug's and the nut's volumes within 1e-5 (faces in pieces), and the
-# housing's faces the file's but its volume 4.5e-4 more, the rounding #27's
-# change 22 % off its state's although its new faces lie on the file's
-# within 0.01 mm. `body trace:` prints where each body leaves its state in
-# the bundle check's log, the measurement this row is lowered to.
+# The final bodies (core/import/docs/f3d-final-bodies.md, mitcad#5255).
+# While the design was in the lab queue they were 25 faces more than the
+# file's in all (the plug 48 against 35, the ring 10 against 9, the nut 445
+# against 434) and up to 0.49 mm off where measured. The bundle checks
+# measured them as follows (bundle-dev-991 and -1064 the faces, bundle-dev-1070
+# the nut's points, measured since mitcad#5240 because the row gives a
+# surface deviation): every body but the nut within 0.0074 mm of the stored
+# one, the nut 0.4212 mm off, and 17 faces more than the file's in all:
+# - the plug 41 against 35: the rounding #106 leaves a walked B-spline
+#   piece beside each of its two tori, which the conversion of walked faces
+#   puts on no surface within 0.01 mm, where the file has one torus each
+#   (+2); the rounding #107 along eight edges makes three B-spline pieces
+#   on surfaces of their own on each side where the file has one face, and
+#   cuts #106's pieces (+4);
+# - the ring 9 against 9 since mitcad#5255: its full round #139 (radius
+#   0.5 on both edges of a lip 1 mm thick) came as two quarter tori closed
+#   round the axis, which OCCT's merge left apart (10 against 9); the band
+#   join takes them now (bundle-dev-1064: a band of 2 faces on a torus of
+#   radii 21 and 0.5 joined into one face);
+# - the nut 445 against 434, 0.4212 mm off (its samples at the top rim; the
+#   file's 0.2689 mm from the replay's): the bodies before the circular
+#   pattern #138 are the file's state (a base feature, mitcad#3375), and
+#   nothing after #138 changes the nut, so both come from the pattern:
+#   neither of its definitions makes the file's copies of the rounding #137
+#   (2.4 % and 2.8 % off by the volume they change; the one kept has the
+#   body's volume within 5.2e-4): the copies' unrounded ends and ten
+#   cylinder slivers of less than 0.0005 mm2 against the file's rounding
+#   pieces (+11), their surfaces up to 0.42 mm off.
+# The housing has the file's faces and 4.5e-4 of its volume more, from the
+# rounding #27 along the thread's crest: its new faces lie on the file's
+# within 0.01 mm, the difference an average of 1.4 um over them.
 parametric: #1,#2,#4,#5,#6,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65,#66,#67,#68,#69,#70,#71,#72,#73,#74,#75,#76,#77,#78,#79,#80,#81,#82,#83,#85,#86,#87,#88,#90,#91,#92,#93,#94,#95,#96,#97,#98,#99,#100,#101,#102,#103,#104,#105,#106,#107,#108,#109,#110,#111,#112,#113,#115,#116,#117,#118,#119,#120,#121,#122,#123,#124,#125,#126,#127,#128,#129,#131,#132,#133,#134,#135,#136,#137,#138,#139,#140,#141,#142,#143,#144
 inferred: #9,#15,#19,#22,#59,#60,#62,#76,#93,#96,#134,#137,#138
 carried: #19,#93,#137,#143
-face difference: 25
-surface deviation: 0.49
-body trace: the final bodies' differences are traced (mitcad#5255)
+face difference: 17
+surface deviation: 0.43
 check time: 335

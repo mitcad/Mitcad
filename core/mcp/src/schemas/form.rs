@@ -26,6 +26,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "form.crease",
     "form.symmetry",
     "form.set_cage",
+    "form.transform",
 ];
 
 /// What every edit's ids are.
@@ -291,6 +292,21 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["form", "cage"],
             "examples": [{"cmd": "form.set_cage", "form": "F1", "cage": tetrahedron()}]
+        }),
+        "form.transform" => json!({
+            "description": "Turns cage vertices, edges and faces about x, then y, then z through a point, then moves them, as one edit (Edit Form's Transform). Result: moved; undo step Transform in <Form>.",
+            "properties": {
+                "form": form(),
+                "vertices": vertices("Vertices"),
+                "edges": edges("Edges"),
+                "faces": faces("Faces"),
+                "angles": vec3("Radians about x, then y, then z, right-handed; default none"),
+                "by": vec3("The move after the turn [x, y, z], mm; default none"),
+                "origin": vec3("The point the turns are about; left out: the selection's centre"),
+                "preview": preview()
+            },
+            "required": ["form"],
+            "examples": [{"cmd": "form.transform", "form": "F1", "faces": [3], "angles": [0, 0, 0.5], "by": [0, 0, 5]}]
         }),
         _ => return None,
     };

@@ -9,6 +9,13 @@ use std::collections::BTreeMap;
 
 use crate::DwgError;
 
+/// The signature of the section's file header: the bytes `jard`, as every
+/// data storage section of the format's own R2013 and R2018 drawings in
+/// `mitcad_testfiles` starts (mitcad#4877: the writer's `Acsd` was
+/// reported as a signature mismatch by a strict reader). The
+/// specification names the field without its value.
+pub const SIGNATURE: u32 = u32::from_le_bytes(*b"jard");
+
 /// The size of a file segment's header.
 pub const SEGMENT_HEADER: usize = 48;
 /// The signature of a file segment.
@@ -235,7 +242,8 @@ pub fn write(records: &[(u64, Vec<u8>)]) -> Vec<u8> {
         }
     }
     let datidx = pad(datidx);
-    let file_header = 0x40usize;
+    // The file header's room, as the format's own files have it.
+    let file_header = 0x80usize;
     let segidx_size = pad(header("segidx", 0, 0))
         .len()
         .max(SEGMENT_HEADER + 36)
@@ -257,7 +265,7 @@ pub fn write(records: &[(u64, Vec<u8>)]) -> Vec<u8> {
     segidx.resize(segidx_size, 0x70);
     let mut out = Vec::new();
     for v in [
-        0x6473_6341u32, // signature
+        SIGNATURE,
         file_header as u32,
         2,
         2,
@@ -281,6 +289,25 @@ pub fn write(records: &[(u64, Vec<u8>)]) -> Vec<u8> {
     let size = out.len() as u32;
     out[52..56].copy_from_slice(&size.to_le_bytes());
     out
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+
+    /// The section starts as the format's own files start it: `jard`, a
+    /// file header of 0x80 bytes, the segment index after it; read back
+    /// with its records.
+    #[test]
+    fn the_section_starts_with_its_signature() {
+        let data = write(&[(0x2a, b"not a body".to_vec())]);
+        assert_eq!(&data[..4], b"jard");
+        assert_eq!(u32_at(&data, 4).unwrap(), 0x80);
+        assert_eq!(u32_at(&data, 24).unwrap(), 0x80);
+        assert_eq!(&data[0x82..0x88], b"segidx");
+        assert_eq!(u32_at(&data, 52).unwrap() as usize, data.len());
+        assert!(brep_records(&data).unwrap().is_empty());
+    }
 }
 
 // The ASM test body needs the feature `solids`.

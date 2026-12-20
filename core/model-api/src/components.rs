@@ -943,6 +943,11 @@ pub(crate) struct InstancesQuery {
     /// ([`Document::shown_instances`]); not with `hidden`.
     #[serde(default)]
     shown: bool,
+    /// Only the ones this Display State shows (mitcad#5538,
+    /// [`Document::display_state_instances`]), the design's own display
+    /// unchanged; not with `hidden`.
+    #[serde(default)]
+    display_state: Option<String>,
 }
 
 impl InstancesQuery {
@@ -952,6 +957,7 @@ impl InstancesQuery {
             properties: true,
             hidden: true,
             shown: false,
+            display_state: None,
         }
     }
 }
@@ -1992,7 +1998,15 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 "give hidden or shown, not both: shown lists only what the view shows".into(),
             ));
         }
-        let instances = if query.shown {
+        if query.display_state.is_some() && query.hidden {
+            return Err(ApiError(
+                "give hidden or display_state, not both: a display state lists only what it shows"
+                    .into(),
+            ));
+        }
+        let instances = if let Some(name) = &query.display_state {
+            self.display_state_instances(name)?
+        } else if query.shown {
             self.shown_instances()
         } else {
             self.instances()

@@ -34,8 +34,8 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "constraint rows preview driver failed (exit code $exitCode)"
 }
 Ui-ExpectLog 'Preview Constraint Set moves O2' 'row 1 previewed: the block moved'
-Ui-ExpectLog 'Preview Constraint Set without its incomplete rows (rows row 2: Select geometry 1.): ok' 'the empty row left out, row 1 still previewed'
-Ui-ExpectLog 'Preview Constraint Set without its incomplete rows (rows row 2: Select geometry 2.): ok' 'the row with only its Geometry 1 left out, row 1 still previewed'
+Ui-ExpectLog 'Preview Constraint Set without its incomplete rows (rows row 2: Select Geometry 1.): ok' 'the empty row left out, row 1 still previewed'
+Ui-ExpectLog 'Preview Constraint Set without its incomplete rows (rows row 2: Select Geometry 2.): ok' 'the row with only its Geometry 1 left out, row 1 still previewed'
 Ui-ExpectLog 'Constraint Set picks drawn where the preview places them: 2' 'the picks on the block where the preview puts it'
 Ui-ExpectLog 'Added constraint Constraint1: align, align placed, moved O2' 'OK added the set'
 Ui-ExpectLog 'TestDriver: done' 'the rows'' preview'

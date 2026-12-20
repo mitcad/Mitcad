@@ -676,9 +676,12 @@ fn adapted<K: Kernel>(
     walls: Option<SheetWalls>,
 ) -> Result<Derived<K::Shape>, Failure> {
     // A Lofted Flange's sheet follows holes and cuts through its thickness
-    // (mitcad#2560); sheet features refuse it, so it is read here.
+    // (mitcad#2560); sheet features refuse it, so it is read here. So does
+    // the sheet of a Contour Roll of its own (mitcad#5356); one joined to a
+    // sheet's edge is refused below.
     if let Ok(state) = ctx.require_sheet(body)
-        && super::folded::lofted::lofted_panel(&state).is_some()
+        && (super::folded::lofted::lofted_panel(&state).is_some()
+            || (super::folded::roll::rolled_panel(&state).is_some() && state.charts.len() == 1))
     {
         use super::folded::lofted::Refused;
         let thickness = ctx.sheet_rules(state.rules)?.value.thickness;

@@ -2774,71 +2774,85 @@ void test_helix_slivers_within_the_bodies_faces() {
       {"a short run-out", 8, 12, 10, 0.3, 1.25, 0.8, 7.6, 9.5, false, false},
   };
   for (const Case& c : cases) {
-    Frame xz;
-    xz.x_axis = c.yz ? gp_Dir(0, 1, 0) : gp_Dir(1, 0, 0);
-    xz.y_axis = gp_Dir(0, 0, 1);
-    const ShapePtr block = extrude("F1", {circle(1, 0, 0, c.outer)}, 0, 2 * c.bottom);
-    const ShapePtr bore = extrude("F2", {circle(2, 0, 0, c.bore)}, 0, c.bottom);
-    const BooleanResult blind = boolean(BooleanOp::Cut, {block.get()}, *bore);
-    CHECK(blind.pieces.size() == 1);
-    if (blind.pieces.size() != 1) {
-      continue;
-    }
-    const ShapePtr body = blind.pieces.front().shape;
-    HelixSweepSpec spec;
-    spec.feature = "F3";
-    spec.frame = xz;
-    spec.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1));
-    spec.pitch = c.pitch;
-    spec.revolutions = c.turns;
-    spec.left_handed = c.left;
-    spec.regions = {polygon(
-        {{c.bore, c.start}, {c.bore + c.depth, c.start + c.pitch / 2}, {c.bore, c.start + c.pitch}})};
-    spec.bodies = {body};
-    const ShapePtr helix = helix_sweep(spec);
-    CHECK(BRepCheck_Analyzer(helix->occt()).IsValid());
-    const BooleanResult cut = boolean(BooleanOp::Cut, {body.get()}, *helix);
-    CHECK(cut.pieces.size() == 1);
-    if (cut.pieces.size() != 1) {
-      continue;
-    }
-    const ShapePtr threaded = cut.pieces.front().shape;
-    CHECK(detail::is_valid(threaded->occt()));
-    // The material inside the bore's cylinder beyond its bottom.
-    const ShapePtr core = extrude("F4", {circle(3, 0, 0, c.bore)}, c.bottom, 2 * c.bottom);
-    const BooleanResult inside = boolean(BooleanOp::Intersect, {threaded.get()}, *core);
-    CHECK(inside.pieces.size() == 1);
-    if (inside.pieces.size() == 1) {
-      const double volume = precise_volume(*inside.pieces.front().shape);
-      if (!near(volume, kPi * c.bore * c.bore * c.bottom, 1e-8)) {
-        std::fprintf(stderr, "helix slivers, %s: inside the bore's cylinder %.9g, expected %.9g\n", c.what,
-                     volume, kPi * c.bore * c.bore * c.bottom);
-        ++failures;
+    // (mitcad#5644) A kernel error names the case and the step it ended,
+    // and the other cases still run.
+    const char* step = "the blind bore";
+    try {
+      Frame xz;
+      xz.x_axis = c.yz ? gp_Dir(0, 1, 0) : gp_Dir(1, 0, 0);
+      xz.y_axis = gp_Dir(0, 0, 1);
+      const ShapePtr block = extrude("F1", {circle(1, 0, 0, c.outer)}, 0, 2 * c.bottom);
+      const ShapePtr bore = extrude("F2", {circle(2, 0, 0, c.bore)}, 0, c.bottom);
+      const BooleanResult blind = boolean(BooleanOp::Cut, {block.get()}, *bore);
+      CHECK(blind.pieces.size() == 1);
+      if (blind.pieces.size() != 1) {
+        continue;
       }
-    }
-    // The ring over the thread's end fills it: the part from the bottom up
-    // is whole.
-    const double ring_to = c.bottom + 5;
-    const ShapePtr ring = ring_body(c.bore, c.outer, c.ring_from, ring_to);
-    const BooleanResult joined = boolean(BooleanOp::Join, {threaded.get()}, *ring);
-    CHECK(joined.pieces.size() == 1);
-    if (joined.pieces.size() != 1) {
-      continue;
-    }
-    CHECK(detail::is_valid(joined.pieces.front().shape->occt()));
-    const ShapePtr top = extrude("F5", {circle(4, 0, 0, c.outer)}, c.bottom, ring_to);
-    const BooleanResult filled = boolean(BooleanOp::Intersect, {joined.pieces.front().shape.get()}, *top);
-    CHECK(filled.pieces.size() == 1);
-    if (filled.pieces.size() == 1) {
-      const double volume = precise_volume(*filled.pieces.front().shape);
-      GProp_GProps area;
-      BRepGProp::SurfaceProperties(filled.pieces.front().shape->occt(), area, 1.0e-8);
-      const double r2 = c.outer * c.outer;
-      if (!near(volume, kPi * r2 * 5, 1e-8) || !near(area.Mass(), 2 * kPi * r2 + 2 * kPi * c.outer * 5, 1e-8)) {
-        std::fprintf(stderr, "helix slivers, %s: the ring's part %.9g mm3, %.9g mm2, expected %.9g, %.9g\n", c.what,
-                     volume, area.Mass(), kPi * r2 * 5, 2 * kPi * r2 + 2 * kPi * c.outer * 5);
-        ++failures;
+      const ShapePtr body = blind.pieces.front().shape;
+      HelixSweepSpec spec;
+      spec.feature = "F3";
+      spec.frame = xz;
+      spec.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1));
+      spec.pitch = c.pitch;
+      spec.revolutions = c.turns;
+      spec.left_handed = c.left;
+      spec.regions = {polygon(
+          {{c.bore, c.start}, {c.bore + c.depth, c.start + c.pitch / 2}, {c.bore, c.start + c.pitch}})};
+      spec.bodies = {body};
+      step = "the helix";
+      const ShapePtr helix = helix_sweep(spec);
+      CHECK(BRepCheck_Analyzer(helix->occt()).IsValid());
+      step = "the thread's cut";
+      const BooleanResult cut = boolean(BooleanOp::Cut, {body.get()}, *helix);
+      CHECK(cut.pieces.size() == 1);
+      if (cut.pieces.size() != 1) {
+        continue;
       }
+      const ShapePtr threaded = cut.pieces.front().shape;
+      CHECK(detail::is_valid(threaded->occt()));
+      // The material inside the bore's cylinder beyond its bottom.
+      step = "the intersection with the bore's cylinder beyond its bottom";
+      const ShapePtr core = extrude("F4", {circle(3, 0, 0, c.bore)}, c.bottom, 2 * c.bottom);
+      const BooleanResult inside = boolean(BooleanOp::Intersect, {threaded.get()}, *core);
+      CHECK(inside.pieces.size() == 1);
+      if (inside.pieces.size() == 1) {
+        const double volume = precise_volume(*inside.pieces.front().shape);
+        if (!near(volume, kPi * c.bore * c.bore * c.bottom, 1e-8)) {
+          std::fprintf(stderr, "helix slivers, %s: inside the bore's cylinder %.9g, expected %.9g\n", c.what,
+                       volume, kPi * c.bore * c.bore * c.bottom);
+          ++failures;
+        }
+      }
+      // The ring over the thread's end fills it: the part from the bottom up
+      // is whole.
+      step = "the ring's join";
+      const double ring_to = c.bottom + 5;
+      const ShapePtr ring = ring_body(c.bore, c.outer, c.ring_from, ring_to);
+      const BooleanResult joined = boolean(BooleanOp::Join, {threaded.get()}, *ring);
+      CHECK(joined.pieces.size() == 1);
+      if (joined.pieces.size() != 1) {
+        continue;
+      }
+      CHECK(detail::is_valid(joined.pieces.front().shape->occt()));
+      step = "the intersection with the ring's part";
+      const ShapePtr top = extrude("F5", {circle(4, 0, 0, c.outer)}, c.bottom, ring_to);
+      const BooleanResult filled = boolean(BooleanOp::Intersect, {joined.pieces.front().shape.get()}, *top);
+      CHECK(filled.pieces.size() == 1);
+      if (filled.pieces.size() == 1) {
+        const double volume = precise_volume(*filled.pieces.front().shape);
+        GProp_GProps area;
+        BRepGProp::SurfaceProperties(filled.pieces.front().shape->occt(), area, 1.0e-8);
+        const double r2 = c.outer * c.outer;
+        const double side = 2 * kPi * c.outer * 5;
+        if (!near(volume, kPi * r2 * 5, 1e-8) || !near(area.Mass(), 2 * kPi * r2 + side, 1e-8)) {
+          std::fprintf(stderr, "helix slivers, %s: the ring's part %.9g mm3, %.9g mm2, expected %.9g, %.9g\n",
+                       c.what, volume, area.Mass(), kPi * r2 * 5, 2 * kPi * r2 + side);
+          ++failures;
+        }
+      }
+    } catch (const std::exception& error) {
+      std::fprintf(stderr, "helix slivers, %s: %s: %s\n", c.what, step, error.what());
+      ++failures;
     }
   }
 }

@@ -84,13 +84,15 @@ key ctrl+z
 wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4$'
 wait-idle
 
-# 5. Copy on the views' menu, Ctrl+V at the pointer; Undo.
+# 5. Copy on the views' menu, Ctrl+V at the pointer; Undo. The menu of a
+#    view in a selection of several also has the views' toggles
+#    (mitcad#5471).
 mark
 drawing-sheet-drag 195 175 110 125
 wait-log '^Drawing selection: view 3, view 4$'
 wait-idle
 context-menu-logged '^Drawing view 3 at ' 'Copy'
-wait-log '^Context menu: Delete [|] Copy$'
+wait-log '^Context menu: Hidden Edges [|] Tangent Edges [|] Shaded [|] Center Marks [|] Delete [|] Copy$'
 wait-log '^Drawing items copied: 2 views, 0 annotations$'
 wait-idle
 mark

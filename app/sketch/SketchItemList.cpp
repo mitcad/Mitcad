@@ -69,6 +69,9 @@ constexpr int kDimmedRole = Qt::UserRole + 2;
 constexpr int kKindRole = Qt::UserRole + 3;
 // The hover list's rows: no more in sight at once, the rest scroll.
 constexpr int kMostRows = 12;
+// A step of more items gets its rows' words only when its hover list shows
+// them (mitcad#5495).
+constexpr qsizetype kRowsAtOnce = 500;
 // How long the hover list waits for the pointer to come over it after
 // leaving its cell.
 constexpr int kHideMs = 400;
@@ -563,18 +566,62 @@ bool SketchItemList::itemRow(const QString& id, const QString& origin, ItemRow& 
   return true;
 }
 
+bool SketchItemList::hasItem(const QString& id, bool& dimmed) const {
+  const SketchModel& model = shownModel();
+  dimmed = false;
+  if (model.point(id) != nullptr || model.curve(id) != nullptr) {
+    return true;
+  }
+  if (const ConstraintData* constraint = model.constraint(id)) {
+    dimmed = !constraint->active;
+    return true;
+  }
+  if (const DimensionData* dimension = model.dimension(id)) {
+    dimmed = !dimension->active;
+    return true;
+  }
+  return model.text(id) != nullptr;
+}
+
+std::vector<SketchItemList::ItemRow> SketchItemList::rowsOf(const Cell& cell) const {
+  if (cell.items.size() == static_cast<std::size_t>(cell.ids.size())) {
+    return cell.items;
+  }
+  const QString origin = shownModel().originPoint();
+  std::vector<ItemRow> rows;
+  rows.reserve(static_cast<std::size_t>(cell.ids.size()));
+  for (const QString& id : cell.ids) {
+    ItemRow row;
+    if (itemRow(id, origin, row)) {
+      // As cells() makes a small step's rows.
+      if (cell.changed.contains(id)) {
+        row.text = tr("Changed: %1").arg(row.text);
+        row.logged += QStringLiteral(" changed");
+      }
+      rows.push_back(std::move(row));
+    }
+  }
+  return rows;
+}
+
 void SketchItemList::describeStep(const QString& kind, Cell& cell) const {
   const SketchModel& model = shownModel();
   // The first curve and constraint the step made, for the kinds whose
-  // name or icon depends on them.
+  // name or icon depends on them; looked for only then (mitcad#5495: a
+  // drawing's step of 50192 curves and points went through all of them).
+  const bool curveNamed = kind == QStringLiteral("add_line") || kind == QStringLiteral("spline");
+  const bool constraintNamed = kind == QStringLiteral("add_constraint");
   const CurveData* firstCurve = nullptr;
   const ConstraintData* firstConstraint = nullptr;
-  for (const ItemRow& row : cell.items) {
-    if (firstCurve == nullptr) {
-      firstCurve = model.curve(row.id);
+  for (const QString& id : cell.ids) {
+    if (curveNamed && firstCurve == nullptr) {
+      firstCurve = model.curve(id);
     }
-    if (firstConstraint == nullptr) {
-      firstConstraint = model.constraint(row.id);
+    if (constraintNamed && firstConstraint == nullptr) {
+      firstConstraint = model.constraint(id);
+    }
+    if ((!curveNamed || firstCurve != nullptr) && (!constraintNamed || firstConstraint != nullptr)) {
+      break;
     }
   }
   struct Tool {
@@ -643,6 +690,10 @@ void SketchItemList::describeStep(const QString& kind, Cell& cell) const {
       {"remove_spline_point", "spline-fit", tr("Remove Spline Point")},
       // Convert to Curve (mitcad#3633).
       {"convert_to_curve", "convert-to-curve", tr("Convert to Curve")},
+      // A joint separated by its Coincident symbol's Delete (mitcad#5551).
+      {"separate_point", "coincident", tr("Separate Joint")},
+      // Simplify Spline (mitcad#5550).
+      {"simplify_spline", "simplify-spline", tr("Simplify Spline")},
   };
   cell.name = tr("Sketch Step");
   cell.icon = QStringLiteral("sketch");
@@ -698,7 +749,41 @@ std::vector<SketchItemList::Cell> SketchItemList::cells() const {
   std::vector<Cell> out;
   for (const SketchModel::StepData& step : steps) {
     Cell cell;
+    cell.dimmed = true;
+    // The cell's level and its words are its first item's of the highest
+    // level; it is dimmed when every item is.
+    const auto mark = [&cell](NoticeLevel level, const QString& why, bool dimmed) {
+      if (rank(level) > rank(cell.level)) {
+        cell.level = level;
+        cell.why = why;
+      }
+      cell.dimmed = cell.dimmed && dimmed;
+    };
+    // A large step (mitcad#5495): its items' ids and marks only, a row
+    // made for an item with a mark (its words are the cell's); the rows'
+    // words when its hover list shows them (rowsOf).
+    const bool brief = !step.id.isEmpty() && step.items.size() > kRowsAtOnce;
+    if (brief) {
+      cell.changed = step.changed;
+    }
     for (const QString& id : step.items) {
+      if (brief) {
+        bool dimmed = false;
+        if (!hasItem(id, dimmed)) {
+          continue;
+        }
+        cell.ids << id;
+        QString why;
+        if (markOf(id, why) == NoticeLevel::Hint) {
+          mark(NoticeLevel::Hint, QString(), dimmed);
+          continue;
+        }
+        ItemRow row;
+        if (itemRow(id, origin, row)) {
+          mark(row.level, row.why, row.dimmed);
+        }
+        continue;
+      }
       ItemRow row;
       if (itemRow(id, origin, row)) {
         // A curve a trim or an extension changed, which stays with the
@@ -707,19 +792,13 @@ std::vector<SketchItemList::Cell> SketchItemList::cells() const {
           row.text = tr("Changed: %1").arg(row.text);
           row.logged += QStringLiteral(" changed");
         }
+        mark(row.level, row.why, row.dimmed);
+        cell.ids << id;
         cell.items.push_back(std::move(row));
       }
     }
-    if (cell.items.empty()) {
+    if (cell.ids.isEmpty()) {
       continue;
-    }
-    cell.dimmed = true;
-    for (const ItemRow& row : cell.items) {
-      if (rank(row.level) > rank(cell.level)) {
-        cell.level = row.level;
-        cell.why = row.why;
-      }
-      cell.dimmed = cell.dimmed && row.dimmed;
     }
     if (step.id.isEmpty()) {
       // An item alone: its own name and icon.
@@ -732,7 +811,7 @@ std::vector<SketchItemList::Cell> SketchItemList::cells() const {
       cell.key = step.id;
       cell.kind = step.kind;
       describeStep(step.kind, cell);
-      cell.logged = QStringLiteral("%1 %2 x%3").arg(step.id, step.kind).arg(cell.items.size());
+      cell.logged = QStringLiteral("%1 %2 x%3").arg(step.id, step.kind).arg(cell.ids.size());
       if (cell.level != NoticeLevel::Hint) {
         cell.logged += QStringLiteral(" [%1]").arg(noticeLevelName(cell.level));
       }
@@ -778,6 +857,11 @@ void SketchItemList::rebuild() {
     for (const ItemRow& row : cell.items) {
       line << row.logged << row.text << row.why;
     }
+    // A large step without its rows (mitcad#5495): its items, and those it
+    // changed; their rows are made from the model when shown.
+    if (cell.items.size() != static_cast<std::size_t>(cell.ids.size())) {
+      line << cell.ids.join(QLatin1Char(' ')) << cell.changed.join(QLatin1Char(' '));
+    }
     shown << line.join(QLatin1Char('\t'));
   }
   // A reload that changed none of them (a drag's step, a selection) keeps
@@ -796,17 +880,13 @@ void SketchItemList::rebuild() {
   // The new cells' looks are logged as they are painted again.
   m_loggedLooks.clear();
   for (const Cell& cell : m_cells) {
-    const int made = static_cast<int>(cell.items.size());
+    const int made = static_cast<int>(cell.ids.size());
     auto* entry =
         new QListWidgetItem(badgedIcon(cell.icon, cell.level, made, iconSize(), cell.dimmed), QString(), this);
     entry->setData(kKeyRole, cell.key);
     entry->setData(kDimmedRole, cell.dimmed);
     entry->setData(kKindRole, cell.kind);
-    QStringList ids;
-    for (const ItemRow& row : cell.items) {
-      ids << row.id;
-    }
-    entry->setData(kItemsRole, ids);
+    entry->setData(kItemsRole, cell.ids);
     // The name in the hover list's title (its tooltip) and for screen
     // readers; never as text in the cell.
     entry->setData(Qt::AccessibleTextRole, cell.name);
@@ -1025,12 +1105,12 @@ void SketchItemList::showHoverList(const QString& key, const QRect& cellRect) {
   }
   m_hoverKey = key;
   m_hoverCell = cellRect;
-  fillHoverList(*cell);
+  const std::vector<ItemRow> shownRows = fillHoverList(*cell);
   placeHoverList(cellRect);
   m_hover->show();
   m_hover->raise();
   QStringList rows;
-  for (const ItemRow& row : cell->items) {
+  for (const ItemRow& row : shownRows) {
     rows << row.logged;
   }
   qDebug().noquote() << QStringLiteral("Sketch step %1 hover list: %2: %3")
@@ -1039,10 +1119,11 @@ void SketchItemList::showHoverList(const QString& key, const QRect& cellRect) {
   TestSync::singleShot(0, this, [this] { logRowPlaces(); });
 }
 
-void SketchItemList::fillHoverList(const Cell& cell) {
+std::vector<SketchItemList::ItemRow> SketchItemList::fillHoverList(const Cell& cell) {
   if (!m_hover) {
-    return;
+    return {};
   }
+  const std::vector<ItemRow> shownRows = rowsOf(cell);
   // The step's name, and what is wrong with it in words.
   QString title = cell.name;
   if (cell.level != NoticeLevel::Hint && !cell.why.isEmpty()) {
@@ -1053,7 +1134,7 @@ void SketchItemList::fillHoverList(const Cell& cell) {
   // An inactive item's row: its words in the disabled text colour, its icon
   // in its disabled colours.
   const QColor dimmed = palette().color(QPalette::Disabled, QPalette::Text);
-  for (const ItemRow& row : cell.items) {
+  for (const ItemRow& row : shownRows) {
     auto* entry = new QListWidgetItem(badgedIcon(row.icon, row.level, 1, m_hoverRows->iconSize(), row.dimmed),
                                       row.text, m_hoverRows);
     entry->setData(kKeyRole, row.id);
@@ -1065,7 +1146,7 @@ void SketchItemList::fillHoverList(const Cell& cell) {
     }
   }
   // As many rows as fit, the rest scroll.
-  const int rows = std::min(static_cast<int>(cell.items.size()), kMostRows);
+  const int rows = std::min(static_cast<int>(shownRows.size()), kMostRows);
   const int rowHeight = std::max(m_hoverRows->sizeHintForRow(0), m_hoverRows->iconSize().height() + 4);
   m_hoverRows->setFixedHeight(rows * rowHeight + 2 * m_hoverRows->frameWidth() + 2);
   int width = m_hoverTitle->sizeHint().width();
@@ -1073,6 +1154,7 @@ void SketchItemList::fillHoverList(const Cell& cell) {
   m_hoverRows->setMinimumWidth(width);
   m_hover->adjustSize();
   showSelection();
+  return shownRows;
 }
 
 void SketchItemList::placeHoverList(const QRect& cellRect) {
@@ -1154,9 +1236,7 @@ void SketchItemList::updateStepReveal() {
   const bool overStep = (m_inCell || m_inHoverList) && m_hover && m_hover->isVisible() && !m_hoverKey.isEmpty();
   if (overStep) {
     if (const Cell* cell = cellOf(m_hoverKey)) {
-      for (const ItemRow& row : cell->items) {
-        items << row.id;
-      }
+      items = cell->ids;
     }
   }
   const QString target = stepRevealTarget(m_c.model(), m_hoveredRow, items, overStep);
@@ -1547,11 +1627,11 @@ void SketchItemList::hoverPreviewStep(const QString& key) {
   QStringList points;
   if (const Cell* cell = key.isEmpty() ? nullptr : cellOf(key)) {
     const SketchModel& model = shownModel();
-    for (const ItemRow& row : cell->items) {
-      if (model.curve(row.id) != nullptr) {
-        curves << row.id;
-      } else if (model.point(row.id) != nullptr) {
-        points << row.id;
+    for (const QString& id : cell->ids) {
+      if (model.curve(id) != nullptr) {
+        curves << id;
+      } else if (model.point(id) != nullptr) {
+        points << id;
       }
     }
   }

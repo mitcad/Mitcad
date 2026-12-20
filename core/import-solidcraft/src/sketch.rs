@@ -4,7 +4,9 @@
 //!
 //! - Points become `p<n>`, curves `c<n>` (one id space); the fixed sketch
 //!   origin becomes a fixed point at (0, 0) when something uses it. Points
-//!   of linked (projected) geometry are fixed where the file has them.
+//!   of linked (projected) geometry are fixed where the file has them; a
+//!   link to a face, an edge or a vertex follows its source as a linked
+//!   projection ([`super::sketch_links`], mitcad#5634).
 //! - Lines, circles, arcs (counter-clockwise), ellipses, splines (control
 //!   points, or fit points: `fitted_spline`) and conics (MitCad's `conic`
 //!   with the same ends, apex and Rho, mitcad#2236). Construction lines,
@@ -146,7 +148,7 @@ fn only_3d(s: &Sketch) -> bool {
 }
 
 /// The links that own 3D curves.
-fn wire_links(s: &Sketch) -> Vec<String> {
+pub(super) fn wire_links(s: &Sketch) -> Vec<String> {
     s.wires
         .iter()
         .filter_map(|w| w.get("link").and_then(Value::as_str).map(str::to_owned))
@@ -334,7 +336,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let plane = self.plane_for_sketch(&s.plane, &mut names, component)?;
         let mark = self.params.pending_mark();
         let mut t = self.translate_sketch(&s.sketch)?;
-        let definition = |t: &Translated| {
+        // Its links to faces, edges and vertices follow them as linked
+        // projections (mitcad#5634, `sketch_links`).
+        let mut projections = self.link_projections(&s.sketch, &mut t, component);
+        let definition = |t: &Translated, projections: &[Value]| {
             let mut def = json!({
                 "type": "sketch",
                 "plane": plane.geom,
@@ -344,20 +349,42 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 "equations": t.equations,
                 "offsets": t.offsets,
             });
+            if !projections.is_empty() {
+                def["projections"] = json!(projections);
+            }
             if let Some(frame) = &plane.frame {
                 def["frame"] = json!({"origin": frame.0, "x_axis": frame.1, "y_axis": frame.2});
             }
             def
         };
-        let mut def = definition(&t);
+        let mut def = definition(&t, &projections);
         let mut added = self.add(&def, Some(&f.name), component);
         // A sketch the solver refuses with its offset records comes in with
         // them left out (their curves where the file solved them) and the
         // rest of its relations kept (mitcad#3985).
+        let mut without_offsets = None;
         if added.is_err() && !t.offsets.is_empty() {
             self.params.forget_pending_since(mark);
-            t = self.translate_sketch_with(&s.sketch, Some(super::sketch_offsets::NOT_SOLVED))?;
-            def = definition(&t);
+            without_offsets = Some(super::sketch_offsets::NOT_SOLVED);
+            t = self.translate_sketch_with(&s.sketch, without_offsets)?;
+            projections = self.link_projections(&s.sketch, &mut t, component);
+            def = definition(&t, &projections);
+            added = self.add(&def, Some(&f.name), component);
+        }
+        // A sketch that does not evaluate with its links following their
+        // sources keeps their curves where the file has them, as links the
+        // import does not map, with the reason (mitcad#5634).
+        if let Err(e) = &added
+            && !projections.is_empty()
+        {
+            let why = e.clone();
+            self.params.forget_pending_since(mark);
+            t = self.translate_sketch_with(&s.sketch, without_offsets)?;
+            t.dropped.push(format!(
+                "its links to geometry stay where the file has them: the sketch does not evaluate with them following their faces and edges ({why})"
+            ));
+            projections = Vec::new();
+            def = definition(&t, &projections);
             added = self.add(&def, Some(&f.name), component);
         }
         let uid = match added {
@@ -401,8 +428,16 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 return Ok(Mapped::partial(notes));
             }
         };
+        // Links whose saved curves no longer match their sources come again
+        // from the sources as they are now (mitcad#5634).
+        let again = if projections.is_empty() {
+            Vec::new()
+        } else {
+            self.project_links_again(uid, &mut t)
+        };
         let (constraints, dimensions) = s.sketch.counts();
         let mut notes = plane.notes;
+        notes.extend(again);
         notes.extend(t.counted_out.iter().cloned());
         if !t.dropped.is_empty() {
             notes.push(format!("left out of the sketch: {}", t.dropped.join(", ")));
@@ -923,7 +958,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
             let what = if is_text_link(l) {
                 "a text (its letters' outlines are fixed where they are: a new text or font does not change them)"
             } else {
-                "a link to geometry (its curves are fixed where they are)"
+                // Taken out again for a link that follows its source as a
+                // linked projection (`sketch_links`, mitcad#5634).
+                super::sketch_links::FIXED_LINK
             };
             t.dropped.push(what.to_owned());
         }
@@ -1188,7 +1225,7 @@ fn constraint_points(c: &ConstraintKind) -> Vec<usize> {
 
 /// Whether a link of the file's sketch is a text (`kind: "text"`; its
 /// source is a `text` too).
-fn is_text_link(l: &Value) -> bool {
+pub(super) fn is_text_link(l: &Value) -> bool {
     l.get("kind").and_then(Value::as_str) == Some("text")
         || l.pointer("/source/type").and_then(Value::as_str) == Some("text")
 }

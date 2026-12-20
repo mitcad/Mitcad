@@ -330,6 +330,22 @@ bool MainWindow::modelPreviewAsync(const QByteArray& request, const QString& nam
   });
 }
 
+QJsonObject MainWindow::modelFinalPreview(const QByteArray& command, const QString& name) {
+  Q_ASSERT(!m_viewer->isPainting());
+  return m_documentSession->preview(command, name, DisplayTier::Final);
+}
+
+bool MainWindow::modelFinalPreviewAsync(const QByteArray& request, const QString& name, QObject* context,
+                                        AsyncCompletion completion) {
+  Q_ASSERT(!m_viewer->isPainting());
+  return m_documentSession->previewAsync(
+      request, name, context,
+      [completion = std::move(completion)](const DocumentSession::AsyncResult& result) {
+        completion({result.answer, result.error, result.cancelled});
+      },
+      DisplayTier::Final);
+}
+
 bool MainWindow::modelRuntimeCommandAsync(const QJsonObject& request, QObject* context, AsyncCompletion completion) {
   Q_ASSERT(!m_viewer->isPainting());
   const QString name = request.value(QStringLiteral("cmd")).toString();

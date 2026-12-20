@@ -87,6 +87,9 @@ endif()
 # Without the overlap rule the design would go to the exact algorithm (its
 # work count is far below the limit and it has no freeform faces), so a
 # quick result here shows the rule reached the reported case.
+# (A ';' in a trace note would split a line into list items, the result
+# left out of the item looked at: none are kept.)
+string(REPLACE ";" "," err "${err}")
 string(REGEX MATCHALL "drawing-trace: view total=[^\n]*" traces "${err}")
 if(traces STREQUAL "")
   message(FATAL_ERROR "no drawing-trace line for the view:\n${err}")

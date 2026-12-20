@@ -21,6 +21,7 @@
 #include <Bnd_Box.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
@@ -758,6 +759,172 @@ std::vector<TopoDS_Shape> faces_beside(const std::vector<TopoDS_Shape>& taken, c
 // faces did not close (mitcad#5018).
 constexpr double kGapTolerance = 0.01;
 
+// (mitcad#5607) One region of a removal's gap, for the trace: the box of
+// its removed faces, their area, and the volume the removal took there.
+struct GapRegion {
+  Bnd_Box box;
+  double area = 0.0;
+  double volume = 0.0;
+};
+
+// The regions of the faces `taken`: faces sharing an edge, or whose boxes
+// come within `link` of each other, are one region (the far walls' group,
+// F18 with F22 and their corner patches, is one region at each wall), in
+// the order of their first face.
+std::vector<GapRegion> gap_regions(const std::vector<TopoDS_Shape>& taken, double link) {
+  const std::size_t n = taken.size();
+  std::vector<Bnd_Box> boxes(n);
+  std::vector<std::size_t> root(n);
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher> edges;
+  for (std::size_t i = 0; i < n; ++i) {
+    BRepBndLib::Add(taken[i], boxes[i]);
+    root[i] = i;
+    for (TopExp_Explorer e(taken[i], TopAbs_EDGE); e.More(); e.Next()) {
+      if (NCollection_List<int>* faces = edges.ChangeSeek(e.Current())) {
+        faces->Append(static_cast<int>(i));
+      } else {
+        NCollection_List<int> first;
+        first.Append(static_cast<int>(i));
+        edges.Add(e.Current(), first);
+      }
+    }
+  }
+  const std::function<std::size_t(std::size_t)> find = [&](std::size_t i) {
+    return root[i] == i ? i : root[i] = find(root[i]);
+  };
+  const auto unite = [&](std::size_t a, std::size_t b) { root[find(a)] = find(b); };
+  for (int e = 1; e <= edges.Extent(); ++e) {
+    const NCollection_List<int>& faces = edges(e);
+    for (const int f : faces) {
+      unite(static_cast<std::size_t>(faces.First()), static_cast<std::size_t>(f));
+    }
+  }
+  for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t j = i + 1; j < n; ++j) {
+      if (!boxes[i].IsVoid() && !boxes[j].IsVoid() && boxes[i].Distance(boxes[j]) <= link) {
+        unite(i, j);
+      }
+    }
+  }
+  std::vector<GapRegion> regions;
+  std::map<std::size_t, std::size_t> region_of;
+  for (std::size_t i = 0; i < n; ++i) {
+    const auto [at, added] = region_of.emplace(find(i), regions.size());
+    if (added) {
+      regions.emplace_back();
+    }
+    GapRegion& region = regions[at->second];
+    region.box.Add(boxes[i]);
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(taken[i], props);
+    region.area += props.Mass();
+  }
+  return regions;
+}
+
+// Adds the volume of each solid of `from` less `tool`, times `sign`, to the
+// region whose box is nearest the solid's; false where the boolean fails.
+bool add_gap_pieces(const TopoDS_Shape& from, const TopoDS_Shape& tool, double sign,
+                    std::vector<GapRegion>& regions) {
+  try {
+    OCC_CATCH_SIGNALS
+    NCollection_List<TopoDS_Shape> arguments;
+    arguments.Append(from);
+    NCollection_List<TopoDS_Shape> tools;
+    tools.Append(tool);
+    BRepAlgoAPI_Cut cut;
+    cut.SetArguments(arguments);
+    cut.SetTools(tools);
+    cut.SetRunParallel(false);
+    cut.Build();
+    if (!cut.IsDone() || cut.HasErrors()) {
+      return false;
+    }
+    for (TopExp_Explorer e(cut.Shape(), TopAbs_SOLID); e.More(); e.Next()) {
+      Bnd_Box box;
+      BRepBndLib::Add(e.Current(), box);
+      std::size_t nearest = regions.size();
+      double distance = 0.0;
+      for (std::size_t r = 0; r < regions.size(); ++r) {
+        if (box.IsVoid() || regions[r].box.IsVoid()) {
+          continue;
+        }
+        const double d = box.Distance(regions[r].box);
+        if (nearest == regions.size() || d < distance) {
+          nearest = r;
+          distance = d;
+        }
+      }
+      if (nearest < regions.size()) {
+        regions[nearest].volume += sign * volume_of(e.Current());
+      }
+    }
+    return true;
+  } catch (const Standard_Failure&) {
+    return false;
+  }
+}
+
+// (mitcad#5607) The volume the removal took in each region of its faces
+// `taken` (gap_regions, linked within `link`): the solids of the body
+// before less the result (taken) and of the result less the body before
+// (added, negative), each counted in its nearest region. Where there are
+// several, the largest difference between two regions' volumes, and whether
+// it is within the geometric tolerance over the larger of their faces'
+// areas (those faces displaced by kGapTolerance): both far walls' groups
+// take the same volume within it.
+std::string gap_regions_measure(const TopoDS_Shape& before, const TopoDS_Shape& after,
+                                const std::vector<TopoDS_Shape>& taken, double link) {
+  std::vector<GapRegion> regions = gap_regions(taken, link);
+  if (regions.empty()) {
+    return "";
+  }
+  if (!add_gap_pieces(before, after, 1.0, regions) || !add_gap_pieces(after, before, -1.0, regions)) {
+    return " (its regions not measured: the difference of the bodies failed)";
+  }
+  std::string text = " in " + std::to_string(regions.size()) + (regions.size() == 1 ? " region:" : " regions:");
+  for (std::size_t r = 0; r < regions.size(); ++r) {
+    double xmin = 0.0;
+    double ymin = 0.0;
+    double zmin = 0.0;
+    double xmax = 0.0;
+    double ymax = 0.0;
+    double zmax = 0.0;
+    if (!regions[r].box.IsVoid()) {
+      regions[r].box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+    }
+    char part[160];
+    std::snprintf(part, sizeof part, "%s %.3f mm3 over %.3f mm2 of faces about (%.2f, %.2f, %.2f)",
+                  r == 0 ? "" : " and", regions[r].volume, regions[r].area, (xmin + xmax) / 2.0,
+                  (ymin + ymax) / 2.0, (zmin + zmax) / 2.0);
+    text += part;
+  }
+  if (regions.size() > 1) {
+    double difference = 0.0;
+    double allowed = 0.0;
+    double worst = -1.0;
+    for (std::size_t i = 0; i < regions.size(); ++i) {
+      for (std::size_t j = i + 1; j < regions.size(); ++j) {
+        const double d = std::abs(regions[i].volume - regions[j].volume);
+        const double a = kGapTolerance * std::max(regions[i].area, regions[j].area);
+        const double ratio = a > 0.0 ? d / a : (d > 0.0 ? 1e300 : 0.0);
+        if (ratio > worst) {
+          worst = ratio;
+          difference = d;
+          allowed = a;
+        }
+      }
+    }
+    char part[200];
+    std::snprintf(part, sizeof part,
+                  ", the regions' volumes differing by %.3f mm3, %s the geometric tolerance's %.3f mm3 over "
+                  "their faces",
+                  difference, difference <= allowed ? "within" : "beyond", allowed);
+    text += part;
+  }
+  return text;
+}
+
 // (mitcad#5018) What a removal did at its gap, for the trace: the volume it
 // took (the body's before less the result's; negative where it added), and
 // the vertices of the faces the faces `beside` the gap became (grown or
@@ -767,9 +934,11 @@ constexpr double kGapTolerance = 0.01;
 // which may bring such tolerances of their own). The corners the grown
 // faces close meet within it; a vertex bridging a gap (the foot patches'
 // growth on the floor ending short of the side wall, 2.4 to 2.9 mm) is
-// above it.
+// above it. The volume taken also by region of the faces `taken`
+// (gap_regions_measure, linked within `link`; mitcad#5607).
 std::string gap_measure(BRepAlgoAPI_Defeaturing& step, const TopoDS_Shape& before,
-                        const std::vector<TopoDS_Shape>& beside) {
+                        const std::vector<TopoDS_Shape>& taken, const std::vector<TopoDS_Shape>& beside,
+                        double link) {
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
   for (const TopoDS_Shape& face : beside) {
     const NCollection_List<TopoDS_Shape>& into = step.Modified(face);
@@ -798,13 +967,15 @@ std::string gap_measure(BRepAlgoAPI_Defeaturing& step, const TopoDS_Shape& befor
       at = BRep_Tool::Pnt(vertex);
     }
   }
+  char taken_volume[80];
+  std::snprintf(taken_volume, sizeof taken_volume, "volume taken %.3f mm3",
+                volume_of(before) - volume_of(step.Shape()));
   char line[360];
   std::snprintf(line, sizeof line,
-                "volume taken %.3f mm3, the faces beside the gap: %d vertices, the largest tolerance %.6f mm at "
+                ", the faces beside the gap: %d vertices, the largest tolerance %.6f mm at "
                 "(%.2f, %.2f, %.2f), %d above %.2f mm (%d of them made by the removal)",
-                volume_of(before) - volume_of(step.Shape()), vertices.Extent(), largest, at.X(), at.Y(), at.Z(),
-                above, kGapTolerance, made_above);
-  return line;
+                vertices.Extent(), largest, at.X(), at.Y(), at.Z(), above, kGapTolerance, made_above);
+  return taken_volume + gap_regions_measure(before, step.Shape(), taken, link) + line;
 }
 
 }  // namespace
@@ -1463,10 +1634,11 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
             std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
         // (mitcad#5018) The volume taken and the corners left at the gap:
         // the measure of the foot corners' vertices and of both far walls'
-        // groups taking the same volume.
+        // groups taking the same volume, each wall a region of the removed
+        // faces, linked within the group's largest radius (mitcad#5607).
         if (removed && offset_carried_traced()) {
           offset_carried_trace("the roundings of " + what_of +
-                               " at their gap: " + gap_measure(step, on->occt(), beside));
+                               " at their gap: " + gap_measure(step, on->occt(), taken, beside, reach));
         }
         if (!valid) {
           return std::nullopt;

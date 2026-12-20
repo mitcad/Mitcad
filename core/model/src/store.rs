@@ -336,6 +336,8 @@ enum StoredRead {
     PositionProblem(u32, Option<Hex>),
     // A saved explicit cut scope's places (mitcad#4588).
     CutScope(Box<crate::features::extrude_scope::ScopePlaces>, Hex),
+    // The open command's preview listing every target (mitcad#5464).
+    ListsTargets,
 }
 
 impl StoredRead {
@@ -374,6 +376,7 @@ impl StoredRead {
             Read::InPosition(id, read) => Self::InPosition(*id, Box::new(Self::new(read, params))),
             Read::PositionProblem(id, key) => Self::PositionProblem(*id, hex(key)),
             Read::CutScope(places, key) => Self::CutScope(places.clone(), Hex(*key)),
+            Read::ListsTargets => Self::ListsTargets,
         }
     }
 
@@ -414,6 +417,7 @@ impl StoredRead {
             Self::InPosition(id, read) => Read::InPosition(*id, Box::new(read.read(params)?)),
             Self::PositionProblem(id, key) => Read::PositionProblem(*id, version(key)),
             Self::CutScope(places, key) => Read::CutScope(places.clone(), key.0),
+            Self::ListsTargets => Read::ListsTargets,
         })
     }
 }
@@ -1445,6 +1449,8 @@ fn restore<K: Kernel>(
         path_limits: None,
         // Not stored: a Composite Curve is not storable (mitcad#3866).
         curve_equations: None,
+        // Not stored: a Mirror of components is not storable (mitcad#5521).
+        unmirrored: Vec::new(),
     })
 }
 

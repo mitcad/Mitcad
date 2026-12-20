@@ -11,8 +11,16 @@
 # names go to the modified image). #38 places the base's occurrence (no
 # geometry). #14 and #49 read profiles that are not exactly the file's
 # (a loop piece without a curve of the sketch; a curve the file counts in
-# two pieces), #46 takes its edges from the history state (the file's
-# edges refused, the bevel reaching the rim below them at the corners).
+# two pieces). #46 is to be read with the file's eight edges (the band's
+# bottom lines and corner arcs, mitcad#5284; the rim beyond the strip no
+# longer refuses them, mitcad#4420 and #4440). Until mitcad#5284 it took
+# its edges from history state 28: on those eight edges the geometry
+# kernel leaves the body open, and past the strip the try with walls took
+# the rim away within a box whose floor runs through the base below it, so
+# that the body filled fell apart and the bevel was refused where its
+# contact reaches exactly to the rim's side; the base's part below that
+# floor now goes with the rim and is put back whole with it
+# (cli.chamfer_rim_on_deeper_base).
 # The housing ends with 286 faces against the file's 282 (a rounding's
 # face and an emboss's sides in pieces); both bodies within 1e-5 in
 # volume.
@@ -23,14 +31,17 @@
 # narrow step down to the bottom as the file's does (mitcad#4931): its
 # faces there lie on the file's (the fillet's check of a rounding run on
 # past a chain's end no longer ends it on the step's plane again,
-# mitcad#5102). What stays is 0.026 mm at #56's two top
-# corners, where the end face's top arcs (radius 0.5) are tighter than the
-# rounding's ball (radius 1) and both sides close the corner with a spline
-# patch of their own (mitcad#4997; port patch 4997, which built them as the
-# file's, was taken out of 0.90.0 again: it broke the rounding of a rib's
-# end face after a rounding rolled on its far edge, and the 4931 port
-# test's tolerance). Without port patch 4931, #56 falls back: its result
-# is taken only loosely by volume, so its faces are measured
+# mitcad#5102). Its two top corners, where the end face's top arcs
+# (radius 0.5) are tighter than the rounding's ball (radius 1), are the
+# arcs' own ball rolled between the wall's and the groove's roundings as
+# the file's (port patch 4997, mitcad#4997, after port patch 4991; 0.026
+# mm off before): the base within 0.0005 mm of the stored body there, the
+# default surface deviation. (Port patch 4997 was taken out of 0.90.0
+# once: the chain's ends at such an arc were first cut by the arc's own
+# face, which broke the rounding of a rib's end face after a rounding
+# rolled on its far edge, and its corners' tolerances broke the 4931 port
+# test's; both mended.) Without port patch 4931, #56 falls back: its
+# result is taken only loosely by volume, so its faces are measured
 # (mitcad#4830), and the wall beside the end, left standing where the
 # file's rounding rolls on, lies 0.13 mm off the file's (0.90.0 release
 # fix). The rounding #23's face in two halves (18.70 mm2 each), each on a
@@ -41,8 +52,7 @@
 # found before (their extruded sketch splines meet at 1.4 rad, so the join
 # does not take them as one curve's pieces).
 face difference: 3
-surface deviation: 0.03
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59
-inferred: #14,#46,#49
+inferred: #14,#49
 volume tolerance: 1e-5
 check time: 20

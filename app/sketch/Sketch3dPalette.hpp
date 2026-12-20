@@ -35,6 +35,7 @@
 // Detach.
 
 #include <QJsonArray>
+#include <QList>
 #include <QMap>
 #include <QString>
 #include <QStringList>
@@ -81,6 +82,10 @@ signals:
   // The 3D Sketch box unchecked (mitcad#1550): turn the sketch back into a
   // 2D one (it all lies in its sketch plane).
   void convertTo2dRequested();
+  // A list's heading of the Floating layout folded or unfolded it
+  // (mitcad#5526): the palette's height changed, and the Command card
+  // follows it at once.
+  void sectionFolded();
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -204,6 +209,10 @@ private:
   QMap<QString, QLineEdit*> m_itemFields; // a dimension's value, by its id
   QWidget* m_refsBox = nullptr;
   QGridLayout* m_refsGrid = nullptr;
+  // The lists' folding headings in the Floating layout (mitcad#5526,
+  // PaletteSections): Relations and dimensions, Linked references; empty
+  // in the Docked layout.
+  QList<QToolButton*> m_sectionHeadings;
   QString m_refsShown;
   QMap<QString, QWidget*> m_editPlaces; // what the layout log names
   QString m_loggedEditLayout;

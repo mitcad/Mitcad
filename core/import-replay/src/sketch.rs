@@ -2397,14 +2397,38 @@ fn text(
                 // below hangs on Mitcad's right turned half round.
                 let whole_circle = t["_f3d"]["pathStart"].is_number();
                 let clockwise = t["_f3d"]["pathClockwise"] == true;
+                // An open arc whose text has its characters' up away from
+                // the arc's centre (mitcad#5628): the text reads against
+                // Mitcad's arc, which runs counter-clockwise. Standing on
+                // the arc it lies outside, hanging from it inside, so it is
+                // Mitcad's text turned half round on the arc, its ends
+                // swapped (it starts from the arc's end, where it begins
+                // reading). A reported turned body's text stands on its arc
+                // from outside; laid on Mitcad's left it stood inside,
+                // reaching into the bore.
+                let up_outward = !whole_circle && t["_f3d"]["pathUpOutward"] == true;
                 match (whole_circle, clockwise, above) {
                     (true, false, true) => {
                         turn_round(&mut v);
                         swap_ends(&mut v);
                     }
                     (true, true, false) => turn_round(&mut v),
+                    _ if up_outward => {
+                        turn_round(&mut v);
+                        swap_ends(&mut v);
+                    }
                     (_, _, true) => {}
                     (_, _, false) => swap_ends(&mut v),
+                }
+                // How the text lies on its path, for the trace (mitcad#5628:
+                // whether the file's side and turn reached the replay).
+                if crate::tracing() {
+                    eprintln!(
+                        "import: text t{n} along {curve}: whole circle {whole_circle}, clockwise {clockwise}, above {above}, up away from the arc's centre {up_outward}; flips x {} y {}, align {}",
+                        v["flip_x"] == true,
+                        v["flip_y"] == true,
+                        v["align"].as_str().unwrap_or("left"),
+                    );
                 }
             }
         }

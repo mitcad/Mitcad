@@ -598,6 +598,17 @@ fn placed_json(placed: &Placed) -> Value {
         value["members"] = json!(placed.members);
         value["count"] = json!(placed.members.len());
     }
+    // The frame they are (mitcad#5579): its name, lead, own component and
+    // its occurrence in the host, and its timeline group.
+    if let Some(frame) = &placed.frame {
+        value["frame"] = json!({
+            "name": frame.name,
+            "lead": frame.lead,
+            "component": frame.component,
+            "occurrence": frame.occurrence,
+            "group": frame.group,
+        });
+    }
     if let Some((fits, reason)) = &placed.fits {
         value["fits"] = json!(fits);
         value["reason"] = if reason.is_empty() {
@@ -724,7 +735,23 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
             BuildCommand::BuildFrame(input) => framed_json(&self.build_frame(&input)?),
             BuildCommand::BuildEdit(input) => {
                 let changed = self.build_edit(&input)?;
+                let frame_edit = changed.first().is_some_and(|c| c == "frame");
                 let mut answer = json!({"changed": changed});
+                // A frame along sketch lines edited as one (mitcad#5579):
+                // its name, own component and members.
+                if frame_edit
+                    && let Ok(c) = self.component_by_ref(&input.component)
+                    && let Some((lead, def)) = self.lines_frame(c)
+                {
+                    let members = self.lines_frame_members(lead);
+                    answer["frame"] = json!({
+                        "name": def.name,
+                        "lead": lead,
+                        "component": self.frame_component(lead),
+                        "members": members,
+                        "count": members.len(),
+                    });
+                }
                 // A spacing set's members after it was laid out again.
                 if input.spacing.is_some()
                     && let Ok(c) = self.component_by_ref(&input.component)
@@ -1495,10 +1522,38 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                     "frame_component": info.record.frame.and_then(|l| self.frame_component(l)),
                     "member": info.record.member,
                     "framing": info.record.framing.as_ref().map(|f| json!({
-                        "definition": f["frame"], "count": f["count"]})),
+                        "definition": f["frame"], "count": f["count"],
+                        // A frame along sketch lines' (mitcad#5579): its
+                        // name and the lines picked.
+                        "name": f.get("frame").and_then(|d| d.get("name")).or_else(|| f.get("name")),
+                        "lines": f.get("lines")})),
                 });
+                // The frame's name (a timber frame's or one along sketch
+                // lines', mitcad#5579), on every member.
+                part["frame_name"] = json!(info.record.frame.and_then(|lead| {
+                    let framing = self.assembly().component(lead)?.build.as_ref()?.framing.as_ref()?;
+                    framing
+                        .get("frame")
+                        .and_then(|d| d.get("name"))
+                        .or_else(|| framing.get("name"))
+                        .cloned()
+                }));
+                // Which frame it is: `timber` or `lines` (along sketch
+                // lines, mitcad#5579); null in none.
+                part["frame_kind"] = json!(info.record.frame.and_then(|lead| {
+                    let framing = self.assembly().component(lead)?.build.as_ref()?.framing.as_ref()?;
+                    Some(if framing.get("lines").is_some() {
+                        "lines"
+                    } else {
+                        "timber"
+                    })
+                }));
                 // Centred between these profiles (mitcad#1401).
                 part["gap"] = json!(info.record.gap);
+                // A profile whose section is a region of a sketch of the
+                // design (mitcad#5762): the sketch and the region; null for
+                // a library's part.
+                part["section"] = json!(info.source.as_ref().and_then(|s| s.section.clone()));
                 // A panel's grain (mitcad#2604): its own, else along its
                 // longer side; null for other parts.
                 if info.meta.role == BuildRole::Panel

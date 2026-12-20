@@ -507,6 +507,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("form.crease", Model),
     ("form.symmetry", Model),
     ("form.set_cage", Model),
+    // Edit Form's Transform: a turn and a move as one edit (mitcad#5529).
+    ("form.transform", Model),
     // An occurrence whose component's joints move in its parent
     // (mitcad#1793).
     ("set_occurrence_flexible", Model),
@@ -810,6 +812,72 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("build_mount_shaft", Model),
     // Move to User Parameters of any model parameter (mitcad#4788).
     ("move_to_user_parameters", Model),
+    // 2D drafting in a drawing's spaces (mitcad#4734).
+    ("drafting_add", Model),
+    ("drafting_modify", Model),
+    ("drafting_erase", Model),
+    // A drawing's drafting unit and formats (mitcad#4900).
+    ("drafting_units", Model),
+    // The drafting command line on a drawing's spaces (mitcad#4735).
+    ("drafting_command_line", Model),
+    ("drafting_aliases", Model),
+    // The user's hatch pattern file (mitcad#4746).
+    ("drafting_hatch_patterns", Model),
+    // A DXF file's 2D content as a drawing: the file read by its path
+    // (mitcad#4736).
+    ("drafting_import_dxf", FileIo),
+    // A drawing's snaps and tracking (mitcad#4738).
+    ("drafting_snap_settings", Model),
+    // Layers, line types, line weights, colors and the Properties palette
+    // of 2D drafting (mitcad#4743).
+    ("drafting_add_layer", Model),
+    ("drafting_edit_layer", Model),
+    ("drafting_current_layer", Model),
+    ("drafting_isolate_layers", Model),
+    ("drafting_unisolate_layers", Model),
+    ("drafting_layer_previous", Model),
+    ("drafting_match_layer", Model),
+    ("drafting_load_linetype", Model),
+    ("drafting_line_display", Model),
+    ("drafting_viewport_layers", Model),
+    ("drafting_set_properties", Model),
+    ("drafting_match_properties", Model),
+    // Selection in a drawing's spaces (mitcad#4739).
+    ("drafting_select", Model),
+    // Text styles of 2D drafting (mitcad#4744).
+    ("drafting_add_text_style", Model),
+    ("drafting_edit_text_style", Model),
+    // Blocks of 2D drafting (mitcad#4747).
+    ("drafting_define_block", Model),
+    ("drafting_insert_block", Model),
+    ("drafting_set_attributes", Model),
+    ("drafting_explode", Model),
+    ("drafting_edit_block", Model),
+    ("drafting_close_block", Model),
+    // The drafting clipboard (mitcad#4750).
+    ("drafting_paste", Model),
+    // Annotation scaling of 2D drafting (mitcad#4901).
+    ("drafting_annotation_scale", Model),
+    ("drafting_scale_list", Model),
+    ("drafting_object_scales", Model),
+    // The font folders and font map of 2D drafting's shape fonts
+    // (mitcad#4903): the folders are read.
+    ("drafting_font_setup", FileIo),
+    // A drawing, or one of its blocks, written as a DXF file (mitcad#4748).
+    ("drafting_export_dxf", FileIo),
+    // Plotting of 2D drafting (mitcad#4749): a sheet's plot settings, and
+    // a plot style table file read into a drawing.
+    ("drafting_page_setup", Model),
+    ("drafting_plot_style_table", FileIo),
+    // A dimension style's own variables in 2D drafting (mitcad#5031).
+    ("drafting_edit_dim_style", Model),
+    // Optional constraints of 2D drafting (mitcad#4753).
+    ("drafting_add_constraint", Model),
+    ("drafting_edit_constraint", Model),
+    ("drafting_delete_constraints", Model),
+    ("drafting_convert_dimensions", Model),
+    // A `.dwg` file's 2D content read as a drawing (mitcad#4752).
+    ("drafting_import_dwg", FileIo),
     // Property values with their digits grouped by three (mitcad#4791).
     ("set_thousands_separator", Model),
     // A 3D sketch's Mirror, Rectangular Pattern and Circular Pattern and
@@ -832,6 +900,82 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // The window's movement level, given by the application from its Mode
     // (mitcad#5279): an external client cannot set it.
     ("set_movement_level", Internal),
+    // A sketch's joint separated again (mitcad#5551).
+    ("sketch.separate_point", Model),
+    // Simplify Spline (mitcad#5550).
+    ("sketch.simplify_spline", Model),
+    // Tables' formats kept in a sheet's template (mitcad#5676,
+    // `drawing_table_formats.rs`).
+    ("save_drawing_table_format", Model),
+    ("apply_drawing_table_format", Model),
+    // Sketch interop of 2D drafting (mitcad#4754).
+    ("drafting_from_sketch", Model),
+    ("drafting_to_sketch", Model),
+    // External references of 2D drafting (mitcad#4755): attach, reload and
+    // bind by insert read the reference's file.
+    ("drafting_attach_xref", FileIo),
+    ("drafting_reload_xref", FileIo),
+    ("drafting_bind_xref", FileIo),
+    ("drafting_detach_xref", Model),
+    // A dynamic block reference's visibility state (mitcad#4755).
+    ("drafting_set_visibility_state", Model),
+    // Purge, Audit and Overkill of 2D drafting (mitcad#4757).
+    ("drafting_purge", Model),
+    ("drafting_audit", Model),
+    ("drafting_overkill", Model),
+    // A dynamic block reference's values (mitcad#5191).
+    ("drafting_set_dynamic_value", Model),
+    // Layer delete and merge, layer states and the all-layers tools of 2D
+    // drafting (mitcad#5224): a state's import reads a drawing file
+    // (command_class_with).
+    ("drafting_delete_layers", Model),
+    ("drafting_merge_layers", Model),
+    ("drafting_layer_state", Model),
+    ("drafting_all_layers", Model),
+    // Regions of 2D drafting (mitcad#5218).
+    ("drafting_boundary", Model),
+    ("drafting_region", Model),
+    ("drafting_region_boolean", Model),
+    // Raster images and PDF underlays of 2D drafting (mitcad#5219): attaching
+    // reads the image or PDF file.
+    ("drafting_attach_image", FileIo),
+    ("drafting_attach_pdf", FileIo),
+    ("drafting_clip_image", Model),
+    ("drafting_adjust_image", Model),
+    ("drafting_underlay_layer", Model),
+    ("drafting_detach_image", Model),
+    ("drafting_image_settings", Model),
+    // Edit Spline (mitcad#5220).
+    ("drafting_edit_spline", Model),
+    // Edit Polyline of 2D drafting (mitcad#5221).
+    ("drafting_edit_polyline", Model),
+    // The plot style mode and the current plot style of 2D drafting
+    // (mitcad#5225).
+    ("drafting_plot_style_mode", Model),
+    ("drafting_current_plot_style", Model),
+    // External references clipped and edited in place (mitcad#5215): the
+    // model's own, but an edit opened with the design's folder and a save
+    // read and write the reference's file (`command_class_with`).
+    ("drafting_clip_xref", Model),
+    ("drafting_set_clip_frame", Model),
+    ("drafting_edit_xref", Model),
+    ("drafting_close_xref_edit", Model),
+    // Named views of 2D drafting (mitcad#5226).
+    ("drafting_named_view", Model),
+    // A drawing's variables set by name, what new entities take
+    // (mitcad#5543).
+    ("drafting_set_variables", Model),
+    // The model space put on a sheet (mitcad#5584).
+    ("drafting_add_viewport", Model),
+    ("drafting_edit_viewport", Model),
+    // Display States (mitcad#5530, `display_states.rs`): display state
+    // saved in the design.
+    ("add_display_state", Model),
+    ("apply_display_state", Model),
+    ("rename_display_state", Model),
+    ("delete_display_state", Model),
+    // Insert DXF's one sketch per layer (mitcad#5748): reads the drawing.
+    ("sketch.import_dxf_layers", FileIo),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1323,6 +1467,63 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("unused_resources", Model),
     // The window's movement level (mitcad#5279).
     ("movement_level", Model),
+    // 2D drafting in a drawing's spaces (mitcad#4734).
+    ("drafting_pick", Model),
+    ("drafting_query", Model),
+    // The drafting command line's commands and aliases (mitcad#4735).
+    ("drafting_commands", Model),
+    // Where a click at the pointer lands in a drawing's space (mitcad#4738).
+    ("drafting_snap", Model),
+    // Layers and the Properties palette of 2D drafting (mitcad#4743).
+    ("drafting_layers", Model),
+    ("drafting_properties", Model),
+    // The drafting view's tiles by chunk token (mitcad#4737).
+    ("drafting_view", Model),
+    // The selection with its grips and highlight (mitcad#4739).
+    ("drafting_selection", Model),
+    // Text styles of 2D drafting (mitcad#4744).
+    ("drafting_text_styles", Model),
+    // A drawing's blocks (mitcad#4747).
+    ("drafting_blocks", Model),
+    // The drafting clipboard (mitcad#4750).
+    ("drafting_copy", Model),
+    // A drawing's annotation scales (mitcad#4901).
+    ("drafting_scales", Model),
+    // Where a drawing's shape fonts come from (mitcad#4903).
+    ("drafting_fonts", Model),
+    // A drawing's plot settings and page setups (mitcad#4749).
+    ("drafting_plot_setup", Model),
+    // A drawing's dimension styles and their variables (mitcad#5031).
+    ("drafting_dim_styles", Model),
+    // A drawing's constraints and their groups' standing (mitcad#4753).
+    ("drafting_constraints", Model),
+    // A drafting clip as the sketch's Paste preview draws it (mitcad#4754).
+    ("drafting_clip_outline", Model),
+    // A drawing's external references, whether their files are there, and
+    // its dynamic blocks (mitcad#4755).
+    ("drafting_xrefs", FileIo),
+    ("drafting_dynamic_blocks", Model),
+    // What a purge of a drawing would remove (mitcad#4757).
+    ("drafting_purgeable", Model),
+    // A drawing's image files and PDF pages, whether their files are there
+    // (mitcad#5219).
+    ("drafting_images", FileIo),
+    // A multiline text in the in-place editor's form and back (mitcad#5222).
+    ("drafting_mtext_format", Model),
+    ("drafting_mtext_codes", Model),
+    // The file Open Reference opens (mitcad#5215).
+    ("drafting_xref_file", FileIo),
+    // A drawing's named views and active view (mitcad#5226).
+    ("drafting_named_views", Model),
+    // What the running drafting command's next step would do with the
+    // pointer (mitcad#5542).
+    ("drafting_preview", Model),
+    // The scale and place of a window fitted into a frame, and a space's
+    // extents (mitcad#5584).
+    ("drafting_viewport_fit", Model),
+    ("drafting_extents", Model),
+    // Display States (mitcad#5530).
+    ("display_states", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {
@@ -1415,6 +1616,27 @@ pub fn file_path_read(request: &serde_json::Value) -> Option<String> {
 /// [`command_class`].
 pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
     let name = request.get("cmd")?.as_str()?;
+    // The drafting command line given the design's folder lets the
+    // external reference commands read drawing files (mitcad#4755).
+    if name == "drafting_command_line" && request.get("base").is_some_and(|b| !b.is_null()) {
+        return Some(FileIo);
+    }
+    // A layer state's import reads another drawing file (mitcad#5224).
+    if name == "drafting_layer_state"
+        && request.get("operation").and_then(serde_json::Value::as_str) == Some("import")
+    {
+        return Some(FileIo);
+    }
+    // An external reference edited in place (mitcad#5215): opened with the
+    // design's folder its file is read; Save (the default) writes it.
+    if name == "drafting_edit_xref" && request.get("base").is_some_and(|b| !b.is_null()) {
+        return Some(FileIo);
+    }
+    if name == "drafting_close_xref_edit"
+        && request.get("save").and_then(serde_json::Value::as_bool) != Some(false)
+    {
+        return Some(FileIo);
+    }
     // A thread or a tapped hole that chooses a library size reads the
     // thread libraries' list files (mitcad#4520).
     if matches!(name, "add_feature" | "edit_feature")
@@ -1533,6 +1755,17 @@ pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
     // fetches; a design file stays file IO.
     if name == "insert_component" && installed_library_form(request) {
         return Some(Model);
+    }
+    // A plot style table made, edited or taken out of a drawing is the
+    // model's own; loaded from a file (path) or written to one (save) it
+    // is file IO (mitcad#5225).
+    if name == "drafting_plot_style_table" {
+        let file = |key: &str| request.get(key).is_some_and(|v| !v.is_null());
+        return Some(if file("path") || file("save") {
+            FileIo
+        } else {
+            Model
+        });
     }
     command_class(name)
 }
@@ -1786,6 +2019,8 @@ const MODEL_FORMS: &[&str] = &[
     "sketch.import_points",
     // An installed library's component, not a design file (mitcad#2691).
     "insert_component",
+    // A plot style table made, edited or taken out (mitcad#5225).
+    "drafting_plot_style_table",
 ];
 
 /// The queries of another class that are the model's own in some form
@@ -2174,13 +2409,14 @@ mod tests {
             json!({"cmd": "build_swap_fasteners", "part": {"source": "S1"}}),
             json!({"cmd": "sketch.import_points", "sketch": "F1", "text": "0 0\n1 1"}),
             json!({"cmd": "insert_component", "library": {"id": "test-boxes", "component": "box"}}),
+            json!({"cmd": "drafting_plot_style_table", "drawing": "D1", "remove": "a.ctb"}),
         ] {
             let name = request["cmd"].as_str().unwrap();
             assert!(MODEL_FORMS.contains(&name), "{name}");
             assert!(commands.contains(&name), "{name}");
             assert_eq!(command_class_with(&request), Some(Model), "{name}");
         }
-        assert_eq!(MODEL_FORMS.len(), 9);
+        assert_eq!(MODEL_FORMS.len(), 10);
         assert!(commands.contains(&"add_feature"));
         assert!(commands.contains(&"sketch.add_line"));
         for name in [

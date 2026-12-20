@@ -193,6 +193,19 @@ class Script:
     def suppress(self, uid, condition):
         self.steps.append({"cmd": "suppress_feature", "uid": uid, "expression": condition})
 
+    def hide_construction(self):
+        """Hides the construction planes and axes added so far (mitcad#5614):
+        they only host sketches and the hinge, and a published design opens
+        with its bodies alone, as its sketches hide while features use
+        them."""
+        uids = [step["uid"] for step in self.steps if step.get("cmd") == "add_feature"
+                and step["def"]["type"].startswith("construction_")]
+        if not uids:
+            return
+        self.comment("The construction geometry hidden: the design opens with its bodies alone.")
+        for uid in uids:
+            self.steps.append({"cmd": "set_feature_visible", "uid": uid, "visible": False})
+
     def param(self, name, expression, unit="mm", group=None, comment=None, **fields):
         step = {"cmd": "add_parameter", "name": name, "unit": unit, "expression": expression}
         if group:
@@ -579,6 +592,7 @@ def bin_script():
               "than Seat_H into the face.")
     s.add({"type": "joint_origin", "geometry": "xy", "flip": True,
            "mount": {"name": "base", "kind": "face", "joint": "planar"}}, "Base frame")
+    s.hide_construction()
 
     form_bin(s)
     s.comment("The default row, 1x1x3: one body, every feature that is not suppressed ok.")
@@ -838,6 +852,7 @@ def plate_script(drawer):
     s.add({"type": "joint_origin", "geometry": geometry, "offset": "Plate_Top",
            "mount": {"name": "grid", "kind": "grid", "joint": "rigid", "pitch": ["Pitch", "Pitch"],
                      "cells": ["Width", "Depth"], "system": {"param": "System"}}}, "Grid frame")
+    s.hide_construction()
 
     set_p = lambda name, **f: s.steps.append({"cmd": "set_parameter", "name": name, **f})  # noqa: E731
     if drawer:
@@ -1048,6 +1063,7 @@ def case_script():
     s.param("Outer_H", "Lid_Top + if(Handle; Handle_H; 0 mm)", "mm", size, "The closed case's height")
 
     case_features(s)
+    s.hide_construction()
     form_case(s)
     s.comment("The default row, 4x3x6 closed: the shell and the lid, every feature that is not suppressed ok.")
     s.steps.append({"expect": {"bodies": 2}})

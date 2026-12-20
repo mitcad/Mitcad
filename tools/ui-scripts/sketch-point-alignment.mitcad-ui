@@ -17,6 +17,18 @@
 #   3. Point alignment unchecked: the pointer resting on p3, p4 and p5
 #      acquires nothing, and the same kind of clicks add no Horizontal or
 #      Vertical.
+#   4. The reported case (mitcad#5755, GitHub mitcad/Mitcad#1808): c1's
+#      midpoint (20, 15) and p4 acquired, a rectangle's first corner at
+#      (20, 40) gets Vertical with the midpoint and Horizontal with p4;
+#      c1 dragged 6 mm right, the corner follows to x = 26.
+#   5. A corner placed off the guides releases the acquired point; the
+#      next corner near its guide gets nothing from it.
+#   6. Preferences › Sketch › Snap to alignment guides off: the guide is
+#      shown, but the Point tool's point gets no position or constraint.
+#   7. Add constraints while drawing off: the point snaps onto the guide
+#      without a constraint; a refused click keeps the acquired point.
+#   8. A third point drops the oldest, a repeat rest releases one, Esc
+#      the rest; hovering adds no undo step.
 # The pointer rests by a move without a click (sketch-move); the dwell is
 # 0.4 s, and each step waits for the acquisition's log line. The clicks
 # stay off the view's top right corner (the orientation cube).
@@ -111,6 +123,151 @@ expect-no-log 'acquired: its alignment guides snap'
 expect-no-log '\(alignment\)'
 expect-no-log 'Sketch constraints highlighted'
 expect-undo-depth ${baseline} 4
+wait-idle
+
+# 3b. Line extensions alone (mitcad#5755): resting on the sloping line c1
+#     acquires it, resting on its midpoint acquires nothing, and a point
+#     placed beyond its end (30, 20) along its slope is held on it.
+mark
+expect-widget-property paletteExtensions checked true
+command sketch.point
+wait-log '^Sketch tool Point'
+wait-idle
+sketch-move 15 12.5
+wait-log '^Sketch line c1 acquired: its extension snaps$'
+sketch-move 20 15
+sleep 1200
+sketch-click 40 25
+wait-log '^Added point '
+expect-log '^Coincident p[0-9]+ on the extension of c1$'
+expect-log '^Sketch lines released \(a point placed on an extension\): c1$'
+key Escape
+wait-log '^Sketch tool ended: Point'
+expect-no-log 'Sketch point c1:mid acquired'
+expect-no-log '\(alignment\)'
+expect-undo-depth ${baseline} 5
+wait-idle
+
+# 4. The reported case (mitcad#5755): the line's midpoint (20, 15) and p4
+#    acquired, the first corner where the midpoint's plumb guide crosses
+#    p4's level one, (20, 40), gets Vertical with the midpoint and
+#    Horizontal with p4; the line moved 6 mm to the right, the corner
+#    follows its midpoint to x = 26.
+mark
+button '^Point alignment$' paletteAlignment
+wait-log '^Snap to point alignment on$'
+expect-setting sketch/pointAlignment true
+command sketch.rectangle
+wait-log '^Sketch tool 2-Point Rectangle'
+wait-idle
+sketch-move 20 15
+wait-log '^Sketch point c1:mid acquired: its alignment guides snap$'
+sketch-move 50 40
+wait-log '^Sketch point p4 acquired: its alignment guides snap$'
+sketch-click 20.3 40.3
+expect-log '^Sketch points released \(a point placed on a guide\): c1:mid p4$'
+sketch-click 12 50
+wait-log '^Added rectangle '
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+expect-log '^Constraint added automatically: vertical_points p[0-9]+ c1:mid \(alignment\)$'
+expect-log '^Constraint added automatically: horizontal_points p[0-9]+ p4 \(alignment\)$'
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 6
+capture-model-text corner '{"query": "sketch", "uid": "F1"}' 'constraints.b=c1:mid.a'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${corner}.at.0 '^(20([.]0+)?|20[.]0000[0-9]+|19[.]9999[0-9]+)$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${corner}.at.1 '^(40([.]0+)?|40[.]0000[0-9]+|39[.]9999[0-9]+)$'
+model-command '{"cmd": "sketch.drag", "sketch": "F1", "entities": ["c1"], "by": [6, 0]}'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${corner}.at.0 '^(26([.]0+)?|26[.]0000[0-9]+|25[.]9999[0-9]+)$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${corner}.at.1 '^(40([.]0+)?|40[.]0000[0-9]+|39[.]9999[0-9]+)$'
+expect-undo-depth ${baseline} 7
+wait-idle
+
+# 5. A point placed off the guides releases the acquired points too, in a
+#    tool of several clicks: the next corner near p4's plumb guide gets
+#    nothing from it.
+mark
+command sketch.rectangle
+wait-log '^Sketch tool 2-Point Rectangle'
+wait-idle
+sketch-move 50 40
+wait-log '^Sketch point p4 acquired: its alignment guides snap$'
+sketch-click 40 75
+expect-log '^Sketch points released \(a point placed\): p4$'
+sketch-click 50.3 82
+wait-log '^Added rectangle '
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+expect-no-log '\(alignment\)'
+expect-undo-depth ${baseline} 8
+wait-idle
+
+# 6. Preferences › Sketch › Snap to alignment guides off: the guide is
+#    shown near the moved midpoint's plumb line (x = 26) but gives the
+#    Point tool no position and no constraint.
+mark
+set-setting sketch/snapToAlignmentGuides false
+command sketch.point
+wait-log '^Sketch tool Point'
+wait-idle
+sketch-move 26 15
+wait-log '^Sketch point c1:mid acquired: its alignment guides show$'
+sketch-move 26.3 82
+wait-log '^Alignment guides shown without snapping: plumb with c1:mid$'
+sketch-click 26.3 82
+wait-log '^Added point '
+expect-log '^Sketch points released \(a point placed\): c1:mid$'
+expect-no-log '\(alignment\)'
+key Escape
+wait-log '^Sketch tool ended: Point'
+expect-undo-depth ${baseline} 9
+set-setting sketch/snapToAlignmentGuides true
+wait-idle
+
+# 7. Add constraints while drawing off: the Point tool's point snaps onto
+#    the guide without a constraint; a click the tool refuses (on p4, a
+#    point there already) keeps the acquired midpoint.
+mark
+set-setting sketch/addConstraintsWhileDrawing false
+command sketch.point
+wait-log '^Sketch tool Point'
+wait-idle
+sketch-move 26 15
+wait-log '^Sketch point c1:mid acquired: its alignment guides snap$'
+sketch-click 50 40
+expect-log '^Sketch points kept: no point placed$'
+sketch-click 26.3 70
+wait-log '^Added point '
+expect-log '^Snap constraint skipped: p[0-9]+ plumb with c1:mid: add constraints while drawing is off$'
+expect-log '^Sketch points released \(a point placed on a guide\): c1:mid$'
+expect-no-log 'Constraint added automatically: [a-z_]+ p[0-9]+ c1:mid'
+key Escape
+wait-log '^Sketch tool ended: Point'
+expect-undo-depth ${baseline} 10
+set-setting sketch/addConstraintsWhileDrawing true
+wait-idle
+
+# 8. A third point drops the oldest, a repeat rest releases one, Esc
+#    releases the rest; hovering adds nothing to the history.
+mark
+command sketch.point
+wait-log '^Sketch tool Point'
+wait-idle
+sketch-move 26 15
+wait-log '^Sketch point c1:mid acquired: its alignment guides snap$'
+sketch-move 50 40
+wait-log '^Sketch point p4 acquired: its alignment guides snap$'
+sketch-move 36 20
+wait-log '^Sketch point c1:mid dropped: a third point acquired$'
+wait-log '^Sketch point p3 acquired: its alignment guides snap$'
+sketch-move 40 30
+sleep 600
+sketch-move 36 20
+wait-log '^Sketch point p3 released$'
+key Escape
+wait-log '^Sketch points released \(Esc\): p4$'
+wait-log '^Sketch tool ended: Point'
+expect-undo-depth ${baseline} 10
 wait-idle
 
 mark

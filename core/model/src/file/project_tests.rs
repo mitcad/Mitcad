@@ -393,7 +393,7 @@ fn init_brings_older_attributes_up_to_date() {
         older.replace(
             "*.mitcad   text eol=lf",
             "*.mitcad text eol=lf merge=binary"
-        )
+        ) + ".mitcad/drafting/** binary\n"
     );
     let (_, written) = Project::init(&dir).unwrap();
     assert!(written.is_empty());
@@ -402,7 +402,8 @@ fn init_brings_older_attributes_up_to_date() {
     Project::init(&dir).unwrap();
     assert_eq!(
         std::fs::read_to_string(dir.join(".gitattributes")).unwrap(),
-        "*.mitcad diff=mitcad\n*.mitcad text eol=lf merge=binary\n.mitcad/brep/** binary\n"
+        "*.mitcad diff=mitcad\n*.mitcad text eol=lf merge=binary\n.mitcad/brep/** binary\n\
+         .mitcad/drafting/** binary\n"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -514,6 +515,7 @@ fn save_as_in_another_project_folder_keeps_the_original_link() {
             exported: 0,
             defaults: Default::default(),
             cut_sheet: None,
+            drafting: Default::default(),
         })
         .unwrap();
     source.save_file(&old_part, FileFormat::Auto).unwrap();
@@ -992,4 +994,48 @@ fn shown_paths_have_the_systems_separators() {
         project::native_separators("/home/me/design.mitcad", false),
         "/home/me/design.mitcad"
     );
+}
+
+/// Display States (mitcad#5530) are the design's: in a project they stay in
+/// the versioned file while the display itself goes to the user's own file,
+/// so another user, who has no such file, opens the design with them and
+/// recalls the same display.
+#[test]
+fn display_states_stay_in_the_design_in_a_project() {
+    let dir = scratch("display-states");
+    let root = dir.join("project");
+    Project::init(&root).unwrap();
+    let mut doc = with_bases();
+    let path = root.join("bracket.mitcad");
+    let isolated = vec![crate::document::Isolated {
+        body: Some("F2.b0".parse().unwrap()),
+        occurrence: String::new(),
+    }];
+    doc.set_isolation(isolated.clone()).unwrap();
+    doc.add_display_state("Review", false).unwrap();
+    // This user's display shows everything again: no file of their own.
+    doc.set_isolation(Vec::new()).unwrap();
+    let text = doc.save_file(&path, FileFormat::Auto).unwrap();
+    assert_eq!(value(&text)["display_states"][0]["name"], "Review");
+    assert_eq!(
+        value(&text)["display_states"][0]["isolated"],
+        json!([{"body": "F2.b0"}])
+    );
+    assert!(value(&text).get("display").is_none());
+    let local = root
+        .join(".mitcad")
+        .join("local")
+        .join("display")
+        .join("bracket.mitcad.json");
+    assert!(!local.exists());
+
+    // Another user opens it: the state is there and brings the display back.
+    let mut other = Document::load_design(&path, MockKernel::default()).unwrap();
+    other.recompute();
+    assert_eq!(other.display_states().len(), 1);
+    assert!(other.display().isolated.is_empty());
+    other.apply_display_state("Review").unwrap();
+    assert_eq!(other.display().isolated, isolated);
+    assert_eq!(other.undo_label(), Some("Apply Display State Review"));
+    let _ = std::fs::remove_dir_all(&dir);
 }

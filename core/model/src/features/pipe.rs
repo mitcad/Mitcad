@@ -626,7 +626,8 @@ fn refuse_near_pass<K: Kernel>(
     let width = 2.0 * inner_radius(section, size);
     let sources = path::equation_sources(ctx, path_ref, pieces);
     let Some((near, source)) = path::near_pass(pieces, &sources, width, part) else {
-        return Ok(());
+        // Any path, its pieces against each other (mitcad#5639).
+        return refuse_path_near_pass(path_ref, pieces, &sources, (width, size), part);
     };
     // The largest section whose circle inside fits the gap.
     let largest = size * near.gap / width;
@@ -643,6 +644,60 @@ fn refuse_near_pass<K: Kernel>(
         "{said} ({} ({}) comes that close at {} and {})",
         ctx.feature_name(source.feature),
         source.feature,
+        point(near.near[0]),
+        point(near.near[1])
+    );
+    Err(crate::notice::FeatureError::new(said)
+        .with_detail(detail)
+        .with_places(near.near.map(crate::notice::NoticePlace::point))
+        .text())
+}
+
+/// (mitcad#5639) [`refuse_near_pass`] for any path: where the `part` of
+/// the path the pipe covers comes closer to itself than the section's
+/// circle inside (`width`, of the section's `size`), across its pieces or
+/// along one of them ([`super::path_meets::near_pass`]; a 3D Equation
+/// Curve's piece against itself is the curve's own check, a helix's turns
+/// are [`overlapping_turns`]'). Refused in words with the two nearest
+/// points as the places; a path whose Chain Selection added curves to the
+/// picked ones says so ([`path::chain_added`]).
+fn refuse_path_near_pass(
+    path_ref: &CurvePath,
+    pieces: &[PathCurve],
+    sources: &[Option<path::EquationSource>],
+    (width, size): (f64, f64),
+    part: Option<path::SweptPart>,
+) -> Result<(), String> {
+    use super::path_meets::{Checked, near_pass};
+    let Some(passing) = near_pass(pieces, &Checked::new(pieces, sources), width, part) else {
+        return Ok(());
+    };
+    let near = passing.near;
+    // The largest section whose circle inside fits the gap.
+    let largest = size * near.gap / width;
+    let said = if path::chain_added(path_ref, pieces) {
+        format!(
+            "the path comes within {} mm of itself, closer than the pipe's section of {} mm is \
+             wide, so the pipe would pass through itself there: Chain Selection also took the \
+             curves joined to the picked ones; turn it off to run the pipe along the picked \
+             curves alone",
+            mm(near.gap),
+            mm(size)
+        )
+    } else {
+        format!(
+            "the path comes within {} mm of itself, closer than the pipe's section of {} mm is \
+             wide, so the pipe would pass through itself there; make the section smaller than \
+             {} mm or keep the parts of the path further apart",
+            mm(near.gap),
+            mm(size),
+            mm(largest)
+        )
+    };
+    let point = |p: [f64; 3]| format!("({}, {}, {})", mm(p[0]), mm(p[1]), mm(p[2]));
+    let detail = format!(
+        "{said} ({} come that close at {} and {})",
+        path::piece_names(pieces, passing.pieces),
         point(near.near[0]),
         point(near.near[1])
     );

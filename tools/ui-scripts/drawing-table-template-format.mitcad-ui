@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# A table's format kept in the sheet template (mitcad#5676, GitHub
+# mitcad/Mitcad#1780) on drawing-table-template-format.json: Bill of
+# Materials 1 formatted (QTD, ITEM and NOME, 20, 20 and 50 mm wide, the
+# quantity centred, its header row at the bottom in Bold), Bill of
+# Materials 2 as the tool places one.
+# Run in the layout the wrapper starts (Docked and Floating).
+#   1. Table 1's context menu: Save Format to Template, Apply Template
+#      Format disabled (the template keeps no format yet), Add Missing
+#      Balloons, Hide, Delete, Copy. Save Format to Template keeps its
+#      format in the sheet's template in one undo step; table 1 does not
+#      change.
+#   2. Table 2's context menu: Apply Template Format enabled; chosen, table
+#      2 takes table 1's columns, headers, widths, alignment and header row
+#      in one undo step, its left side staying where it was.
+#   3. Undo gives table 2 its own format back; redo the template's again.
+# Run by tools/ui-drawing-table-template-format-test.sh.
+wait-idle
+mark
+workspace DRAWING
+wait-log '^Workspace DRAWING: opened D1$'
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing table 1 columns: quantity "QTD" center 20[.]0 [|] item "ITEM" left 20[.]0 [|] name "NOME" left 50[.]0; '
+wait-log '^Drawing table 2 header drawn: row top, plain; '
+wait-log '^Drawing annotation 2 at '
+wait-idle
+sleep 300
+
+# 1. Save Format to Template on table 1.
+capture-undo-depth start
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Save Format to Template'
+wait-log '^Context menu: Save Format to Template [|] Apply Template Format [(]disabled[)] [|] Add Missing Balloons [|] Hide [|] Delete [|] Copy$'
+wait-log '^Drawing command: .*"cmd":"save_drawing_table_format"'
+wait-log '^Drawing table format saved to template: 1 parts_list$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+
+# 2. Apply Template Format on table 2.
+mark
+context-menu-logged '^Drawing annotation 2 at ' 'Apply Template Format'
+wait-log '^Context menu: Save Format to Template [|] Apply Template Format [|] Add Missing Balloons [|] Hide [|] Delete [|] Copy$'
+wait-log '^Drawing command: .*"cmd":"apply_drawing_table_format"'
+wait-log '^Drawing table format applied from template: 2 parts_list$'
+wait-log '^Drawing table 2 columns: quantity "QTD" center 20[.]0 [|] item "ITEM" left 20[.]0 [|] name "NOME" left 50[.]0; '
+wait-log '^Drawing table 2 header drawn: row bottom, bold; '
+wait-log '^Drawing table 2 box from 30[.]00,[0-9.]+ to 120[.]00,[0-9.]+ mm, free$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 2
+
+# 3. Undo and redo.
+mark
+command edit.undo
+wait-log '^Drawing table 2 header drawn: row top, plain; '
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.redo
+wait-log '^Drawing table 2 header drawn: row bottom, bold; '
+wait-idle
+expect-undo-depth ${start} 2

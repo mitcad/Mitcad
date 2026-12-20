@@ -14,7 +14,12 @@
 // - an intersection (of two curves, of two alignment guides): an x inside
 //   the point's square, told apart from both;
 // - a centre: a circle with a small cross in it; a midpoint: a triangle;
-//   a quadrant: a diamond.
+//   a quadrant: a diamond;
+// - the 2D drafting snaps' own (mitcad#4738, drawings/DraftSnap.hpp): a
+//   tangent point: a circle under a line touching it; a perpendicular
+//   foot: a right angle's sign; a node (a point entity): a circle with an
+//   x in it; an insertion point: two overlapping squares; the nearest
+//   point: an hourglass; parallel: two slanted parallel lines.
 // The shapes are paths a unit test can read (snapMarkerPath); the overlay
 // strokes them with snapMarkerPen.
 
@@ -29,7 +34,21 @@ namespace mitcad::sketch {
 
 struct Snap;
 
-enum class SnapMarker { None, Point, OnCurve, Intersection, Center, Midpoint, Quadrant };
+enum class SnapMarker {
+  None,
+  Point,
+  OnCurve,
+  Intersection,
+  Center,
+  Midpoint,
+  Quadrant,
+  Tangent,
+  Perpendicular,
+  Node,
+  Insertion,
+  Nearest,
+  Parallel
+};
 
 // Sizes in view pixels (device independent), from the marker's centre to
 // its lines' middles: the point's square 2 x 9 + 1 = 19 px across its
@@ -50,7 +69,8 @@ constexpr double kSnapMarkerLine = 1.0;
 SnapMarker snapMarkerOf(const Snap& snap);
 
 // A name for logs and tests: "point", "on curve", "intersection",
-// "centre", "midpoint", "quadrant", "none".
+// "centre", "midpoint", "quadrant", "tangent", "perpendicular", "node",
+// "insertion", "nearest", "parallel", "none".
 const char* snapMarkerName(SnapMarker marker);
 
 // Where a marker at `at` is drawn: the middle of its pixel, so that the

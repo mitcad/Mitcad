@@ -1,0 +1,25 @@
+[
+  {"comment": "A mitcad-cli run script's DXF export writes its dimensions' *D blocks (mitcad#5086, mitcad#5033): a drawing's line and circle, a linear dimension of the line and a radius dimension of the circle typed on its command line, the drawing written as dimension-blocks.dxf in the working folder (drafting-dimension-blocks-test.cmake reads it). The export comes before any expectation: an expectation's query lays the dimensions out too (DocumentApi::query installs the layout), so only run_script_steps' own install is tested."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "LINE", "start": [0, 0], "end": [40, 0]},
+    {"type": "CIRCLE", "center": [80, 0], "radius": 10}]},
+
+  {"comment": "Linear: the line's ends, the dimension line above it."},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "dli"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "0,0"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "40,0"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "20,10"}},
+
+  {"comment": "Radius: the circle picked by a typed point on it, the dimension line outside it."},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "dra"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "90,0"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "100,10"}},
+
+  {"cmd": "drafting_export_dxf", "drawing": "D1", "path": "dimension-blocks.dxf"},
+
+  {"comment": "Both dimensions were made (their kinds are read from the file)."},
+  {"expect": {"query": {"query": "drafting_query", "drawing": "D1", "window": [[-50, -50], [150, 50]],
+                        "crossing": true, "types": ["DIMENSION"]},
+    "result": {"total": 2}}}
+]

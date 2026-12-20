@@ -46,3 +46,6 @@ mod point_pattern_many_3760_tests;
 mod knurl_tests;
 // Wrap Body (mitcad#5024).
 mod wrap_body_tests;
+// Mirror and patterns of components that pick the active component, or one
+// containing it: the refusal says what to do (mitcad#5528).
+mod component_pattern_contain_5528_tests;

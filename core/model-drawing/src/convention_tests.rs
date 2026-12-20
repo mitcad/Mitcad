@@ -346,6 +346,7 @@ fn a_modelled_thread_is_drawn_by_iso_6410_across_its_axis() {
         internal: false,
         taper: 0.0,
         source: None,
+        start_known: false,
     };
     let projection = ViewProjection {
         edges: threaded_shaft(),
@@ -415,6 +416,7 @@ fn a_thread_seen_end_on_has_a_three_quarter_root_circle() {
         internal: false,
         taper: 0.0,
         source: None,
+        start_known: false,
     };
     let projection = ViewProjection {
         edges,
@@ -460,6 +462,7 @@ fn a_cosmetic_thread_in_a_hole_is_drawn_the_same_way() {
         internal: true,
         taper: 0.0,
         source: None,
+        start_known: false,
     };
     let (crest, root) = (MINOR / 2.0, MAJOR / 2.0);
     // From the front the hole is hidden: two dashed lines.
@@ -601,6 +604,7 @@ fn an_isometric_view_of_a_bolt_draws_its_thread_by_convention() {
         internal: false,
         taper: 0.0,
         source: None,
+        start_known: false,
     };
     let drawn = with_threads(&projection, &iso, &[thread]).edges;
     // No helix edges; the faces' circles stay.
@@ -648,6 +652,7 @@ fn a_tapered_threads_crests_follow_its_taper() {
         internal: false,
         taper,
         source: None,
+        start_known: false,
     };
     let projection = ViewProjection {
         edges,
@@ -731,6 +736,7 @@ fn a_nut_hides_the_bolts_thread_behind_it() {
         internal: false,
         taper: 0.0,
         source: None,
+        start_known: false,
     };
     let projection = ViewProjection {
         edges,
@@ -795,6 +801,7 @@ fn a_nut_seen_end_on_keeps_its_bore() {
         internal: false,
         taper: 0.0,
         source: Some(0),
+        start_known: false,
     };
     let projection = ViewProjection {
         edges,
@@ -847,6 +854,7 @@ fn another_bodys_lines_over_a_thread_stay() {
         internal: false,
         taper: 0.0,
         source: Some(0),
+        start_known: false,
     };
     let projection = ViewProjection {
         edges,
@@ -875,6 +883,7 @@ fn shaft_thread() -> ThreadInput {
         internal: false,
         taper: 0.0,
         source: Some(0),
+        start_known: false,
     }
 }
 
@@ -1070,6 +1079,7 @@ fn a_bore_below_a_tapped_hole_stays_end_on() {
         internal: true,
         taper: 0.0,
         source: Some(0),
+        start_known: false,
     };
     let projection = ViewProjection {
         edges,
@@ -1131,6 +1141,7 @@ fn a_flat_on_a_thread_stays_end_on() {
         internal: false,
         taper: 0.0,
         source: None,
+        start_known: false,
     };
     let projection = ViewProjection {
         edges,
@@ -2052,6 +2063,7 @@ fn a_section_through_a_tapped_hole_keeps_its_mouths() {
         internal: true,
         taper: 0.0,
         source: Some(0),
+        start_known: false,
     };
     let (crest, root) = (MINOR / 2.0, MAJOR / 2.0);
     for offset in [0.0, 0.5] {
@@ -2285,6 +2297,7 @@ fn bore_thread(minor: f64) -> ThreadInput {
         internal: true,
         taper: 0.0,
         source: Some(0),
+        start_known: false,
     }
 }
 

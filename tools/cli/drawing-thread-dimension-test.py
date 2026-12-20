@@ -31,6 +31,9 @@ them. The checks:
   as the body's other lines (not with the plain wide pen), in the drawing
   query (which the sheet and File > Print draw), in the PDF (its line
   width) and in the DXF (its layer);
+- a click on that end line picks it (mitcad#5472: `drawing_pick` names
+  the thread's end line, Auto and Linear), and a Linear dimension from the
+  mouth's face line to it reads the thread's length, 25;
 - end on, the root's thin three-quarter circle has the radius 20; a click
   on it gives the same "M40x3" of 40;
 - in the second part, with the bore of 36, the section draws no roots and
@@ -483,6 +486,8 @@ def check_section(design, work, sheet, entry, group, roots):
           f"the DXF has the end line on the layers {layers}, not EXTRA_THICK")
     print("ok   the PDF draws it 0.7 mm wide and the DXF on its extra wide layer")
 
+    check_end_line(design, ends, (end_a, end_b), u)
+
     # 4. End on: the root's thin three-quarter circle; a click on it gives
     # the same thread dimension.
     entry, group = group_of(sheet, ABOVE)
@@ -498,6 +503,52 @@ def check_section(design, work, sheet, entry, group, roots):
                             "at": [arc["center"][0] + 40.0, arc["center"][1] + 40.0]})
     check_thread_dimension(annotation(design, added["annotation"]), "Auto on the root's circle end on")
     print("ok   end on, Auto on the root's three-quarter circle reads M40x3 of 40")
+
+
+def check_end_line(design, ends, end_line, u):
+    """The line across the thread's end inside the bore as a dimension's
+    pick (mitcad#5472): a click on it names the end line, and a Linear
+    dimension from the mouth's face line to it reads the thread's length."""
+    end_a, end_b = end_line
+    # Which end of the thread's axis lies inside the bore (z 25).
+    found = design.query({"query": "threads"})
+    if isinstance(found, dict):
+        found = found.get("threads", [])
+    inner = "start" if abs(found[0]["start"][2] - (HEIGHT - THREAD)) <= 1e-4 else "end"
+    # A quarter of the way along it: inside the bore, clear of the axis's
+    # centreline and of the roots' ends.
+    on_end = [end_a[0] + 0.25 * (end_b[0] - end_a[0]), end_a[1] + 0.25 * (end_b[1] - end_a[1])]
+    for kind in (None, "linear"):
+        asked = {"query": "drawing_pick", "drawing": DRAWING, "view": SECTION, "at": on_end}
+        if kind:
+            asked["type"] = kind
+        picked = design.query(asked)
+        pick = picked.get("pick") or {}
+        check(picked.get("thread") == DESIGNATION and picked.get("thread_end") is True
+              and pick.get("drawn") == {"kind": "thread_end", "end": inner} and pick.get("face") == BORE_FACE,
+              f"a click ({kind or 'auto'}) on the line across the thread's end does not pick it: {picked}")
+    print("ok   a click on the line across the thread's end picks it, named as the thread's end line")
+
+    # The mouth's face line: the other end's roots, run on past the major
+    # diameter to the section's top line (the bore's wall at 18.4, the
+    # part's side at 30).
+    mouth = next((p, q) for p, q in ends if not same_line(p, q, end_a, end_b, 1e-4))
+    middle = ((mouth[0][0] + mouth[1][0]) / 2.0, (mouth[0][1] + mouth[1][1]) / 2.0)
+    across = ((mouth[1][0] - mouth[0][0]) / length(*mouth), (mouth[1][1] - mouth[0][1]) / length(*mouth))
+    scale = length(end_a, end_b) / MAJOR
+    on_top = [middle[0] + across[0] * 25.0 * scale, middle[1] + across[1] * 25.0 * scale]
+    along = "vertical" if abs(u[1]) > abs(u[0]) else "horizontal"
+    beside = [middle[0] + across[0] * 45.0 * scale, middle[1] + across[1] * 45.0 * scale]
+    added = design.command({"cmd": "add_drawing_annotation", "drawing": DRAWING, "view": SECTION,
+                            "type": "linear", "picks": [on_top, on_end], "along": along, "at": beside})
+    entry = annotation(design, added["annotation"])
+    check(not entry.get("broken") and entry.get("type") == "linear"
+          and abs(entry.get("value", 0.0) - THREAD) <= NEAR,
+          f"a Linear from the mouth's face line to the thread's end line does not read 25: {entry}")
+    picks = entry.get("picks") or []
+    check(len(picks) == 2 and picks[1].get("drawn") == {"kind": "thread_end", "end": inner},
+          f"the Linear's second pick is not the thread's end line: {entry}")
+    print(f"ok   a Linear from the mouth's face line to the thread's end line reads {entry['value']:g}")
 
 
 if __name__ == "__main__":

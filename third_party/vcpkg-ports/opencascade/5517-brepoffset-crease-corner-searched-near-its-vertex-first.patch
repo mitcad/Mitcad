@@ -1,0 +1,674 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset by intersection (BRepOffset_Inter3d::ConnexIntByInt): the corner
+of an edge of a crease split at a vertex (patch 4164's CreaseEdgeOnPiece)
+is searched near the corner's vertex first, so that a long surface the
+pieces touch many times takes no longer than a short one; a B-spline or
+Bezier face offset by zero keeps its own surface (BRepOffset::Surface); and the
+vertices on an edge are sorted once each (BRepAlgo_Loop's Bubble)
+(mitcad#5517).
+
+The case: a body of the `.f3d` import, a pipe fitting carrying a rounded
+(Whitworth) thread whose crests' and roots' arcs are joined into whole
+faces over all the turns (rational B-splines of degrees 2/7, 3x85 to 3x90
+poles, about 80 knots along the helix; the flanks polynomial B-splines),
+and one cylinder face of the body, away from the thread, moved -0.972
+(BRepOffset_MakeOffset, Skin, tolerance 1e-6, GeomAbs_Intersection, every
+other face at distance 0). The offset ran 13.9 s in DRAW and then failed
+with Standard_ConstructionError in BRepOffset_Inter2d::ExtentEdge; with
+the arcs a face a turn the same offset fails within 1.6 to 1.9 s in
+MitCad, so MitCad's Offset Face, which then moves the faces by the regions
+they enclose, ran out of its time with the arcs joined.
+
+Of the 13.9 s, 12.2 s were four GeomAPI_IntCS calls in CreaseEdgeOnPiece,
+about 3.3 s each: a whole circle (the section of a plane with the major
+diameter's cylinder, a piece of an edge's image) intersected with the
+whole offset surface (at distance 0) of a joined arc, the further face at
+the crease's corner. The circle runs along the thread's crest, which
+touches it once a turn, and each call returned 356 or 1143 crossings,
+though only the crossing nearest to the corner's vertex is used.
+
+Now the crossing nearest to the corner's vertex is searched within a
+distance of it, from twice the pieces' nearest approach to the vertex (or
+ten times the vertex's tolerance) and four times as far each round, until
+a crossing lies within the distance or the whole pieces and surfaces were
+searched. In a round each piece is cut to the parts that hold every point
+of it within the distance (CrossingSearch: the curve sampled once, 1024
+steps or eight a pole of a B-spline with more; a run of the samples within
+the distance and twice the longest chord between two samples, a step wider
+on each side), and a bounded surface (a B-spline, a Bezier, or an offset
+or trim of one) to the box of its samples within the distance and twice
+the longest step between two samples, a step wider on each side
+(SurfaceNear: sampled once over its whole bounds, eight a pole in each
+direction, 64 at least); an unbounded surface, or one that cannot be
+sampled, is searched whole. Every crossing within the distance lies in the
+parts searched, so a crossing found within it is the one the search of the
+whole pieces finds, and a round that covers the whole pieces and surfaces
+is that search.
+
+The case's corner search took 0.12 s instead of 3.3 s and found the same
+crossing (2.8e-8 from the vertex, one round), and the offset ends in
+0.96 s with the same error. Bodies whose pieces meet the further faces'
+offsets in few points search a few short parts instead of one whole run.
+
+Second round (the same offset in MitCad, on the chain with 5461): there
+the offset did not fail in ExtentEdge but went on (an offset of the body
+read back from its text BREP fails there, which writes the edges' ranges
+with 15 digits), and two later steps took the time:
+
+- BRepOffset::Surface: a B-spline or Bezier surface offset by exactly
+  zero is a copy of the surface itself, as an elementary one gets one of
+  its own kind, not a general Geom_OffsetSurface at distance zero. The
+  points and parameters are the same; the offset surface made every
+  evaluation and intersection slower. (The other surfaces keep their
+  offset at zero: with every kind copied, a spindle torus's face at zero
+  in the lab case 2457-spindle-torus-quarter, whose enlargement differs,
+  changed a result's volume from 2.7334 to 2.7286.) Intersection3D's ConnexIntByArc
+  intersects the offsets of neighbours again after the faces are built:
+  each joined arc's or flank's offset at zero with a flat end of the
+  thread took 2 to 6 s (BRepOffset_Tool::Inter3D's pave filler), ten of
+  them 45 s; now 0.07 s each.
+- BRepAlgo_Loop's Bubble (the vertices on an edge in the order of their
+  parameters): duplicates are removed by a map of the orientations each
+  vertex was seen in, each vertex's parameter is found once and the
+  vertices are put in order by a stable sort; then, as before, neighbours
+  of the same parameter that are one inner vertex as a start before its
+  end are exchanged until none is left so (mitcad#4316). The result is the
+  one the exchanges of neighbours gave; they asked both parameters again
+  at every comparison, millions of times for an edge carrying 1338
+  vertices (a section along the thread's end), about 2 s for each of two
+  faces; now under 0.05 s in all.
+
+With the ExtentEdge failure of the read-back body passed by (in the lab
+only, for the diagnosis), the offset took 49 s before and 2.9 s with
+both, the same shape (23 faces, the same volume).
+diff --git a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+index 23c506b7..59ce055a 100644
+--- a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
++++ b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+@@ -48,8 +48,11 @@
+ #include <NCollection_Map.hxx>
+ #include <NCollection_Sequence.hxx>
+ 
++#include <algorithm>
+ #include <cmath>
+ #include <cstdio>
++#include <utility>
++#include <vector>
+ // #define OCCT_DEBUG_ALGO
+ #ifdef OCCT_DEBUG_ALGO
+ bool         AffichLoop = true;
+@@ -85,56 +88,85 @@ void BRepAlgo_Loop::Init(const TopoDS_Face& F)
+ 
+ static void Bubble(const TopoDS_Edge& E, NCollection_Sequence<TopoDS_Shape>& Seq)
+ {
+-  // Remove duplicates
+-  for (int i = 1; i < Seq.Length(); i++)
++  // Remove duplicates (the same vertex in the same orientation; the first
++  // of each kept). (mitcad#5517) By a map of the orientations each vertex
++  // was seen in, not by comparing every pair: an edge of a rounded thread's
++  // section can carry over a thousand vertices.
+   {
+-    for (int j = i + 1; j <= Seq.Length(); j++)
++    NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> aSeen;
++    NCollection_Sequence<TopoDS_Shape>                              aUnique;
++    for (int i = 1; i <= Seq.Length(); i++)
+     {
+-      if (Seq(i) == Seq(j))
++      const TopoDS_Shape& aV   = Seq(i);
++      const int           aBit = 1 << static_cast<int>(aV.Orientation());
++      int*                pSeen = aSeen.ChangeSeek(aV);
++      if (pSeen == nullptr)
+       {
+-        Seq.Remove(j);
+-        j--;
++        aSeen.Bind(aV, aBit);
++        aUnique.Append(aV);
++      }
++      else if ((*pSeen & aBit) == 0)
++      {
++        *pSeen |= aBit;
++        aUnique.Append(aV);
+       }
+     }
++    Seq = aUnique;
+   }
+ 
+-  bool          Invert   = true;
+-  int           NbPoints = Seq.Length();
+-  double        U1, U2;
+-  TopoDS_Vertex V1, V2;
++  const int NbPoints = Seq.Length();
++  if (NbPoints < 2)
++  {
++    return;
++  }
+ 
++  // (mitcad#5517) Each vertex's parameter found once, and the vertices put
++  // in its order by a stable sort (as the exchanges of neighbours in the
++  // wrong order did, which asked the parameters of both again at every
++  // comparison: millions of times for the vertices of one edge, 2 s).
++  std::vector<std::pair<double, int>> aOrder(static_cast<size_t>(NbPoints));
++  for (int i = 1; i <= NbPoints; i++)
++  {
++    const TopoDS_Vertex aV = TopoDS::Vertex(Seq.Value(i).Oriented(TopAbs_INTERNAL));
++    aOrder[static_cast<size_t>(i - 1)] = std::make_pair(BRep_Tool::Parameter(aV, E), i);
++  }
++  std::stable_sort(aOrder.begin(), aOrder.end(),
++                   [](const std::pair<double, int>& theA, const std::pair<double, int>& theB) {
++                     return theA.first < theB.first;
++                   });
++  NCollection_Sequence<TopoDS_Shape> aSorted;
++  for (const std::pair<double, int>& aItem : aOrder)
++  {
++    aSorted.Append(Seq.Value(aItem.second));
++  }
++  Seq = aSorted;
++
++  // (mitcad#4316) One vertex inside the edge both as the start of a
++  // piece (FORWARD) and as the end of one (REVERSED): two faces cut the
++  // edge there, each keeping its own side (a section of a face's offset
++  // with a removed face, crossed by the section of two offsets meeting
++  // along a concave edge). The end comes first: the piece before the
++  // vertex ends there and the next starts there, and the loops drop
++  // the one left hanging. Start before end made a piece of no length
++  // and lost both, the whole edge. (Not at the edge's own vertices: a
++  // closed edge's vertex is both ends, UpdateClosedEdge's.) Neighbours of
++  // the same parameter exchanged as before, until none is left so.
++  TopoDS_Vertex aVF, aVL;
++  TopExp::Vertices(E, aVF, aVL);
++  bool Invert = true;
+   while (Invert)
+   {
+     Invert = false;
+     for (int i = 1; i < NbPoints; i++)
+     {
+-      TopoDS_Shape aLocalV = Seq.Value(i).Oriented(TopAbs_INTERNAL);
+-      V1                   = TopoDS::Vertex(aLocalV);
+-      aLocalV              = Seq.Value(i + 1).Oriented(TopAbs_INTERNAL);
+-      V2                   = TopoDS::Vertex(aLocalV);
+-      //      V1 = TopoDS::Vertex(Seq.Value(i)  .Oriented(TopAbs_INTERNAL));
+-      //      V2 = TopoDS::Vertex(Seq.Value(i+1).Oriented(TopAbs_INTERNAL));
+-
+-      U1 = BRep_Tool::Parameter(V1, E);
+-      U2 = BRep_Tool::Parameter(V2, E);
+-      // (mitcad#4316) One vertex inside the edge both as the start of a
+-      // piece (FORWARD) and as the end of one (REVERSED): two faces cut the
+-      // edge there, each keeping its own side (a section of a face's offset
+-      // with a removed face, crossed by the section of two offsets meeting
+-      // along a concave edge). The end comes first: the piece before the
+-      // vertex ends there and the next starts there, and the loops drop
+-      // the one left hanging. Start before end made a piece of no length
+-      // and lost both, the whole edge. (Not at the edge's own vertices: a
+-      // closed edge's vertex is both ends, UpdateClosedEdge's.)
+-      bool isEndFirst = false;
+-      if (U2 == U1 && V1.IsSame(V2) && Seq.Value(i).Orientation() == TopAbs_FORWARD
+-          && Seq.Value(i + 1).Orientation() == TopAbs_REVERSED)
++      if (aOrder[static_cast<size_t>(i - 1)].first != aOrder[static_cast<size_t>(i)].first)
+       {
+-        TopoDS_Vertex aVF, aVL;
+-        TopExp::Vertices(E, aVF, aVL);
+-        isEndFirst = !V1.IsSame(aVF) && !V1.IsSame(aVL);
++        continue;
+       }
+-      if (U2 < U1 || isEndFirst)
++      const TopoDS_Shape& aS1 = Seq.Value(i);
++      const TopoDS_Shape& aS2 = Seq.Value(i + 1);
++      if (aS1.IsSame(aS2) && aS1.Orientation() == TopAbs_FORWARD && aS2.Orientation() == TopAbs_REVERSED
++          && !aS1.IsSame(aVF) && !aS1.IsSame(aVL))
+       {
+         Seq.Exchange(i, i + 1);
+         Invert = true;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset.cxx
+index d2dfbe24..69f52004 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset.cxx
+@@ -16,6 +16,8 @@
+ 
+ #include <BRepOffset.hxx>
+ #include <BRep_Tool.hxx>
++#include <Geom_BezierSurface.hxx>
++#include <Geom_BSplineSurface.hxx>
+ #include <Geom_ConicalSurface.hxx>
+ #include <Geom_CylindricalSurface.hxx>
+ #include <Geom_OffsetSurface.hxx>
+@@ -193,6 +195,22 @@ occ::handle<Geom_Surface> BRepOffset::Surface(const occ::handle<Geom_Surface>& S
+   {
+   }
+ 
++  // (mitcad#5517) A B-spline or Bezier surface offset by nothing is the
++  // surface itself: a copy of it, as the elementary surfaces above get one
++  // of their own kind, not a general offset surface at distance zero. The
++  // points and parameters are the same; the offset surface only made every
++  // evaluation (its normals) and every intersection with it slower. The
++  // faces of a rounded thread whose arcs are joined over all the turns stay
++  // at zero where another face of the body moves: each of them intersected
++  // with a flat end of the thread took 2 to 6 s, ten of them 45 s in all.
++  // (Other surfaces keep their offset at zero: a spindle torus's, whose
++  // enlargement differs, gave a slightly different result.)
++  if (Result.IsNull() && Offset == 0.
++      && (TheType == STANDARD_TYPE(Geom_BSplineSurface) || TheType == STANDARD_TYPE(Geom_BezierSurface)))
++  {
++    Result = occ::down_cast<Geom_Surface>(Surface->Copy());
++  }
++
+   if (Result.IsNull())
+   {
+     Result = new Geom_OffsetSurface(Surface, Offset, allowC0);
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index d284c390..29c6c759 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -39,6 +39,7 @@
+ #include <BRepOffset_Tool.hxx>
+ #include <GeomAPI_IntCS.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
++#include <Geom_BSplineCurve.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
+@@ -1432,6 +1433,291 @@ static bool PartsNotAlongPieces(const TopoDS_Edge&              theNE,
+   return bAlong;
+ }
+ 
++//=======================================================================
++// function : SampleCount
++// purpose  : (mitcad#5517) Steps to sample a curve or a surface direction
++//            by: theMin, or eight a pole of a B-spline (also under a trim or
++//            an offset) with more.
++//=======================================================================
++static int SampleCount(const int theMin, const int theNbPoles)
++{
++  return std::max(theMin, 8 * theNbPoles);
++}
++
++//=======================================================================
++// class    : SurfaceNear
++// purpose  : (mitcad#5517) The part of a bounded surface (a further face's
++//            offset: a B-spline, a Bezier, or an offset or trim of one)
++//            that holds every point of it within a distance of a point
++//            (more may be held, none is missed): the surface is sampled
++//            once over its whole bounds, and the part is the box of the
++//            samples within the distance and twice the longest step between
++//            two samples, a step wider on each side. An unbounded surface,
++//            or one that cannot be sampled, is searched whole.
++//=======================================================================
++class SurfaceNear
++{
++public:
++  SurfaceNear(const occ::handle<Geom_Surface>& theS, const gp_Pnt& theP)
++      : myS(theS),
++        myNbU(0),
++        myNbV(0),
++        myStep(0.)
++  {
++    double aU1 = 0., aU2 = 0., aV1 = 0., aV2 = 0.;
++    theS->Bounds(aU1, aU2, aV1, aV2);
++    if (Precision::IsInfinite(aU1) || Precision::IsInfinite(aU2) || Precision::IsInfinite(aV1)
++        || Precision::IsInfinite(aV2))
++    {
++      return;
++    }
++    occ::handle<Geom_Surface> aBasis = theS;
++    for (;;)
++    {
++      if (const occ::handle<Geom_RectangularTrimmedSurface> aTrimmed =
++            occ::down_cast<Geom_RectangularTrimmedSurface>(aBasis))
++      {
++        aBasis = aTrimmed->BasisSurface();
++      }
++      else if (const occ::handle<Geom_OffsetSurface> aOffset = occ::down_cast<Geom_OffsetSurface>(aBasis))
++      {
++        aBasis = aOffset->BasisSurface();
++      }
++      else
++      {
++        break;
++      }
++    }
++    int aNbU = 64, aNbV = 64;
++    if (const occ::handle<Geom_BSplineSurface> aSpline = occ::down_cast<Geom_BSplineSurface>(aBasis))
++    {
++      aNbU = SampleCount(64, aSpline->NbUPoles());
++      aNbV = SampleCount(64, aSpline->NbVPoles());
++    }
++    else if (const occ::handle<Geom_BezierSurface> aBezier = occ::down_cast<Geom_BezierSurface>(aBasis))
++    {
++      aNbU = SampleCount(64, aBezier->NbUPoles());
++      aNbV = SampleCount(64, aBezier->NbVPoles());
++    }
++    else
++    {
++      return;
++    }
++    std::vector<gp_Pnt> aPnts((aNbU + 1) * (aNbV + 1));
++    try
++    {
++      for (int i = 0; i <= aNbU; ++i)
++      {
++        for (int j = 0; j <= aNbV; ++j)
++        {
++          aPnts[i * (aNbV + 1) + j] = theS->Value(i == aNbU ? aU2 : aU1 + (aU2 - aU1) * i / aNbU,
++                                                  j == aNbV ? aV2 : aV1 + (aV2 - aV1) * j / aNbV);
++        }
++      }
++    }
++    catch (const Standard_Failure&)
++    {
++      return;
++    }
++    myU1  = aU1;
++    myU2  = aU2;
++    myV1  = aV1;
++    myV2  = aV2;
++    myNbU = aNbU;
++    myNbV = aNbV;
++    myD.resize(aPnts.size());
++    for (int i = 0; i <= aNbU; ++i)
++    {
++      for (int j = 0; j <= aNbV; ++j)
++      {
++        const gp_Pnt& aP = aPnts[i * (aNbV + 1) + j];
++        myD[i * (aNbV + 1) + j] = aP.Distance(theP);
++        if (i > 0 && j > 0)
++        {
++          myStep = std::max(myStep, aP.Distance(aPnts[(i - 1) * (aNbV + 1) + j - 1]));
++          myStep = std::max(myStep, aPnts[(i - 1) * (aNbV + 1) + j].Distance(aPnts[i * (aNbV + 1) + j - 1]));
++        }
++      }
++    }
++  }
++
++  //! The part of the surface within theR of the point: the whole surface
++  //! (theWhole) or a trim of it; null where no part of it is that near.
++  occ::handle<Geom_Surface> Within(const double theR, bool& theWhole) const
++  {
++    theWhole = true;
++    if (myNbU == 0)
++    {
++      return myS;
++    }
++    const double aLimit = theR + 2. * myStep;
++    int          aI1 = myNbU + 1, aI2 = -1, aJ1 = myNbV + 1, aJ2 = -1;
++    for (int i = 0; i <= myNbU; ++i)
++    {
++      for (int j = 0; j <= myNbV; ++j)
++      {
++        if (myD[i * (myNbV + 1) + j] <= aLimit)
++        {
++          aI1 = std::min(aI1, i);
++          aI2 = std::max(aI2, i);
++          aJ1 = std::min(aJ1, j);
++          aJ2 = std::max(aJ2, j);
++        }
++      }
++    }
++    if (aI2 < 0)
++    {
++      theWhole = false;
++      return occ::handle<Geom_Surface>();
++    }
++    aI1 = std::max(aI1 - 1, 0);
++    aJ1 = std::max(aJ1 - 1, 0);
++    aI2 = std::min(aI2 + 1, myNbU);
++    aJ2 = std::min(aJ2 + 1, myNbV);
++    if (aI1 == 0 && aJ1 == 0 && aI2 == myNbU && aJ2 == myNbV)
++    {
++      return myS;
++    }
++    theWhole = false;
++    return new Geom_RectangularTrimmedSurface(myS,
++                                              U(aI1),
++                                              U(aI2),
++                                              V(aJ1),
++                                              V(aJ2));
++  }
++
++private:
++  double U(const int theI) const { return theI == myNbU ? myU2 : myU1 + (myU2 - myU1) * theI / myNbU; }
++
++  double V(const int theJ) const { return theJ == myNbV ? myV2 : myV1 + (myV2 - myV1) * theJ / myNbV; }
++
++  occ::handle<Geom_Surface> myS;
++  double                    myU1 = 0., myU2 = 0., myV1 = 0., myV2 = 0.;
++  int                       myNbU, myNbV;
++  std::vector<double>       myD;
++  double                    myStep;
++};
++
++//=======================================================================
++// class    : CrossingSearch
++// purpose  : (mitcad#5517) The crossings of theC on [theF, theL] (a piece
++//            of an edge's image) with a surface (a further face's offset)
++//            near theP. The curve is sampled once (1024 steps, or eight a
++//            pole of a B-spline with more); Near intersects with the
++//            surface's part near theP only the parts of the curve that hold
++//            every point of it within a distance of theP (more may be held,
++//            none is missed): each run of the samples within the distance
++//            and twice the longest chord between two samples, with the step
++//            before and after it.
++//=======================================================================
++class CrossingSearch
++{
++public:
++  CrossingSearch(const TopoDS_Shape&            thePiece,
++                 const occ::handle<Geom_Curve>& theC,
++                 const double                   theF,
++                 const double                   theL,
++                 const int                      theSurface,
++                 const gp_Pnt&                  theP)
++      : myPiece(thePiece),
++        myC(theC),
++        mySurface(theSurface),
++        myP(theP),
++        myStep(0.)
++  {
++    occ::handle<Geom_Curve> aBasis = theC;
++    while (const occ::handle<Geom_TrimmedCurve> aTrimmed = occ::down_cast<Geom_TrimmedCurve>(aBasis))
++    {
++      aBasis = aTrimmed->BasisCurve();
++    }
++    int aNb = 1024;
++    if (const occ::handle<Geom_BSplineCurve> aSpline = occ::down_cast<Geom_BSplineCurve>(aBasis))
++    {
++      aNb = SampleCount(aNb, aSpline->NbPoles());
++    }
++    myT.resize(aNb + 1);
++    myD.resize(aNb + 1);
++    gp_Pnt aPrev;
++    for (int i = 0; i <= aNb; ++i)
++    {
++      myT[i]          = i == aNb ? theL : theF + (theL - theF) * i / aNb;
++      const gp_Pnt aP = theC->Value(myT[i]);
++      myD[i]          = aP.Distance(theP);
++      if (i > 0)
++      {
++        myStep = std::max(myStep, aP.Distance(aPrev));
++      }
++      aPrev = aP;
++    }
++    myNearest = *std::min_element(myD.begin(), myD.end());
++    GeomAPI_ProjectPointOnCurve aProj(theP, theC, theF, theL);
++    if (aProj.NbPoints() > 0)
++    {
++      myNearest = std::min(myNearest, aProj.LowerDistance());
++    }
++  }
++
++  //! The index of its surface among the further faces' offsets.
++  int Surface() const { return mySurface; }
++
++  //! The curve's nearest approach to the point.
++  double Nearest() const { return myNearest; }
++
++  //! Intersects the parts of the curve within theR of the point with theS
++  //! (the surface's part within theR); a crossing nearer than theBestSq
++  //! (squared) replaces theT (its parameter on the curve) and thePiece.
++  //! True where the parts were the whole curve.
++  bool Near(const double                     theR,
++            const occ::handle<Geom_Surface>& theS,
++            double&                          theBestSq,
++            double&                          theT,
++            TopoDS_Shape&                    thePiece) const
++  {
++    const double aLimit = theR + 2. * myStep;
++    const int    aLast  = static_cast<int>(myT.size()) - 1;
++    bool         bWhole = true;
++    for (int i = 0; i <= aLast;)
++    {
++      if (myD[i] > aLimit)
++      {
++        bWhole = false;
++        ++i;
++        continue;
++      }
++      int j = i;
++      while (j < aLast && myD[j + 1] <= aLimit)
++      {
++        ++j;
++      }
++      GeomAPI_IntCS aInt(new Geom_TrimmedCurve(myC, myT[std::max(i - 1, 0)], myT[std::min(j + 1, aLast)]), theS);
++      for (int k = 1; aInt.IsDone() && k <= aInt.NbPoints(); ++k)
++      {
++        const double aSq = aInt.Point(k).SquareDistance(myP);
++        if (aSq < theBestSq)
++        {
++          double aU = 0., aV = 0., aW = 0.;
++          aInt.Parameters(k, aU, aV, aW);
++          theBestSq = aSq;
++          theT      = aW;
++          thePiece  = myPiece;
++        }
++      }
++      i = j + 1;
++    }
++    return bWhole;
++  }
++
++private:
++  TopoDS_Shape            myPiece;
++  occ::handle<Geom_Curve> myC;
++  int                     mySurface;
++  gp_Pnt                  myP;
++  std::vector<double>     myT;
++  std::vector<double>     myD;
++  double                  myStep;
++  double                  myNearest = 0.;
++};
++
+ //=======================================================================
+ // function : CreaseEdgeOnPiece
+ // purpose  : (mitcad#4164) Where the offset of theE lies on thePiece, a
+@@ -1525,6 +1811,34 @@ static int CreaseEdgeOnPiece(
+   double       aBestSq = RealLast();
+   double       aTC     = 0.;
+   TopoDS_Shape aCornerPiece;
++  // (mitcad#5517) Each piece with each further face's offset, the pieces
++  // and the offsets sampled once (CrossingSearch, SurfaceNear); searched
++  // first near the corner's vertex.
++  std::vector<SurfaceNear>    aSurfaces;
++  std::vector<CrossingSearch> aSearches;
++  double                      aNearest = RealLast();
++  for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itF(aFurther[iC]); itF.More(); itF.Next())
++  {
++    if (!theMapSF.IsBound(itF.Value()))
++    {
++      continue;
++    }
++    TopoDS_Shape aOF = theMapSF(itF.Value()).Face();
++    if (theMES.IsBound(aOF))
++    {
++      aOF = theMES(aOF);
++    }
++    if (aOF.IsNull() || aOF.ShapeType() != TopAbs_FACE)
++    {
++      continue;
++    }
++    const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(TopoDS::Face(aOF));
++    if (aS.IsNull())
++    {
++      continue;
++    }
++    aSurfaces.emplace_back(aS, aPC);
++  }
+   for (TopExp_Explorer aExpP(theImage, TopAbs_EDGE); aExpP.More(); aExpP.Next())
+   {
+     double                         aPF = 0., aPL = 0.;
+@@ -1533,40 +1847,46 @@ static int CreaseEdgeOnPiece(
+     {
+       continue;
+     }
+-    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itF(aFurther[iC]); itF.More();
+-         itF.Next())
++    for (int iF = 0; iF < static_cast<int>(aSurfaces.size()); ++iF)
+     {
+-      if (!theMapSF.IsBound(itF.Value()))
+-      {
+-        continue;
+-      }
+-      TopoDS_Shape aOF = theMapSF(itF.Value()).Face();
+-      if (theMES.IsBound(aOF))
+-      {
+-        aOF = theMES(aOF);
+-      }
+-      if (aOF.IsNull() || aOF.ShapeType() != TopAbs_FACE)
+-      {
+-        continue;
+-      }
+-      const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(TopoDS::Face(aOF));
+-      if (aS.IsNull())
++      aSearches.emplace_back(aExpP.Current(), aPCurve, aPF, aPL, iF, aPC);
++      aNearest = std::min(aNearest, aSearches.back().Nearest());
++    }
++  }
++  // (mitcad#5517) The crossing nearest to the corner's vertex lies within
++  // any distance of it that holds a crossing: the parts of the pieces within
++  // a distance are searched, from twice the pieces' nearest approach (or ten
++  // times the vertex's tolerance) and four times as far each round, until a
++  // crossing lies within the distance searched or the whole pieces were.
++  // The crossing found is the one a search of the whole pieces finds. Each
++  // piece was intersected whole with each further face's offset: where that
++  // offset is a long surface the piece touches many times (the joined arcs
++  // of a rounded thread, all its turns in one face, met by a circle along
++  // the thread's crest), each search returned hundreds of crossings and took
++  // seconds, though the corner is the one nearest to the vertex.
++  double aR = std::max({2. * aNearest, 10. * BRep_Tool::Tolerance(aV[iC]), Precision::Confusion()});
++  for (bool bWhole = aSearches.empty(); !bWhole; aR *= 4.)
++  {
++    bWhole = true;
++    std::vector<occ::handle<Geom_Surface>> aParts(aSurfaces.size());
++    for (size_t iF = 0; iF < aSurfaces.size(); ++iF)
++    {
++      bool bWholeS = true;
++      aParts[iF]   = aSurfaces[iF].Within(aR, bWholeS);
++      bWhole       = bWhole && bWholeS;
++    }
++    for (const CrossingSearch& aSearch : aSearches)
++    {
++      const occ::handle<Geom_Surface>& aPart = aParts[aSearch.Surface()];
++      if (aPart.IsNull())
+       {
+         continue;
+       }
+-      GeomAPI_IntCS aInt(new Geom_TrimmedCurve(aPCurve, aPF, aPL), aS);
+-      for (int i = 1; aInt.IsDone() && i <= aInt.NbPoints(); ++i)
+-      {
+-        const double aSq = aInt.Point(i).SquareDistance(aPC);
+-        if (aSq < aBestSq)
+-        {
+-          double aU = 0., aV2 = 0., aW = 0.;
+-          aInt.Parameters(i, aU, aV2, aW);
+-          aBestSq      = aSq;
+-          aTC          = aW;
+-          aCornerPiece = aExpP.Current();
+-        }
+-      }
++      bWhole = aSearch.Near(aR, aPart, aBestSq, aTC, aCornerPiece) && bWhole;
++    }
++    if (aBestSq <= aR * aR)
++    {
++      break;
+     }
+   }
+   if (aCornerPiece.IsNull())

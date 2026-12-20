@@ -1498,6 +1498,60 @@ impl<K: Kernel> Evaluate<K> for ExtrudeDef {
         ctx.objects_before = outer;
         Some(tool)
     }
+
+    /// A sketch profile's extrusion meets its start plane (the sketch plane,
+    /// or that moved by the start's offset) at the tool's centre of mass
+    /// put on that plane (mitcad#5626): a Size per Step's smaller copy of a
+    /// cut started there still opens the face, a boss still stands on it.
+    /// Extrusions of faces or body edges, from an object, of a surface or
+    /// on a curved face scale about the centre of mass.
+    fn scale_anchor(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+    ) -> Option<Result<[f64; 3], String>> {
+        if self.surface
+            || self.profile_face.is_some()
+            || self.wall_edges().is_some()
+            || self.profile_edges.is_some()
+        {
+            return None;
+        }
+        let offset = match &self.start {
+            Start::ProfilePlane => 0.0,
+            Start::Offset { offset } => match ctx.param(*offset) {
+                Ok(offset) => offset,
+                Err(e) => return Some(Err(e)),
+            },
+            Start::Object { .. } => return None,
+        };
+        let sketch = match self.sketch_regions(ctx) {
+            Ok((sketch, _)) => sketch,
+            Err(e) => return Some(Err(e)),
+        };
+        if sketch.developed.is_some() {
+            return None;
+        }
+        let normal = sketch.frame.normal();
+        let length = mitcad_vec3::norm(normal);
+        if length <= f64::EPSILON {
+            return None;
+        }
+        let normal = mitcad_vec3::scale(normal, 1.0 / length);
+        let start = mitcad_vec3::add(sketch.frame.origin, mitcad_vec3::scale(normal, offset));
+        let center = match ctx
+            .feature_tool(feature)
+            .and_then(|tool| ctx.kernel.mass_properties(&tool).map_err(|e| e.to_string()))
+        {
+            Ok(mass) => mass.center,
+            Err(e) => return Some(Err(e)),
+        };
+        let height = dot(mitcad_vec3::sub(center, start), normal);
+        Some(Ok(mitcad_vec3::sub(
+            center,
+            mitcad_vec3::scale(normal, height),
+        )))
+    }
 }
 
 impl ExtrudeDef {

@@ -1106,6 +1106,131 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "movement_level",
         "Gives the window's movement level (play, joints or full), the root's design-policy movement and the highest level that policy allows. Nothing changes.",
     ),
+    // 2D drafting in a drawing's spaces (mitcad#4734).
+    (
+        "drafting_pick",
+        "Gives the 2D drafting entity of a drawing's model space, or of a sheet's paper space, nearest to a point within a tolerance, with its distance: only one of given types if asked, a dimension found on its own lines and text.",
+    ),
+    (
+        "drafting_query",
+        "Lists the 2D drafting entities of a drawing's model space, or of a sheet's paper space, inside a window, or with crossing also those it crosses, as the design file keeps them: only those of given types or on a layer if asked, a page at a time with the total count.",
+    ),
+    // The drafting command line (mitcad#4735).
+    (
+        "drafting_commands",
+        "Lists the drafting command line's commands with their ids, names and aliases, the running one and the last one started, which Enter repeats, and the session's command history (its last 1000 lines of prompts and answers).",
+    ),
+    // Snaps and tracking in a drawing's spaces (mitcad#4738).
+    (
+        "drafting_snap",
+        "Gives where a click at a point lands in a drawing's model space or a sheet's paper space: the object snap (endpoint, intersection, …) or the guide (polar, ortho, tracking, grid) that holds it, with the hint the view shows, from the entities near the point and the running command's base point.",
+    ),
+    // Layers and the Properties palette of 2D drafting (mitcad#4743).
+    (
+        "drafting_layers",
+        "Lists a drawing's 2D drafting layers with their colors, line types, line weights, transparency, states and entity counts, the current layer, the saved layer states, the loaded and loadable line types, the standard line weights and the line display; for a viewport also its own frozen layers.",
+    ),
+    (
+        "drafting_properties",
+        "Gives the properties 2D drafting entities share (layer, color, line type, line weight, line type scale, transparency; null where they differ) and, for one entity, its own geometry values as the drawing shows them and its color, line type and line weight as drawn.",
+    ),
+    // The drafting view (mitcad#4737).
+    (
+        "drafting_view",
+        "Gives what a window of a drawing's model space, a sheet's paper space or a model space viewport shows at a pixel size, tessellated, as tiles by chunk token, leaving out the tiles of the chunks the asker already holds, and the place's current UCS with the UCS icon's setting.",
+    ),
+    // Selection and grips (mitcad#4739).
+    (
+        "drafting_selection",
+        "Gives the selection of a drawing's model space or a sheet's paper space (count, handles, previous, whether a running command asks for it), the selected entities' grips (up to 100 entities) and, for a window and pixel size, their highlight as the view draws them.",
+    ),
+    // Text styles of 2D drafting (mitcad#4744).
+    (
+        "drafting_text_styles",
+        "Lists a drawing's 2D drafting text styles with their fonts and font kinds, fixed heights, width factors, oblique angles and mirroring, and the current style new texts are written in.",
+    ),
+    // A drawing's blocks (mitcad#4747).
+    (
+        "drafting_blocks",
+        "Lists a drawing's 2D drafting blocks: each one's name, handle, base point, description, entity count, attribute definitions (tag, prompt, default, invisible, constant) and the blocks it holds references of, and the block being edited in place, if any.",
+    ),
+    // The drafting clipboard (mitcad#4750).
+    (
+        "drafting_copy",
+        "Copies 2D drafting entities of a drawing's model space, or of a sheet's paper space, with a base point and the layers, styles and blocks they need, as a clip that drafting_paste pastes into any drawing of any design.",
+    ),
+    // Annotation scaling (mitcad#4901).
+    (
+        "drafting_scales",
+        "Lists a drawing's annotation scales (name, paper and drawing units, factor) and its current annotation scale, from which annotative text, dimensions, leaders, hatches and block references take the representation a view shows.",
+    ),
+    (
+        "drafting_fonts",
+        "Lists the shape fonts a drawing's text styles and line types name, where each comes from (found, the user's font map, an alternative, the default font, or missing) and every substitution among them with its count.",
+    ),
+    // Plot settings and page setups (mitcad#4749).
+    (
+        "drafting_plot_setup",
+        "Gives each sheet's plot settings (plot style table, plot styles, line weights, paper, fit, quarter turns, display) with its paper, the file's page setups, the plot style tables, whether plot styles are color-dependent, the named styles and the current one; with table, that table's styles.",
+    ),
+    // A drawing's dimension styles and their variables (mitcad#5031).
+    (
+        "drafting_dim_styles",
+        "Lists a drawing's 2D drafting dimension styles, each with the dimension variables its dimensions are drawn with by their DXF names (DIMTXT, DIMDEC, DIMTOL, DIMTP, DIMTM, DIMLIM, DIMTDEC and the others), and the current style new dimensions take.",
+    ),
+    // A drawing's constraints and their groups (mitcad#4753).
+    (
+        "drafting_constraints",
+        "Lists the constraints of a drawing's 2D drafting space (or of the groups of the entities given) with the parts they hold and dimensional ones' names, expressions and values, and how each group stands: degrees of freedom, fully constrained entities, redundant and conflicting constraints.",
+    ),
+    // A drafting clip as a sketch takes it (mitcad#4754).
+    (
+        "drafting_clip_outline",
+        "Gives what a 2D sketch takes of a drafting clip, in millimeters: its base point, its curves and texts as polylines and its lone points, those it takes as construction geometry apart, for a Paste preview, with how many entities that is and how many a sketch has no place for.",
+    ),
+    // A drawing's dynamic blocks (mitcad#4755).
+    (
+        "drafting_dynamic_blocks",
+        "Lists a drawing's 2D drafting dynamic blocks: their nodes, the parameters (kind, name, label, value list) and actions MitCad decodes, the visibility states with the entities each shows, and for the block references given the visibility state and each parameter's value.",
+    ),
+    // What a purge would remove (mitcad#4757).
+    (
+        "drafting_purgeable",
+        "Lists what a purge of every kind would remove from a drawing, round after round, the drawing left as it is: unused layers, line types, styles and blocks, empty groups, zero-length geometry and empty texts, each with its handle and name.",
+    ),
+    // Rich multiline texts as the in-place editor shows them (mitcad#5222).
+    (
+        "drafting_mtext_format",
+        "Turns a multiline text's codes, as a command takes them, into paragraphs with their properties and spans with their formats, as the in-place editor shows them; reads no drawing.",
+    ),
+    (
+        "drafting_mtext_codes",
+        "Turns paragraphs as drafting_mtext_format gives them back into the codes of a multiline text, as a command takes them; reads no drawing.",
+    ),
+    // A drawing's named views and active view (mitcad#5226).
+    (
+        "drafting_named_views",
+        "Lists a drawing's 2D drafting named views: each one's name, space (the model space or a sheet's paper space), middle, height, width and window, twist, saved UCS, category, description and layer state, and the model space's active view, the window the Model tab opens on.",
+    ),
+    // Live previews of the running drafting command (mitcad#5542).
+    (
+        "drafting_preview",
+        "Gives what the running drafting command's next step would add, change and remove with the pointer as its value (a point, a distance or angle from the base point, or the entity under it), drawn as the view draws them, and the base point, without changing the design.",
+    ),
+    // The model space put on a sheet (mitcad#5584).
+    (
+        "drafting_viewport_fit",
+        "Gives the scale (sheet millimetres per model millimetre) and the place at which a window of a drawing's model space fits a frame on a sheet, as drafting_add_viewport's fit takes it, without changing the design.",
+    ),
+    (
+        "drafting_extents",
+        "Gives the extents of a drawing's model space, or of a sheet's paper space: two corners round what its entities take, null for an empty space.",
+    ),
+    // Display States (mitcad#5530).
+    (
+        "display_states",
+        "Lists the design's Display States: each saved display with its shown kinds, Isolate, folder eyes and light bulbs, and the named views that bring it.",
+    ),
 ];
 
 /// A query's purpose, when the catalog has one.

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -10,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,7 +22,9 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -39,6 +43,7 @@
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Lin.hxx>
@@ -119,6 +124,75 @@ int solid_count(const TopoDS_Shape& shape) {
   }
   return solids;
 }
+
+// `rolled` less `rods`, the material a valley's rounding adds to its rods,
+// cut with the kernel's fuzzy value `fuzzy` (none at 0); its warnings, one
+// line, into `warnings` where given. Null where the cut fails.
+TopoDS_Shape rods_cut(const TopoDS_Shape& rolled, const TopoDS_Shape& rods, double fuzzy, std::string* warnings) {
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(rolled);
+  NCollection_List<TopoDS_Shape> tools;
+  tools.Append(rods);
+  BRepAlgoAPI_Cut cut;
+  cut.SetArguments(arguments);
+  cut.SetTools(tools);
+  if (fuzzy > 0.0) {
+    cut.SetFuzzyValue(fuzzy);
+  }
+  cut.SetNonDestructive(true);
+  cut.SetRunParallel(false);
+  cut.Build();
+  if (warnings != nullptr && cut.HasWarnings()) {
+    std::ostringstream text;
+    cut.DumpWarnings(text);
+    std::string line = text.str();
+    std::replace(line.begin(), line.end(), '\n', ' ');
+    *warnings = line.substr(0, 400);
+  }
+  if (!cut.IsDone() || cut.HasErrors()) {
+    return TopoDS_Shape();
+  }
+  return cut.Shape();
+}
+
+// With MITCAD_DRESSUP_TRACE: the time of the construction through the
+// nodes at each of its steps, and the step it was at where an exception (a
+// cancel, the item's time) left it (mitcad#5074: on a design the retry
+// built the valleys' fills and then ran out of the item's time, and
+// nothing said in which step).
+class NodeSteps final {
+public:
+  explicit NodeSteps(bool on) : m_on(on && chamfer_trace_on()), m_exceptions(std::uncaught_exceptions()) {}
+  NodeSteps(const NodeSteps&) = delete;
+  NodeSteps& operator=(const NodeSteps&) = delete;
+  ~NodeSteps() {
+    if (!m_on || std::uncaught_exceptions() <= m_exceptions) {
+      return;
+    }
+    try {
+      trace_line("tube node: left by an exception at " + m_step + ", " + elapsed());
+    } catch (...) {
+      // (Nothing to say then: the exception goes on.)
+    }
+  }
+  void at(const std::string& step) {
+    m_step = step;
+    if (m_on) {
+      trace_line("tube node: " + step + ", " + elapsed());
+    }
+  }
+
+private:
+  std::string elapsed() const {
+    const auto ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_start).count();
+    return std::to_string(ms) + " ms from the start";
+  }
+  bool m_on;
+  int m_exceptions;
+  std::chrono::steady_clock::time_point m_start = std::chrono::steady_clock::now();
+  std::string m_step = "the start";
+};
 
 // Where the rounding is cut at one end of its edge: by `plane`, keeping the
 // side of the edge; on the body's plane `face` at a far end, -1 past a
@@ -378,6 +452,7 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
   if (traced && valley.weight != 1.0) {
     refused("a valley's two rods rounded by the rolling ball: " + solids_traced(rolled));
   }
+  const TopoDS_Shape ball_rolled = rolled;
   if (valley.weight != 1.0) {
     rolled = conic_rounding(valley, rods, along, rolled);
     if (rolled.IsNull()) {
@@ -387,12 +462,51 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
       refused("the rods' rounding re-cut with the conic: " + solids_traced(rolled));
     }
   }
-  BRepAlgoAPI_Cut fill(rolled, rods);
-  if (!fill.IsDone() || fill.HasErrors()) {
+  // The rounding's faces touch the rods' cylinders along its contact lines,
+  // tangent to them. On a design (bundle-dev-1136, mitcad#5074) the cut of
+  // a weighted valley's rounding by its rods came out with no solid on the
+  // body with the suppressed items, where the same valley (rods and conic
+  // walk of the same size) went on to the next valley on the body without
+  // them: the kernel's cut of the tangent faces, which the bodies' few
+  // micrometres of difference tip. Where the cut as it is does
+  // not make one solid, it is made with the kernel's fuzzy values up to
+  // 1 micrometre, far within the import's geometric tolerance (0.01 mm,
+  // mitcad#224).
+  std::string warnings;
+  TopoDS_Shape kept = rods_cut(rolled, rods, 0.0, traced ? &warnings : nullptr);
+  if (kept.IsNull()) {
     return refused("a valley's rounding less its rods was not cut");
   }
-  TopoDS_Shape kept = fill.Shape();
-  if (traced && solid_count(kept) != 1) {
+  if (solid_count(kept) != 1) {
+    if (traced) {
+      refused("a valley's rounding less its rods, cut as it is: " + solids_traced(kept) + "; the rounding " +
+              (BRepCheck_Analyzer(rolled, true, true).IsValid() ? "valid" : "not valid") +
+              (warnings.empty() ? std::string() : "; the cut's warnings: " + warnings));
+      if (valley.weight != 1.0) {
+        const TopoDS_Shape ball = rods_cut(ball_rolled, rods, 0.0, nullptr);
+        refused("the rolling ball's rounding (before the conic) less its rods: " +
+                (ball.IsNull() ? std::string("not cut") : solids_traced(ball)));
+      }
+    }
+    const std::array<std::pair<double, const char*>, 3> fuzzy{
+        {{1.0e-5, "1e-5"}, {1.0e-4, "1e-4"}, {1.0e-3, "1e-3"}}};
+    for (const auto& [value, text] : fuzzy) {
+      warnings.clear();
+      const TopoDS_Shape again = rods_cut(rolled, rods, value, traced ? &warnings : nullptr);
+      const int count = again.IsNull() ? 0 : solid_count(again);
+      if (traced) {
+        refused(std::string("a valley's rounding less its rods, cut with a fuzzy value of ") + text + " mm: " +
+                (again.IsNull() ? std::string("not cut") : solids_traced(again)) +
+                (warnings.empty() ? std::string() : "; the cut's warnings: " + warnings));
+      }
+      if (count == 1) {
+        kept = again;
+        break;
+      }
+    }
+  }
+  const int before_tubes = solid_count(kept);
+  if (traced && before_tubes != 1) {
     refused("a valley's rounding less its rods is in pieces: " + solids_traced(kept));
   }
   for (const EndCut& end : valley.ends) {
@@ -413,6 +527,33 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
         return refused("a valley's fill was not cut by a third tube");
       }
       kept = out.Shape();
+    }
+  }
+  // A third tube narrower than the rounding's run past the node cuts
+  // through the fill: the piece beyond it lies past where the valley's
+  // edge ends, between the rods' continuations, not along the valley. The
+  // fill is the piece along the valley's edge (its apex edge is the rods'
+  // edge through the valley's middle); the pieces the third tubes cut off
+  // are not part of it (mitcad#5074: a design's fill came out in four
+  // solids where its tubes meet at a node narrower than the radius).
+  if (before_tubes == 1 && solid_count(kept) > 1) {
+    const TopoDS_Vertex middle = BRepBuilderAPI_MakeVertex(valley.middle).Vertex();
+    const double touching = 1.0e-4 * std::max(1.0, valley.radius);
+    TopoDS_Shape along_valley;
+    int touching_pieces = 0;
+    for (TopExp_Explorer it(kept, TopAbs_SOLID); it.More(); it.Next()) {
+      BRepExtrema_DistShapeShape distance(middle, it.Current());
+      if (distance.IsDone() && distance.Value() <= touching) {
+        along_valley = it.Current();
+        ++touching_pieces;
+      }
+    }
+    if (traced) {
+      refused("a valley's fill cut by the third tubes into " + std::to_string(solid_count(kept)) +
+              " solids, " + std::to_string(touching_pieces) + " along the valley: " + solids_traced(kept));
+    }
+    if (touching_pieces == 1) {
+      kept = along_valley;
     }
   }
   const int solids = solid_count(kept);
@@ -458,6 +599,7 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
   if (weighted) {
     refused("weighted roundings of " + std::to_string(edges.size()) + " edges tried as valleys of tubes");
   }
+  NodeSteps steps(weighted);
   if (edges.size() < 3) {
     return weighted ? refused("fewer than three edges") : nullptr;
   }
@@ -646,6 +788,8 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
                       valley.ends[0].face < 0 ? "past a node" : "on a plane",
                       valley.ends[1].face < 0 ? "past a node" : "on a plane");
         refused(line);
+        steps.at("a valley's fill (" + std::to_string(fills.size() + 1) + " of " + std::to_string(valleys.size()) +
+                 ")");
       }
       fill = fill_of(body, valley, reach, names, other);
     } catch (const Standard_Failure& error) {
@@ -657,6 +801,7 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
     (fills.empty() ? first : rest).Append(fill->occt());
     fills.push_back(std::move(fill));
   }
+  steps.at("the fills joined");
   BRepAlgoAPI_Fuse fuse;
   fuse.SetArguments(first);
   fuse.SetTools(rest);
@@ -671,12 +816,14 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
   }
   namer.finish();
   const ShapePtr tool = namer.shape();
+  steps.at("the fills joined to the body");
   const BooleanResult made = boolean(BooleanOp::Join, {&body}, *tool);
   if (made.pieces.size() != 1 || made.touched.empty() || !made.touched.front()) {
     return refused("the valleys' fills joined to the body are " + std::to_string(made.pieces.size()) +
                    " pieces, not one");
   }
   const ShapePtr result = made.pieces.front().shape;
+  steps.at("the result checked");
   // The fills' faces on the rods and past the nodes lie inside the body or
   // the other fills: none is left; every rounding is.
   int left = 0;
@@ -699,6 +846,7 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
   if (!BRepCheck_Analyzer(result->occt(), true, true).IsValid()) {
     return refused("the result with the valleys' roundings is not valid");
   }
+  steps.at("the valleys' roundings built");
   return result;
 }
 

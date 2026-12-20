@@ -658,6 +658,10 @@ AnalysisDeviation deviation(const analysis::Deviation& d) {
   result.points = d.points;
   result.every_face = d.every_face;
   result.seconds = d.seconds;
+  result.searched = d.searched;
+  result.searched_seconds = d.searched_seconds;
+  result.free_form_seconds = d.free_form_seconds;
+  result.classified_seconds = d.classified_seconds;
   return result;
 }
 

@@ -37,7 +37,10 @@ lines; a person reviews the change before it is committed.
     that would pass it stays in bundle. The sums are printed.
     Without --first it starts from the file's moved and pinned tests and
     only removes what no longer qualifies (or no longer exists) and adds
-    what newly does; --first starts from nothing (the first list).
+    what newly does; --first starts from nothing (the first list). A test
+    the evidence's listing no longer names (renamed, split or removed; its
+    history stays in the evidence) is never proposed, and a moved line of
+    it is removed.
     Prints the proposal; --write writes the file, only when the mode
     file (one word: off, shadow or on; missing: off) says "on", or with
     --first in any mode. Exit 1 when it refuses (an undeclared numbered
@@ -170,13 +173,26 @@ def qualifies(test, rule, now):
     return True, ""
 
 
-def units_of(tests, categories, now, rule):
+def existing(evidence):
+    """The names of the evidence's test listing (the tests that exist now), or
+    None when the evidence has no listing (then every test counts as
+    existing)."""
+    listing = evidence.get("listing")
+    return set(listing) if listing else None
+
+
+def units_of(tests, categories, now, rule, names=None):
     """{unit key: [ids]}: a test alone, or a declared family's parts (a
     family only when every part in the evidence qualifies), and {unit: why
-    not}."""
+    not}. With names (the listing), a test no longer listed (renamed, split
+    or removed: its history stays in the evidence) is no candidate, and a
+    family consists of its listed parts."""
     units, why = {}, {}
     families = {}
     for tid, t in tests.items():
+        if names is not None and t["name"] not in names:
+            why[t["name"]] = "no longer exists (not in the test listing)"
+            continue
         m = fingerprints.NUMBERED.match(t["name"])
         if m and categories.groups.get(m.group(1)) == "family":
             families.setdefault(m.group(1) + ".*", []).append(tid)
@@ -265,8 +281,13 @@ def propose(evidence, categories, rule, first=False):
     "added": [keys], "removed": {key: why}, "why_not": {key: why}}."""
     now = evidence.get("now", time.time())
     tests = evidence["tests"]
-    by_name = {t["name"]: tid for tid, t in tests.items()}
-    units, why = units_of(tests, categories, now, rule)
+    names = existing(evidence)
+    if names is not None:
+        # A test that no longer exists covers nothing: as a sharer it counts
+        # as a test that did not run in the last 7 days.
+        tests = {tid: t if t["name"] in names else dict(t, active=False) for tid, t in tests.items()}
+    by_name = {t["name"]: tid for tid, t in tests.items() if names is None or t["name"] in names}
+    units, why = units_of(tests, categories, now, rule, names)
     moved, pinned, removed = set(), set(), {}
     if not first:
         current = {name: [by_name[name]] if name in by_name else [] for name, c in categories.names.items()
@@ -275,7 +296,8 @@ def propose(evidence, categories, rule, first=False):
             if c == "twice-daily":
                 current[stem + ".*"] = sorted(tid for tid, t in tests.items()
                                               if t["name"].startswith(stem + ".")
-                                              and fingerprints.NUMBERED.match(t["name"]))
+                                              and fingerprints.NUMBERED.match(t["name"])
+                                              and (names is None or t["name"] in names))
         for name, c in categories.names.items():
             if c == "bundle" and name in by_name:
                 pinned.add(by_name[name])

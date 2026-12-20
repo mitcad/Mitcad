@@ -125,12 +125,35 @@ void shippedDefaultTests() {
   // mitcad#2602) after Solid, Manage after Make's; the Make tab split into
   // 3D Print, Laser and CNC (the owner, 18.11.2026); the Render workspace's
   // tab last (mitcad#1990); Assembly after Sheet Parts (mitcad#2690); Mesh
-  // after Surface (mitcad#5250, tests/mesh_tab.cpp).
+  // after Surface (mitcad#5250, tests/mesh_tab.cpp); a drawing's Model tab's
+  // DRAFTING after CUT SHEET (mitcad#5348).
   CHECK(tabs == (QStringList{QStringLiteral("START"), QStringLiteral("SOLID"), QStringLiteral("SURFACE"),
                              QStringLiteral("MESH"), QStringLiteral("SHEET PARTS"), QStringLiteral("ASSEMBLY"), QStringLiteral("BUILD"),
                              QStringLiteral("MAKE_PRINT"), QStringLiteral("MAKE_LASER"), QStringLiteral("MAKE_CNC"),
                              QStringLiteral("MANAGE"), QStringLiteral("SKETCH"), QStringLiteral("DRAWING"),
-                             QStringLiteral("CUT SHEET"), QStringLiteral("RENDER")}));
+                             QStringLiteral("CUT SHEET"), QStringLiteral("DRAFTING"), QStringLiteral("RENDER")}));
+  // The Model tab's groups (mitcad#5348): Draw, Modify, Annotate, Layers and
+  // Blocks after Close Drawing; Close Drawing and Write Block… are the
+  // DRAWING tab's, repeated, so that their home stays there. Output last,
+  // with Plot to Sheet (mitcad#5584).
+  {
+    QStringList groups;
+    for (const mitcad::LayoutTab& tab : layout.tabs) {
+      if (tab.key == QStringLiteral("DRAFTING")) {
+        for (const mitcad::LayoutGroup& group : tab.groups) {
+          groups.append(group.key);
+        }
+      }
+    }
+    CHECK(groups == (QStringList{QStringLiteral("CLOSE DRAWING"), QStringLiteral("DRAW"), QStringLiteral("MODIFY"),
+                                 QStringLiteral("ANNOTATE"), QStringLiteral("LAYERS"), QStringLiteral("BLOCKS"),
+                                 QStringLiteral("OUTPUT")}));
+    CHECK(layout.home(QStringLiteral("drawing.close")).tab == QStringLiteral("DRAWING"));
+    CHECK(layout.home(QStringLiteral("drawing.write_block")).tab == QStringLiteral("DRAWING"));
+    CHECK(layout.home(QStringLiteral("drafting.line")).tab == QStringLiteral("DRAFTING"));
+    CHECK(layout.home(QStringLiteral("drafting.plot_to_sheet")).tab == QStringLiteral("DRAFTING"));
+    CHECK(layout.home(QStringLiteral("drawing.model_space_view")).tab == QStringLiteral("DRAWING"));
+  }
   // The Assemble group on the Assembly tab (mitcad#2690, GitHub #773),
   // laid out wide there (mitcad#2859): its main commands buttons, the rest
   // in its menu; then Insert, the components put in from files and
@@ -484,11 +507,20 @@ void shippedDefaultTests() {
                      QStringLiteral("view.body_cycle_highlight"), QStringLiteral("view.body_cycle_focused_see_through"),
                      QStringLiteral("view.body_cycle_others_see_through")}));
   CHECK(layout.placesOf(QStringLiteral("view.cycle_bodies")) == QStringList{QStringLiteral("menu/VIEW/BODY CYCLE")});
+  // View › Component Colors (mitcad#5523): the toggle, keeping its id, and
+  // its four groupings.
+  CHECK(idsOf(layout.entries(QStringLiteral("menu/VIEW/COMPONENT COLORS"))) ==
+        (QStringList{QStringLiteral("view.component_colors"), QStringLiteral("view.component_colors_by_component"),
+                     QStringLiteral("view.component_colors_by_occurrence"),
+                     QStringLiteral("view.component_colors_by_top_level_component"),
+                     QStringLiteral("view.component_colors_by_top_level_occurrence")}));
+  CHECK(layout.placesOf(QStringLiteral("view.component_colors")) ==
+        QStringList{QStringLiteral("menu/VIEW/COMPONENT COLORS")});
   // The extras the code provides, by key.
   CHECK(layout.extraKeys() ==
         (QStringList{QStringLiteral("solid.selection"), QStringLiteral("sketch.selection"),
-                     QStringLiteral("cut_sheet.close"), QStringLiteral("cut_sheet.export"), QStringLiteral("recent"),
-                     QStringLiteral("panels"),
+                     QStringLiteral("cut_sheet.close"), QStringLiteral("cut_sheet.export"),
+                     QStringLiteral("drafting.layers"), QStringLiteral("recent"), QStringLiteral("panels"),
                      QStringLiteral("window"), QStringLiteral("about"), QStringLiteral("about_qt")}));
   // Written back as read.
   CHECK(CommandLayout::fromJson(layout.toJson(), &error).toJson() == layout.toJson());

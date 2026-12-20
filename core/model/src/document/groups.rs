@@ -5,6 +5,10 @@
 //! moved between its members joins it, a member moved away leaves it, and
 //! a group without members goes. Grouping changes no geometry: each
 //! change is an undo step that recomputes nothing.
+//!
+//! A group made `folded` (mitcad#5579: the features of a BUILD frame along
+//! sketch lines) is shown folded when the timeline first shows it; the
+//! timeline's own Collapse and Expand stay the app's.
 
 use std::collections::{HashMap, HashSet};
 
@@ -20,6 +24,10 @@ pub struct TimelineGroup {
     pub name: String,
     /// In timeline order, one run.
     pub features: Vec<FeatureUid>,
+    /// Shown folded when the timeline first shows it (mitcad#5579); left
+    /// out: open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub folded: bool,
 }
 
 impl DocState {
@@ -86,6 +94,18 @@ impl<K: Kernel> Document<K> {
         features: &[FeatureUid],
         name: Option<&str>,
     ) -> Result<String, ModelError> {
+        self.group_features_folded(features, name, false)
+    }
+
+    /// [`Document::group_features`], the group shown folded when the
+    /// timeline first shows it when `folded` (mitcad#5579: a BUILD frame
+    /// along sketch lines).
+    pub fn group_features_folded(
+        &mut self,
+        features: &[FeatureUid],
+        name: Option<&str>,
+        folded: bool,
+    ) -> Result<String, ModelError> {
         if features.is_empty() {
             return Err(invalid("group at least one feature"));
         }
@@ -130,6 +150,7 @@ impl<K: Kernel> Document<K> {
             state.groups.push(TimelineGroup {
                 name: made,
                 features: members,
+                folded,
             });
             Ok((label, (), false))
         })?;

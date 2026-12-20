@@ -72,6 +72,7 @@
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
 #include <Precision.hxx>
+#include <ShapeAnalysis_Edge.hxx>
 #include <ShapeAnalysis_FreeBounds.hxx>
 #include <ShapeBuild_ReShape.hxx>
 #include <ShapeExtend_Status.hxx>
@@ -92,6 +93,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Ax1.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
@@ -101,6 +103,7 @@
 #include <gp_Torus.hxx>
 #include <gp_Trsf2d.hxx>
 #include <gp.hxx>
+#include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 
 #include "history.hpp"
@@ -957,12 +960,15 @@ bool same_surface(const occ::handle<Geom_Surface>& a, const occ::handle<Geom_Sur
     }
     return true;
   }
-  // (Not rational ones: a rounded thread's arcs screwed along the helix
-  // stay a face a turn. Joined over all the turns, with their edges, they
-  // took a thread on a face sized by offsets past the 2 s the .f3d import
-  // gives it, and both rounded threads of a design fell back, mitcad#4833.
-  // With `rational` they are, their values compared as the others', for the
-  // comparison that finds where that time goes, mitcad#4964.)
+  // (Rational ones only with `rational`, their values compared as the
+  // others': a rounded thread's arcs screwed along the helix, which a
+  // thread joins only with ThreadOptions::join_arcs. Joined, both rounded
+  // threads of a design fell back, mitcad#4833: not by the join's time,
+  // mitcad#4964, but because the measure left out the helix's knots,
+  // mitcad#5398; with that fixed, a later offset of the body carrying them
+  // took past the item's time, until OCCT port patch 5517 searched a
+  // crease's corner near its vertex first; since then the thread joins
+  // them by default, mitcad#5517.)
   if (sa.IsNull() || sb.IsNull() || sa->UDegree() != sb->UDegree() || sa->VDegree() != sb->VDegree() ||
       sa->NbUPoles() != sb->NbUPoles() || sa->NbUKnots() != sb->NbUKnots() ||
       sa->IsURational() != sb->IsURational() || sa->IsVRational() != sb->IsVRational() ||
@@ -3043,6 +3049,10 @@ std::vector<SurfaceGroup> same_surface_groups(const Shape& body, const ShapeMap*
           others.push_back(f);
         }
       }
+      // (Not where the rounding's contact runs on past the vertex, a face
+      // only cut short there: contact_runs_on, mitcad#4927.)
+      bool runs_on = false;
+      bool tested = false;
       for (std::size_t p = 0; p < others.size(); ++p) {
         for (std::size_t q = p + 1; q < others.size(); ++q) {
           const BRepAdaptor_Surface& sp = surface_of(others[p]);
@@ -3062,6 +3072,19 @@ std::vector<SurfaceGroup> same_surface_groups(const Shape& body, const ShapeMap*
                              kind_name(surface_of(on).GetType()), first_name(body, on).c_str(), from.c_str(),
                              first_name(body, a).c_str(), first_name(body, b).c_str());
               }
+              continue;
+            }
+            if (!tested) {
+              tested = true;
+              runs_on = contact_runs_on(edge_faces, edge, body.face(a), body.face(b), vertex, kOneSurface);
+              if (runs_on && import_trace_on()) {
+                std::fprintf(stderr,
+                             "geometry: pieces of one rounding: the contact runs on past a vertex of the edge "
+                             "between them: %s | %s\n",
+                             first_name(body, a).c_str(), first_name(body, b).c_str());
+              }
+            }
+            if (runs_on) {
               continue;
             }
             if (why != nullptr) {
@@ -4658,6 +4681,72 @@ TopoDS_Shape with_loose_loops_in_wires(const TopoDS_Shape& shape, const occ::han
   return fixed;
 }
 
+// (mitcad#5615) Whether the faces all lie on planes whose normals are
+// parallel within kOneSurfaceAngle (either way along them): pieces on one
+// plane, at most a hair apart along its normal.
+bool on_parallel_planes(const Shape& body, const std::vector<int>& faces) {
+  std::optional<gp_Dir> first;
+  for (const int f : faces) {
+    const BRepAdaptor_Surface surface(body.face(f), false);
+    if (surface.GetType() != GeomAbs_Plane) {
+      return false;
+    }
+    const gp_Dir normal = surface.Plane().Axis().Direction();
+    if (!first) {
+      first = normal;
+    } else if (!first->IsParallel(normal, kOneSurfaceAngle)) {
+      return false;
+    }
+  }
+  return first.has_value();
+}
+
+// (mitcad#5615) The edges of the joined faces `faces` (those not in `kept`)
+// whose curves lie off their face's surface by more than their tolerance
+// but within the pieces' own distance on one surface (twice kOneSurface:
+// two pieces each within it of the surface they go on) given that distance
+// as their tolerance, their vertices at least as much. The merge takes
+// planes within kOneSurface for one and writes the curves of their edges on
+// the joined plane, but leaves the edges' tolerances as they were: the walls
+// of two lines of a sketch 0.78e-6 mm apart, joined as the file stores them,
+// were refused as not valid (their edges' curves off the surface), and the
+// extrusion kept the wall in two faces. Edges further off stay as they are
+// (the join then is refused as before). The faces are the join's own copy's.
+void edges_on_joined_surfaces(const ShapeMap& faces, const ShapeMap& kept) {
+  const double limit = 2.0 * kOneSurface;
+  ShapeAnalysis_Edge analysis;
+  BRep_Builder builder;
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    const TopoDS_Face& face = TopoDS::Face(faces(i));
+    if (kept.Contains(face)) {
+      continue;
+    }
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      if (BRep_Tool::Degenerated(edge)) {
+        continue;
+      }
+      // (The deviation compared here, not the call's answer: the call
+      // answers true where it found a problem, the deviation over the
+      // edge's tolerance or the edge not same-parameter, against what its
+      // declaration says; read as "fine", it left exactly the edges off
+      // the joined plane as they were.)
+      double deviation = 0.0;
+      analysis.CheckSameParameter(edge, face, deviation);
+      if (!(deviation > BRep_Tool::Tolerance(edge)) || !(deviation <= limit)) {
+        continue;
+      }
+      builder.UpdateEdge(edge, deviation);
+      for (TopoDS_Iterator v(edge); v.More(); v.Next()) {
+        const TopoDS_Vertex& vertex = TopoDS::Vertex(v.Value());
+        if (BRep_Tool::Tolerance(vertex) < deviation) {
+          builder.UpdateVertex(vertex, deviation);
+        }
+      }
+    }
+  }
+}
+
 ShapePtr joined_groups(const Shape& body, const std::vector<SurfaceGroup>& groups,
                        const std::vector<std::size_t>& chosen, std::vector<std::size_t>& unjoined,
                        std::vector<std::size_t>& winding, bool& invalid, bool divide_closed = false) {
@@ -4802,6 +4891,27 @@ ShapePtr joined_groups(const Shape& body, const std::vector<SurfaceGroup>& group
   // place, mitcad#4925.)
   ShapeMap kept;
   curves_before.add_kept(kept);
+  // (mitcad#5615) The faces joined from groups on parallel planes (a hair
+  // apart): their edges off the joined plane get their distance from it as
+  // their tolerance (edges_on_joined_surfaces). Only those: planes that
+  // turn by more than kOneSurfaceAngle are joined, or refused, by the
+  // rules that let them into a group, not made valid here (a design whose
+  // extrusion's sides 3.27e-9 rad apart the file keeps in six faces lost
+  // three of them where this also covered them).
+  ShapeMap on_parallel;
+  for (const std::size_t g : chosen) {
+    if (!on_parallel_planes(*own, groups[g].faces)) {
+      continue;
+    }
+    for (const int f : groups[g].faces) {
+      for (const TopoDS_Shape& image : history->Modified(own->face(f))) {
+        if (result_faces.Contains(image)) {
+          on_parallel.Add(image);
+        }
+      }
+    }
+  }
+  edges_on_joined_surfaces(on_parallel, kept);
   if (!is_valid_where_changed(result, kept)) {
     // (What the checker found first, and where, under the import's trace,
     // mitcad#4762.)
@@ -4895,6 +5005,36 @@ ShapePtr joined_groups(const Shape& body, const std::vector<SurfaceGroup>& group
                             TopExp::FirstVertex(only).IsSame(TopExp::LastVertex(only)) ? "one vertex" : "two vertices");
               wires += text;
             }
+          }
+          // (mitcad#5098: each edge of the face without its curve on the
+          // face's surface (for either way the face takes it), its length
+          // and curve kind, and whether a piece of the groups had it as its
+          // seam.)
+          const TopoDS_Face& joined_face = TopoDS::Face(x.Current());
+          for (TopExp_Explorer e(joined_face, TopAbs_EDGE); e.More(); e.Next()) {
+            const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+            double f0 = 0.0;
+            double f1 = 0.0;
+            if (BRep_Tool::Degenerated(edge) || !BRep_Tool::CurveOnSurface(edge, joined_face, f0, f1).IsNull()) {
+              continue;
+            }
+            bool piece_seam = false;
+            for (const std::size_t g : chosen) {
+              for (const int f : groups[g].faces) {
+                const TopoDS_Shape moved = reshape->Value(own->face(f));
+                const TopoDS_Shape& piece = moved.IsNull() ? own->face(f) : moved;
+                for (TopExp_Explorer y(piece, TopAbs_EDGE); y.More() && !piece_seam; y.Next()) {
+                  piece_seam = y.Current().IsSame(edge) && BRep_Tool::IsClosed(edge, TopoDS::Face(piece));
+                }
+              }
+            }
+            const BRepAdaptor_Curve curve(edge);
+            char text[128];
+            std::snprintf(text, sizeof text, " [no curve: %.3g mm, curve kind %d, %s%s]",
+                          GCPnts_AbscissaPoint::Length(curve), static_cast<int>(curve.GetType()),
+                          edge.Orientation() == TopAbs_REVERSED ? "reversed" : "forward",
+                          piece_seam ? ", a piece's seam" : "");
+            wires += text;
           }
           std::fprintf(stderr, "geometry:   joined face there: wires of edges%s\n", wires.c_str());
         }
@@ -5178,10 +5318,38 @@ double sweep_round(const TopoDS_Edge& edge, const gp_Ax3& frame, double radius) 
   return edge.Orientation() == TopAbs_REVERSED ? -total : total;
 }
 
-// The groups of the body's faces on one cylinder (one_elementary_surface)
-// that meet along edges, face the same way there, and hold a face winding
-// round the axis (winds_round); with `kept`, only the groups holding a face
-// not among it.
+// The axis frame of a band's surface (band_groups) and the least distance
+// of its points from the axis, which sweep_round's steps need: a
+// cylinder's radius, a torus's major radius less its minor one. None for
+// other surfaces, and for a torus that reaches its axis (mitcad#5255).
+std::optional<std::pair<gp_Ax3, double>> band_axis(const BRepAdaptor_Surface& surface) {
+  if (surface.GetType() == GeomAbs_Cylinder) {
+    const gp_Cylinder cylinder = surface.Cylinder();
+    return std::make_pair(cylinder.Position(), cylinder.Radius());
+  }
+  if (surface.GetType() == GeomAbs_Torus) {
+    const gp_Torus torus = surface.Torus();
+    const double nearest = torus.MajorRadius() - torus.MinorRadius();
+    if (nearest > kOneSurface) {
+      return std::make_pair(torus.Position(), nearest);
+    }
+  }
+  return std::nullopt;
+}
+
+// Whether a face is closed round its surface's axis: a whole turn of it
+// with its seam, as each of the two quarter tori is that a full round on a
+// lip round an axis leaves where the merge keeps them apart (mitcad#5255).
+bool closed_round(const TopoDS_Face& face) {
+  const auto [turn, seam] = turn_of(face);
+  return seam && turn > kTurn - kOneSurfaceAngle;
+}
+
+// The groups of the body's faces on one cylinder or torus
+// (one_elementary_surface) that meet along edges, face the same way there,
+// and hold a face winding round the axis (winds_round; on a torus, a face
+// closed round it, closed_round, mitcad#5255); with `kept`, only the groups
+// holding a face not among it.
 std::vector<std::vector<int>> band_groups(const Shape& body, const ShapeMap* kept) {
   const auto count = static_cast<std::size_t>(body.face_count());
   std::vector<occ::handle<BRepAdaptor_Surface>> surfaces(count);
@@ -5190,7 +5358,7 @@ std::vector<std::vector<int>> band_groups(const Shape& body, const ShapeMap* kep
   for (std::size_t f = 0; f < count; ++f) {
     const TopoDS_Face& face = body.face(static_cast<int>(f));
     surfaces[f] = new BRepAdaptor_Surface(face, false);
-    cylinder[f] = surfaces[f]->GetType() == GeomAbs_Cylinder ? 1 : 0;
+    cylinder[f] = band_axis(*surfaces[f]) ? 1 : 0;
     any_changed = any_changed || (cylinder[f] != 0 && (kept == nullptr || !kept->Contains(face)));
   }
   if (!any_changed) {
@@ -5252,7 +5420,10 @@ std::vector<std::vector<int>> band_groups(const Shape& body, const ShapeMap* kep
     if (kept != nullptr && std::all_of(faces.begin(), faces.end(), [&](int f) { return kept->Contains(body.face(f)); })) {
       continue;
     }
-    if (std::none_of(faces.begin(), faces.end(), [&body](int f) { return winds_round(body.face(f)); })) {
+    if (std::none_of(faces.begin(), faces.end(), [&](int f) {
+          return surfaces[static_cast<std::size_t>(f)]->GetType() == GeomAbs_Torus ? closed_round(body.face(f))
+                                                                                   : winds_round(body.face(f));
+        })) {
       continue;
     }
     groups.push_back(std::move(entry.second));
@@ -5265,7 +5436,8 @@ std::vector<std::vector<int>> band_groups(const Shape& body, const ShapeMap* kep
 // pieces left out), each oriented as its piece runs round it on the first
 // piece's surface (a piece on a cylinder of the other hand, its normal the
 // other way, the other way round). None where they tile neither a band round
-// the cylinder's axis (two loops that each go once round the axis, and any
+// the cylinder's (or torus's, mitcad#5255) axis (two loops that each go once
+// round the axis, and any
 // others, holes, none) nor a patch of it (mitcad#4692: no loop goes round
 // the axis, the pieces' region not closed round it, as a coil's side that
 // runs into a later cut's wall over part of a turn); `why` then says why
@@ -5277,7 +5449,14 @@ struct BandLoops {
 };
 
 std::optional<BandLoops> band_loops(const Shape& shape, const std::vector<int>& group, std::string& why) {
-  const gp_Cylinder cylinder = BRepAdaptor_Surface(shape.face(group.front()), false).Cylinder();
+  // (A cylinder's or a torus's axis, mitcad#5255.)
+  const std::optional<std::pair<gp_Ax3, double>> axis =
+      band_axis(BRepAdaptor_Surface(shape.face(group.front()), false));
+  if (!axis) {
+    why = "no axis to go round";
+    return std::nullopt;
+  }
+  const gp_Ax3& frame = axis->first;
   BandLoops band;
   NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> uses;
   for (const int f : group) {
@@ -5298,8 +5477,12 @@ std::optional<BandLoops> band_loops(const Shape& shape, const std::vector<int>& 
   NCollection_DataMap<TopoDS_Shape, TopAbs_Orientation, TopTools_ShapeMapHasher> way;
   for (const int f : group) {
     const TopoDS_Face forward = TopoDS::Face(shape.face(f).Oriented(TopAbs_FORWARD));
-    const bool flip =
-        BRepAdaptor_Surface(forward, false).Cylinder().Position().Direct() != cylinder.Position().Direct();
+    const std::optional<std::pair<gp_Ax3, double>> own = band_axis(BRepAdaptor_Surface(forward, false));
+    if (!own) {
+      why = "a piece has no axis to go round";
+      return std::nullopt;
+    }
+    const bool flip = own->first.Direct() != frame.Direct();
     for (TopExp_Explorer x(forward, TopAbs_EDGE); x.More(); x.Next()) {
       const TopoDS_Edge& edge = TopoDS::Edge(x.Current());
       const int* n = uses.Seek(edge);
@@ -5338,7 +5521,7 @@ std::optional<BandLoops> band_loops(const Shape& shape, const std::vector<int>& 
     double turned = 0.0;
     double travelled = 0.0;
     for (TopoDS_Iterator e(wire); e.More(); e.Next()) {
-      const double sweep = sweep_round(TopoDS::Edge(e.Value()), cylinder.Position(), cylinder.Radius());
+      const double sweep = sweep_round(TopoDS::Edge(e.Value()), frame, axis->second);
       turned += sweep;
       travelled += std::abs(sweep);
     }
@@ -5384,6 +5567,17 @@ std::optional<BandLoops> band_loops(const Shape& shape, const std::vector<int>& 
 // stay faces of their own, as the thread makes them. Null where the pieces
 // are no such band or patch or the body would not be valid; `why` then says
 // why (for the trace), or what the joined pieces were.
+// (mitcad#5255) A band on a torus too: a full round of a lip round an axis,
+// the lip as thick as twice the radius, is two quarter tori, each closed
+// round the axis, that meet along the circle where the lip's end face was
+// used up. Where that circle is the torus's own seam the other way (its
+// outer equator, on a lip reaching outwards), OCCT's merge leaves them
+// apart even with the closed faces cut in two first; the files store one
+// half torus. The
+// healing puts the seam in and takes the torus's side from the rims'
+// directions (ShapeFix_Face::FixMissingSeam), so that the half torus that
+// crosses that seam is the face made; the area check above keeps the
+// pieces apart where it took the other half.
 ShapePtr band_joined(const Shape& body, const std::vector<int>& group, std::string& why) {
   // (Looked at on the body first: no copy of a body of many faces for the
   // turns of a thread, whose outer loop goes round the axis no time.)
@@ -5566,9 +5760,17 @@ ShapePtr joined_bands(const ShapePtr& body, const ShapeMap* kept) {
         why = "the join failed";
       }
       if (import_trace_on()) {
-        // (A patch joined says so, its loops after the join's "; ".)
-        std::fprintf(stderr, "geometry: a band of %zu faces on a cylinder of radius %.6g %s%s%s\n", group.size(),
-                     BRepAdaptor_Surface(current->face(group.front()), false).Cylinder().Radius(),
+        // (A patch joined says so, its loops after the join's "; ". A band
+        // on a torus with its two radii, mitcad#5255.)
+        const BRepAdaptor_Surface first(current->face(group.front()), false);
+        char on[96];
+        if (first.GetType() == GeomAbs_Torus) {
+          std::snprintf(on, sizeof on, "a torus of radii %.6g and %.6g", first.Torus().MajorRadius(),
+                        first.Torus().MinorRadius());
+        } else {
+          std::snprintf(on, sizeof on, "a cylinder of radius %.6g", first.Cylinder().Radius());
+        }
+        std::fprintf(stderr, "geometry: a band of %zu faces on %s %s%s%s\n", group.size(), on,
                      made ? "joined into one face" : "left apart: ", made && !why.empty() ? "; " : "", why.c_str());
       }
       if (made) {
@@ -5885,6 +6087,54 @@ ShapePtr touching_lines_inside(const ShapePtr& body, const ShapeMap* kept) {
   }
 }
 
+// (mitcad#5644) Whether the faces `group` of `body`, on one cylinder, are
+// stacked along whole circles: each edge two of them share lies at one
+// height along the cylinder's axis (an arc of a circle round it), within
+// the edge's tolerance. Pieces closed round the cylinder that meet along a
+// helix's edges or along lines of the cylinder (a modelled thread's or a
+// helical sweep's cut, pieces of one face split along a line of it) are no
+// such stack, and joined_on_surfaces leaves them as the merge left them.
+bool stacked_along_circles(const Shape& body, const std::vector<int>& group) {
+  const gp_Ax1 axis = BRepAdaptor_Surface(body.face(group.front()), false).Cylinder().Axis();
+  const gp_Vec along(axis.Direction());
+  NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> uses;
+  for (const int f : group) {
+    const TopoDS_Face& face = body.face(f);
+    ShapeMap edges;
+    TopExp::MapShapes(face, TopAbs_EDGE, edges);
+    for (int i = 1; i <= edges.Extent(); ++i) {
+      const TopoDS_Edge& edge = TopoDS::Edge(edges.FindKey(i));
+      if (BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, face)) {
+        continue;
+      }
+      if (int* n = uses.ChangeSeek(edge)) {
+        ++*n;
+      } else {
+        uses.Bind(edge, 1);
+      }
+    }
+  }
+  for (NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher>::Iterator it(uses); it.More(); it.Next()) {
+    if (it.Value() < 2) {
+      continue;
+    }
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Key());
+    const BRepAdaptor_Curve curve(edge);
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    const double reach = 2.0 * std::max(BRep_Tool::Tolerance(edge), kOneSurface);
+    const double height = gp_Vec(axis.Location(), curve.Value(first)).Dot(along);
+    constexpr int kSteps = 16;
+    for (int i = 1; i <= kSteps; ++i) {
+      const double t = first + (last - first) * static_cast<double>(i) / static_cast<double>(kSteps);
+      if (std::abs(gp_Vec(axis.Location(), curve.Value(t)).Dot(along) - height) > reach) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNearCounts* counts) {
   if (!body || body->face_count() < 2) {
     return body;
@@ -5971,6 +6221,95 @@ ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNear
       }
     }
   }
+  // (mitcad#5098) Groups of faces closed round one cylinder (each with its
+  // seam, a whole turn), stacked along the whole circles between them, that
+  // the merge left in pieces or refused: one face made anew from their outer
+  // rims (band_joined, as a coil's band, mitcad#4611), on the first piece's
+  // surface, the rims' edges and the surface as they were, a seam put in by
+  // the healing. An extrusion's side joined to a body imported as a whole,
+  // on the same cylinder as the body's face closed round it, each piece's
+  // own surface's parameters starting half a turn from the other's: the
+  // merge made a face of them that did not check valid (wires of one edge
+  // and a seam without its curve on the surface) or left them apart, where
+  // the file has one face. A thread's pieces stay as the thread made them.
+  {
+    ShapePtr current = joined ? joined : body;
+    std::vector<std::size_t> banded;
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+      const std::vector<int>& faces = groups[g].faces;
+      const bool closed_bands = faces.size() >= 2 && std::all_of(faces.begin(), faces.end(), [&](int f) {
+        const TopoDS_Face& face = body->face(f);
+        if (BRepAdaptor_Surface(face, false).GetType() != GeomAbs_Cylinder) {
+          return false;
+        }
+        const NameList& names = body->face_names(f);
+        if (std::any_of(names.begin(), names.end(), thread_piece_name)) {
+          return false;
+        }
+        const auto [turn, seam] = turn_of(face);
+        return seam && turn < kTurn + 1.0e-6;
+      });
+      if (!closed_bands) {
+        continue;
+      }
+      // (mitcad#5644) Stacked along whole circles: each edge two of the
+      // pieces share lies at one height along the axis.
+      if (!stacked_along_circles(*body, faces)) {
+        if (import_trace_on()) {
+          std::fprintf(stderr,
+                       "geometry: %zu faces closed round one cylinder, left apart by the merge, left apart: they "
+                       "meet along edges that are no circles round the axis: %s\n",
+                       faces.size(), group_names(*body, groups[g]).c_str());
+        }
+        continue;
+      }
+      // (Its faces on the body as it is now, by their names: each still a
+      // face of its own, which a piece the merge joined is not.)
+      std::vector<int> now;
+      for (const int f : faces) {
+        const NameList& names = body->face_names(f);
+        int found = -1;
+        int matches = 0;
+        for (int i = 0; i < current->face_count() && !names.empty(); ++i) {
+          if (current->face_names(i) == names) {
+            found = i;
+            ++matches;
+          }
+        }
+        if (matches != 1) {
+          break;
+        }
+        now.push_back(found);
+      }
+      if (now.size() != faces.size()) {
+        continue;
+      }
+      std::string why;
+      ShapePtr made;
+      try {
+        made = band_joined(*current, now, why);
+      } catch (const Standard_Failure&) {
+        why = "the join failed";
+      }
+      if (import_trace_on()) {
+        std::fprintf(stderr, "geometry: %zu faces closed round one cylinder, left apart by the merge, %s%s: %s\n",
+                     faces.size(), made ? "joined into one face" : "left apart: ", made ? "" : why.c_str(),
+                     group_names(*body, groups[g]).c_str());
+      }
+      if (made) {
+        current = made;
+        banded.push_back(g);
+      }
+    }
+    if (!banded.empty()) {
+      const auto joined_now = [&banded](std::size_t g) {
+        return std::find(banded.begin(), banded.end(), g) != banded.end();
+      };
+      unjoined.erase(std::remove_if(unjoined.begin(), unjoined.end(), joined_now), unjoined.end());
+      refused.erase(std::remove_if(refused.begin(), refused.end(), joined_now), refused.end());
+      joined = current;
+    }
+  }
   // (Groups the merge left in pieces or refused, under the import's trace,
   // mitcad#4762; with their surface's kind, mitcad#4831.)
   if (import_trace_on()) {
@@ -6029,5 +6368,74 @@ ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNear
 }
 
 } // namespace
+
+bool contact_runs_on(const AncestorMap& edge_faces, const TopoDS_Edge& edge, const TopoDS_Face& a,
+                     const TopoDS_Face& b, const TopoDS_Vertex& vertex, double tolerance) {
+  // The piece's one other edge from the vertex (none where it has none or
+  // more than one), and the one face beyond it.
+  const auto beyond = [&](const TopoDS_Face& piece, TopoDS_Edge& other) {
+    TopoDS_Face face;
+    for (TopExp_Explorer x(piece, TopAbs_EDGE); x.More(); x.Next()) {
+      const TopoDS_Edge& e = TopoDS::Edge(x.Current());
+      if (e.IsSame(edge) || BRep_Tool::Degenerated(e) || (!other.IsNull() && e.IsSame(other)) ||
+          (!TopExp::FirstVertex(e).IsSame(vertex) && !TopExp::LastVertex(e).IsSame(vertex))) {
+        continue;
+      }
+      if (!other.IsNull()) {
+        return TopoDS_Face();
+      }
+      other = e;
+    }
+    const int index = other.IsNull() ? 0 : edge_faces.FindIndex(other);
+    if (index == 0) {
+      return face;
+    }
+    for (const TopoDS_Shape& f : edge_faces(index)) {
+      if (f.IsSame(piece)) {
+        continue;
+      }
+      if (!face.IsNull()) {
+        return TopoDS_Face();
+      }
+      face = TopoDS::Face(f);
+    }
+    return face;
+  };
+  // Whether the edge lies on the face's surface (elementary), at five
+  // points along it.
+  const auto on = [tolerance](const TopoDS_Edge& e, const TopoDS_Face& face) {
+    const BRepAdaptor_Surface kind(face, false);
+    if (!elementary(kind.GetType())) {
+      return false;
+    }
+    TopLoc_Location location;
+    occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
+    if (surface.IsNull()) {
+      return false;
+    }
+    if (!location.IsIdentity()) {
+      surface = occ::down_cast<Geom_Surface>(surface->Transformed(location.Transformation()));
+    }
+    const double within = tolerance + BRep_Tool::Tolerance(e);
+    const BRepAdaptor_Curve curve(e);
+    for (int i = 0; i <= 4; ++i) {
+      const gp_Pnt point =
+          curve.Value(curve.FirstParameter() + i * (curve.LastParameter() - curve.FirstParameter()) / 4.0);
+      GeomAPI_ProjectPointOnSurf projection(point, surface);
+      if (projection.NbPoints() == 0 || projection.LowerDistance() > within) {
+        return false;
+      }
+    }
+    return true;
+  };
+  TopoDS_Edge ea;
+  TopoDS_Edge eb;
+  const TopoDS_Face na = beyond(a, ea);
+  const TopoDS_Face nb = beyond(b, eb);
+  if (na.IsNull() || nb.IsNull() || na.IsSame(b) || nb.IsSame(a)) {
+    return false;
+  }
+  return on(ea, nb) && on(eb, na);
+}
 
 } // namespace mitcad::geometry::detail

@@ -8,8 +8,11 @@
 #      to the list's order; Component Z-A, and a Supplier typed in the
 #      sorted list set on Base itself, the sort kept after the list is read
 #      again.
-#   2. Component's filter: `r?il` leaves Rail; Copy as CSV copies that row
-#      only; Clear Filters shows both again.
+#   2. Component's filter (a field in the window itself whose focus, and
+#      with it the system's input method, is the field's, mitcad#5646):
+#      `r?il` leaves Rail; Return closes the field and gives the table the
+#      keyboard back, the window stays; Copy as CSV copies that row only;
+#      Clear Filters shows both again.
 #   3. Project scope, still Component Z-A: the four rows in order; the
 #      Design column filtered by `br*`; Bracket's Supplier set in its
 #      design's file; Copy as CSV with the bracket's rows, the value on
@@ -66,10 +69,15 @@ wait-idle
 mark
 dialog-click-logged '^Build BOM filter button Component at '
 wait-log '^Build BOM filter opened: Component$' 10
+# The system's input method follows the filter's field (mitcad#5646).
+expect-input-focus buildPartsFilter
 type R?IL
 wait-log '^Build BOM shown: 1 of 2 row\(s\), sort Component Z-A, filters Component = R\?IL$' 10
 expect-log '^Build BOM order: Rail$'
+mark
 key Return
+wait-log '^Build BOM filter closed: Component$' 10
+expect-input-focus buildPartsList
 wait-idle
 expect-widget-property buildPartsList rowCount 1
 expect-widget-property buildPartsClearFilters visible true
@@ -102,6 +110,7 @@ wait-idle
 mark
 dialog-click-logged '^Build BOM filter button Design at '
 wait-log '^Build BOM filter opened: Design$' 10
+expect-input-focus buildPartsFilter
 type br*
 wait-log '^Build BOM shown: 2 of 4 row\(s\), sort Component Z-A, filters Design = br\*$' 10
 expect-log '^Build BOM order: bracket/Bracket, bracket/Base$'

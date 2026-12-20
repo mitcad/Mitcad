@@ -211,6 +211,21 @@ bool TestDriver::runDocumentFrameStep(const QString& name, const QStringList& a,
       return tabs->rect().contains(tab) && close != nullptr && close->isVisible() &&
              tabs->rect().contains(close->geometry());
     }, 6, QStringLiteral("document tab %1 is not wholly in sight").arg(index));
+  } else if (name == QLatin1String("expect-document-frame-tab-name-whole")) {
+    // The tab as wide as it asks for and its name drawn whole (mitcad#5570):
+    // waits for it, so a tab left squeezed after a theme or font change, or
+    // after the first design opened, fails.
+    bool ok = false;
+    const int index = a.at(0).toInt(&ok);
+    if (!ok || index < 0) { fail(line, QStringLiteral("expect-document-frame-tab-name-whole <index>")); return true; }
+    whenReady([this, frame, index] {
+      if (!frame) return false;
+      QString detail;
+      const bool whole = frame->documentTabNameWhole(index, &detail);
+      m_waitDetail = detail;
+      if (whole) qInfo().noquote() << QStringLiteral("TestDriver: document tab %1 whole: %2").arg(index).arg(detail);
+      return whole;
+    }, 6, QStringLiteral("document tab %1 does not show its whole name").arg(index));
   } else if (name == QLatin1String("document-tab-close")) {
     // The tab's × (mitcad#2142): a press and a release on its close button.
     int index = -1;
@@ -229,7 +244,7 @@ bool TestDriver::runDocumentFrameStep(const QString& name, const QStringList& a,
     });
   } else if (name == QLatin1String("expect-document-frame-design")) {
     // "open": the window shows a design; "none": the Start page with no
-    // design open and no document tab (mitcad#2142).
+    // design or document tab and the Start title (mitcad#2142, mitcad#5671).
     const QString wanted = a.at(0);
     if (wanted != QLatin1String("open") && wanted != QLatin1String("none")) {
       fail(line, QStringLiteral("expect-document-frame-design open|none")); return true;
@@ -240,11 +255,15 @@ bool TestDriver::runDocumentFrameStep(const QString& name, const QStringList& a,
       auto* host = DocumentFrame::containing(document);
       auto* bar = tabsOf(host);
       const bool open = document != nullptr && document->hasDesign();
-      m_waitDetail = QStringLiteral("actual design %1, tab bar %2")
+      const QString title = host != nullptr ? host->windowTitle() : QString();
+      m_waitDetail = QStringLiteral("actual design %1, tab bar %2, title '%3'")
                          .arg(open ? QStringLiteral("open") : QStringLiteral("none"),
-                              bar != nullptr && bar->isVisible() ? QStringLiteral("shown") : QStringLiteral("hidden"));
+                              bar != nullptr && bar->isVisible() ? QStringLiteral("shown") : QStringLiteral("hidden"),
+                              title);
       if (document == nullptr || host == nullptr || !host->isVisible() || open == none) return false;
-      return !none || (bar != nullptr && bar->isHidden() && !host->showsTabs());
+      const QString startTitle =
+          QStringLiteral("%1[*] - MitCad %2").arg(MainWindow::tr("Start"), QApplication::applicationVersion());
+      return !none || (bar != nullptr && bar->isHidden() && !host->showsTabs() && title == startTitle);
     }, 6, QStringLiteral("the window did not show %1").arg(none ? QStringLiteral("the Start page with no design open")
                                                                  : QStringLiteral("a design")));
   } else if (name == QLatin1String("document-tab-drag")) {
@@ -355,6 +374,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"document-tab-list-click", 1, 1, TestDriver::kInputOfMain},
     {"expect-document-frame-tab-whole", 1, 1, TestDriver::kIdle},
     {"expect-document-frame-list-button", 1, 1, TestDriver::kIdle},
+    // A design's tab as wide as it asks for, its name whole (mitcad#5570).
+    {"expect-document-frame-tab-name-whole", 1, 1, TestDriver::kIdle},
 };
 
 } // namespace

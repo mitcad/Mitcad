@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-draw.mitcad-ui (mitcad#4740): Drawing1 (D1) with one A3 sheet; in its paper space two lines crossing at 70,100 (an intersection to snap a circle's center to)."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0,
+   "entities": [{"type": "LINE", "start": [20, 100], "end": [120, 100]},
+                {"type": "LINE", "start": [70, 50], "end": [70, 150]}]}
+]

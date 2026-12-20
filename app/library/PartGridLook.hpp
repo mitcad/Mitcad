@@ -19,14 +19,29 @@
 // grid's smallest width; the grid's minimum width is at least what its
 // rows need (keepMinimumWidth), so that nothing in them is cut.
 
+//
+// The Groups list beside the grid (GroupListTree, mitcad#5611): its
+// selected row is the same band as a selected tile's, a row's
+// (paintTableRowBand from its drawRow, docs/ui-conventions.md, Selected
+// row), not the style's square band in the palette's Highlight across the
+// list's whole width, and its current row has no square focus frame.
+
 #include <QColor>
 #include <QPalette>
 #include <QRect>
+#include <QSize>
+#include <QString>
+#include <QStringList>
+#include <QTreeWidget>
 
 class QBoxLayout;
+class QFont;
+class QFontMetrics;
 class QLabel;
 class QLineEdit;
+class QModelIndex;
 class QPainter;
+class QStyleOptionViewItem;
 class QWidget;
 
 namespace mitcad {
@@ -57,5 +72,65 @@ int searchFieldMinimumWidth(const QLineEdit* search);
 
 // `widget`'s minimum width: `wanted`, or more where its layout needs more.
 void keepMinimumWidth(QWidget* widget, int wanted);
+
+// The Groups list (mitcad#5611): a tree whose selected row is the accent's
+// inset rounded band across the list (paintTableRowBand), with its own
+// Highlight and Accent transparent so that neither the rows nor the branch
+// arrows' column show the style's selection, and a cell delegate
+// (TableCellDelegate) that paints every row as unselected and without the
+// style's focus frame. A delegate set later keeps that only when it is a
+// TableCellDelegate too.
+class GroupListTree : public QTreeWidget {
+public:
+  explicit GroupListTree(QWidget* parent = nullptr);
+
+protected:
+  void drawRow(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
+};
+
+// A tile's name and picture (mitcad#5613):
+//
+// The name in up to two lines (tileNameLines), wrapped at word boundaries,
+// so that the words after a library's shared leading word show at the
+// default size; only what is left after the second line is elided. The
+// tile is as high as two name lines and the sizes' line (tileBox).
+//
+// A design without a picture shows the component icon, muted and centred
+// (paintNoPicture), so that it reads as "no picture"; a picture still being
+// read is the plain faint square (paintLoadingPicture).
+
+// The tiles' size at first, before the Tiles slider moves (in points).
+constexpr int kDefaultTileSize = 96;
+
+// A tile of pictures `size` points wide, for text of `metrics`: the picture
+// at the top, two lines of the name and the sizes' line.
+QSize tileBox(int size, const QFontMetrics& metrics);
+
+// The width a tile's name and sizes are written in: the picture's width and
+// a little more, and at least about 17 characters of `metrics`' font, so
+// that a larger text size keeps the names' words whole.
+int tileTextWidth(int size, const QFontMetrics& metrics);
+
+// The name's lines in `width` with `font`: one line when it fits, else the
+// words that fit on the first line and the rest on the second, elided at its
+// end when it does not fit either. A word longer than a whole line is broken
+// where it has to be. Empty for an empty name.
+QStringList tileNameLines(const QString& name, const QFont& font, int width);
+
+// The icon a tile without a picture shows (mitcad#5651): "library" for a
+// whole library to get (a library entry without a component), else
+// "component" (a design of the library, or a component of a library not
+// fetched yet, which has no picture until it is fetched).
+QString noPictureIcon(bool libraryEntry, bool hasComponent);
+
+// A tile's picture area `image` of a design without a picture: the icon
+// `iconName` (noPictureIcon; empty: the component icon) in the palette's
+// colours (the application palette's theme), muted, centred, half the
+// area's size.
+void paintNoPicture(QPainter* painter, const QRect& image, const QString& iconName = QString());
+
+// A tile's picture area `image` while its picture is read: a faint rounded
+// square, without an icon.
+void paintLoadingPicture(QPainter* painter, const QRect& image);
 
 } // namespace mitcad

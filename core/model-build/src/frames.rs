@@ -2319,6 +2319,13 @@ impl<K: Kernel> FramesBuild<K> for Document<K> {
                 self.assembly().name(component)
             ))
         })?;
+        // A frame along sketch lines (mitcad#5579) is edited with `set`.
+        if let Some((_, lines)) = crate::line_frame::LineFrameBuild::lines_frame(self, component) {
+            return Err(refuse(format!(
+                "{} is a frame along sketch lines, no timber frame: edit its members together with `set`",
+                lines.name
+            )));
+        }
         let mut world = self.known_frames();
         let target = world
             .iter()
@@ -2650,9 +2657,12 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
         let a = self.assembly();
         let lead = a.component(component)?.build.as_ref()?.frame?;
         let framing = a.component(lead)?.build.as_ref()?.framing.as_ref()?;
+        // A timber frame's definition names it; a frame along sketch lines
+        // keeps its name itself (mitcad#5579).
         framing
-            .get("frame")?
-            .get("name")?
+            .get("frame")
+            .and_then(|f| f.get("name"))
+            .or_else(|| framing.get("name"))?
             .as_str()
             .map(str::to_owned)
     }

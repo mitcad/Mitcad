@@ -39,6 +39,15 @@ QString referenceFileFilter();
 // files (Qt PDF).
 bool webpReadable();
 bool pdfReadable();
+// Whether the build was configured with Qt's WebP plugin and with Qt PDF
+// (cmake/ChatReferenceFormats.cmake, mitcad#5480): such a build is meant
+// to read them, and its tests fail where it cannot.
+bool webpConfigured();
+bool pdfConfigured();
+// The line the chat panel logs and `mitcad --chat-references` prints:
+// "Chat references: WebP readable, PDF not readable; configured: WebP yes,
+// PDF yes".
+QString referenceFormatsLine();
 
 // The limits (pictures_check's "limits"; the defaults are those of the
 // Rust logic).

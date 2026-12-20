@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. Layers merged: two layers moved into one (mitcad#5348). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M12 13 L21 17 L12 21 L3 17 Z" fill="#9cc0ec" stroke="#1f5fc0" stroke-width="1.6"/>
+  <path d="M4 3 L9 9 M20 3 L15 9" stroke="#e07b1a" stroke-width="1.6"/>
+  <path d="M6.3 9.2 L9 9 L9.2 6.3 M14.8 6.3 L15 9 L17.7 9.2" stroke="#e07b1a" stroke-width="1.6"/>
+</svg>

@@ -10,8 +10,10 @@
 //! (`butt`), a T its stem to the other member's near side, three or more
 //! ends at a point the first line's member running through; `none` leaves
 //! them square. The conditions are kept with the joints. Arcs, circles and
-//! splines are refused in words: members go along straight lines only. All
-//! of it is one undo step.
+//! splines are refused in words: members go along straight lines only. The
+//! members are one frame (mitcad#5579, `line_frame.rs`): placed in a
+//! component of its own, their features one folded timeline group. All of
+//! it is one undo step.
 
 use std::collections::BTreeSet;
 
@@ -20,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use crate::conditions::{ConditionsCrateOps, Corners, LineJoint, line_joints};
 use crate::edge::{Align, AlongCrateOps, AlongEdge};
 use crate::geometry::{V3, dot, norm, scale, sub, unit};
+use crate::line_frame::{LinesFrame, LinesFrameDef};
 use crate::place::{Plan, refuse};
 use crate::prelude::*;
 use crate::{PlaceInput, Placed};
@@ -305,13 +308,17 @@ impl<K: Kernel> LinesCrateOps<K> for Document<K> {
             self.plan_place(&self.line_input(input, &lines, line))?;
         }
         let depth = self.undo_depth();
+        // The frame's own component (mitcad#5579, `line_frame.rs`): the
+        // members are placed in it.
+        let frame_name = self.free_lines_frame_name();
+        let (frame_component, frame_occurrence) = self.make_lines_frame_component(&frame_name)?;
         let mut placed: Option<Placed> = None;
         let mut members: Vec<(ComponentUid, Line)> = Vec::new();
         let mut label = String::new();
         for line in &found {
             let member = self.line_input(input, &lines, line);
             let along = member.along.clone().expect("along a line");
-            let made = match self.build_place_along(&member, &along) {
+            let made = match self.build_place_along_in(&member, &along, Some(frame_occurrence)) {
                 Ok(made) => made,
                 Err(e) => {
                     // Back to before the command.
@@ -347,9 +354,33 @@ impl<K: Kernel> LinesCrateOps<K> for Document<K> {
             let left = self.treat_line_joints(&joints, &components, &label)?;
             placed.warnings.extend(left);
         }
+        // One frame (mitcad#5579): recorded on its members, its features
+        // one folded timeline group.
+        let components: Vec<ComponentUid> = members.iter().map(|(c, _)| *c).collect();
+        let def = LinesFrameDef {
+            lines: lines.clone(),
+            name: frame_name.clone(),
+            count,
+            component: Some(frame_component),
+        };
+        let group = self.record_lines_frame(&def, &components, &placed.features, &label)?;
+        let group = match group {
+            Ok(name) => Some(name),
+            Err(why) => {
+                placed.warnings.push(why);
+                None
+            }
+        };
         self.merge_undo(depth, &label);
-        placed.members = members.iter().map(|(c, _)| *c).collect();
+        placed.members = components;
         placed.place = "lines";
+        placed.frame = Some(LinesFrame {
+            name: frame_name,
+            lead: placed.members[0],
+            component: frame_component,
+            occurrence: frame_occurrence,
+            group,
+        });
         Ok(placed)
     }
 }

@@ -197,7 +197,14 @@ sweeps](#surface-sweeps).
   (`unsupported: twists, tapers, end scales and guide rails round a whole
   closed path`). The loft is made for a smooth path: at a corner of the
   path the lofted copies round it over, except for a taper alone, which
-  is swept run by run with mitred corners.
+  is swept run by run with mitred corners. Where two curves of the path
+  meet without a corner but bend differently (a line and an arc, arcs of
+  other radii or in other planes), the walls lose their continuous
+  curvature, which one loft through all the copies would overshoot (a
+  dent near the place): the path is cut there into runs, each lofted
+  through evenly spaced copies of its own (8 per curve, or one per 5
+  degrees of the twist over the run), and the runs joined, so each wall
+  is one face per run (`#k`).
 - A taper alone whose walls meet or vanish on the way (a slot it closes,
   a narrow part it eats away), where the copies cannot be lofted, is an
   extrusion's taper from the profile with its topology events resolved:
@@ -1052,11 +1059,26 @@ unsupported: `unsupported: loft rails with a point section`).
   give 0.24 % more volume than the stored body: each circle becomes an
   ellipse. With two rails one map stretches the whole section, so a closed
   section stays smooth along its rails; with three or more each part
-  between neighbouring rails has its own, and the side may turn along a
-  rail whose neighbours lie in different directions from it. A single rail
+  between neighbouring rails has its own (the faces are made tangent
+  across the rails afterwards, below). A single rail
   moves every section with it (circles through one bent rail give the
   cylinder shifted along it). With end conditions too, the rails decide
   where they run.
+- **Tangent across rails.** Where every section runs on smoothly through
+  a rail's point (a closed spline cut at its rails), the two faces on
+  either side of the rail are tangent along it, between the sections too,
+  within 1e-6 rad. Each face's tangent plane along the rail is turned into
+  the mean of the two faces' by a correction that is nothing at both of
+  the face's rails, has its slope across the face only at this rail, and
+  is nothing at every section (and leaves an end condition's derivatives
+  as they are), fitted along the loft in the face's own basis (finer where
+  the fit misses). So the rails and the sections stay on the loft, and the
+  edges along such rails are marked smooth. Without it the faces met at
+  creases between the sections wherever the rails cut the sections in
+  different shares of their lengths or the neighbouring rails stretched
+  the two faces differently (up to 24 degrees on a surface loft through
+  three closed splines with four rails). A rail where a section turns a
+  corner keeps the corner (`geometry/tests/test_loft_rails_tangent.cpp`).
 - **Between sections.** A rail that is the outermost point of the loft's
   section without the bend stays the side's outermost line, between the
   sections too: through three or more sections the loft without the bend
@@ -2900,7 +2922,10 @@ or half of it to each side with `symmetric`. Inputs and code: as
   (the offset of a surface continuous in its first derivative only where
   faces meet, as a loft through two smooth sections makes it) is thickened
   on the part of its surface over the face itself, which the kernel's
-  offset takes.
+  offset takes. Where a face of the half-way offset is only C0 because its
+  surface's basis has knots it is smooth across to its second derivative
+  all the same (within 1e-7 mm), those knots are lowered first; the
+  face is cut into pieces only at the knots that stay.
 - Refused when added: no bodies (`no surface bodies to thicken selected`),
   a body twice, a thickened body among the participants (`body … is
   thickened; it cannot also be a participant`), a thickness of 0 (`the
@@ -2909,12 +2934,24 @@ or half of it to each side with `symmetric`. Inputs and code: as
   solid`). The kernel fails where the wall does not close up into a solid
   (a face curved more tightly than the thickness, faces meeting at an
   inside corner the wall crosses).
+- A thickness that closes a face fails naming the face and, for a planar
+  one, its width (as [offset_surface](#offset_surface)'s
+  distance does): `the thickness 1.1 mm closes face F2:side(c4):
+  it is 2 mm wide, …`, the face painted. That is a face whose far side has
+  nothing left in the solid (a strip between two walls the thickness
+  brings together, as the 2 mm bottom of a U thickened 1 mm or more
+  toward its inside), and a failed wall or one the shape checker finds
+  not valid where the faces' offset alone (as Offset Surface makes it)
+  loses a face. A solid reaching far past the faces' box (more than 23
+  times the thickness: a face left untrimmed) fails too; no solid that is
+  not valid or unbounded is made.
 - The `.solidcraft` import maps SolidCraft's thickens onto it.
 
 Tests: `core/model/src/surface_tests.rs`, `geometry/tests/test_surfaces.cpp`
 (`geometry.surfaces`: thickening to either side and both), the
 `.solidcraft` test design `patch-stitch-thicken` (`cli.import_solidcraft`),
-`core/import-solidcraft/src/tests.rs`.
+`core/import-solidcraft/src/tests.rs`, a U sheet whose bottom closes in
+`geometry.surface_modelling` and `cli.thicken_closes_face_reported`.
 
 #### Hiding the thickened surface bodies
 
@@ -4956,3 +4993,163 @@ called beside `follow_sketch_use` in `Document::apply_inner`; the import's
 (a ruled surface thickened as a new body and joined to its block, undo
 and redo, shown by hand through an edit, a recompute and a reopen, a
 second Thicken, a hidden body and a condition).
+
+## Form: one edit that turns and moves
+
+`form.transform` turns a Form's picked cage vertices, edges and faces
+and then moves them, as one undo step `Transform in Form1` (Edit Form's
+Transform, which drags both at once):
+
+| Command | Fields | Result |
+|---|---|---|
+| `form.transform` | `form`, `vertices`, `edges`, `faces` (ids in the whole cage, as `form.move`), `angles` [x, y, z] (radians, right-handed, default 0 each), `by` [x, y, z] (mm, default 0 each), `origin` (default: the selection's centre), `preview` | `moved`: the stored vertices that moved; undo step `Transform in Form1` |
+
+Each picked vertex p goes to R (p - c) + c + `by`, where c is `origin`
+(the selection's centre when left out) and R turns about the x axis by
+`angles[0]`, then about the y axis by `angles[1]`, then about the z axis
+by `angles[2]`, the axes fixed (R = Rz Ry Rx, as Move/Copy's Free Move).
+On a symmetric cage it keeps the halves equal as the other moves do: a
+mirrored vertex moves by the mirror image of the motion, and a vertex on
+the symmetry plane stays on it. With `preview` the answer has the edited
+`cage` and its `limit` mesh, and nothing changes. Refused in words as the
+other moves: nothing picked (`nothing is selected`), an angle, a move or
+an origin that is no finite number (`the turn and the move must be
+finite`).
+
+```json
+{"cmd": "form.transform", "form": "F1", "faces": [3], "angles": [0, 0, 0.785398], "by": [0, 0, 5]}
+```
+
+Code: `Motion::Turn` in `core/subdiv/src/edit.rs` (`transform`), the
+command in `core/model-api/src/form.rs`. Tests:
+`core/model-tests/api/src/form_tests.rs`
+(`a_transform_turns_and_moves_as_one_step`: the top of a box cage turned
+a quarter about z and moved, the preview equal to the result and
+changing nothing, one undo step taken back whole, nothing picked refused)
+and `a_turn_then_a_move_in_one_motion` in `core/subdiv` (the order x,
+then y).
+
+## Thicken's trace
+
+With `MITCAD_TRACE_THICKEN` set (not empty), a [thicken](#thicken) says
+on standard error what it offsets and how long each of its steps takes,
+in lines `thicken: …`, written out as they come: the sheet (each face's
+surface: its kind, a B-spline's degrees, poles, knots and continuity, the
+face's range on it; and, for each edge two faces share, the largest angle
+between their normals and the largest distance between the edge's curves
+on them, at nine points along it), the faces put on their own ranges, the
+half-way offset of a symmetric thicken, each thick offset with its join
+(intersection, then arc) and what it gave (done or not, the kernel's error
+number, its solids and faces), the checks of the solids, and the naming
+and checks of the result. A step that does not return is the one whose
+`starts` line has no `done` or `failed` line after it. Nothing else
+changes.
+
+The trace showed why a surface loft through smooth closed sections with
+four rails did not thicken: its faces are tangent at the sections and
+meet at creases up to 24 degrees between them, along the rails, and the
+kernel's intersection join, which intersects the faces' offsets along
+the whole edge where they touch at its ends, ran into the kernel's time
+limit. Thicken now looks for such creases first (two faces whose normals
+agree within 1 degree at both ends of their edge and are a tenth of a
+radian or more apart somewhere along it; a crease sharp at one end and
+tangent at the other, as a die formed transition's, is not one) and over
+them joins the wall with arcs at once, rounding each crease on its
+outside, the half-way offset of a symmetric thicken too. Where that gives
+no sound solid it fails in words (`faces of the surface meet at creases
+that run out into tangencies at both ends, and the wall could not be
+joined over them`), without trying the intersection join.
+
+The same loft, once its faces were made to meet tangentially along the
+rails, thickened to one side but not symmetrically: the trace showed the
+thick offset of the half-way sheet refused at once with the kernel's
+error 3 (a C0 surface). Two of the loft's faces are of degree 9 across,
+with one knot of multiplicity 8 (continuous in the first derivative
+there), so their half-way offsets are only C0. The split of the half-way
+sheet at its creases removes such a knot from a copy of the offset's
+basis instead of cutting the face there (it is smooth to the second
+derivative within 1e-7 mm), but leaves the offset on the basis it had.
+Thicken now lowers those knots of the half-way faces' bases itself
+before that split (`offset_bases_lowered`, with the split's own
+tolerance), so the faces are cut only where the basis really bends.
+
+`core.thicken_rails_reported`
+(`core/tests/test_thicken_rails_reported.cpp`, the reported design under
+`MITCAD_MITCAD_REPORTED`, skipped without it) thickens a surface loft
+through three closed splines with four rails by 1 mm, not symmetric and
+symmetric, and with two of its rails alone, with the trace on and the
+kernel's time limit at 150 s.
+
+Code: `tracing_thicken`, `trace_sheet`, `ThickenStep`,
+`creases_tangent_at_ends` and `offset_bases_lowered` in
+`geometry/src/surfaces.cpp`.
+
+## A path that meets itself across its pieces
+
+A Sweep's or Pipe's `path` and a Loft's `rails` and `centerline` are
+refused in words before the geometry kernel runs when the path crosses or
+touches itself, and a solid Sweep or a Pipe when the part of the path it
+covers passes closer to itself than the profile is wide around the path
+(the Sweep's `profile_width`, under the same conditions as for a 3D
+Equation Curve) or than the Pipe's section is wide. This
+holds for every path: a 3D sketch's curves, a planar sketch's curves and a
+chain of edges as well as a 3D Equation Curve. Its pieces are checked
+against each other away from their joints, and each piece against itself;
+a 3D Equation Curve's piece against itself keeps its own check, wording
+and tolerance, and a helix's turns
+keep the Pipe's turns check. Two parts of the path meet
+when they come within 0.01 mm of each other (a 3D Equation Curve's
+tolerance where it is larger) and lie further apart than that along the
+path both ways round a closed one; a near pass counts only where the path
+between the two parts leaves the ball of the width about their middle, so
+a bend, however tight, is no near pass.
+
+The messages (the place painted on hover, no names or coordinates in the
+text; the detail names the path pieces and the points):
+
+- `the path crosses or touches itself, so the sweep along it would cross
+  itself there; change the path so that it does not` (Pipe: `the pipe
+  along it`; a rail: `a rail crosses or touches itself, so the loft
+  through it would cross itself there; change the rail so that it does
+  not`; a center line: `the center line …; change the center line so that
+  it does not`);
+- `the path comes within 10 mm of itself, closer than the profile's 12 mm
+  width around the path, so the sweep would pass through itself there;
+  keep the parts of the path further apart or make the profile narrower
+  around the path`, and for a Pipe `… closer than the pipe's section of
+  12 mm is wide, so the pipe would pass through itself there; make the
+  section smaller than 10 mm or keep the parts of the path further apart`
+  (the two nearest points are the places);
+- for a chained path (`"chain": true`) whose Chain Selection added curves
+  to the picked ones, the advice is `Chain Selection also took the curves
+  joined to the picked ones; turn it off to sweep along the picked curves
+  alone` (Pipe: `to run the pipe along the picked curves alone`, Loft:
+  `to follow the picked curves alone`). A fit-point spline drawn through
+  the corners of lines that run between its ends is such a case: Chain
+  Selection joins the lines to it into a closed loop that touches itself at
+  the corners.
+
+```json
+{"type": "sweep", "profiles": [{"sketch": "F3", "region": "r{c2}"}],
+ "path": {"spatial_sketch": "F1", "curves": ["c12"], "chain": true}, "operation": "new_body"}
+```
+
+While a path input of Sweep or Pipe (and Offset Curve's Source Curve) is open, the view
+draws the curves Chain Selection joins to a 3D sketch's picked curves in
+the input's color beside the picks (`InputDef::addedPicks`,
+`spatialRouteAdded` in `app/commands/CommandSupport.cpp`; logged as
+`<command> picks added by the inputs highlighted: …`).
+
+Code: `core/model/src/features/path_meets.rs` (`crossing`, `near_pass`,
+`Checked`), `path::refuse_crossing` and `refuse_meeting`,
+`path::chain_added`, `refuse_path_near_pass` in `sweep.rs` and `pipe.rs`.
+Tests: `core/model/src/features/path_meets_tests.rs` (crossings at joints
+and across pieces, near passes, bends, the swept part, a helix and an
+equation curve not checked against themselves),
+`core/model-tests/features-sweep/src/path_meets_itself_5639_tests.rs`
+(the 3D sketch's spline and lines: the routes, the chained Sweep, Pipe
+and Loft rail refused, the spline alone built; a planar chain that
+crosses itself, a planar chain and a chain of edges closer than the
+section), CLI `cli.sweep_chained_loop_reported` (the reported design with
+the real kernel) and the UI test `tools/ui-sketch3d-pipe-test.sh` (the
+joined curves highlighted).

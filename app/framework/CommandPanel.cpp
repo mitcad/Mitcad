@@ -642,14 +642,12 @@ QString choiceLabel(const QString& label) {
     // Low End and Custom are above).
     QT_TRANSLATE_NOOP("Choice", "Straight (RAA)"), QT_TRANSLATE_NOOP("Choice", "Diagonal Left (RBL)"),
     QT_TRANSLATE_NOOP("Choice", "Diagonal Right (RBR)"), QT_TRANSLATE_NOOP("Choice", "Crossed, Raised Points (RGE)"),
-    QT_TRANSLATE_NOOP("Choice", "Crossed, Sunken Points (RGV)")};
+    QT_TRANSLATE_NOOP("Choice", "Crossed, Sunken Points (RGV)"),
+    // Edit Form's Transform (mitcad#5529).
+    QT_TRANSLATE_NOOP("Choice", "Transform")};
 
 // Colours of the selection inputs in order, unless an input sets its own
 // (the role table's, shared with the AppKit panel).
-QColor paletteColor(int index) {
-  return commandInputColor(index);
-}
-
 QString countText(const InputDef& input, int count) {
   if (input.targetScope) {
     // An operation's target bodies: none is every eligible one (mitcad#3545).
@@ -708,18 +706,6 @@ bool isShown(const InputDef& input, const CommandState& state) {
     return false;
   }
   return !input.visible || input.visible(state);
-}
-
-// "sets.1.edges": the list "sets", row 1.
-bool splitKey(const QString& key, QString& list, int& index) {
-  const QStringList parts = key.split(QLatin1Char('.'));
-  if (parts.size() < 3) {
-    return false;
-  }
-  bool number = false;
-  index = parts[1].toInt(&number);
-  list = parts[0];
-  return number;
 }
 
 // Gives a value field the keyboard. With native glass the panel's card is a
@@ -1122,10 +1108,67 @@ void styleToggle(QToolButton* button, const QColor& accent) {
 // puts a field under its label (bundle-dev-551: Measure's History went out
 // of the panel's view, a Fillet set's rows were cut in height). Measured
 // as QPushButton measures its own text, in the style's (and the style
-// sheet's) margins.
+// sheet's) margins. Its room is never less than the shortest Selecting…
+// text needs (mitcad#5732: Place Component's Place On, sized for None
+// beside a short label, said None while it took the picks): a row too
+// narrow for it puts the field under its label, in both states alike. In
+// the Docked layout, whose controls take the platform's style, it draws
+// the accent fill itself while it is checked (the platform's checked
+// button was the plain gray one, mitcad#5732); the Floating card's style
+// sheet draws it there (styleSelect).
 class SelectionButton : public QPushButton {
 public:
   SelectionButton(const QIcon& swatch, const QString& caption) : QPushButton(swatch, caption) {}
+
+  // The shortest text it shows while it takes the picks (Selecting…).
+  void setLeast(const QString& least) {
+    if (least != m_least) {
+      m_least = least;
+      updateGeometry();
+      fit();
+    }
+  }
+  // Whether `accent` covers most of it as it draws itself (for the panel's
+  // log, mitcad#5732): the fill a test reads. Empty when it does, else what
+  // it showed instead, for the log. The accent is the panel's, the one the
+  // Floating style sheet is given (styleSelect), not one read from the
+  // button's own palette, which its style sheet changes.
+  QString accentFillMiss(const QColor& accent) const {
+    const QImage image = const_cast<SelectionButton*>(this)->grab().toImage();
+    if (image.isNull() || image.width() <= 0 || image.height() <= 0) {
+      return QStringLiteral("nothing drawn");
+    }
+    qint64 accentPixels = 0;
+    QHash<QRgb, int> counts;
+    QRgb most = 0;
+    int mostCount = 0;
+    for (int py = 0; py < image.height(); ++py) {
+      for (int px = 0; px < image.width(); ++px) {
+        const QColor seen = image.pixelColor(px, py);
+        const int off = std::abs(seen.red() - accent.red()) + std::abs(seen.green() - accent.green()) +
+                        std::abs(seen.blue() - accent.blue());
+        if (seen.alpha() > 200 && off <= 30) {
+          ++accentPixels;
+        }
+        const QRgb rgba = seen.rgba();
+        const int count = ++counts[rgba];
+        if (count > mostCount) {
+          most = rgba;
+          mostCount = count;
+        }
+      }
+    }
+    // Its text and swatch cover the rest.
+    const qint64 total = static_cast<qint64>(image.width()) * image.height();
+    if (accentPixels * 5 >= total * 2) {
+      return QString();
+    }
+    return QStringLiteral("%1 of %2 pixels in the accent %3, mostly %4 alpha %5")
+        .arg(accentPixels)
+        .arg(total)
+        .arg(accent.name(), QColor::fromRgba(most).name())
+        .arg(qAlpha(most));
+  }
 
   // `texts` longest first; `own` the text it is sized for and falls back to.
   void setTexts(const QStringList& texts, const QString& own) {
@@ -1145,10 +1188,48 @@ public:
   int neededWidth() const { return hintFor(text()).width(); }
   // Whether it shows its own text (not a Selecting… one).
   bool showsOwn() const { return m_own.isNull() || text() == m_own; }
-  QSize sizeHint() const override { return hintFor(m_own.isNull() ? text() : m_own); }
+  QSize sizeHint() const override {
+    const QSize own = hintFor(m_own.isNull() ? text() : m_own);
+    return m_least.isEmpty() ? own : own.expandedTo(hintFor(m_least));
+  }
   QSize minimumSizeHint() const override { return sizeHint(); }
 
 protected:
+  void paintEvent(QPaintEvent* event) override {
+    if (!isChecked() || chromeStyle() == ChromeStyle::Floating) {
+      QPushButton::paintEvent(event);
+      return;
+    }
+    // The Docked layout's button taking the picks: the accent fill in the
+    // control radius over the platform's frame, its swatch and text in
+    // AccentText (as the Floating card's style sheet draws it). The colors
+    // from the row's palette, which no style sheet of the button changes
+    // (an error one sets its text color).
+    const QPalette rowPalette = parentWidget() != nullptr ? parentWidget()->palette() : palette();
+    QStylePainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(accentColor(rowPalette));
+    painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), kControlRadius, kControlRadius);
+    QStyleOptionButton option;
+    initStyleOption(&option);
+    const QRect contents = style()->subElementRect(QStyle::SE_PushButtonContents, &option, this);
+    const QColor textColor = accentTextColor(rowPalette);
+    painter.setPen(textColor);
+    int needed = fontMetrics().horizontalAdvance(option.text);
+    const bool swatch = !option.icon.isNull();
+    if (swatch) {
+      needed += option.iconSize.width() + 4;
+    }
+    int at = contents.left() + std::max(0, (contents.width() - needed) / 2);
+    if (swatch) {
+      const QPixmap pixmap = option.icon.pixmap(option.iconSize, devicePixelRatioF());
+      painter.drawPixmap(QPoint(at, contents.top() + (contents.height() - option.iconSize.height()) / 2), pixmap);
+      at += option.iconSize.width() + 4;
+    }
+    painter.drawText(QRect(at, contents.top(), contents.right() + 1 - at, contents.height()),
+                     Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextShowMnemonic, option.text);
+  }
   void resizeEvent(QResizeEvent* event) override {
     QPushButton::resizeEvent(event);
     fit();
@@ -1202,6 +1283,7 @@ private:
 
   QStringList m_texts;
   QString m_own;
+  QString m_least;
 };
 
 // The selection button: a control of the control radius, filled with the accent colour
@@ -1535,21 +1617,7 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
     m_form->setHorizontalSpacing(10);
     m_form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
   }
-  int selectionIndex = 0;
-  for (const InputDef& input : def.inputs) {
-    if (input.type == InputDef::Type::Selection && input.chosenByClick) {
-      // An input that takes picks only when its row is clicked takes no
-      // colour of the palette's order, so the inputs after it keep theirs
-      // (mitcad#3642: Extrude's Sketch, shown in its Profiles' colour).
-      m_colors.insert(input.id, input.color.isValid() ? input.color : paletteColor(selectionIndex));
-    } else if (input.type == InputDef::Type::Selection) {
-      m_colors.insert(input.id, input.color.isValid() ? input.color : paletteColor(selectionIndex));
-      ++selectionIndex;
-    } else if (input.type == InputDef::Type::List) {
-      m_listColors.insert(input.id, selectionIndex);
-      ++selectionIndex;
-    }
-  }
+  refreshInputColors(m_def, state);
   Row* previous = nullptr;
   // The section the rows are in (mitcad#2691): from an input with a heading
   // to the next one, or to an input that shows its own title (a list, a
@@ -1628,8 +1696,9 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
     }
   });
   layout->addWidget(m_result);
-  // (A panel with only Close shows it once there is a text, mitcad#1010.)
-  m_result->setVisible(static_cast<bool>(def.inspect) && !def.closeOnly);
+  // Shown once there is a text (a panel with only Close, mitcad#1010; any
+  // inspection, mitcad#5567: no empty box on the card).
+  m_result->hide();
   // The answer as rows of names and values in its place, when the
   // inspection gives them (Measure, mitcad#1010).
   m_resultRows = new ResultRows(def.name, this);
@@ -1915,7 +1984,10 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     auto* line = new QWidget;
     auto* box = new QHBoxLayout(line);
     box->setContentsMargins(0, 0, 0, 0);
-    row.select = new SelectionButton(swatchIcon(colorOf(key)), QString());
+    auto* selectButton = new SelectionButton(swatchIcon(colorOf(key)), QString());
+    // Room for Selecting… in either state (mitcad#5732).
+    selectButton->setLeast(tr("Selecting…"));
+    row.select = selectButton;
     row.select->setObjectName(QStringLiteral("select_") + key);
     row.select->setCheckable(true);
     row.select->setFocusPolicy(Qt::NoFocus);
@@ -2334,7 +2406,16 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       field = table;
       break;
     }
-    if (!input.choiceIcons.isEmpty()) {
+    // Preferences › Display › Use drop-down lists for Extrude options
+    // (mitcad#5705, GitHub mitcad/Mitcad#1787): a choice that offers it is
+    // the drop-down below instead of its icon buttons, with the same
+    // options, chosen here as the panel is made.
+    const bool dropDownPreferred =
+        !input.choiceIcons.isEmpty() && input.dropDownPreference && choiceDropDownsPreferred();
+    if (dropDownPreferred) {
+      qDebug().noquote() << QStringLiteral("Panel %1 input %2: drop-down (preference)").arg(m_def.name, key);
+    }
+    if (!input.choiceIcons.isEmpty() && !dropDownPreferred) {
       // A row of icon buttons, the chosen one pressed (mitcad#394: BUILD's
       // X / Y / Z), in lines that wrap at the field's width (mitcad#2990).
       // Options that follow other inputs (InputDef::choicesFor, mitcad#4784:
@@ -2403,8 +2484,18 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       row.combo = new QComboBox;
     }
     // No keyboard focus: choosing leaves it in the value field, where the
-    // typed value goes.
-    row.combo->setFocusPolicy(Qt::NoFocus);
+    // typed value goes. A drop-down chosen by the preference instead of
+    // icon buttons (mitcad#5705) is reached by Tab (tabStop), its options
+    // stepped with the arrow keys or opened with Alt+Down or F4, a click
+    // still leaving the keyboard where it was; screen readers name it by
+    // the row's label.
+    if (dropDownPreferred) {
+      row.combo->setFocusPolicy(Qt::TabFocus);
+      row.combo->setAccessibleName(input.label);
+      row.keyboardChoice = true;
+    } else {
+      row.combo->setFocusPolicy(Qt::NoFocus);
+    }
     if (input.makeDefault && key == input.id) {
       // Right-click › Make Default (D16).
       row.combo->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -2927,6 +3018,7 @@ void CommandPanel::rebuildGrid(Row& list, const CommandState& state, int count) 
 }
 
 void CommandPanel::refresh(const CommandState& state) {
+  refreshInputColors(m_def, state);
   if (!m_lastState || &*m_lastState != &state) {
     m_lastState = state;
   }
@@ -4376,10 +4468,11 @@ void CommandPanel::setInspection(const Inspection& result) {
   // The text all the same: the panel's state for live MCP (shownState).
   m_result->setText(result.text);
   const bool rows = !result.values.empty() || !result.groups.empty();
-  // The text's box while there are no rows; a panel with only Close
-  // (Measure, mitcad#1010) shows no empty box between its picks and its
-  // actions.
-  const bool box = static_cast<bool>(m_def.inspect) && !rows && (!m_def.closeOnly || !result.text.isEmpty());
+  // The text's box while there are no rows and there is a text: a panel
+  // with only Close (Measure, mitcad#1010) shows no empty box between its
+  // picks and its actions, nor any other card (mitcad#5567: Place
+  // Component's before a pick, whose view hint says what to do).
+  const bool box = static_cast<bool>(m_def.inspect) && !rows && !result.text.isEmpty();
   if (m_result->isVisibleTo(this) != box) {
     m_result->setVisible(box);
     scheduleLogLayout();
@@ -4485,22 +4578,6 @@ void CommandPanel::setPreviewComputing(bool computing) {
   for (const auto& row : m_rows) {
     if (row->targets != nullptr) { row->targets->setComputing(computing); }
   }
-}
-
-QColor CommandPanel::colorOf(const QString& key) const {
-  const auto own = m_colors.constFind(key);
-  if (own != m_colors.cend()) {
-    return own.value();
-  }
-  QString list;
-  int index = 0;
-  if (splitKey(key, list, index) && m_listColors.contains(list)) {
-    if (const Row* row = m_byKey.value(key); row != nullptr && row->input->color.isValid()) {
-      return row->input->color;
-    }
-    return paletteColor(m_listColors.value(list) + index);
-  }
-  return paletteColor(0);
 }
 
 std::vector<const CommandPanel::Row*> CommandPanel::orderedRows() const {
@@ -4753,6 +4830,20 @@ QStringList CommandPanel::layoutLines() const {
     lines << QStringLiteral("Panel %1 input %2 at %3%4")
                               .arg(m_def.name, row->key, position(widget),
                                    hidden ? QStringLiteral(" (hidden)") : QString());
+    // The button taking the picks as it shows (mitcad#5732): whether the
+    // accent covers it, read from what it draws, and the text it shows in
+    // the room it has ("Panel <command> selecting <key>: <text>" names the
+    // longest of its texts, whatever the room).
+    if (!hidden && row->select != nullptr && !m_active.isEmpty() && row->key == m_active) {
+      if (const auto* button = dynamic_cast<const SelectionButton*>(row->select)) {
+        const QString miss = button->accentFillMiss(accentColor(palette()));
+        lines << QStringLiteral("Panel %1 selecting %2 shows %3: %4")
+                     .arg(m_def.name, row->key,
+                          miss.isEmpty() ? QStringLiteral("the accent fill")
+                                         : QStringLiteral("no accent fill (%1)").arg(miss),
+                          button->text());
+      }
+    }
     if (!hidden) {
       // Each icon button of a choice (InputDef::choiceIcons).
       for (auto it = row->choiceButtons.cbegin(); it != row->choiceButtons.cend(); ++it) {
@@ -5323,6 +5414,9 @@ QWidget* CommandPanel::tabStop(const Row& row) {
   if (row.tile != nullptr) {
     return row.tile;
   }
+  if (row.keyboardChoice && row.combo != nullptr) {
+    return row.combo; // a drop-down chosen by the preference (mitcad#5705)
+  }
   return row.table;
 }
 
@@ -5372,6 +5466,71 @@ bool CommandPanel::stepFocus(QWidget* from, bool back) {
   qDebug().noquote() << QStringLiteral("Panel %1 %2: %3 -> %4")
                             .arg(m_def.name, back ? QStringLiteral("Shift+Tab") : QStringLiteral("Tab"),
                                  stops[static_cast<std::size_t>(at)].second, nextKey);
+  return true;
+}
+
+std::vector<CommandPresenter::TabStop> CommandPanel::tabStops() const {
+  // stepFocus's stops in its order, the ones it skips marked as not shown.
+  std::vector<TabStop> stops;
+  for (const Row* row : orderedRows()) {
+    for (const bool settings : {false, true}) {
+      const QWidget* stop = settings ? static_cast<const QWidget*>(row->preference) : tabStop(*row);
+      if (stop == nullptr) {
+        continue;
+      }
+      TabStop each;
+      each.key = row->key;
+      each.settings = settings;
+      each.shown = stop->isVisibleTo(this) && stop->isEnabled() && row->field->isVisibleTo(this);
+      stops.push_back(each);
+    }
+  }
+  return stops;
+}
+
+bool CommandPanel::focusTabStop(const TabStop& stop, bool back) {
+  const Row* row = m_byKey.value(stop.key);
+  if (row == nullptr) {
+    return false;
+  }
+  QWidget* widget = stop.settings ? static_cast<QWidget*>(row->preference) : tabStop(*row);
+  if (widget == nullptr || !widget->isEnabled() || !widget->isVisibleTo(this) || !row->field->isVisibleTo(this)) {
+    return false;
+  }
+  const QString tab = back ? QStringLiteral("Shift+Tab") : QStringLiteral("Tab");
+  if (!stop.settings && row->edit != nullptr && row->input->type == InputDef::Type::Value) {
+    // Given, as the first value field is as the panel opens (mitcad#4142):
+    // its first typed key may open the value editor at its arrow or ring.
+    if (!focusValueGiven(stop.key)) {
+      return false;
+    }
+    qDebug().noquote() << QStringLiteral("Panel %1 %2 from the 3D View: %3").arg(m_def.name, tab, stop.key);
+    return true;
+  }
+  // In sight in a long panel, as stepFocus scrolls to it.
+  for (QWidget* above = parentWidget(); above != nullptr; above = above->parentWidget()) {
+    if (auto* area = qobject_cast<QScrollArea*>(above)) {
+      area->ensureWidgetVisible(widget);
+      break;
+    }
+  }
+  // The panel's window may be one of its own sharing the main window's
+  // keyboard (a floating card, a torn-off dock): it takes the keys, as a
+  // value field's does (focusField, mitcad#2391).
+  QWidget* window = widget->window();
+  const QWidget* active = QApplication::activeWindow();
+  if (active != nullptr && active != window && QApplication::activePopupWidget() == nullptr &&
+      GlassCard::keyboardHost(active) == GlassCard::keyboardHost(window)) {
+    window->activateWindow();
+    TestInputTime::activated(window);
+  }
+  widget->setFocus(back ? Qt::BacktabFocusReason : Qt::TabFocusReason);
+  if (auto* edit = qobject_cast<QLineEdit*>(widget)) {
+    edit->selectAll(); // typed over, as a field Tab reaches
+  }
+  qDebug().noquote() << QStringLiteral("Panel %1 %2 from the 3D View: %3%4")
+                            .arg(m_def.name, tab, stop.key,
+                                 stop.settings ? QStringLiteral(" settings") : QString());
   return true;
 }
 

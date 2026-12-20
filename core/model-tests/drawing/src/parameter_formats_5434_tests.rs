@@ -2,8 +2,9 @@
 //! Parameters' values in the design's number formats (mitcad#5434) on the
 //! mock kernel: with the design's Decimals 3 and Thousands separator on,
 //! `{param:total_length1}` (12345.6789 mm) reads `12,345.6789 mm` in a
-//! Text property, the bills of materials, a title block field and a
-//! drawing's text (`12.345,6789 mm` with a decimal comma), an area
+//! title block field and a drawing's text (`12.345,6789 mm` with a decimal
+//! comma) and, with the design's Decimals since mitcad#5675,
+//! `12,345.679 mm` in a Text property and the bills of materials; an area
 //! parameter takes the design's decimals in a drawing's text as in a title
 //! block field, and a Length property written as `{param:total_length1}`
 //! with its own 3 decimals reads `12,345.679 mm` in Property Sets, the
@@ -222,19 +223,20 @@ fn a_parameter_is_grouped_wherever_a_property_value_is() {
 
     // Decimals 3, Thousands separator off: the area takes the design's
     // decimals in the text on the sheet as in the field; the length keeps
-    // its automatic text.
+    // its automatic text there, while the Text property on Automatic
+    // takes the design's Decimals (mitcad#5675).
     set_format(&mut doc, json!(3), false);
     assert_eq!(note(&doc), "L=12345.6789 mm A=1234.568 mm^2");
     assert_eq!(
         field(&doc, "TITLE"),
         "L=12345.6789 mm A=1234.568 mm^2 S=12345.679 mm"
     );
-    assert_eq!(shown(&doc, "C1", "Label")["text"], "12345.6789 mm");
+    assert_eq!(shown(&doc, "C1", "Label")["text"], "12345.679 mm");
 
     // Thousands separator on: grouped in Property Sets, edited as written.
     set_format(&mut doc, json!(3), true);
     let label = shown(&doc, "C1", "Label");
-    assert_eq!(label["text"], "12,345.6789 mm", "{label}");
+    assert_eq!(label["text"], "12,345.679 mm", "{label}");
     assert_eq!(label["written"], "{param:total_length1}", "{label}");
     // The title block field and the text on the sheet.
     assert_eq!(
@@ -244,14 +246,14 @@ fn a_parameter_is_grouped_wherever_a_property_value_is() {
     assert_eq!(note(&doc), "L=12,345.6789 mm A=1,234.568 mm^2");
     // The Build tab's bill of materials, its CSV texts ungrouped.
     let row = bom_row(&doc, &["Label", "Span"]);
-    assert_eq!(row["properties"]["Label"], "12,345.6789 mm", "{row}");
+    assert_eq!(row["properties"]["Label"], "12,345.679 mm", "{row}");
     assert_eq!(row["properties"]["Span"], "12,345.679 mm", "{row}");
-    assert_eq!(row["properties_plain"]["Label"], "12345.6789 mm", "{row}");
+    assert_eq!(row["properties_plain"]["Label"], "12345.679 mm", "{row}");
     assert_eq!(row["properties_plain"]["Span"], "12345.679 mm", "{row}");
-    // The drawing's parts list.
+    // The drawing's parts list: Label and Span alike.
     let drawn = texts(&doc);
-    assert!(drawn.iter().any(|t| t == "12,345.6789 mm"), "{drawn:?}");
     assert!(drawn.iter().any(|t| t == "12,345.679 mm"), "{drawn:?}");
+    assert!(!drawn.iter().any(|t| t == "12,345.6789 mm"), "{drawn:?}");
 
     // A drawing with a decimal comma: the point groups.
     command(
@@ -264,7 +266,7 @@ fn a_parameter_is_grouped_wherever_a_property_value_is() {
     );
     assert_eq!(note(&doc), "L=12.345,6789 mm A=1.234,568 mm^2");
     let drawn = texts(&doc);
-    assert!(drawn.iter().any(|t| t == "12.345,6789 mm"), "{drawn:?}");
+    assert!(drawn.iter().any(|t| t == "12.345,679 mm"), "{drawn:?}");
 
     // A text parameter as typed; the parameter itself unchanged.
     command(

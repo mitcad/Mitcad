@@ -34,7 +34,7 @@ param(
 # Export by keys of the test's own: in session 0's 1028 px window the
 # toolbar panel folds the DRAWING tab's Export group into its overflow
 # (Ribbon more DRAWING, mitcad#2082).
-Ui-Init $App $Out $QtBin @{ 'drawing.export_pdf' = 'F11'; 'drawing.export_svg' = 'F12' } -StepPause 0
+Ui-Init $App $Out $QtBin @{ 'drawing.export_pdf' = 'Shift+F11'; 'drawing.export_svg' = 'F12' } -StepPause 0
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
   ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }
@@ -180,7 +180,7 @@ function Open-Drawing {
 function Export-As([string]$Kind, [string]$File) {
   Ui-Mark
   if ($Kind -eq 'pdf') {
-    Ui-Step 'Export PDF... (F11)'           { Ui-Key 'F11' }
+    Ui-Step 'Export PDF... (Shift+F11)'     { Ui-Key 'shift+F11' }
   } else {
     Ui-Step 'Export SVG... (F12)'           { Ui-Key 'F12' }
   }

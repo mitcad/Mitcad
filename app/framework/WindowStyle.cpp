@@ -222,6 +222,8 @@ QStyleOptionViewItem paintTableRowBand(QPainter* painter, const QTreeView* tree,
     row.palette.setColor(group, QPalette::Accent, Qt::transparent);
     row.palette.setColor(group, QPalette::HighlightedText, option.palette.color(group, QPalette::Text));
   }
+  // No current-row frame of the style's (mitcad#5611).
+  row.state &= ~QStyle::State_HasFocus;
   if (painter == nullptr || tree == nullptr || !index.isValid() || tree->selectionModel() == nullptr ||
       !tree->selectionModel()->rowIntersectsSelection(index.row(), index.parent())) {
     return row;
@@ -234,7 +236,7 @@ QStyleOptionViewItem paintTableRowBand(QPainter* painter, const QTreeView* tree,
 
 QStyleOptionViewItem tableCellOption(const QStyleOptionViewItem& option) {
   QStyleOptionViewItem cell = option;
-  cell.state &= ~QStyle::State_Selected;
+  cell.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
   return cell;
 }
 
@@ -297,6 +299,51 @@ QSize PanelRowDelegate::sizeHint(const QStyleOptionViewItem& option, const QMode
   QSize size = QStyledItemDelegate::sizeHint(option, index);
   size.setHeight(std::max(size.height(), panel::kRowHeight));
   return size;
+}
+
+void PanelListRowDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
+                                 const QModelIndex& index) const {
+  if (index.column() == 0 && option.state.testFlag(QStyle::State_MouseOver) &&
+      !option.state.testFlag(QStyle::State_Selected)) {
+    int width = option.rect.right() + 1;
+    if (const auto* view = qobject_cast<const QAbstractItemView*>(option.widget)) {
+      width = view->viewport()->width();
+    }
+    // The selected band's place and shape, in the hovered row's colour.
+    const QRectF band(panel::kRowInset, option.rect.top() + 1, std::max(0, width - 2 * panel::kRowInset),
+                      option.rect.height() - 2);
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(themeColor(ColorRole::HoverFill, option.palette));
+    painter->drawRoundedRect(band, panel::kRowRadius, panel::kRowRadius);
+    painter->restore();
+  }
+  paintPanelRowBand(painter, option, index);
+  QStyleOptionViewItem cell = panelRowOption(option);
+  cell.state &= ~QStyle::State_MouseOver;
+  initStyleOption(&cell, index);
+  const QStyle* style = cell.widget != nullptr ? cell.widget->style() : QApplication::style();
+  style->drawControl(QStyle::CE_ItemViewItem, &cell, painter, cell.widget);
+}
+
+void stylePanelListRows(QAbstractItemView* list) {
+  if (list == nullptr) {
+    return;
+  }
+  // A fresh palette: only these roles are the list's own (as
+  // stylePanelTree's), so that the rest follows the theme.
+  QPalette palette;
+  palette.setColor(QPalette::Highlight, Qt::transparent);
+  palette.setColor(QPalette::Accent, Qt::transparent);
+  list->setPalette(palette);
+  list->setAttribute(Qt::WA_MacShowFocusRect, false);
+  list->viewport()->setAttribute(Qt::WA_Hover);
+  list->setItemDelegate(new PanelListRowDelegate(list));
+  if (QItemSelectionModel* selection = list->selectionModel()) {
+    QWidget* viewport = list->viewport();
+    QObject::connect(selection, &QItemSelectionModel::selectionChanged, viewport, [viewport] { viewport->update(); });
+  }
 }
 
 // ---------------------------------------------------------------------------

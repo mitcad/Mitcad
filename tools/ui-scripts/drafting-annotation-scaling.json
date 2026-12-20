@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-annotation-scaling.mitcad-ui (mitcad#4901): Drawing1 (D1) with one empty A3 sheet; the script reads the wrapper's DXF file of an annotative text into the drawing Notes (D2)."},
+  {"cmd": "add_drawing", "size": "A3"}
+]

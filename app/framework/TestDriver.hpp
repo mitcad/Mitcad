@@ -26,8 +26,49 @@
 //                          button held until a new exact preview is installed
 //                          while dragging (requires MITCAD_LOG_TIMING=1);
 //                          poll without blocking, fail after 6 seconds
+//   MITCAD_TEST_FAILURE_PICTURE=<prefix>  on a failed step, a picture of the
+//                          screen at that moment, <prefix>.fail-<line>.png
+//                          (mitcad#5742): the whole screen of the display,
+//                          or every visible top-level window at its place
+//                          where the screen cannot be read (offscreen,
+//                          Wayland; on macOS the app's own windows), PNG of
+//                          at most about 300 kB (made smaller to fit),
+//                          logged as "TestDriver: the screen at the failure
+//                          (...): <path>" after the FAIL line. Unset,
+//                          nothing is taken; a passing script takes none
 // The driver also reads variables for the script: ${NAME} in an argument is
 // the environment variable NAME (see below).
+//
+// Slow steps (mitcad#5740), always, without a switch: a step that took over
+// 1 s logs "TestDriver: slow step <script>:<line> (<s> s): <step>", where a
+// step's time runs from its start to the next step's start (so the wait for
+// the work it set going, before the next input, counts to it), to "done" or
+// to the failure; a wait or expect step that ran out of its time adds
+// " (reached its limit of <n> s)". The line comes before "TestDriver: done"
+// and "TestDriver: FAIL", which stay the driver's last lines. For the UI
+// tests' harness (tools/ui-test-lib.sh, which sets them):
+//   MITCAD_TEST_SLOW_LOG   a file to which each slow step is appended too,
+//                          "TestDriver<TAB><script>:<line><TAB><s><TAB>
+//                          <step>[ (reached its limit of <n> s)]"
+//   MITCAD_TEST_LAUNCHED_MS  when the harness started the application
+//                          (milliseconds since the epoch): a first step that
+//                          began over 1 s later (or a failure before any
+//                          step) is a slow step "<script>:start", the
+//                          application's start
+//   MITCAD_TEST_LEFT_FILE  a file into which the driver writes when it ends
+//                          the application (milliseconds since the epoch), for
+//                          the harness's time of the application's exit
+//   MITCAD_TEST_STEP_FILE  a file that holds the step in progress, "<ms
+//                          since the epoch at its start><TAB><script>:<line>
+//                          <TAB><step>", empty once the driver ended or
+//                          stays: the harness notes it when it stops an
+//                          application that still runs (a test over its time)
+// The last three belong to one start: the driver takes them out of the
+// environment, so that an application it starts (a restart) has none. The
+// waits that run out without failing the step add their note too: the next
+// input step's wait for the app still computing after 60 s (to the step
+// before it, which set the work going), a sketch's places not settled, a
+// walk's dialog not closed in time.
 //
 // What it does about the application's state: it records every log line
 // (qDebug, qWarning, ...; the messages still go to the handler that was
@@ -132,8 +173,10 @@
 //                           default place, no card over it
 //   expect-widget-property <object-name> <property> <value>
 //                           a Qt target widget's property as text (a
-//                           size as WxH); the target window itself (a
-//                           popup focused by focus-widget) by its name too
+//                           size as WxH, an icon as none or set: a
+//                           button's `icon`, mitcad#5569); the target
+//                           window itself (a popup focused by
+//                           focus-widget) by its name too
 //   expect-command-enabled <id> true|false  the registered QAction's enabled
 //                           state, independent of its toolbar button; a
 //                           missing or ambiguous action fails the assertion
@@ -631,6 +674,9 @@
 //                           point (mm) with no button held, mods on that
 //                           move only, as sketch-move: Alt while a sheet
 //                           tool follows the pointer (mitcad#4184)
+//   drawing-sheet-dblclick <x> <y> [button] [mods]  a double-click at a
+//                           drawing sheet point (mm): Edit Text on a
+//                           drafting text (mitcad#4744)
 //   drawing-sheet-drag <x1> <y1> <x2> <y2> [button] [mods]  a drag between
 //                           drawing sheet points (mm) with drag's moves
 //                           between; middle: the sheet's pan (mitcad#3390)
@@ -651,6 +697,29 @@
 //   expect-sketch-tool-glyph <constraint>|none  the constraint symbol the
 //                           active drawing tool's preview shows (horizontal,
 //                           vertical, ...), or none (mitcad#5470)
+//   expect-sheet-ink <png> <least> <most> <x,y> <x,y>...  the share (%)
+//                           of the pixel steps along the polyline through
+//                           those drawing sheet points (mm) where the
+//                           picture `screenshot-widget drawingSheet` saved
+//                           shows ink (a pixel within 2 logical pixels
+//                           darker than the paper, grey below 160) is from
+//                           <least> to <most>: a line or an arc drawn where
+//                           it lies, and paper beside it (0 0); logs
+//                           "TestDriver: sheet ink …" (mitcad#4734)
+//   expect-drafting-ink <png> <least> <most> <x,y> <x,y>...  the same in
+//                           the picture `screenshot-widget draftingCanvas`
+//                           saved (the Model tab's drawing area), at
+//                           points of the model space in its units; on a
+//                           dark background (read at the picture's top
+//                           corners) ink is what is lighter than it by 95
+//                           grey levels (mitcad#5347); logs
+//                           "TestDriver: drafting ink …" (mitcad#4737)
+//   drafting-click <x> <y> [button] [mods], drafting-drag <x1> <y1> <x2>
+//                           <y2> [button] [mods], drafting-move <x> <y>
+//                           [mods]  a click, a drag and a move with no
+//                           button held at points of the Model tab's
+//                           drawing area, in the model space's units
+//                           (mitcad#4739)
 //   expect-profiles <count> inspect the actual displayed profile objects
 //   type-in <regex> <text>  reveal/focus the identified panel field, select
 //                           all and type through its actual frontend editor
@@ -685,6 +754,9 @@
 //                           (indices above are zero-based)
 //   observe-document-frame-close-all observe actual accepted closes of every
 //                           document and log the empty registry before natural exit
+//   expect-document-frame-tab-name-whole <index>   the design's tab as wide
+//                           as it asks for and its name drawn whole, waited
+//                           for (6 s; mitcad#5570)
 //   focus-document-window <name> activate that retained window through its host
 //   focus-document-path <path> activate the already open file's actual window
 //   capture-model-number <var> <query JSON> <dot.path> read a numeric result
@@ -723,6 +795,11 @@
 //                           joined with " | " ("Name (disabled)" for a
 //                           disabled one, no separators), match; logs
 //                           "TestDriver: popup entries: ..." (mitcad#1455)
+//   expect-popup-fits       the open popup menu in one column (every shown
+//                           entry at one left edge) inside its screen's
+//                           available area; logs "TestDriver: popup fits:
+//                           <n> rows in 1 column(s), <w> x <h> at <x>,<y>,
+//                           screen area ..." (mitcad#5601)
 // The Docked layout's docks, by object name (commandDock, browserDock, ...;
 // mitcad#1455, TestDriverDocks.cpp):
 //   dock-title-context <dock>  a real context-menu event on the dock's
@@ -1135,6 +1212,9 @@
 //   reveal-widget <objectName> scroll a named, visible Qt widget into view
 //                           without changing focus or activating the widget;
 //                           subsequent input still uses its logged place
+//   dialog-reveal-widget <objectName>  the same in the window focus-dialog
+//                           chose (a dialog's form scrolled to its lower
+//                           sections for a picture, mitcad#5577)
 //   focus-widget <objectName> focus a visible Qt widget in the target window
 //                           or active popup; it becomes screenshot-dialog's target
 //   expect-focus-widget <objectName> wait until the widget with the keyboard
@@ -1145,6 +1225,31 @@
 //                           that text with exactly that part selected (''
 //                           for none), with or without the keyboard
 //                           (mitcad#4641)
+//   expect-accent-highlight wait until the application's palette and the
+//                           palettes of the menus, text fields and item
+//                           views have the accent's Highlight,
+//                           HighlightedText and Accent (themePalette's of
+//                           their scheme), and a menu's highlighted row,
+//                           drawn by the application's style with the
+//                           menus' palette, is the accent's band, inset and
+//                           rounded, not the palette's square highlight;
+//                           logs "TestDriver: accent highlight …"
+//                           (mitcad#5565; not on macOS)
+//   expect-input-focus <objectName> wait until the object the system's
+//                           input method talks to
+//                           (QGuiApplication::focusObject(), the focused
+//                           window's focus object) has that name, such as
+//                           an open popup's field; logs "TestDriver: input
+//                           focus: focus object …, focus window …"
+//                           (mitcad#5556)
+//   expect-choice-readable <objectName> <ratio> a visible drop-down's
+//                           shown option as its window draws it: the text
+//                           at least <ratio>:1 against the field's own
+//                           background and in the theme's text color
+//                           (the application palette's Text, ButtonText
+//                           or WindowText for a drop-down, within
+//                           antialiasing); logs "TestDriver: choice
+//                           readable: …" (mitcad#5716)
 //   wheel-widget <objectName> <notches>  turn the wheel over the center of
 //                           a visible widget in the target window
 //   dialog-resize <w> <h>   resize the focused Qt dialog in logical pixels
@@ -1283,6 +1388,11 @@
 //                           start; mitcad#4335)
 //   expect-session-log <regex> [seconds]  a line of this run's session log
 //                           file matches (SessionLog.hpp; 6 s)
+//   look-picture <name> [dialog|popup|<widget>]  a picture for a look review
+//                           (mitcad#5347): <name>.png in MITCAD_TEST_LOOK_DIR
+//                           of the main window, the window the steps go to,
+//                           the open popup or the main window cut to a
+//                           widget; nothing without that folder
 //   color-scheme light|dark   ask the platform for that colour scheme, as
 //                           when the desktop's setting changes while Mitcad
 //                           runs (MITCAD_TEST_COLOR_SCHEME at a step of the
@@ -1300,6 +1410,10 @@
 //                           (Qt::WA_OpaquePaintEvent) or not: `on` is the
 //                           mistake mitcad#4349 fixed, for a test's check
 //                           that its paint watch catches it
+//   application-font <percent>   the application font set to <percent>
+//                           (50 to 300) of the run's font at its first such
+//                           step, as when the system's font changes while
+//                           MitCad runs (mitcad#5570)
 //   expect-file <path> [seconds]   the file or folder exists
 //   expect-files <dir> <glob> <count> [seconds]   <count> files in <dir>
 //                           match the glob (hidden ones included)
@@ -1324,7 +1438,9 @@
 //                           the main window's shown widget of that name
 //                           (mitcad#2281: modelView, the 3D view)
 //   screenshot <png>       the main window (the 3D view composed in, and an
-//                           open popup menu drawn over it at its place)
+//                           open popup menu drawn over it at its place, a
+//                           submenu over the menus it was opened from,
+//                           mitcad#5577)
 //   screenshot-view <png>   the 3D view's framebuffer, as --screenshot
 //   screenshot-screen <png> macOS: what the window server shows of the
 //                           application's windows, the floating panels' child
@@ -1340,9 +1456,16 @@
 //                           (the timeline, mitcad#961)
 //   screenshot-popup <png>  the open popup (a drop-down's list, a menu) as
 //                           its widgets draw it; fails with none open
-//                           (mitcad#2851). It and screenshot-dialog log
-//                           what they grabbed and whether the window system
-//                           has exposed that window ("exposed yes|no")
+//                           (mitcad#2851); a submenu with the menus it was
+//                           opened from, each at its place in one picture,
+//                           transparent between them (mitcad#5577). It and
+//                           screenshot-dialog log what they grabbed and
+//                           whether the window system has exposed that
+//                           window ("TestDriver: screenshot-dialog of
+//                           <class> '<title>', <w> x <h> at <x>,<y>,
+//                           exposed yes|no, saved as <png>": the hidden
+//                           display draws no title bars, so a look script
+//                           names each picture's window from it)
 //   quit [code]           end at once, with exit code <code> (0)
 //   kill                    end the process at once, as a killed app would
 //                           (no cleanup, autosave files stay), exit code 0
@@ -1392,6 +1515,7 @@
 #include <QString>
 #include <QStringList>
 
+class QImage;
 class QRegularExpression;
 class QRegularExpressionMatch;
 class QTimer;
@@ -1469,6 +1593,18 @@ private:
   bool verifyHeadlessCompletion();
   void finish();
   void leave(int code);
+  // Slow steps (mitcad#5740): endStep ends the step being timed (logging it
+  // when it took over 1 s, with its notes and `note` after its text);
+  // noteStep adds a note to the step being timed (a limit it reached, once);
+  // noteStart logs the application's start, once; both add the pick place
+  // searches made since the last step's end (PickSearchNotes, mitcad#5766)
+  // after the text; slowStep logs one;
+  // writeStepFile writes the harness's file of the step in progress.
+  void endStep(const QString& note = QString());
+  void noteStep(const QString& note) const;
+  void noteStart(const QString& what);
+  void slowStep(const QString& place, double seconds, const QString& text);
+  void writeStepFile(const QString& content) const;
 
   bool expand(const QString& raw, QString& out, QString& error) const;
   QWidget* inputWindow(const Step& step) const;
@@ -1578,6 +1714,12 @@ private:
   bool saveScreenshot(const QString& path, bool viewOnly, QWidget* crop = nullptr);
   // screenshot-screen in a headless test: the visible Qt windows composed.
   bool saveHeadlessScreen(const QString& path) const;
+  // The visible top-level Qt windows composed at their places (null when
+  // none shows); `count`, when given, gets their number.
+  QImage topLevelWindowsImage(int* count) const;
+  // On a failing step (mitcad#5742): a picture of the screen at that
+  // moment, MITCAD_TEST_FAILURE_PICTURE.fail-<line>.png, its place logged.
+  void saveFailurePicture(int line) const;
   // Card widths and windows within the screen (mitcad#818,
   // TestDriverWindowFit.cpp): runs the step if it is one of those.
   bool runWindowFitStep(const QString& name, const QStringList& a, int line);
@@ -1657,6 +1799,20 @@ private:
   int m_stepMs = 50;
   int m_settleMs = 250;
   bool m_stepTimes = false; // MITCAD_TEST_STEP_TIMES=1 (mitcad#5330)
+  // The step being timed for the slow steps (mitcad#5740): m_clock's time at
+  // its start (-1: none), its line and text; the script's file name.
+  qint64 m_stepStartMs = -1;
+  int m_stepLine = 0;
+  QString m_stepText;
+  mutable QString m_stepNote; // limits it reached (noteStep; a const wait's check adds one too)
+  QString m_scriptName;
+  bool m_startTimed = false; // the application's start noted at the first step
+  // The harness's values of this start (MITCAD_TEST_LAUNCHED_MS,
+  // MITCAD_TEST_LEFT_FILE, MITCAD_TEST_STEP_FILE), taken out of the
+  // environment.
+  qint64 m_launchedMs = 0;
+  QString m_leftFile;
+  QString m_stepFile;
 
   std::vector<Step> m_steps;
   std::size_t m_next = 0;

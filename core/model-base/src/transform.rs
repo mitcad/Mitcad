@@ -66,6 +66,21 @@ impl Transform {
         Self::about(center, linear)
     }
 
+    /// Scale about `center` by `factor` within the plane at right angles
+    /// to `normal`, lengths along `normal` kept (a Size per Step across
+    /// a pattern's directions only, mitcad#5710): `factor · I + (1 −
+    /// factor) n nᵀ`. None when `normal` has no length.
+    pub fn scale_in_plane(center: [f64; 3], normal: [f64; 3], factor: f64) -> Option<Self> {
+        let n = unit(normal)?;
+        let linear = std::array::from_fn(|r| {
+            std::array::from_fn(|c| {
+                let same = f64::from(u8::from(r == c));
+                factor * same + (1.0 - factor) * n[r] * n[c]
+            })
+        });
+        Some(Self::about(center, linear))
+    }
+
     /// The rigid motion that takes the frame `from` onto `to`: origin onto
     /// origin, axes onto axes. Both frames must be orthonormal.
     pub fn between_frames(from: &SketchFrame, to: &SketchFrame) -> Self {
@@ -289,6 +304,16 @@ pub enum PrimitiveShape {
         top_radius: f64,
         height: f64,
     },
+    /// A tube (mitcad#5761): a cylinder of `outer_radius` less a coaxial
+    /// cylinder of `inner_radius`, the base centre on the frame and the
+    /// height along the normal; 0 < `inner_radius` < `outer_radius`, the
+    /// height greater than zero. Faces `bottom`, `top`, `side0` (the
+    /// outside) and `side1` (the bore).
+    Tube {
+        outer_radius: f64,
+        inner_radius: f64,
+        height: f64,
+    },
 }
 
 /// Input of `Kernel::primitive`; faces are named after `feature`.
@@ -361,6 +386,25 @@ mod tests {
         let scale = Transform::scale([1.0, 1.0, 1.0], [2.0, 1.0, 0.5]);
         assert!(near(scale.apply_point([3.0, 3.0, 3.0]), [5.0, 3.0, 2.0]));
         assert!(!scale.is_orthogonal());
+    }
+
+    #[test]
+    fn a_scale_in_a_plane_keeps_lengths_along_its_normal() {
+        // In the plane of x and y about (10, 0, 5), by 0.5.
+        let flat = Transform::scale_in_plane([10.0, 0.0, 5.0], [0.0, 0.0, 2.0], 0.5).unwrap();
+        assert!(near(flat.apply_point([20.0, 4.0, 8.0]), [15.0, 2.0, 8.0]));
+        assert!((flat.determinant() - 0.25).abs() < 1e-12);
+        // A tilted plane: along its normal nothing changes, across it all
+        // lengths halve.
+        let n = [0.0, 0.6, 0.8];
+        let tilted = Transform::scale_in_plane([0.0; 3], n, 0.5).unwrap();
+        assert!(near(tilted.apply_vector(n), n));
+        assert!(near(tilted.apply_vector([1.0, 0.0, 0.0]), [0.5, 0.0, 0.0]));
+        assert!(near(
+            tilted.apply_vector([0.0, 0.8, -0.6]),
+            [0.0, 0.4, -0.3]
+        ));
+        assert!(Transform::scale_in_plane([0.0; 3], [0.0; 3], 0.5).is_none());
     }
 
     #[test]

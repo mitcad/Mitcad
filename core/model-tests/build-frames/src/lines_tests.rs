@@ -75,7 +75,8 @@ fn row(doc: &Document<MockKernel>, member: &Value) -> Value {
 /// Where a member's end A is, its occurrence's placement.
 fn end_a(doc: &Document<MockKernel>, member: &Value) -> [f64; 3] {
     let occurrence = doc.placed_in_host(component(member)).unwrap();
-    placed(doc, *occurrence.last().unwrap()).translation
+    // Through the frame's occurrence the member is in (mitcad#5579).
+    doc.path_transform(&occurrence).translation
 }
 
 fn miter(cut: &Value) -> f64 {
@@ -256,7 +257,7 @@ fn alignment_rotation_and_flip_place_the_section_and_the_ends() {
         "{:?}",
         end_a(&doc, &m[0])
     );
-    let t = placed(&doc, doc.placed_in_host(component(&m[0])).unwrap()[0]);
+    let t = doc.path_transform(&doc.placed_in_host(component(&m[0])).unwrap());
     assert!(close(t.apply_vector([0.0, 0.0, 1.0]), [-1.0, 0.0, 0.0]));
     let line_row = &row(&doc, &m[0])["along"]["line"];
     assert_eq!(line_row["flip"], true, "{line_row}");

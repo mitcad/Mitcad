@@ -11,6 +11,13 @@
 //! is named by the two faces that meet there. A pick therefore names its
 //! domain and, on a wall, its boundary; the sheet state says which pieces of
 //! the curve exist, and the point picked chooses among several.
+//!
+//! The bodies whose features build them themselves name their faces
+//! otherwise (mitcad#5356): a Lofted Flange's front and back faces are
+//! `<F>:lofted_front(<i>)` and `lofted_back`, one for each region of the
+//! transition, all its one panel's surface; a Contour Roll's are the
+//! revolve's `<F>:side(c<k>)` of the front's and the back's curves of its
+//! section ([`rolled_face`]).
 
 use serde_json::{Value, json};
 
@@ -99,6 +106,9 @@ pub fn parse_face(name: &str) -> Option<PickedFace> {
     match role {
         "sheet_front" | "sheet_back" => Some(PickedFace::Surface(panel(slot(key)?))),
         "sheet_bend_front" | "sheet_bend_back" => Some(PickedFace::Surface(bend(slot(key)?))),
+        // A Lofted Flange's front and back, each region of the transition
+        // a face of its own (mitcad#5356): its one panel's surface.
+        "lofted_front" | "lofted_back" => slot(key).map(|_| PickedFace::Surface(panel(0))),
         _ => {
             if let Some(n) = role.strip_prefix("sheet_bend_side") {
                 Some(PickedFace::Wall(bend(slot(n)?), curve_of(key)?))
@@ -109,6 +119,42 @@ pub fn parse_face(name: &str) -> Option<PickedFace> {
             }
         }
     }
+}
+
+/// The front or the back of a Contour Roll's body (mitcad#5356), which the
+/// kernel's revolve names after the roll's section: `<F>:side(c<k>)` for
+/// the section's k-th curve, the front's pieces first, then the line across
+/// the profile's end, the back's pieces run backwards and the line across
+/// the profile's start. The front's and the back's faces are the roll's
+/// panel's surface; None for any other name (the section's ends and the
+/// roll's start and end are walls, which no sheet feature takes on a roll).
+fn rolled_face(state: &SheetState, name: &str) -> Option<PickedFace> {
+    let panel = super::folded::roll::rolled_panel(state)?;
+    let domain = SheetDomainRef::Panel(panel);
+    let patch = state.charts.iter().find(|p| p.domain == domain)?;
+    let SheetEmbedding::Rolled(rolled) = &patch.embedding else {
+        return None;
+    };
+    // Without piece numbers and copies' wrappers, as `parse_face` reads.
+    let pieceless = |name: &str| match name.rfind(')') {
+        Some(close) => name[..=close].to_owned(),
+        None => name.to_owned(),
+    };
+    let outer = pieceless(name);
+    let name = pieceless(without_instances(&outer));
+    let (feature, rest) = name.split_once(':')?;
+    if feature.parse::<crate::ids::FeatureUid>().ok()? != panel.feature {
+        return None;
+    }
+    let k: usize = rest
+        .strip_prefix("side(c")?
+        .strip_suffix(')')?
+        .parse()
+        .ok()?;
+    let m = rolled.pieces.len();
+    let front = (1..=m).contains(&k);
+    let back = (m + 2..=2 * m + 1).contains(&k);
+    (front || back).then_some(PickedFace::Surface(domain))
 }
 
 /// The two face names of an edge name `E{A|B}` (with an optional `#k`).
@@ -629,7 +675,9 @@ pub fn reference_kept(
     let mut answer = json!({"body": state.body});
     match (face, edge) {
         (Some(face), None) => {
-            let picked = parse_face(face).ok_or_else(|| not_sheet(face))?;
+            let picked = parse_face(face)
+                .or_else(|| rolled_face(state, face))
+                .ok_or_else(|| not_sheet(face))?;
             chart(state, picked.domain())?;
             answer["domain"] = json!(match &picked {
                 PickedFace::Surface(domain) => surface_at(state, thickness, *domain, at)?,

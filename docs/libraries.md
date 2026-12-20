@@ -1451,7 +1451,10 @@ In the application, Tools › Libraries › Publish to Library publishes to
 the Community library of MitCad Cloud first (mitcad#2907):
 
 1. It adds the open design to a library of your own, as a component with
-   an image of the view as its preview. A new library gets only a name
+   an image of the view as its preview: the bodies shown, seen from the
+   view's direction, fitted in a square on a transparent background,
+   without the view's orientation cube, grid, origin, construction
+   geometry, sketches and highlights (mitcad#5612). A new library gets only a name
    and a licence: its id is made from the name (lower case letters,
    digits and `-`, unique), and MitCad makes its folder in the Mitcad
    documents folder, `Libraries/<id>`, with the manifest, a licence note
@@ -1471,7 +1474,8 @@ folder that you select, pushed to a remote that you give.
 From the command line:
 
 ```
-mitcad-cli library init my-parts --id my-parts --name "My parts" --license CC-BY-4.0 --author "You"
+mitcad-cli library init my-parts --id my-parts --name "My parts" --license CC-BY-4.0 --author "You" \
+    --homepage https://example.org/you/my-parts
 mitcad-cli library add my-parts bracket.mitcad --id bracket-20 --name "Bracket 20" --category brackets \
     --preview bracket.png
 mitcad-cli library check my-parts
@@ -1951,6 +1955,12 @@ The scripts are in `tools/libraries/gridfinity` (`gridfinity-bin.json`,
 `gridfinity-baseplate.json`, `gridfinity-drawer.json`,
 `gridfinity-case.json`).
 
+A design opens with its bodies alone (mitcad#5614): its sketches hide as
+features use them, and `generate.py` hides its construction planes and
+axes (the stations' planes that host the profile sketches, the case's
+hinge planes and axis) with `set_feature_visible` after its last feature
+(`Script.hide_construction`), so the published file stores them hidden.
+
 **Credit.** The dimensions and the logic of how bins and baseplates fit
 are taken from gridfinity-rebuilt-openscad (MIT licence, Kenneth Hodson,
 Arthur Moore and contributors; `src/core/standard.scad` and
@@ -2068,7 +2078,9 @@ choices are in `SOURCES.md`). Centred on the origin, its bottom at z = 0.
 **Test.** `cli.gridfinity_library` (`tools/cli/gridfinity-library-test.cmake`,
 the scripts in `tools/cli/tests/gridfinity`) builds the four designs into
 a library, checks it, and opens and configures each design (`bins.json`,
-`baseplate.json`, `drawer.json`, `case.json`: the case closed, open,
+`baseplate.json`, `drawer.json`, `case.json`, each first checking that
+the opened design shows no construction plane, axis or point and no
+sketch in the `timeline` query, mitcad#5614: the case closed, open,
 without a hinge and on a narrower grid with nothing overlapping, and its
 rows). In the library's folder it seats bins
 linked with their options in a baseplate's sockets and stacks bins on lip
@@ -2101,6 +2113,37 @@ window, on the light and dark themes, on a hidden display
 `gridfinity-review-design.mitcad-ui`). It is a one-off look, not a test.
 A reviewer judges the pictures against
 [ui-conventions.md](ui-conventions.md).
+
+So that each picture shows what it is for (mitcad#5577): Insert from
+Library is taken a second time scrolled to the form's end (its Walls and
+Interior sections), and Place Component's and Edit Options' cards are
+taken scrolled too (the `-lower` picture, and the cards' `-walls` and
+`-interior` ones below: in the narrow window the top shows only Preset
+and the headings). The hidden
+display draws no title bars, so `<dir>/dialog-titles.txt` names the window
+of each dialog picture by its title, from the test driver's log. The
+review library has no render worker for the studio pictures: the bin, the
+baseplate and the drawer baseplate get a thumbnail made from their 3D view
+(`gridfinity-review-thumbnail.mitcad-ui` and
+`tools/libraries/view_preview.py`, as Publish to Library takes a preview
+from the view), and the carry case is left without one, so Insert from
+Library shows a design without a thumbnail beside those with one.
+
+So that the pictures can be judged (mitcad#5612): the wide Docked variant
+opens the Command panel 480 px wide (its remembered width), so it shows a
+wide Docked card; the narrow one keeps the 300 px it opens with. Insert
+from Library is taken a third time between the two, scrolled to the Walls
+heading (`-middle`: the Size and Base sections). The cards' second and
+third pictures are scrolled to the end of the Walls section and of the
+Interior section (`-walls`, `-interior`), where the logs tell of elided
+labels. A picture that a scroll left unchanged (the whole form in sight)
+is moved to `<dir>/same/` and named in `<dir>/same-pictures.txt`. The
+wide dialogs are asked for 1600 x 1000 (the narrow ones keep their least
+size), and Form Properties, whose size is its own, is kept in the narrow
+variants only. The review library has an author and a web address, so its
+attribution reads like a published library's. The thumbnails are Publish
+to Library's own preview (the test driver's `save-library-preview`): the
+bodies alone, fitted, laid over the tiles' background.
 
 Not in these designs yet: half cells of a drawer's leftover, wall and
 floor patterns, labels as separate pieces, a frame of its own for each

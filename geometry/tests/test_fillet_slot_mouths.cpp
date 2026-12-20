@@ -29,9 +29,14 @@
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <Geom_Surface.hxx>
+#include <NCollection_DataMap.hxx>
 #include <NCollection_Map.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 
 #include "check.hpp"
@@ -162,6 +167,32 @@ void test_rounding_over_slot_mouths() {
     unaccounted += accounted.Contains(f.Current()) ? 0 : 1;
   }
   CHECK(unaccounted == 0);
+  // The pieces past the blends in the slabs lie on the blends' own surfaces
+  // (port patch 5660): no face of under 3 mm2 on a B-spline surface that no
+  // other face of the result lies on. On prolonged copies of the blends'
+  // surfaces they were two strips of 0.57 mm2 at each mouth, each on a
+  // surface of its own, which the faces' merge left apart (mitcad#5660).
+  NCollection_DataMap<occ::handle<Standard_Transient>, int> on_surface;
+  for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next()) {
+    TopLoc_Location location;
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(TopoDS::Face(f.Current()), location);
+    if (const int* n = on_surface.Seek(surface)) {
+      on_surface.Bind(surface, *n + 1);
+    } else {
+      on_surface.Bind(surface, 1);
+    }
+  }
+  int strips = 0;
+  for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next()) {
+    TopLoc_Location location;
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(TopoDS::Face(f.Current()), location);
+    if (!occ::down_cast<Geom_BSplineSurface>(surface).IsNull() && on_surface.Find(surface) == 1 &&
+        mitcad::geometry::mass_properties(mitcad::geometry::Shape(f.Current())).area < 3.0) {
+      ++strips;
+    }
+  }
+  std::printf("pieces on surfaces of their own: %d\n", strips);
+  CHECK(strips == 0);
 }
 
 } // namespace

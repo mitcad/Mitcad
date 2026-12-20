@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-modify-geometry.mitcad-ui (mitcad#4742): Drawing1 (D1) with one A3 sheet; in its paper space a horizontal line from 20,100 to 120,100 and a vertical one from 100,60 to 100,160, crossing at 100,100."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0,
+   "entities": [{"type": "LINE", "start": [20, 100], "end": [120, 100]},
+                {"type": "LINE", "start": [100, 60], "end": [100, 160]}]}
+]

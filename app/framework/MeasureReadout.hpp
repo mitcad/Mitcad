@@ -22,12 +22,14 @@
 // the unit test tests/measure_readout.cpp checks it.
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <vector>
 
 #include <QFont>
 #include <QHash>
 #include <QPointF>
+#include <QPolygonF>
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
@@ -134,14 +136,48 @@ void addAxisReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& q, c
 // points: off the part). A callout keeps its offset from its anchor as the
 // camera moves (`kept`, updated) and moves only where that offset takes it
 // into another box or out of the view; a dragged one (`dragged`) keeps its
-// offset, only pushed back inside the view.
+// offset, only pushed back inside the view. `keepClear` are the view's own
+// controls (mitcad#5504: the orientation cube's corner with its Home, Pan
+// and Zoom buttons, the watermark, cards): a callout keeps off them as off
+// another callout, and a kept offset that runs into one is placed afresh.
+// `bodies` are the shown bodies' outlines on the screen (mitcad#5664,
+// screenOutline): a callout placed afresh prefers a place off them, also
+// farther from its anchor, and lies over a body only where every place
+// near is over one (or over another callout, a control or out of the
+// view, which weigh more). A kept offset is not given up for a body
+// turned under it, so that the callouts do not jump as the camera orbits.
 struct CalloutBox {
   QString key;
   QPointF anchor;
   QSizeF size;
 };
 std::vector<QRectF> placeCallouts(const std::vector<CalloutBox>& boxes, const QRectF& view, const QPointF& away,
-                                  QHash<QString, QPointF>& kept, const QHash<QString, QPointF>& dragged);
+                                  QHash<QString, QPointF>& kept, const QHash<QString, QPointF>& dragged,
+                                  const std::vector<QRectF>& keepClear = {},
+                                  const std::vector<QPolygonF>& bodies = {});
+// mitcad#5663: a callout is placed off the other callouts' anchors and
+// leaders too, and its own leader off the other callouts and their
+// leaders (counted as an overlap), so that every anchor and leader stays
+// in sight; a kept offset that now covers one is placed afresh.
+
+// Where a callout's leader from `anchor` meets its `box`: the point of the
+// box's outline nearest the anchor (the anchor itself inside it).
+QPointF calloutLeaderEnd(const QPointF& anchor, const QRectF& box);
+
+// The callouts (indices into `boxes`, their boxes `placed` in the same
+// order) that lie over another callout's anchor or across another's
+// leader (mitcad#5663; MeasureReadoutOverlay logs them for the UI tests).
+std::vector<std::size_t> calloutsInTheWay(const std::vector<CalloutBox>& boxes, const std::vector<QRectF>& placed);
+
+// A body's outline on the screen (mitcad#5664): the convex hull of its
+// points there (the corners of its box in the design, projected), in
+// order around it; the two ends where they all lie on one line. Points
+// that are not finite are left out.
+QPolygonF screenOutline(std::vector<QPointF> points);
+
+// How much of `box` lies over the convex `outline`, as an area (0 for an
+// outline of fewer than three points).
+double areaOver(const QRectF& box, const QPolygonF& outline);
 
 // How far `at` is from the segment `a`–`b` (the lines' hover,
 // MeasureReadoutOverlay).

@@ -66,3 +66,11 @@ mod sketch_held_handles_reported_4728_tests;
 // The reporter's design of cloud report #2080: a root cut from a linked
 // design's sketch cuts the root's body at the root's own context (mitcad#5413).
 mod linked_sketch_cut_reported_5413_tests;
+// The reporter's design of cloud report #2190: Trim and Break of an offset's
+// source circle where its helper line meets it keep the cut, the helper and
+// the offset (mitcad#5704).
+mod sketch_trim_offset_helper_reported_5704_tests;
+// The reporter's project of cloud report #2206: the linked design's
+// parameter named beside the driven dimensions of linked projections of its
+// circles (mitcad#5756).
+mod linked_source_parameters_reported_5756_tests;

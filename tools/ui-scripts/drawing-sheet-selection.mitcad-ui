@@ -13,7 +13,9 @@
 #   3. Delete deletes all four in one step; one Undo brings them all back.
 #   4. A crossing window takes all four again; Ctrl+C copies them.
 #   5. On Sheet2, Ctrl+V at the pointer pastes copies there (views 3 and 4,
-#      the projected one from its copy), selected; Undo.
+#      the projected one from its copy, and two new annotations: their
+#      numbers come after the drawing's 2D drafting handles, which share
+#      their range, mitcad#4734), selected; Undo.
 #   6. Drawing2 opened from its sheet row: Ctrl+V pastes the copies into it
 #      with its own view ids (2 and 3); Undo.
 # Run by tools/ui-drawing-sheet-selection-test.sh (Linux).
@@ -88,7 +90,7 @@ key ctrl+v
 wait-log '^Drawing command: (?=.*"cmd":"paste_drawing_items")(?=.*"sheet":1)(?=.*"from":"D1")(?=.*"at":\[)'
 wait-log '^Drawing items pasted: 2 views, 2 annotations$'
 wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4$'
-wait-log '^Drawing selection: view 3, view 4, annotation [34], annotation [34]$'
+wait-log '^Drawing selection: view 3, view 4, annotation (?![12],)[0-9]+, annotation (?![12]$)[0-9]+$'
 wait-idle
 expect-no-log '^Drawing command refused'
 mark

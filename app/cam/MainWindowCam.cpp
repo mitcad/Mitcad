@@ -198,6 +198,9 @@
     QT_TRANSLATE_NOOP("Choice", "Stock and model"),
     QT_TRANSLATE_NOOP("Choice", "Stock only"),
     QT_TRANSLATE_NOOP("Choice", "Model only"),
+    // A Contour's Tab Layout (GitHub #1770).
+    QT_TRANSLATE_NOOP("Choice", "By Count"),
+    QT_TRANSLATE_NOOP("Choice", "By Spacing"),
 };
 
 namespace mitcad {
@@ -1740,11 +1743,25 @@ QJsonObject operationFields(const CommandState& state, const QString& type, QStr
     op.insert(QStringLiteral("entry"), QJsonValue(QJsonValue::Null));
   }
   if (contour && state.checked(QStringLiteral("tabs"))) {
-    const QJsonValue count = value("tab_count", ValueKind::Unitless, MainWindow::tr("Tab Count"));
-    op.insert(QStringLiteral("tabs"),
-              QJsonObject{{QStringLiteral("count"), std::max(1, static_cast<int>(std::lround(count.toDouble(4))))},
-                          {QStringLiteral("width"), value("tab_width", ValueKind::Length, MainWindow::tr("Tab Width"))},
-                          {QStringLiteral("height"), value("tab_height", ValueKind::Length, MainWindow::tr("Tab Height"))}});
+    QJsonObject tabs{{QStringLiteral("width"), value("tab_width", ValueKind::Length, MainWindow::tr("Tab Width"))},
+                     {QStringLiteral("height"), value("tab_height", ValueKind::Length, MainWindow::tr("Tab Height"))}};
+    // By Count (the default) or By Spacing (GitHub #1770): a tab about
+    // every so many mm along each outline.
+    if (state.choice(QStringLiteral("tab_layout")) == QStringLiteral("spacing")) {
+      const QString label = MainWindow::tr("Tab Spacing");
+      const QJsonValue spacing = value("tab_spacing", ValueKind::Length, label);
+      // (Not yet evaluated: the model checks it.)
+      const double evaluated = state.value(QStringLiteral("tab_spacing"));
+      if (!std::isnan(evaluated) && evaluated <= 0.0 && why->isEmpty()) {
+        *why = MainWindow::tr("%1 must be more than 0.").arg(label);
+        *input = QStringLiteral("tab_spacing");
+      }
+      tabs.insert(QStringLiteral("spacing"), spacing);
+    } else {
+      const QJsonValue count = value("tab_count", ValueKind::Unitless, MainWindow::tr("Tab Count"));
+      tabs.insert(QStringLiteral("count"), std::max(1, static_cast<int>(std::lround(count.toDouble(4)))));
+    }
+    op.insert(QStringLiteral("tabs"), tabs);
   } else if (edit) {
     op.insert(QStringLiteral("tabs"), QJsonValue(QJsonValue::Null));
   }
@@ -5783,9 +5800,28 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     def.inputs.append(checkInput(QStringLiteral("tabs"), tr("Holding Tabs"))
                           .withHeading(tr("Tabs"))
                           .withTooltip(tr("Leaves bridges that hold the part in the stock")));
+    // Tab Layout (GitHub #1770): as many tabs on each outline, or a tab
+    // about every so many mm along it, so that a long outline gets more.
+    const auto byLayout = [](const char* layout) {
+      return [layout](const CommandState& state) {
+        return state.checked(QStringLiteral("tabs")) &&
+               state.choice(QStringLiteral("tab_layout")) == QLatin1String(layout);
+      };
+    };
+    def.inputs.append(choiceInput(QStringLiteral("tab_layout"), tr("Tab Layout"),
+                                  {{QStringLiteral("count"), QStringLiteral("By Count")},
+                                   {QStringLiteral("spacing"), QStringLiteral("By Spacing")}},
+                                  QStringLiteral("count"))
+                          .withTooltip(tr("Gives each outline the same number of tabs, or tabs a set distance "
+                                          "apart"))
+                          .withVisible(checked("tabs")));
     def.inputs.append(valueInput(QStringLiteral("tab_count"), tr("Tab Count"), ValueKind::Unitless, QStringLiteral("4"))
                           .withTooltip(tr("How many tabs each outline gets, evenly spaced along it"))
-                          .withVisible(checked("tabs")));
+                          .withVisible(byLayout("count")));
+    def.inputs.append(
+        valueInput(QStringLiteral("tab_spacing"), tr("Tab Spacing"), ValueKind::Length, QStringLiteral("100 mm"))
+            .withTooltip(tr("About how far apart the tabs are along each outline; every outline gets at least one"))
+            .withVisible(byLayout("spacing")));
     def.inputs.append(valueInput(QStringLiteral("tab_width"), tr("Tab Width"), ValueKind::Length, QStringLiteral("6 mm"))
                           .withTooltip(tr("How long each tab is along the outline"))
                           .withVisible(checked("tabs")));
@@ -6271,6 +6307,11 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
             if (!state.checked(QStringLiteral("tabs"))) {
               return tr("Off");
             }
+            if (state.choice(QStringLiteral("tab_layout")) == QStringLiteral("spacing")) {
+              return tr("Tabs every %1 %2 %3 \u00d7 %4")
+                  .arg(state.text(QStringLiteral("tab_spacing")), dot.trimmed(), state.text(QStringLiteral("tab_width")),
+                       state.text(QStringLiteral("tab_height")));
+            }
             return tr("%1 tabs %2 %3 \u00d7 %4")
                 .arg(state.text(QStringLiteral("tab_count")), dot.trimmed(), state.text(QStringLiteral("tab_width")),
                      state.text(QStringLiteral("tab_height")));
@@ -6570,7 +6611,16 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     const QJsonObject tabs = op.value(QStringLiteral("tabs")).toObject();
     state.setChecked(QStringLiteral("tabs"), !tabs.isEmpty());
     if (!tabs.isEmpty()) {
-      loadCamValue(state, QStringLiteral("tab_count"), tabs.value(QStringLiteral("count")), ValueKind::Unitless, context);
+      // By its spacing when it has one (GitHub #1770), else by its count.
+      const QJsonValue spacing = tabs.value(QStringLiteral("spacing"));
+      const bool bySpacing = !spacing.isUndefined() && !spacing.isNull();
+      state.setChoice(QStringLiteral("tab_layout"), bySpacing ? QStringLiteral("spacing") : QStringLiteral("count"));
+      if (bySpacing) {
+        loadCamValue(state, QStringLiteral("tab_spacing"), spacing, ValueKind::Length, context);
+      } else {
+        loadCamValue(state, QStringLiteral("tab_count"), tabs.value(QStringLiteral("count")), ValueKind::Unitless,
+                     context);
+      }
       loadCamValue(state, QStringLiteral("tab_width"), tabs.value(QStringLiteral("width")), ValueKind::Length, context);
       loadCamValue(state, QStringLiteral("tab_height"), tabs.value(QStringLiteral("height")), ValueKind::Length, context);
     }

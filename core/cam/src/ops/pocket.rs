@@ -330,10 +330,10 @@ fn on_outline(c: &Contour, p: [f64; 2]) -> bool {
         .any(|v| (v.x - p[0]).hypot(v.y - p[1]) <= 1e-6)
 }
 
+/// The region's outlines as the offsets take them: islands that overlap
+/// or nest made one first (mitcad#5747, [`islands::offset_shape`]).
 pub(crate) fn region_shape(region: &Region) -> Shape<f64> {
-    let mut plines: Vec<Polyline<f64>> = vec![region.outer.oriented(true).to_pline()];
-    plines.extend(region.islands.iter().map(|i| i.oriented(false).to_pline()));
-    Shape::from_plines(plines)
+    islands::offset_shape(region)
 }
 
 pub(crate) fn is_empty(s: &Shape<f64>) -> bool {
@@ -381,7 +381,20 @@ pub(crate) fn pocket_fits(region: &Region, wall: f64, c: [f64; 2], radius: f64) 
 /// The toolpath of a pocket operation.
 pub fn pocket(op: &PocketOp, tool: &Tool) -> Result<Toolpath, CamError> {
     check_flat_end(tool)?;
-    pocket_in(op, tool, Room::of(op, tool))
+    let path = pocket_in(op, tool, Room::of(op, tool))?;
+    checked(op, tool, path, op.depths.top)
+}
+
+/// The offset loops' toolpath checked against the pocket's region below
+/// `top`, the top of its material (mitcad#5747,
+/// [`islands::check_clearance`]): refused at the place where it would
+/// cut into a wall or an island. Adaptive clearing and Stock Contours,
+/// which clear from outside the region's outline, keep their own checks.
+fn checked(op: &PocketOp, tool: &Tool, path: Toolpath, top: f64) -> Result<Toolpath, CamError> {
+    if op.adaptive.is_none() && op.finish.stock_contours.is_none() {
+        islands::check_clearance(&op.region, Room::of(op, tool).clear, top, &path)?;
+    }
+    Ok(path)
 }
 
 /// The toolpath of a pocket whose tool center keeps inside `room`; the
@@ -537,11 +550,24 @@ pub fn pockets_by_depth(ops: &[PocketOp], tool: &Tool) -> Result<Toolpath, CamEr
                 step_down: top - own[k],
             };
             one.finish.finishing_stepdowns = None;
-            out.moves.extend(pocket(&one, tool)?.moves);
+            // Checked below the pocket's own top: its islands stand up to
+            // there, whatever depth this pass starts from.
+            check_flat_end(tool)?;
+            let path = pocket_in(&one, tool, Room::of(&one, tool))?;
+            out.moves
+                .extend(checked(&one, tool, path, op.depths.top)?.moves);
         }
     }
     Ok(out)
 }
+
+// Overlapping islands made one before the offsets, and the check of the
+// finished toolpath against the region (mitcad#5747).
+#[path = "pocket_islands.rs"]
+mod islands;
+#[cfg(test)]
+#[path = "pocket_islands_5747_tests.rs"]
+mod islands_5747_tests;
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -796,6 +822,18 @@ pub(crate) mod tests {
     /// `wall` from its outlines (1e-6 mm allowed); arcs are sampled on
     /// the arc itself.
     pub(crate) fn assert_no_gouge(region: &Region, wall: f64, p: &Toolpath, top: f64) {
+        assert_no_gouge_within(region, wall, p, top, 1e-6);
+    }
+
+    /// [`assert_no_gouge`] allowing the cuts `tolerance` nearer the walls
+    /// (the links between loops keep the wall's offset less 0.1 µm).
+    pub(crate) fn assert_no_gouge_within(
+        region: &Region,
+        wall: f64,
+        p: &Toolpath,
+        top: f64,
+        tolerance: f64,
+    ) {
         let mut at = [0.0, 0.0, 100.0];
         let mut checked = 0;
         for m in &p.moves {
@@ -826,7 +864,10 @@ pub(crate) mod tests {
                     "outside the pocket at {q:?}"
                 );
                 let d = path::region_distance(region, xy);
-                assert!(d >= wall - 1e-6, "the tool comes {d} from a wall at {q:?}");
+                assert!(
+                    d >= wall - tolerance,
+                    "the tool comes {d} from a wall at {q:?}"
+                );
             }
             at = m.to();
         }

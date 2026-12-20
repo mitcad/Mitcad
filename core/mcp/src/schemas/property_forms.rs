@@ -31,7 +31,8 @@ fn field() -> Value {
             "set": text("The property set (Purchasing)"),
             "key": text("The property key (Supplier)"),
             "label": text("What the form shows beside the field; the key when left out"),
-            "editor": {"type": "string", "enum": ["text", "number", "yes_no", "choice"], "description": "text (kept as typed, leading zeros too), number (in the property's unit when it is a quantity), yes_no, or choice (one of choices)"},
+            "editor": {"type": "string", "enum": ["text", "number", "yes_no", "choice", "integer", "length", "area", "volume", "mass", "angle", "date", "own_type"], "description": "text (kept as typed, leading zeros too), number (in the property's unit when it is a quantity), yes_no, choice (one of choices), or the type it writes when the owner has none: integer, length, area, volume, mass, angle (a number in the type's unit, a value with its unit, or {param:Name}), date, own_type (the type in own_type)"},
+            "own_type": text("An own_type field's type: one of the design's own property types"),
             "choices": {"type": "array", "items": {"type": "string"}, "description": "A choice field's values, in order"},
             "default": {"type": ["string", "number", "boolean"], "description": "The value shown when the owner has none: text, a number, true or false, or one of the choices"},
             "required": {"type": "boolean", "default": false, "description": "The form cannot be applied while the field is blank"}

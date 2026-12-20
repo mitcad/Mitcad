@@ -403,14 +403,16 @@ QString actionKey(Action action) {
     return QStringLiteral("fill_hole");
   case Action::Bridge:
     return QStringLiteral("bridge");
+  case Action::Transform:
+    return QStringLiteral("transform");
   }
   return QStringLiteral("move");
 }
 
 std::optional<Action> actionOf(const QString& key) {
-  for (const Action action : {Action::Move, Action::Rotate, Action::Scale, Action::Extrude, Action::InsertLoop,
-                              Action::DeleteLoop, Action::Crease, Action::Uncrease, Action::DeleteFaces,
-                              Action::Symmetry, Action::FillHole, Action::Bridge}) {
+  for (const Action action : {Action::Transform, Action::Move, Action::Rotate, Action::Scale, Action::Extrude,
+                              Action::InsertLoop, Action::DeleteLoop, Action::Crease, Action::Uncrease,
+                              Action::DeleteFaces, Action::Symmetry, Action::FillHole, Action::Bridge}) {
     if (actionKey(action) == key) {
       return action;
     }
@@ -438,6 +440,7 @@ bool takesKind(Action action, Kind kind) {
     return *only == kind;
   }
   switch (action) {
+  case Action::Transform:
   case Action::Move:
   case Action::Rotate:
   case Action::Scale:
@@ -475,6 +478,8 @@ QString stepName(Action action) {
     return QStringLiteral("Fill Hole");
   case Action::Bridge:
     return QStringLiteral("Bridge");
+  case Action::Transform:
+    return QStringLiteral("Transform");
   }
   return QString();
 }
@@ -494,6 +499,21 @@ QJsonObject editCommand(const QString& form, const Edit& edit, const Picked& pic
     command.insert(QStringLiteral("cmd"), QStringLiteral("form.move"));
     addSelection(command, picked);
     command.insert(QStringLiteral("by"), pointJson(edit.move));
+    return command;
+  }
+  case Action::Transform: {
+    // Turned about the picks' middle (x, then y, then z), then moved, as
+    // one edit (mitcad#5529): nothing while every value is 0.
+    const Point& t = edit.move;
+    const Point& r = edit.turn;
+    if (none || !std::isfinite(t[0] + t[1] + t[2] + r[0] + r[1] + r[2]) ||
+        (t[0] == 0.0 && t[1] == 0.0 && t[2] == 0.0 && r[0] == 0.0 && r[1] == 0.0 && r[2] == 0.0)) {
+      return {};
+    }
+    command.insert(QStringLiteral("cmd"), QStringLiteral("form.transform"));
+    addSelection(command, picked);
+    command.insert(QStringLiteral("angles"), pointJson(r));
+    command.insert(QStringLiteral("by"), pointJson(t));
     return command;
   }
   case Action::Rotate: {
@@ -632,6 +652,7 @@ QJsonObject editCommand(const QString& form, const Edit& edit, const Picked& pic
 
 QString editRefusal(const Edit& edit, const Picked& picked) {
   switch (edit.action) {
+  case Action::Transform:
   case Action::Move:
   case Action::Rotate:
   case Action::Scale:

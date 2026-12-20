@@ -6,7 +6,8 @@
 # bin 42 x 42 x 21, 37044 mm3) or Two cells (84 x 42 x 21, 74088 mm3),
 # published in the group Size, its foot frame's footprint the cells.
 #   1. Insert from Library: the bin's form, its row Single; Insert starts
-#      Place Component, whose card shows the same form.
+#      Place Component, whose card shows the same form, with no text box
+#      above it, its own fields in the form's columns (mitcad#5567).
 #   2. The pointer over the cells before a click (mitcad#3997): the grid's
 #      cells drawn, the preview on the cell under it, cell (1, 1) then
 #      (2, 1); a click on the first cell: the bin's foot on cell (1, 1)
@@ -23,6 +24,9 @@
 #   7. The linked plate without options (mitcad#2865): its row never had a
 #      gear nor room kept for one (the Browser logs a gear's place whether
 #      or not it is painted), while the bin's row has one.
+#   8. The bin placed again with the card as it opened (mitcad#5555),
+#      dropped in at the origin: its row has the gear, Edit Options shows
+#      its form, Two cells there is kept with OK.
 # Run by tools/ui-component-options-card-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -49,6 +53,15 @@ wait-log '^Placing options form of test-cards/bin$'
 wait-log '^Parameter form: row Single; .*Size = One cell'
 wait-log '^Pick places:'
 wait-idle
+# mitcad#5567: no intro box above the options before a pick (the view's
+# hint says where to click and what Enter does); the card's own fields and
+# the form's controls in one column, Mount Frame's drop-down and the form's
+# Size starting and ending at one x, Place On's ✕ ending there too.
+wait-log '^Panel Place Component input columns from [0-9]+ to [0-9]+$' 30
+wait-idle
+expect-widget-property commandResult visible false
+expect-widgets-edges both input_frame parameterFormField_Size
+expect-widgets-edges right input_frame clear_at parameterFormField_Size
 
 # 2. The pointer over the cells, then the first cell clicked: the bin's foot
 #    on it.
@@ -146,3 +159,66 @@ expect-undo-depth ${placed} 0
 expect-ever '^Browser Root/plate:1 at '
 expect-never '^Browser gear Root/plate:1 at '
 expect-ever '^Browser gear Root/${bin}:1 at '
+
+# 8. The bin placed with the card as it opened (mitcad#5555): no value
+#    changed, Place without a pick drops it in at the origin in its row
+#    Single (37044 mm3). It is a component with options all the same: the
+#    gear on its row opens Edit Options with its form, and Two cells there
+#    (74088 mm3) is kept with OK in one undo step.
+capture-undo-depth before_unchanged
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key Ctrl+A
+type 'Bin'
+wait-log '^Library form of test-cards/bin$' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-cards/bin$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options form of test-cards/bin$'
+wait-log '^Parameter form: row Single; .*Size = One cell'
+wait-log '^Pick places:'
+wait-idle
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Inserted component .* from test-cards .*dropped in' 30
+capture unchanged '^Inserted component (.*) \([a-z]+\) from test-cards '
+expect-no-log '^Inserted component .*: reused$'
+wait-idle
+key Escape
+wait-idle
+expect-model-bodies 5 128872
+expect-undo-depth ${before_unchanged} 1
+capture-undo-depth unchanged_placed
+# Its row is the last one, below the rows in sight: the baseplate's row
+# folded makes room for it, and the rows' places are logged again.
+mark
+click-logged '^Browser arrow Root/Baseplate:1 at '
+wait-log '^Browser row collapsed: Root/Baseplate:1$'
+wait-log '^Browser Root/${unchanged:re}:1 at ' 30
+wait-idle
+mark
+hover-logged '^Browser Root/${unchanged:re}:1 at '
+click-logged '^Browser gear Root/${unchanged:re}:1 at '
+wait-log '^Browser gear click Root/${unchanged:re}:1$'
+wait-log '^Command Edit Options started$'
+wait-log '^Edit Options form of '
+wait-log '^Parameter form Size at '
+wait-log '^Panel Edit Options OK at '
+expect-no-log 'has no options'
+wait-idle
+focus-widget parameterFormField_Size
+key Down
+wait-log "^Edit Options tried: Size = 'double'"
+wait-log '^Preview Edit Options: ok'
+wait-idle
+mark
+click-logged '^Panel Edit Options OK at '
+wait-log "^Edit Options accepted: Size = 'double'"
+wait-idle
+expect-model-bodies 5 165916
+expect-undo-depth ${unchanged_placed} 1

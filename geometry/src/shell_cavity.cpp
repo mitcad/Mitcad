@@ -210,7 +210,17 @@ Thinness thinness(const Shape& body, const std::set<int>& removed, double thickn
   Thinness thin;
   const double margin = 0.25 * thickness;
   thin.push = margin;
-  Rays rays(body);
+  // (mitcad#5367) Where the kernel cannot load the body's faces for the
+  // rays, the trace says so before the failure ends the cavity.
+  std::optional<Rays> loaded;
+  try {
+    loaded.emplace(body);
+  } catch (const Standard_Failure& failure) {
+    shell_trace(std::string("cavity: the body's faces could not be loaded for measuring (the kernel raised ") +
+                typeid(failure).name() + ": " + failure.what() + ")");
+    throw;
+  }
+  Rays& rays = *loaded;
   for (int f = 0; f < body.face_count(); ++f) {
     if (removed.count(f) > 0) {
       continue;
@@ -221,9 +231,38 @@ Thinness thinness(const Shape& body, const std::set<int>& removed, double thickn
     int across = 0;
     // (mitcad#5367) A narrow face the usual grid misses measured on a denser
     // one: a step nearer a removed face than the wall lies under it.
-    for (const Sample& sample : samples_even_narrow(body.face(f))) {
+    // A face whose points the geometry kernel cannot sample is left
+    // unmeasured, as a face no grid finds, rather than ending the cavity:
+    // on a reporter's body (a plate, a loft and a ball joined) the kernel
+    // raised a null object while measuring, and every cavity way failed
+    // before it started. The trace names the face.
+    std::vector<Sample> face_samples;
+    try {
+      face_samples = samples_even_narrow(body.face(f));
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const Standard_OutOfMemory&) {
+      throw;
+    } catch (const Standard_Failure& failure) {
+      shell_trace("cavity: the points of " + primary_name(body, f) + " could not be sampled (the kernel raised " +
+                  typeid(failure).name() + ": " + failure.what() + "); the face is not measured");
+      continue;
+    }
+    for (const Sample& sample : face_samples) {
       ++count;
-      const auto hit = rays.first(sample, 2 * thickness + 10 * kTolerance);
+      std::optional<std::pair<int, double>> hit;
+      try {
+        hit = rays.first(sample, 2 * thickness + 10 * kTolerance);
+      } catch (const Cancelled&) {
+        throw;
+      } catch (const Standard_OutOfMemory&) {
+        throw;
+      } catch (const Standard_Failure& failure) {
+        // (The same for a ray the kernel cannot follow: that point meets
+        // nothing.)
+        shell_trace("cavity: a ray into the body from " + primary_name(body, f) + " could not be followed (the "
+                    "kernel raised " + typeid(failure).name() + ": " + failure.what() + ")");
+      }
       if (!hit) {
         all_under_removed = false;
         continue;
@@ -1213,13 +1252,17 @@ TopoDS_Shape offset_inside(const TopoDS_Shape& shape, double thickness, GeomAbs_
       return TopoDS_Shape();
     }
     const TopoDS_Shape piece = as_solid(maker.Shape());
-    if (piece.IsNull() || !is_valid(piece) || !(solid_volume(piece) > kTolerance)) {
-      shell_trace(piece.IsNull()        ? "cavity: the inward offset closed no solid"
-                  : !is_valid(piece)    ? "cavity: the inward offset is not valid"
-                                        : "cavity: the inward offset is empty");
-      cavity_stop_now.offset = piece.IsNull()     ? "closes no solid"
-                               : !is_valid(piece) ? "is not valid"
-                                                  : "is empty";
+    const bool valid = !piece.IsNull() && is_valid(piece);
+    if (piece.IsNull() || !valid || !(solid_volume(piece) > kTolerance)) {
+      shell_trace(piece.IsNull() ? "cavity: the inward offset closed no solid"
+                  : !valid       ? "cavity: the inward offset is not valid"
+                                 : "cavity: the inward offset is empty");
+      cavity_stop_now.offset = piece.IsNull() ? "closes no solid"
+                               : !valid       ? "is not valid"
+                                              : "is empty";
+      if (!piece.IsNull() && !valid && cavity_stop_now.invalid_offset.IsNull()) {
+        cavity_stop_now.invalid_offset = piece;
+      }
       if (shell_tracing() && !piece.IsNull()) {
         shell_dump("cavity-offset", piece);
         try {
@@ -2975,6 +3018,56 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
     namer.finish();
     ShapePtr result = namer.shape();
 
+    // (mitcad#4982) Whether the cut took the cavity out: `from` less the
+    // cavity holds no point inside the cavity. Points a quarter of the wall
+    // (or, where the cavity is thinner, a fiftieth) under each face of the
+    // cavity, a few per face, classified against the cavity and then the
+    // result. Classified, not measured: in some runs the Rounded shell of a
+    // half torus with two bosses came back with the cavity left in, voids
+    // of no volume and the body's volume (the geometry kernel's maps are
+    // keyed by the shapes' addresses, so its steps can differ from run to
+    // run), and neither a volume nor the check below that the body is not
+    // solid where the void belongs saw it: that check's grid over the
+    // body's box has no point in a tube 16 across whose ring is 60 across.
+    // A result holding most of those points has the cavity left in: the
+    // cut is wrong, and the next cavity step is tried. A closed shell whose
+    // cavity has no such point at all hollowed nothing.
+    int inside_cavity = 0;
+    int left_in = 0;
+    {
+      Inside in_cavity(cavity);
+      Inside in_hollowed(hollowed);
+      for (TopExp_Explorer it(cavity, TopAbs_FACE); it.More(); it.Next()) {
+        throw_if_cancelled();
+        int taken = 0;
+        for (const Sample& sample : samples(TopoDS::Face(it.Current()), 3)) {
+          if (taken == 2) {
+            break;
+          }
+          for (const double depth : {margin, 0.02 * thickness}) {
+            const gp_Pnt point = sample.point.Translated(gp_Vec(sample.normal) * -depth);
+            if (!in_cavity.holds(point)) {
+              continue;
+            }
+            ++taken;
+            ++inside_cavity;
+            if (in_hollowed.holds(point)) {
+              ++left_in;
+            }
+            break;
+          }
+        }
+      }
+    }
+    if (shell_tracing()) {
+      shell_trace("cavity: " + std::to_string(left_in) + " of " + std::to_string(inside_cavity) +
+                  " points inside the cavity are inside the result");
+    }
+    if (inside_cavity > 0 && 2 * left_in > inside_cavity) {
+      shell_trace("cavity: the cut left the cavity in");
+      return nullptr;
+    }
+
     // Whether the cut took anything out of `from`. (mitcad#4982) The volume
     // with a fixed number of points per face alone is not enough: the same
     // body with some of its faces split by a cut can come out more than a
@@ -3009,6 +3102,10 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
     const bool closed = removed.empty() && own_removed.empty();
     if (hollowed_any && closed && shells(hollowed) <= shells(from.occt())) {
       shell_trace("cavity: the cut encloses no void in a closed shell");
+      hollowed_any = false;
+    }
+    if (hollowed_any && closed && inside_cavity == 0) {
+      shell_trace("cavity: the cavity of a closed shell has no point inside it");
       hollowed_any = false;
     }
     if (hollowed_any && !closed) {
@@ -4551,6 +4648,31 @@ std::string closed_opening_error(const Shape& body, const std::set<int>& removed
     }
   }
   return std::string();
+}
+
+std::vector<int> vanishing_in_wall(const Shape& body, const std::set<int>& removed, double thickness) {
+  std::vector<int> found;
+  if (!(thickness > 0.0)) {
+    return found;
+  }
+  int kept = 0;
+  for (int f = 0; f < body.face_count(); ++f) {
+    throw_if_cancelled();
+    if (removed.count(f) > 0) {
+      continue;
+    }
+    ++kept;
+    const TopoDS_Face& face = body.face(f);
+    if (narrow(face, 0.5 * thickness) || tighter_than(face, thickness)) {
+      found.push_back(f);
+    }
+  }
+  // Every kept face so: the body is thinner than the wall everywhere, which
+  // the faces do not say.
+  if (static_cast<int>(found.size()) == kept) {
+    found.clear();
+  }
+  return found;
 }
 
 } // namespace mitcad::geometry::detail

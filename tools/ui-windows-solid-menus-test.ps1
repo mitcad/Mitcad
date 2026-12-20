@@ -50,7 +50,7 @@ $construct = 'Offset Plane | Plane at Angle | Tangent Plane | Midplane | Plane T
   ' | Coordinate System' +
   ' | - | Axis Through Cylinder/Cone/Torus | Axis Perpendicular at Point' +
   ' | Axis Through Two Planes | Axis Through Two Points | Axis Through Edge' +
-  ' | Axis Perpendicular to Face at Point' +
+  ' | Axis Parallel Through Point | Axis Perpendicular to Face at Point' +
   ' | - | Point at Vertex | Point Through Two Edges | Point Through Three Planes' +
   ' | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path' +
   ' | Point Offset from Plane or Face | Points from Coordinates' +

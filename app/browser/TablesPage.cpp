@@ -668,15 +668,20 @@ TablesPage::TablesPage(DocumentHost& host, QWidget* parent) : QWidget(parent), m
   m_rowDown->setAccessibleName(tr("Move row down"));
   m_columnLeft->setAccessibleName(tr("Move column left"));
   m_columnRight->setAccessibleName(tr("Move column right"));
+  // The rows' buttons and the columns' buttons in two rows: the eight in one
+  // row made the Parameters window wider than a 1024 px screen (its least
+  // width about 1030 px, so a narrow window could not be had).
   for (QPushButton* b : {m_addRow, m_removeRow, m_rowUp, m_rowDown}) {
-    structure->addWidget(b);
-  }
-  structure->addSpacing(16);
-  for (QPushButton* b : {m_addColumn, m_removeColumn, m_columnLeft, m_columnRight}) {
     structure->addWidget(b);
   }
   structure->addStretch(1);
   editor->addLayout(structure);
+  auto* columnButtons = new QHBoxLayout;
+  for (QPushButton* b : {m_addColumn, m_removeColumn, m_columnLeft, m_columnRight}) {
+    columnButtons->addWidget(b);
+  }
+  columnButtons->addStretch(1);
+  editor->addLayout(columnButtons);
   m_grid = new QTableWidget;
   m_grid->setObjectName(QStringLiteral("tablesGrid"));
   m_comment->setProperty(NativeReturnTargetProperty, QVariant::fromValue(static_cast<QObject*>(m_grid)));

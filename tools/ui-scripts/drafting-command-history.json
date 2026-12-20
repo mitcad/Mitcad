@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-command-history.mitcad-ui (mitcad#5228): Drawing1 (D1) with one A3 sheet, a layer Walls, and in the sheet's paper space a line on Walls (y 40) and a line on layer 0 (y 80)."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add_layer", "drawing": "D1", "name": "Walls"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0, "entities": [
+    {"type": "LINE", "layer": "Walls", "start": [250, 40], "end": [350, 40]},
+    {"type": "LINE", "start": [250, 80], "end": [350, 80]}
+  ]}
+]

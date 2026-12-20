@@ -1,0 +1,28 @@
+[
+  {"comment": "A joint separated again: two lines whose ends a Coincident merged into one point are listed as a joint; sketch.separate_point gives the second line an end of its own (two more degrees of freedom), undo joins them again, and Split at Point (sketch.break, mode point) at the joint separates it too. A free end is refused in words."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [10, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [10, 0], "end": [10, 10]},
+  {"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "coincident", "point": "p3", "entity": "p5"}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"joints": [{"point": "p3", "curves": ["c1", "c4"]}]}}},
+  {"expect": {"sketch": "Sketch1", "dof": 6}},
+
+  {"comment": "Delete of the joint's Coincident marker: the second line gets its own end at the same place."},
+  {"cmd": "sketch.separate_point", "sketch": "F1", "point": "p3"},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"joints": []}}},
+  {"expect": {"sketch": "Sketch1", "dof": 8}},
+  {"cmd": "undo"},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"joints": [{"point": "p3", "curves": ["c1", "c4"]}]}}},
+  {"expect": {"sketch": "Sketch1", "dof": 6}},
+
+  {"comment": "Split at Point clicked at the joint separates it instead of refusing."},
+  {"cmd": "sketch.break", "sketch": "F1", "curve": "c4", "at": [10, 0], "mode": "point"},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"joints": []}}},
+  {"expect": {"sketch": "Sketch1", "dof": 8}},
+
+  {"comment": "A free end: nothing is joined there."},
+  {"expect": {"command": {"cmd": "sketch.break", "sketch": "F1", "curve": "c1", "at": [0, 0], "mode": "point"},
+              "error_contains": "the curve already ends there and nothing is joined there"}},
+  {"expect": {"command": {"cmd": "sketch.separate_point", "sketch": "F1", "point": "p2"},
+              "error_contains": "nothing is joined at this point"}}
+]

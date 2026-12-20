@@ -99,7 +99,10 @@ ShapePtr stitch(const std::vector<const Shape*>& shapes, double tolerance);
 //   <feature>:front(<face>)  the side the face's normal points to
 //   <feature>:back(<face>)   the other side
 //   <feature>:wall(<face>)   along the face's free edges ("#k" when several)
-// Throws when the wall does not close up into a solid.
+// Throws when the wall does not close up into a solid. Refused in words
+// (placed_error, the face painted; mitcad#5488): a thickness that closes a
+// face (nothing of its far side is left, its width said where it is
+// planar), a solid reaching far past the sheet (a face left untrimmed).
 ShapePtr thicken(const std::string& feature, const Shape& sheet, double thickness, bool symmetric);
 
 } // namespace mitcad::geometry

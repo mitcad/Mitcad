@@ -41,6 +41,7 @@
 #include "framework/CommandLayout.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "OcctViewer.hpp"
+#include "agent/ChatReferences.hpp"
 #include "files/BoardModelFolders.hpp"
 #include "files/OwnDesignPresets.hpp"
 #include "files/F3dImport.hpp"
@@ -1015,7 +1016,10 @@ int runApplication(int argc, char* argv[]) {
         // binds them, Ctrl+Shift+wheel runs them in the 3D view.
         {"view.select_parent", ""},                           {"view.select_child", ""},
         // Quick Snapshot (mitcad#5432): Ctrl+Alt+E (Cmd+Option+E).
-        {"view.quick_snapshot", "Ctrl+Alt+E"}};
+        {"view.quick_snapshot", "Ctrl+Alt+E"},
+        // The drawing's Dimension (mitcad#5674): D in the 3D View context,
+        // Sketch Dimension's D in sketches.
+        {"drawing.dimension", "D"},                           {"sketch.dimension", "D"}};
     bool expectedKeys = true;
     for (const auto& entry : expected) {
       const QString id = QString::fromLatin1(entry[0]);
@@ -1036,6 +1040,15 @@ int runApplication(int argc, char* argv[]) {
           registry->shortcutContexts(id) !=
               unsigned(mitcad::SketchShortcutContext | mitcad::CommandShortcutContext)) {
         qCritical().noquote() << QStringLiteral("%1 is not in the Sketch and Command Panel contexts").arg(id);
+        expectedKeys = false;
+      }
+      // The drawing's D outside sketches, the sketch's in sketches only
+      // (mitcad#5674): the same key in no shared context.
+      if ((id == QLatin1String("drawing.dimension") &&
+           (registry->shortcutContexts(id) & unsigned(mitcad::SketchShortcutContext)) != 0) ||
+          (id == QLatin1String("sketch.dimension") &&
+           (registry->shortcutContexts(id) & unsigned(mitcad::ModelShortcutContext)) != 0)) {
+        qCritical().noquote() << QStringLiteral("%1 has its key in another context").arg(id);
         expectedKeys = false;
       }
       // Ctrl+R in every context, R only in the 3D view and over a
@@ -1316,6 +1329,17 @@ int main(int argc, char* argv[]) {
   for (int index = 1; index < argc; ++index) {
     if (std::strcmp(argv[index], "--version") == 0 || std::strcmp(argv[index], "-v") == 0) {
       std::printf("%s %s\n", qPrintable(mitcad::programName()), MITCAD_VERSION);
+      std::fflush(stdout);
+      return 0;
+    }
+    // Which chat references this installation reads (mitcad#5480), as the
+    // chat panel logs it, without a window or a display: Qt's plugin
+    // folders (qt.conf) need only the core application. The package checks
+    // read it from the installed program.
+    if (std::strcmp(argv[index], "--chat-references") == 0) {
+      int coreArgc = 1;
+      QCoreApplication core(coreArgc, argv);
+      std::printf("%s\n", qPrintable(mitcad::agent::referenceFormatsLine()));
       std::fflush(stdout);
       return 0;
     }

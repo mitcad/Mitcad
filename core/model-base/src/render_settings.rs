@@ -498,6 +498,12 @@ pub struct Shot {
     /// How much of the design the image shows: its height at the target,
     /// in mm.
     pub height: f64,
+    /// The Display State whose bodies the image shows (mitcad#5538), by
+    /// name, without applying it; none: the bodies the design shows. Left
+    /// out of the file when none, so that a design without it reads as
+    /// before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_state: Option<String>,
 }
 
 impl Default for Shot {
@@ -510,6 +516,7 @@ impl Default for Shot {
             up: [0.0, 0.0, 1.0],
             perspective: true,
             height: 200.0,
+            display_state: None,
         }
     }
 }
@@ -574,11 +581,22 @@ impl Shot {
             return Err(format!("shots.{}: the id cannot change", self.id));
         }
         let mut next = self.clone();
-        merge(
-            &mut next,
-            &Some(fields.clone()),
-            &format!("shots.{}", self.id),
-        )?;
+        // Its Display State (mitcad#5538): a name, or null for none; the
+        // model checks that the design has it.
+        let mut fields = fields.clone();
+        match fields.remove("display_state") {
+            None => {}
+            Some(Value::Null) => next.display_state = None,
+            Some(Value::String(name)) if name.trim().is_empty() => next.display_state = None,
+            Some(Value::String(name)) => next.display_state = Some(name.trim().to_owned()),
+            Some(other) => {
+                return Err(format!(
+                    "shots.{}.display_state is a display state's name or null, got {other}",
+                    self.id
+                ));
+            }
+        }
+        merge(&mut next, &Some(fields), &format!("shots.{}", self.id))?;
         next.id = self.id.clone();
         next.name = next.name.trim().to_owned();
         next.check()?;

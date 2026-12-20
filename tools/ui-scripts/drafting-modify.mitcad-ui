@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: MIT
+# The 2D drafting modify commands (mitcad#4741) on drafting-modify.json:
+# Drawing1 with one A3 sheet whose paper space has a line from 40,40 to
+# 80,40 and a circle about 150,150 of radius 10.
+#   1. The command line takes the keys; the commands it offers include the
+#      modify commands with their aliases.
+#   2. Move: the line selected by a click on it on the sheet, Enter, the
+#      base point and the second point typed: the line lies from 40,80 to
+#      80,80, one undo step.
+#   3. Rotate: the line selected by a click at its new place, the base
+#      point 40,80 and 90 typed: it stands from 40,80 to 40,120.
+#   4. Array: the circle selected by a click on its edge, Polar about
+#      180,150, four items over a whole turn, rotated: copies about
+#      180,120, 210,150 and 180,180, one undo step.
+#   5. The sheet's picture: ink along the turned line and the copies'
+#      edges, none where the line was.
+# Windows' session 0 never exposes the window, so the sheet is painted only
+# when a screenshot grabs it.
+# Run by tools/ui-windows-drafting-modify-test.ps1 (Windows),
+# tools/ui-drafting-modify-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-modify-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# 1. The command line takes the keys (as
+#    tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: (?=.*, Move, M, )(?=.*, Rotate, RO, )(?=.*, Array, AR, )(?=.*, Draw Order, DR(,|$))'
+wait-idle
+
+# 2. Move, the line selected by a click on it.
+mark
+type m
+key Return
+wait-log '^Drafting command line: (?=.*"command":"move")(?=.*"prompt":"Select entities to move")'
+drawing-sheet-click 60.3 40.2
+wait-log '^Drafting selection: 1 selected by click, picked .* under it, for the command$'
+key Return
+wait-log '^Drafting command line: (?=.*"command":"move")(?=.*"prompt":"Base point")'
+type 40,40
+key Return
+wait-log '^Drafting command line: (?=.*"base":.40,40.)(?=.*"prompt":"Second point")'
+type 40,80
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Move in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[60,80],"tolerance":0.5}' 'entity.start' '^\[40,80\]$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[60,40],"tolerance":0.5}' 'entity' '^null$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Rotate by 90 degrees about the line's start.
+mark
+type ro
+key Return
+wait-log '^Drafting command line: (?=.*"command":"rotate")(?=.*"prompt":"Select entities to rotate")'
+drawing-sheet-click 60.3 80.2
+wait-log '^Drafting selection: 1 selected by click, picked .* under it, for the command$'
+key Return
+wait-log '^Drafting command line: (?=.*"command":"rotate")(?=.*"prompt":"Base point")'
+type 40,80
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation angle")(?=.*"id":"reference")'
+type 90
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Rotate in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,100],"tolerance":0.5}' 'entity.type' '^LINE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[60,80],"tolerance":0.5}' 'entity' '^null$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. A polar array of the circle: four items about 180,150.
+mark
+type ar
+key Return
+wait-log '^Drafting command line: (?=.*"command":"array")(?=.*"prompt":"Select entities to array")'
+drawing-sheet-click 160.2 150.1
+wait-log '^Drafting selection: 1 selected by click, picked .* under it, for the command$'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Array type")(?=.*"id":"polar")'
+type polar
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Center point of the array")'
+type 180,150
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Number of items")'
+type 4
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Angle to fill")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotate the items as they are copied\?")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Array in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[220,150],"tolerance":0.5}' 'entity.type' '^CIRCLE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[190,120],"tolerance":0.5}' 'entity.type' '^CIRCLE$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[190,180],"tolerance":0.5}' 'entity.type' '^CIRCLE$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 5. The sheet's picture: the turned line along its middle, the copies'
+#    rightmost points, nothing where the line lay before. No mark here:
+#    where the window is shown the sheet was painted when the array
+#    changed it, before the grab, and a grab of an unchanged sheet paints
+#    nothing (its picture is kept, mitcad#759); so its paint is looked for
+#    since section 4's mark.
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/sheet-modified.png'
+expect-log '^Drawing sheet painted '
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-modified.png' 70 100 40,85 40,115
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-modified.png' 60 100 220,149 220,151
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-modified.png' 60 100 190,119 190,121
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-modified.png' 0 0 45,40 75,40
+expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-modified.png' 0 0 45,80 75,80
+expect-never 'TestDriver: FAIL'

@@ -11,7 +11,12 @@
 # circle's centre placed plumb with a line's end gets Vertical with it in
 # the circle's undo step; a rectangle's corner where two points' guides
 # cross gets Horizontal and Vertical; with the setting off nothing is
-# acquired or added. The steps are
+# acquired or added. The midpoint of a line is acquired as a point
+# (mitcad#5755, GitHub mitcad/Mitcad#1808): a corner plumb with it and level
+# with a point gets both constraints and follows the midpoint when the line
+# moves; a point placed off the guides releases them too, Preferences ›
+# Sketch › Snap to alignment guides off shows them without snapping, and
+# Add constraints while drawing off snaps without a constraint. The steps are
 # tools/ui-scripts/sketch-point-alignment.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -29,7 +34,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-point-alignment.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-point-alignment.json" --save "$work/points.mitcad" || exit 1
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/points.mitcad"
-for _ in $(seq 1 600); do
+for _ in $(seq 1 1200); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
   sleep 0.2
 done
@@ -37,5 +42,7 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'sketch point alignment driver ti
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log ' p3 (alignment)' 'a circle centre plumb with a line end gets Vertical'
 ui_expect_log ' p4 (alignment)' 'a rectangle corner level with a point gets Horizontal'
+ui_expect_log ' c1:mid (alignment)' 'a rectangle corner plumb with a line midpoint gets Vertical'
+ui_expect_log 'Alignment guides shown without snapping: plumb with c1:mid' 'guides shown without snapping'
 ui_expect_log 'TestDriver: done' 'points acquired, aligned to and turned off'
 ui_finish 'UI sketch point alignment'

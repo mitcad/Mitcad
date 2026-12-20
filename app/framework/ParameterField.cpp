@@ -626,36 +626,10 @@ private:
 // hovered row that is not selected HoverFill, both across the whole row, so
 // that the two differ; the style's own marks of them are left out (the
 // Windows 11 style paints both as the same faint grey). The style's own row
-// height stays: place() sizes the list from the font.
-class SuggestionRowDelegate : public QStyledItemDelegate {
-public:
-  using QStyledItemDelegate::QStyledItemDelegate;
-
-  void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
-    if (index.column() == 0 && option.state.testFlag(QStyle::State_MouseOver) &&
-        !option.state.testFlag(QStyle::State_Selected)) {
-      int width = option.rect.right() + 1;
-      if (const auto* view = qobject_cast<const QAbstractItemView*>(option.widget)) {
-        width = view->viewport()->width();
-      }
-      // The band's place and shape, in the hovered row's colour.
-      const QRectF band(panel::kRowInset, option.rect.top() + 1, std::max(0, width - 2 * panel::kRowInset),
-                        option.rect.height() - 2);
-      painter->save();
-      painter->setRenderHint(QPainter::Antialiasing);
-      painter->setPen(Qt::NoPen);
-      painter->setBrush(themeColor(ColorRole::HoverFill));
-      painter->drawRoundedRect(band, panel::kRowRadius, panel::kRowRadius);
-      painter->restore();
-    }
-    paintPanelRowBand(painter, option, index);
-    QStyleOptionViewItem cell = panelRowOption(option);
-    cell.state &= ~QStyle::State_MouseOver;
-    initStyleOption(&cell, index);
-    const QStyle* style = cell.widget != nullptr ? cell.widget->style() : QApplication::style();
-    style->drawControl(QStyle::CE_ItemViewItem, &cell, painter, cell.widget);
-  }
-};
+// height stays: place() sizes the list from the font. The plain lists'
+// delegate (WindowStyle's PanelListRowDelegate, shared with Measure's
+// History since mitcad#5668).
+using SuggestionRowDelegate = PanelListRowDelegate;
 
 } // namespace
 

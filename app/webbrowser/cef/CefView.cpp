@@ -973,6 +973,9 @@ void CefView::painted(bool popup, const void* buffer, int width, int height) {
   if (buffer == nullptr || width <= 0 || height <= 0) {
     return;
   }
+  // A page that paints keeps the loop's fast pace (mitcad#5745): its next
+  // frame may wait in CEF's delayed work, which CEF does not ask for.
+  cef::noteFrame();
   // CEF's BGRA pixels, premultiplied: Qt's ARGB32 on a little-endian machine.
   QImage image(static_cast<const uchar*>(buffer), width, height, width * 4, QImage::Format_ARGB32_Premultiplied);
   QImage copy = image.copy();
@@ -1218,7 +1221,32 @@ bool CefView::event(QEvent* event) {
   if (event->type() == QEvent::DevicePixelRatioChange) {
     screenChanged();
   }
-  return QWidget::event(event);
+  const bool handled = QWidget::event(event);
+  // Input or a change of visibility or size gives CEF work (mitcad#5745):
+  // the loop runs at once and keeps its fast pace while CEF answers it.
+  switch (event->type()) {
+  case QEvent::MouseButtonPress:
+  case QEvent::MouseButtonRelease:
+  case QEvent::MouseButtonDblClick:
+  case QEvent::MouseMove:
+  case QEvent::Wheel:
+  case QEvent::Leave:
+  case QEvent::KeyPress:
+  case QEvent::KeyRelease:
+  case QEvent::InputMethod:
+  case QEvent::FocusIn:
+  case QEvent::FocusOut:
+  case QEvent::Show:
+  case QEvent::Hide:
+  case QEvent::Resize:
+    if (m_browser) {
+      cef::pumpSoon();
+    }
+    break;
+  default:
+    break;
+  }
+  return handled;
 }
 
 void CefView::paintEvent(QPaintEvent* event) {

@@ -19,6 +19,7 @@
 #include <BRepBndLib.hxx>
 #include <BRepCheck.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepCheck_Edge.hxx>
 #include <BRepCheck_Result.hxx>
 #include <BRepCheck_Solid.hxx>
 #include <TopExp_Explorer.hxx>
@@ -559,6 +560,12 @@ struct LocalCheck {
   std::optional<TopoDS_Compound> faces;
   const char* whole = nullptr;
   std::vector<TopoDS_Shape> solids;
+  // (mitcad#5491) `faces` in two: the faces the result does not share with
+  // the inputs, checked in full, and those it shares that meet them at a
+  // vertex, checked all but whether their outlines cross (local_finding).
+  TopoDS_Compound changed;
+  TopoDS_Compound near;
+  std::size_t near_count = 0;
 };
 
 LocalCheck whole_check(const char* reason) {
@@ -718,12 +725,20 @@ LocalCheck faces_to_check(const TopoDS_Shape& result, const ShapeMap& kept) {
   BRep_Builder builder;
   TopoDS_Compound compound;
   builder.MakeCompound(compound);
+  LocalCheck local;
+  builder.MakeCompound(local.changed);
+  builder.MakeCompound(local.near);
   for (std::size_t i = 0; i < faces.size(); ++i) {
     if (near[i]) {
       builder.Add(compound, faces[i]);
+      if (check[i]) {
+        builder.Add(local.changed, faces[i]);
+      } else {
+        builder.Add(local.near, faces[i]);
+        ++local.near_count;
+      }
     }
   }
-  LocalCheck local;
   local.faces = compound;
   local.solids = std::move(several);
   return local;
@@ -731,6 +746,7 @@ LocalCheck faces_to_check(const TopoDS_Shape& result, const ShapeMap& kept) {
 
 std::atomic<std::size_t> g_local_checks{0};
 std::atomic<std::size_t> g_local_faces{0};
+std::atomic<std::size_t> g_local_near{0};
 
 void note_counts(const LocalCheck& check, WhereChanged* report) {
   std::size_t n = 0;
@@ -740,12 +756,78 @@ void note_counts(const LocalCheck& check, WhereChanged* report) {
       ++n;
     }
     g_local_faces += n;
+    g_local_near += check.near_count;
   }
   if (report != nullptr) {
     report->faces = n;
     report->whole = check.whole;
     report->solids = check.solids.size();
+    report->nearby = check.faces ? check.near_count : 0;
   }
+}
+
+// The first problem OCCT's checker finds in `shape`, with or without its
+// geometric controls; none where it finds it valid (Cancelled and failed
+// allocations as require_valid).
+std::optional<CheckFinding> analyzed(const TopoDS_Shape& shape, bool geometric) {
+  throw_if_cancelled();
+  const std::size_t failed = failed_allocations_in_thread();
+  const BRepCheck_Analyzer analyzer(shape, geometric, true);
+  throw_if_allocation_failed(failed);
+  if (analyzer.IsValid()) {
+    return std::nullopt;
+  }
+  std::optional<CheckFinding> finding = first_finding(analyzer, shape);
+  return finding ? finding : std::optional<CheckFinding>(CheckFinding());
+}
+
+// The first problem of an edge's curves on a face of `faces` (each edge in
+// each face that uses it, as the checker's geometric control of the edges
+// checks it: the edge's curve on the face against its curve in space);
+// none where there is none. An OCCT exception is a problem of that edge.
+std::optional<CheckFinding> edge_curves_finding(const TopoDS_Shape& faces) {
+  const auto problem = [](const TopoDS_Shape& edge, const TopoDS_Shape& face, BRepCheck_Status status) {
+    CheckFinding finding;
+    finding.shape = edge;
+    finding.status = status;
+    finding.kind = "edge";
+    finding.context = face;
+    finding.context_kind = "face";
+    finding.text = std::string(" (edge of a face: ") + status_name(status) + ")";
+    return finding;
+  };
+  for (TopExp_Explorer f(faces, TopAbs_FACE); f.More(); f.Next()) {
+    throw_if_cancelled();
+    const TopoDS_Shape& face = f.Current();
+    ShapeMap seen;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      if (seen.Contains(e.Current())) {
+        continue;
+      }
+      seen.Add(e.Current());
+      try {
+        OCC_CATCH_SIGNALS
+        const occ::handle<BRepCheck_Edge> check = new BRepCheck_Edge(TopoDS::Edge(e.Current()));
+        check->InContext(face);
+        for (const BRepCheck_Status status : check->Status()) {
+          if (status != BRepCheck_NoError) {
+            return problem(e.Current(), face, status);
+          }
+        }
+        if (!check->IsStatusOnShape(face)) {
+          return problem(e.Current(), face, BRepCheck_CheckFail);
+        }
+        for (const BRepCheck_Status status : check->StatusOnShape(face)) {
+          if (status != BRepCheck_NoError) {
+            return problem(e.Current(), face, status);
+          }
+        }
+      } catch (const Standard_Failure&) {
+        return problem(e.Current(), face, BRepCheck_CheckFail);
+      }
+    }
+  }
+  return std::nullopt;
 }
 
 // The first problem OCCT's check of a solid finds (how its shells lie in
@@ -771,6 +853,32 @@ std::optional<CheckFinding> solids_problem(const std::vector<TopoDS_Shape>& soli
   return std::nullopt;
 }
 
+// The first problem of the check where changed (util.hpp,
+// mitcad#5491): the changed faces with OCCT's whole checker; the faces
+// that only meet them at a vertex with the checker without its geometric
+// controls (all but each edge's curves against each other and whether an
+// outline crosses itself), and each of their edges' curves on them as the
+// geometric control of the edges checks them; then the solids of several
+// shells. The faces are checked apart as the checker checks them: each face
+// and its wires on their own, each edge and vertex in each face and edge of
+// the faces given that uses it, so the two parts together check all the
+// checker would on both but the outline crossings of the faces kept as
+// they were. None where it finds nothing.
+std::optional<CheckFinding> local_finding(const LocalCheck& check) {
+  if (std::optional<CheckFinding> problem = analyzed(check.changed, true)) {
+    return problem;
+  }
+  if (check.near_count > 0) {
+    if (std::optional<CheckFinding> problem = analyzed(check.near, false)) {
+      return problem;
+    }
+    if (std::optional<CheckFinding> problem = edge_curves_finding(check.near)) {
+      return problem;
+    }
+  }
+  return solids_problem(check.solids);
+}
+
 // require_valid_where_changed, its refusal in `explain`'s words where one
 // is given.
 void require_valid_where_changed_explained(const TopoDS_Shape& result, const ShapeMap& kept, const char* operation,
@@ -782,8 +890,7 @@ void require_valid_where_changed_explained(const TopoDS_Shape& result, const Sha
     require_valid_explained(result, operation, explain);
     return;
   }
-  require_valid_explained(*check.faces, operation, explain);
-  if (const std::optional<CheckFinding> problem = solids_problem(check.solids)) {
+  if (const std::optional<CheckFinding> problem = local_finding(check)) {
     throw std::runtime_error(invalid_error(operation, *problem, explain != nullptr ? *explain : ExplainInvalid()));
   }
 }
@@ -797,7 +904,7 @@ bool is_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, Wh
   if (!check.faces) {
     return is_valid(result);
   }
-  return is_valid(*check.faces) && !solids_problem(check.solids);
+  return !local_finding(check);
 }
 
 void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, const char* operation,
@@ -810,7 +917,9 @@ void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kep
   require_valid_where_changed_explained(result, kept, operation, report, &explain);
 }
 
-ChecksWhereChanged checks_where_changed() { return {g_local_checks.load(), g_local_faces.load()}; }
+ChecksWhereChanged checks_where_changed() {
+  return {g_local_checks.load(), g_local_faces.load(), g_local_near.load()};
+}
 
 namespace {
 

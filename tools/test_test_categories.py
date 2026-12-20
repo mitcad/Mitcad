@@ -155,6 +155,26 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(sorted(r["moved"]), ["rvt.corpus"])
         self.assertEqual(sorted(r["pinned"]), ["cli.short"])
 
+    def test_a_test_no_longer_listed(self):
+        # A split test keeps its history in the evidence but is not in the
+        # listing: the first list leaves it out, a weekly proposal removes
+        # its line, and as a sharer it covers nothing.
+        split = test("cli.loft_rails_reported")
+        cases = test("cli.loft_rails_reported.a")
+        covered = test("dwg.corpus", detections=[["ctest:cli.loft_rails_reported"]])
+        listing = ["cli.loft_rails_reported.a", "dwg.corpus"]
+        r = run(evidence(split, cases, covered, listing=listing), "")
+        self.assertEqual(sorted(r["moved"]), ["cli.loft_rails_reported.a"])
+        self.assertIn("no longer exists", r["why_not"]["cli.loft_rails_reported"])
+        self.assertIn("no staying test", r["why_not"]["dwg.corpus"])
+        text = "cli.loft_rails_reported\ttwice-daily\t2026-12-21\trule C\n"
+        r = run(evidence(split, cases, listing=["cli.loft_rails_reported.a"]), text, first=False)
+        self.assertEqual(r["removed"]["cli.loft_rails_reported"], "no longer exists")
+        # A family consists of its listed parts (an old layout's parts drop out).
+        parts = [test(f"geometry.suite.thread.{i}") for i in (1, 2, 3)]
+        r = run(evidence(*parts, listing=["geometry.suite.thread.1", "geometry.suite.thread.2"]), FAMILIES)
+        self.assertIn("2 parts", r["moved"]["geometry.suite.thread.*"])
+
 
 class CommandTest(unittest.TestCase):
     def setUp(self):

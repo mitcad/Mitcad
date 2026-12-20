@@ -39,8 +39,23 @@ CefRefPtr<CefRequestContext> requestContext();
 // tutorial or a later run), no prefetching or preconnecting, WebRTC only
 // through a proxy (no local addresses).
 CefRefPtr<CefRequestContext> tutorialRequestContext();
-// Asks the loop to run soon: CEF has work (after a browser's creation).
+// Asks the loop to run soon: CEF has work (after a browser's creation, the
+// view's input or visibility).
 void pumpSoon();
+// The loop's pace (mitcad#5745): a call when CEF asks for one, and a
+// regular call every 30 ms while CEF works, slowing to once a second while
+// nothing happens (a page at rest, a closed window's hidden browser). A
+// page's frame painted counts as work (an animation keeps the fast pace).
+void noteFrame();
+// What the loop did since the last report, as a log line (`Component
+// browser loop (<period>): <n> work call(s) in <ms> ms (…)`), then counted
+// afresh: for the tests (ComponentBrowser::logLoop, `asked`) and the
+// shutdown (`at the shutdown`).
+QString loopReport(const QString& period);
+// Component from Web's window shown (true) or hidden: the loop's report of
+// the time before, `window closed` or `window open` (debug), as the cost
+// of a closed window's hidden browser is what users see.
+void browserShown(bool shown);
 
 // The views and browsers alive, for the shutdown: a view drops its browser
 // before CEF ends, and CEF ends once every browser has closed, those still

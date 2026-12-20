@@ -120,6 +120,30 @@ def union_box(entries):
             [max(e["bbox"]["max"][k] for e in entries) for k in range(3)])
 
 
+def print_symmetry(cli, work, design, name, originals):
+    """On a failure: the Symmetry Check of the source's bodies about the
+    planes through the centre of their box at right angles to X, Y and Z
+    (each body against its own faces), so that the log shows which plane
+    the kernel finds the contents symmetric about, or why it cannot tell."""
+    low, high = union_box(originals.values())
+    centre = [(low[k] + high[k]) / 2.0 for k in range(3)]
+    print(f"     {name}: the source's box {low}..{high}, its centre {centre}")
+    queries = [{"query": "symmetry_check", "bodies": sorted(originals), "mode": "reference",
+                "references": [{"origin": centre, "normal": list(normal)}], "tolerance": TOLERANCE,
+                "triangles": False} for normal in (YZ, XZ, XY)]
+    _, answers = run(cli, work, f"symmetry-{name}", design, [], query=queries)
+    for axis, answer in zip("XYZ", answers):
+        if not isinstance(answer, dict) or "error" in answer or "bodies" not in answer:
+            print(f"     {name}: about its own {axis} plane: {str(answer)[:600]}")
+            continue
+        classes = {}
+        for body in answer["bodies"]:
+            for face in body.get("faces", []):
+                classes[face.get("class")] = classes.get(face.get("class"), 0) + 1
+        print(f"     {name}: about its own {axis} plane: symmetric {answer.get('symmetric')}, "
+              f"faces by class {classes}")
+
+
 def check_design(stored):
     features = {f.get("uid"): f for f in stored.get("features", [])}
     for name, uid, n, _ in BODY_MIRRORS:
@@ -186,6 +210,8 @@ def main():
               f"{name}: the copy {copy} shows {sorted(copies)}, the source {sorted(originals)}")
         for body, original in sorted(originals.items()):
             why = image_mismatch(original, copies[body], n)
+            if why is not None:
+                print_symmetry(options.cli, work, design, name, originals)
             check(why is None, f"{name} ({PLANES[n]}): the copy's {body} is not the mirror image of "
                                f"the source's: {why}")
         low, high = reflected_box({"min": union_box(originals.values())[0],

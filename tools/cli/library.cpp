@@ -48,9 +48,10 @@ const char* const kLibraryUsage = R"(  mitcad-cli library fetch <url> [--git] [-
   mitcad-cli library diff <id> <from> <to> [--url URL] [--part <component>[:<size>]]... [--json]
       What changes for library parts from one version to another.
   mitcad-cli library init <folder> --id ID --name NAME [--license SPDX] [--author NAME]...
-                          [--description TEXT]
+                          [--description TEXT] [--homepage URL]
       Makes a folder a library of one's own (a manifest, a licence note, a
-      Mitcad project with a git repository).
+      Mitcad project with a git repository). --homepage: its https web
+      page, which Insert from Library's attribution names.
   mitcad-cli library add <folder> <design.mitcad> --id ID [--name N] [--category C] [--standard S]
                          [--keyword K]... [--license SPDX] [--designation PATTERN] [--preview <png>]
                          [--part <id>[:<name>]=<body>[,<body>...]]...
@@ -271,7 +272,7 @@ int library(const std::vector<std::string>& args) {
   if (!parse(args, 1,
              {"--libraries", "--rev", "--url", "--part", "--license", "--id", "--name", "--author", "--description",
               "--category", "--standard", "--keyword", "--designation", "--preview", "--role", "--system", "--supplier",
-              "--part-number", "--junction", "--kind", "--size", "--mount"},
+              "--part-number", "--junction", "--kind", "--size", "--mount", "--homepage"},
              {"--json", "--unlicensed", "--git"}, a, error)) {
     return problem(error);
   }
@@ -361,6 +362,7 @@ int library(const std::vector<std::string>& args) {
     const std::string command = R"({"cmd": "library_init", "dir": )" + json_text(a.positional[1]) +
                                 optional("--id", "id") + optional("--name", "name") +
                                 optional("--license", "license") + optional("--description", "description") +
+                                optional("--homepage", "homepage") +
                                 R"(, "authors": )" + json_list(a.all("--author")) + "}";
     const rust::Box<mitcad::SyncControl> control = mitcad::new_sync_control();
     const std::string answer(mitcad::library_command(command, *control));

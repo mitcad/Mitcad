@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# A project design card's Rename… and Delete on the Start page
+# (mitcad#5673): one Local project, Shop, with plate and bracket at its top
+# and parts/gear (made by the test), and the Start page at launch.
+#   1. Shop's cards; plate pinned from its card's menu, which offers
+#      Open | Pin | Rename… | Delete.
+#   2. Rename…: a name that cannot be a file's is refused and asked again,
+#      then bracket (there already) is refused by the project and asked
+#      again, then base-plate renames it as a new version; the card shows
+#      the new name and keeps its pin.
+#   3. Delete, after the Projects panel's question: a new version, the card
+#      gone.
+# Run with MITCAD_START_PAGE=1 by tools/ui-start-page-design-edit-test.sh.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+sleep 500
+
+# 1. Shop's cards; plate pinned.
+expect-ever '^Start page projects: Shop \(local\)$' 30
+expect-ever '^Start page project Shop at ' 10
+sleep 300
+mark
+click-logged '^Start page project Shop at '
+expect-log '^Start page place: Shop \(1 folders, 2 designs\)$'
+wait-log '^Start page card Shop/plate\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page card Shop/plate\.mitcad at ' 'Pin'
+wait-log '^Context menu: Open \| Pin \| Rename… \| Delete$' 10
+wait-log '^Start page pinned: Shop/plate\.mitcad$' 10
+wait-idle
+
+# 2. Rename…: refused twice, then renamed.
+sleep 300
+mark
+context-menu-logged '^Start page card Shop/plate\.mitcad at ' 'Rename…'
+wait-log '^Context menu: Open \| Unpin \| Rename… \| Delete$' 10
+wait-log '^Start page chosen: rename plate\.mitcad$' 10
+focus-dialog '^Rename Design$'
+wait-log '^Start page rename dialog: Shop/plate\.mitcad$' 10
+key ctrl+a
+type 'a:b'
+key Return
+wait-log '^Start page rename refused: the name "a:b"$' 10
+focus-dialog '^Rename Design$'
+wait-log '^Start page rename dialog: Shop/plate\.mitcad \(asked again\)$' 10
+key ctrl+a
+type 'bracket'
+key Return
+wait-log '^Projects panel: move refused \(exists\): ' 30
+wait-log '^Start page rename refused: ' 10
+focus-dialog '^Rename Design$'
+wait-log '^Start page rename dialog: Shop/plate\.mitcad \(asked again\)$' 10
+key ctrl+a
+type 'base-plate'
+key Return
+focus-main
+wait-log '^Projects panel: move recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page renamed: Shop/plate\.mitcad to base-plate\.mitcad$' 10
+expect-file '${MITCAD_TEST_WORK}/projects/Shop/base-plate.mitcad'
+wait-log '^Start page card Shop/base-plate\.mitcad at ' 30
+wait-idle
+
+# 3. Delete: the question, a new version, the card gone. The renamed
+# design keeps its pin (Unpin in its menu).
+sleep 300
+mark
+context-menu-logged '^Start page card Shop/base-plate\.mitcad at ' 'Delete'
+wait-log '^Context menu: Open \| Unpin \| Rename… \| Delete$' 10
+wait-log '^Start page chosen: delete base-plate\.mitcad$' 10
+focus-dialog '^Delete$'
+wait-log '^Delete dialog: base-plate\.mitcad \(' 10
+button '^Delete$'
+focus-main
+wait-log '^Projects panel: delete recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page deleted: Shop/base-plate\.mitcad$' 10
+wait-log '^Start page place: Shop \(1 folders, 1 designs\)$' 30
+wait-idle
+expect-no-log '^Delete: changes no version holds'
+expect-never 'TestDriver: FAIL'

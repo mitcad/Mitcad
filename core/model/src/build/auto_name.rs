@@ -159,10 +159,13 @@ fn joint_name_in(state: &DocState, joint: FeatureUid) -> Option<String> {
     ))
 }
 
-/// Whether `name` is a joint's default name (`Joint7`).
+/// Whether `name` is a joint's default name (`Joint7`), or its name by
+/// its kind (`Revolute7`, mitcad#5485): a joint named either way takes
+/// BUILD's name.
 fn is_default_joint_name(name: &str) -> bool {
     name.strip_prefix(JointDef::<ValueInput>::BASE_NAME)
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        || crate::document::is_joint_kind_name(name)
 }
 
 impl DocState {
@@ -204,7 +207,7 @@ impl DocState {
 
 #[cfg(test)]
 mod tests {
-    use super::is_automatic_name;
+    use super::{is_automatic_name, is_default_joint_name};
 
     #[test]
     fn a_name_is_automatic_as_the_designation_or_with_a_free_names_suffix() {
@@ -217,5 +220,17 @@ mod tests {
         assert!(!is_automatic_name("Profile 30x30 B8 L=3000", d));
         assert!(!is_automatic_name("Leg", d));
         assert!(!is_automatic_name("", ""));
+    }
+
+    #[test]
+    fn a_joint_named_by_default_or_by_its_kind_takes_build_s_name() {
+        assert!(is_default_joint_name("Joint7"));
+        assert!(is_default_joint_name("Revolute7"));
+        assert!(is_default_joint_name("Rigid1"));
+        assert!(is_default_joint_name("PinSlot2"));
+        assert!(!is_default_joint_name("Joint"));
+        assert!(!is_default_joint_name("Revolute"));
+        assert!(!is_default_joint_name("Hinge1"));
+        assert!(!is_default_joint_name("RackPinion1"));
     }
 }

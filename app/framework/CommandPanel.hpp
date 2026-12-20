@@ -120,7 +120,6 @@ public:
   // scrolls (mitcad#655: 3D Print's Send and Cancel in the Floating card);
   // the caller lays them out. Null after the first call.
   QWidget* takeButtons();
-  QColor colorOf(const QString& key) const override;
   // Puts the keyboard into the first value field shown; false if none.
   bool focusFirstValue() override;
   // Puts the keyboard into a value field by its key, its text selected
@@ -130,6 +129,12 @@ public:
   // As focusValue, marked as given (mitcad#4142): its first key that types
   // goes to givenValueTyped, as the first value field's does.
   bool focusValueGiven(const QString& key) override;
+  // The stops of stepFocus, hidden and disabled ones marked (mitcad#5623).
+  std::vector<TabStop> tabStops() const override;
+  // One of them given the keyboard as stepFocus gives it, a value field
+  // marked as given; logged "Panel <command> <Tab|Shift+Tab> from the 3D
+  // View: <key>" (" settings" after the key for its settings button).
+  bool focusTabStop(const TabStop& stop, bool back) override;
   // The label of a value edited over the 3D view (mitcad#3828): in the
   // accent and underlined while `on`, its width unchanged; logged as
   // "Panel <command> label <key> highlighted: <label>" and "… unhighlighted".
@@ -162,6 +167,19 @@ public:
   // mitcad#1010; CommandPanelHeader.cpp): `places` gives the lines
   // logLayout adds for it ("<what> at x,y").
   void addSection(QWidget* section, std::function<QStringList()> places = {});
+  // The panel's rows and a section's own rows in one label column and one
+  // control column (mitcad#5567: Place Component's inputs above its options
+  // form; CommandPanelHeader.cpp). inputControlsNeed is where the panel's
+  // fields need to start, from its rows' left: the widest label of its
+  // rows beside their fields (hidden ones too) and the spacing after it.
+  // alignInputs takes the section's columns back, in `reference`'s
+  // coordinates: its controls start at `controlsStart` and end at
+  // `controlsEnd`; the panel's labels then reach to where its fields start
+  // at that x and its rows end at `controlsEnd`, once the panel is laid
+  // out (a negative start puts them back). Logged "Panel <command> input
+  // columns from <x> to <x>" (in the panel's coordinates) when they change.
+  int inputControlsNeed();
+  void alignInputs(const QWidget* reference, int controlsStart, int controlsEnd);
 
 signals:
   void textEdited(const QString& key, const QString& text);
@@ -261,6 +279,9 @@ private:
     QAction* mark = nullptr;
     FieldMark shownMark;
     QComboBox* combo = nullptr;
+    // The combo is a tab stop: a drop-down shown instead of icon buttons by
+    // InputDef::dropDownPreference (mitcad#5705).
+    bool keyboardChoice = false;
     QToolButton* button = nullptr; // beside the combo (InputDef::onButton)
     QToolButton* tile = nullptr;   // a choice shown as a tile (InputDef::choiceTile)
     QTreeWidget* table = nullptr;  // a choice shown as rows of columns (InputDef::choiceColumns)
@@ -444,8 +465,6 @@ private:
   std::vector<std::unique_ptr<Row>> m_rows;
   QHash<QString, Row*> m_byKey;
   QHash<QString, QPair<QString, QString>> m_notes; // key: error, hint
-  QHash<QString, QColor> m_colors;                 // selection inputs outside lists
-  QHash<QString, int> m_listColors;                // a list's first palette entry
   QString m_active;
   QString m_shownRows; // the rows shown at the last refresh
   // The state the rows were last shown for: a section opened or folded
@@ -467,6 +486,17 @@ private:
   QPointer<QWidget> m_inputBand;
   QString m_loggedInputBand;
   bool m_inputBandQueued = false;
+  // alignInputs (mitcad#5567): the section's columns given, applied once
+  // the event loop turns (applyInputColumns), tried again while the panel
+  // has no place yet; the line logged last.
+  void applyInputColumns();
+  int labelSpacing();
+  QPointer<const QWidget> m_columnsReference;
+  int m_columnsStart = -1;
+  int m_columnsEnd = -1;
+  bool m_columnsQueued = false;
+  int m_columnsTries = 0;
+  QString m_loggedColumns;
 };
 
 } // namespace mitcad

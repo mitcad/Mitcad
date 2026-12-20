@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 #include "view/ViewEdges.hpp"
 
+#include <algorithm>
+#include <chrono>
+#include <deque>
+#include <iterator>
 #include <map>
+#include <mutex>
 #include <set>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -177,12 +182,206 @@ TopoDS_Shape drawnCompound(const TopoDS_Shape& shape, const CopyOf& copyOf, cons
 
 } // namespace
 
+// An edge's 3D curve as its data keeps it (mitcad#5609): the curve object,
+// its frame in the edge's and its range; no curve for a degenerated edge or
+// one without a 3D curve. Two edges with the same give the same copy
+// (detachedCopy reads nothing else).
+struct ViewEdges::EdgeCurve {
+  const TopoDS_TShape* edge = nullptr; // the source's edge
+  const Geom_Curve* curve = nullptr;
+  TopLoc_Location location;
+  double first = 0.0;
+  double last = 0.0;
+  // Its copy offered to the bodies made after (made here or taken by its
+  // curve), not one of the `caches`' (a placement's partner), whose own
+  // body offers it already: a design of many placed copies of one body
+  // stores each of its curves once.
+  bool offered = false;
+
+  bool sameCurve(const EdgeCurve& other) const {
+    return curve != nullptr && curve == other.curve && first == other.first && last == other.last &&
+           location.IsEqual(other.location);
+  }
+};
+
+namespace {
+
+// The bodies' copies by their curves (ViewEdges::forBody, mitcad#5609),
+// shared by the window's thread and the model's jobs. It keeps no body's
+// copies alive: a use whose body is gone is let go when met, and all such
+// uses at the next sweep, once the uses stored have grown to twice what the
+// last sweep left. A live body keeps its edges and so their curves: a
+// curve's address found with a live body is that body's curve.
+struct BodyCurveUse {
+  ViewEdges::EdgeCurve curve;
+  std::weak_ptr<const ViewEdges> body;
+};
+
+struct BodyEdgeIndex {
+  std::mutex mutex;
+  std::unordered_map<const Geom_Curve*, std::vector<BodyCurveUse>> byCurve;
+  // The bodies by their source's TShape, for madeForBody and takeForBody.
+  std::unordered_map<const TopoDS_TShape*, std::vector<std::weak_ptr<const ViewEdges>>> bySource;
+  // Made in a model's job and kept for the view (prepareForBody).
+  std::deque<std::shared_ptr<const ViewEdges>> prepared;
+  std::size_t uses = 0;
+  std::size_t sweptAt = 0;
+
+  void sweep() {
+    uses = 0;
+    for (auto it = byCurve.begin(); it != byCurve.end();) {
+      std::vector<BodyCurveUse>& list = it->second;
+      list.erase(std::remove_if(list.begin(), list.end(), [](const BodyCurveUse& use) { return use.body.expired(); }),
+                 list.end());
+      uses += list.size();
+      it = list.empty() ? byCurve.erase(it) : std::next(it);
+    }
+    for (auto it = bySource.begin(); it != bySource.end();) {
+      std::vector<std::weak_ptr<const ViewEdges>>& list = it->second;
+      list.erase(std::remove_if(list.begin(), list.end(),
+                                [](const std::weak_ptr<const ViewEdges>& body) { return body.expired(); }),
+                 list.end());
+      uses += list.size();
+      it = list.empty() ? bySource.erase(it) : std::next(it);
+    }
+    sweptAt = uses;
+  }
+
+  // A live body made for `shape` itself; under the lock.
+  std::shared_ptr<const ViewEdges> madeFor(const TopoDS_Shape& shape) {
+    const auto found = bySource.find(shape.TShape().get());
+    if (found == bySource.end()) {
+      return {};
+    }
+    for (const std::weak_ptr<const ViewEdges>& made : found->second) {
+      std::shared_ptr<const ViewEdges> alive = made.lock();
+      if (alive && alive->source().IsSame(shape)) {
+        return alive;
+      }
+    }
+    return {};
+  }
+};
+
+// Never destroyed: the view and the jobs may use it until the process ends.
+BodyEdgeIndex& bodyEdgeIndex() {
+  static BodyEdgeIndex* const bodies = new BodyEdgeIndex();
+  return *bodies;
+}
+
+ViewEdges::EdgeCurve curveOfEdge(const TopoDS_Edge& edge) {
+  ViewEdges::EdgeCurve found;
+  found.edge = edge.TShape().get();
+  const TopoDS_Edge bare = TopoDS::Edge(edge.Located(TopLoc_Location()));
+  try {
+    if (BRep_Tool::Degenerated(bare)) {
+      return found;
+    }
+    const occ::handle<Geom_Curve>& curve = BRep_Tool::Curve(bare, found.location, found.first, found.last);
+    found.curve = curve.get();
+  } catch (const Standard_Failure&) {
+    found.curve = nullptr;
+  }
+  return found;
+}
+
+} // namespace
+
 ViewEdges::ViewEdges(const TopoDS_Shape& shape, const std::vector<const ViewEdges*>& caches,
-                     const geometry::Shape* named)
-    : m_source(shape) {
+                     const geometry::Shape* named) {
+  build(shape, caches, named, nullptr);
+}
+
+std::shared_ptr<const ViewEdges> ViewEdges::forBody(const TopoDS_Shape& shape,
+                                                    const std::vector<const ViewEdges*>& caches,
+                                                    const geometry::Shape* named) {
+  std::shared_ptr<ViewEdges> made(new ViewEdges());
+  std::vector<EdgeCurve> curves;
+  made->build(shape, caches, named, &curves);
+  std::shared_ptr<const ViewEdges> body = made;
+  if (shape.IsNull()) {
+    return body;
+  }
+  BodyEdgeIndex& bodies = bodyEdgeIndex();
+  const std::lock_guard<std::mutex> lock(bodies.mutex);
+  for (const EdgeCurve& curve : curves) {
+    if (curve.offered && curve.curve != nullptr && made->m_copies.count(curve.edge) > 0) {
+      bodies.byCurve[curve.curve].push_back(BodyCurveUse{curve, body});
+      ++bodies.uses;
+    }
+  }
+  // Found by its shape, but not a placement drawn from its partner's copies
+  // (an occurrence, a pattern's copy): their many places of one shape's
+  // data would each be looked through (mitcad#4664); the jobs ask for the
+  // bodies' own shapes.
+  const bool placement = std::any_of(caches.begin(), caches.end(), [&shape](const ViewEdges* cache) {
+    return cache != nullptr && cache->source().IsPartner(shape) && !cache->source().IsSame(shape);
+  });
+  if (!placement) {
+    bodies.bySource[shape.TShape().get()].push_back(body);
+    ++bodies.uses;
+  }
+  if (bodies.uses > 2 * bodies.sweptAt + 8192) {
+    bodies.sweep();
+  }
+  return body;
+}
+
+std::shared_ptr<const ViewEdges> ViewEdges::prepareForBody(const TopoDS_Shape& shape, const geometry::Shape* named) {
+  if (shape.IsNull() || madeForBody(shape)) {
+    return {};
+  }
+  std::shared_ptr<const ViewEdges> body = forBody(shape, {}, named);
+  BodyEdgeIndex& bodies = bodyEdgeIndex();
+  const std::lock_guard<std::mutex> lock(bodies.mutex);
+  bodies.prepared.push_back(body);
+  while (bodies.prepared.size() > kPreparedBodies) {
+    bodies.prepared.pop_front();
+  }
+  return body;
+}
+
+std::shared_ptr<const ViewEdges> ViewEdges::takeForBody(const TopoDS_Shape& shape) {
+  if (shape.IsNull()) {
+    return {};
+  }
+  BodyEdgeIndex& bodies = bodyEdgeIndex();
+  std::shared_ptr<const ViewEdges> released; // let go after the lock
+  const std::lock_guard<std::mutex> lock(bodies.mutex);
+  std::shared_ptr<const ViewEdges> found = bodies.madeFor(shape);
+  if (found) {
+    const auto kept = std::find(bodies.prepared.begin(), bodies.prepared.end(), found);
+    if (kept != bodies.prepared.end()) {
+      released = std::move(*kept);
+      bodies.prepared.erase(kept);
+    }
+  }
+  return found;
+}
+
+bool ViewEdges::madeForBody(const TopoDS_Shape& shape) {
+  if (shape.IsNull()) {
+    return false;
+  }
+  BodyEdgeIndex& bodies = bodyEdgeIndex();
+  const std::lock_guard<std::mutex> lock(bodies.mutex);
+  return bodies.madeFor(shape) != nullptr;
+}
+
+void ViewEdges::build(const TopoDS_Shape& shape, const std::vector<const ViewEdges*>& caches,
+                      const geometry::Shape* named, std::vector<EdgeCurve>* curves) {
+  m_source = shape;
   if (shape.IsNull()) {
     return;
   }
+  // Each step's time (mitcad#5649).
+  auto clock = std::chrono::steady_clock::now();
+  const auto lap = [&clock]() {
+    const auto now = std::chrono::steady_clock::now();
+    const double ms = std::chrono::duration<double, std::milli>(now - clock).count();
+    clock = now;
+    return ms;
+  };
   // The smooth seams (mitcad#1773): a cache of the same shape's (the body
   // a highlight of the whole of it is drawn over) knows them already.
   const ViewEdges* same = nullptr;
@@ -202,14 +401,28 @@ ViewEdges::ViewEdges(const TopoDS_Shape& shape, const std::vector<const ViewEdge
       m_seams.insert(seams(i).TShape().get());
     }
   }
-  // Each edge once (its TShape), wherever the shape has it.
+  m_steps.seams = lap();
+  // Each edge once (its TShape), wherever the shape has it: mapped once
+  // (the map's key is the edge and its place; an edge in two places of
+  // the shape is skipped by its TShape below).
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(shape, TopAbs_EDGE, edges);
   std::vector<TopoDS_Edge> fresh;
-  std::set<const TopoDS_TShape*> seen;
-  for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next()) {
-    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+  std::vector<std::size_t> freshCurves; // forBody's: each fresh edge's in `curves`
+  std::unordered_set<const TopoDS_TShape*> seen;
+  seen.reserve(static_cast<std::size_t>(edges.Extent()));
+  m_copies.reserve(static_cast<std::size_t>(edges.Extent()));
+  if (curves != nullptr) {
+    curves->reserve(static_cast<std::size_t>(edges.Extent()));
+  }
+  for (int e = 1; e <= edges.Extent(); ++e) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges(e));
     const TopoDS_TShape* key = edge.TShape().get();
     if (!seen.insert(key).second) {
       continue;
+    }
+    if (curves != nullptr) {
+      curves->push_back(curveOfEdge(edge));
     }
     TopoDS_Edge known;
     for (const ViewEdges* cache : caches) {
@@ -224,8 +437,46 @@ ViewEdges::ViewEdges(const TopoDS_Shape& shape, const std::vector<const ViewEdge
       m_copies.emplace(key, known);
     } else {
       fresh.push_back(edge);
+      if (curves != nullptr) {
+        curves->back().offered = true;
+        freshCurves.push_back(curves->size() - 1);
+      }
     }
   }
+  // forBody's (mitcad#5609): the copies of edges on the same curve, frame
+  // and range that the bodies made before have, whose data is another.
+  if (curves != nullptr && !fresh.empty()) {
+    std::vector<TopoDS_Edge> left;
+    BodyEdgeIndex& bodies = bodyEdgeIndex();
+    const std::lock_guard<std::mutex> lock(bodies.mutex);
+    for (std::size_t i = 0; i < fresh.size(); ++i) {
+      const EdgeCurve& curve = (*curves)[freshCurves[i]];
+      TopoDS_Edge known;
+      const auto uses = curve.curve != nullptr ? bodies.byCurve.find(curve.curve) : bodies.byCurve.end();
+      if (uses != bodies.byCurve.end()) {
+        for (const BodyCurveUse& use : uses->second) {
+          if (!use.curve.sameCurve(curve)) {
+            continue;
+          }
+          if (const std::shared_ptr<const ViewEdges> body = use.body.lock()) {
+            const auto copy = body->m_copies.find(use.curve.edge);
+            if (copy != body->m_copies.end()) {
+              known = copy->second;
+              break;
+            }
+          }
+        }
+      }
+      if (!known.IsNull()) {
+        m_copies.emplace(curve.edge, known);
+        ++m_fromBodies;
+      } else {
+        left.push_back(fresh[i]);
+      }
+    }
+    fresh = std::move(left);
+  }
+  m_steps.walk = lap();
   // The new copies on all cores: each task reads its own edge and makes
   // new edges only.
   std::vector<TopoDS_Edge> made(fresh.size());
@@ -236,11 +487,14 @@ ViewEdges::ViewEdges(const TopoDS_Shape& shape, const std::vector<const ViewEdge
   for (std::size_t i = 0; i < fresh.size(); ++i) {
     if (!made[i].IsNull()) {
       m_copies.emplace(fresh[i].TShape().get(), made[i]);
+      ++m_made;
     }
   }
+  m_steps.made = lap();
   m_drawn = drawnCompound(
       shape, [this](const TopoDS_Shape& edge) { return copyOf(edge); },
       [this](const TopoDS_Shape& edge) { return smoothSeam(edge); }, m_drawnCount);
+  m_steps.drawn = lap();
 }
 
 bool ViewEdges::smoothSeam(const TopoDS_Shape& edge) const {

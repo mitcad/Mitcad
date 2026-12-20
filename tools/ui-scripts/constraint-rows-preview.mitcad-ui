@@ -51,7 +51,7 @@ expect-shown-body F2.b0 O2 1000 60 40 0 70 50 10
 mark
 click-logged '^Panel Constraint Set add rows at '
 wait-log '^Constraint Set: added rows row 2$'
-wait-log '^Preview Constraint Set without its incomplete rows [(]rows row 2: Select geometry 1[.][)]: ok' 30
+wait-log '^Preview Constraint Set without its incomplete rows [(]rows row 2: Select Geometry 1[.][)]: ok' 30
 expect-log '^Preview Constraint Set moves O2'
 wait-idle
 expect-no-log '^Preview Constraint Set: |^Preview bodies: .*F2[.]b0 in O2 at 60,40,30'
@@ -59,7 +59,7 @@ expect-shown-body F2.b0 O2 1000 60 40 0 70 50 10
 mark
 click-pick 'face F2[.]b0/F2:side1'
 wait-log '^Constraint Set Geometry 1: 1 face'
-wait-log '^Preview Constraint Set without its incomplete rows [(]rows row 2: Select geometry 2[.][)]: ok' 30
+wait-log '^Preview Constraint Set without its incomplete rows [(]rows row 2: Select Geometry 2[.][)]: ok' 30
 # Both picks on Block (row 1's top, row 2's side) where the preview puts
 # Block, none where the design has it.
 wait-log '^Constraint Set picks drawn where the preview places them: 2$' 30

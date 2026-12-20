@@ -95,6 +95,7 @@
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 
+#include "face_join.hpp"
 #include "mitcad/geometry/cancel.hpp"
 
 namespace mitcad::geometry::detail {
@@ -2850,7 +2851,11 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
     // piece beside it across such an edge (converted, or one the dressup
     // made analytic) keeps the kernel's surface, and so does that piece
     // where it was converted; but for pieces of one chamfer, which are put
-    // on one surface and kept apart (below).
+    // on one surface and kept apart (below). Not where the contact runs on
+    // past the vertex, a face only cut short there (contact_runs_on,
+    // mitcad#4927: a ring's rounding at a wall's foot under a slot cut down
+    // to its contact circle, the walked piece under the slot on the torus of
+    // the pieces beside it, one face in the file).
     NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_at;
     TopExp::MapShapesAndUniqueAncestors(result.occt(), TopAbs_VERTEX, TopAbs_FACE, faces_at);
     const auto one_surface = [](const TopoDS_Face& a, const TopoDS_Face& b) {
@@ -2874,12 +2879,20 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
           }
           others.push_back(TopoDS::Face(other));
         }
-        for (std::size_t p = 0; p < others.size(); ++p) {
-          for (std::size_t q = p + 1; q < others.size(); ++q) {
-            if (!one_surface(others[p], others[q])) {
-              return true;
-            }
+        bool apart = false;
+        for (std::size_t p = 0; p < others.size() && !apart; ++p) {
+          for (std::size_t q = p + 1; q < others.size() && !apart; ++q) {
+            apart = !one_surface(others[p], others[q]);
           }
+        }
+        // (Not where the rounding's contact runs on past the vertex, a face
+        // only cut short there: contact_runs_on, mitcad#4927.)
+        if (apart && !contact_runs_on(faces_of, edge, a, b, vertex, kWalked[0])) {
+          return true;
+        }
+        if (apart && trace) {
+          std::fprintf(stderr, "dressup-trace: walked face %s: its contact runs on past a vertex of its edge with %s\n",
+                       names_of(a).c_str(), names_of(b).c_str());
         }
       }
       return false;

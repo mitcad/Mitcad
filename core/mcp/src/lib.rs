@@ -90,6 +90,11 @@ pub mod export_plan;
 pub mod print_import;
 pub mod workspace;
 
+// An example request of each query whose topic file has none
+// (mitcad#5594): the API reference's query pages and model_reference's
+// `example`.
+pub mod query_examples;
+
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::io::{self, BufRead, Write};
@@ -206,6 +211,10 @@ pub(crate) const REFERENCE_FILES: &[(&str, &str)] = &[
     (
         "app-and-agents.md",
         include_str!("../../model-api/src/reference/app-and-agents.md"),
+    ),
+    (
+        "drafting.md",
+        include_str!("../../model-api/src/reference/drafting.md"),
     ),
 ];
 
@@ -768,8 +777,22 @@ fn mcp_defaults(name: &str, arguments: &Value) -> Value {
     {
         query.insert("measures".to_owned(), json!(true));
     }
+    // A drafting space read by a window in pages for agents (mitcad#4751):
+    // a window over a space of a million entities would not fit a response.
+    if name == "model_query"
+        && let Some(query) = arguments.get_mut("query").and_then(Value::as_object_mut)
+        && query.get("query").and_then(Value::as_str) == Some("drafting_query")
+        && !query.contains_key("limit")
+    {
+        query.insert("limit".to_owned(), json!(DRAFTING_QUERY_LIMIT));
+    }
     arguments
 }
+
+/// The entities `drafting_query` gives an agent when it asks no `limit`
+/// (mitcad#4751): the answer's `total` says how many there are, and
+/// `offset` reads the next page.
+pub(crate) const DRAFTING_QUERY_LIMIT: usize = 500;
 
 /// A refused `model_command` that misses fields gets the reference of its
 /// feature type or command (mitcad#714).

@@ -1,0 +1,617 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding past a wall's corner tighter than its ball, where the wall on
+the corner's other side is a cylinder along the corner (mitcad#4997,
+follow-up of mitcad#4931; after port patch 4991).
+
+A tab's end face U rounded round its outline with R: the tab's walls Wp
+(planes) are rounded at the top with rk < R (the cylinders K) and run on
+into a groove or a round top Wo (a cylinder along the tab). The chain on
+U is a line on Wp, K's arc and Wo's arc. Port patch 0970's
+SplitAtTightCorners and PerformTightCorners take such a corner only
+between two lines (planes on both sides), 1590's only a torus K at a
+cylinder's rim, 4991's only a convex Wo, so the chain was walked round
+K, where no ball of R rolls, and the corner came out as a B-spline patch
+of the walk's that reached past the wall's plane (0.013 mm) and lay up
+to 0.026 mm off the corner the `.f3d` designs store.
+
+The corner the designs store is K's own ball rolled on between the two
+blends: the blend along Wp (a cylinder) and the one along Wo (a torus
+about Wo's axis) both reach K's edges in the plane R inside U, at K's
+section there; from that section the ball of rk rolls between the two
+blends down to where their contacts on U meet. That is the triangle of
+port patch 1380 with the balls inside the material, as 1590's
+PerformTightObtuseCorner builds it (no strip: both contacts reach K at
+one height).
+
+ChFi3d_TightArc now also takes (ChFi3d_TightArcBesideCylinder) K a
+cylinder square to U between a line of U on a plane Wp along K's axis,
+rk from it, and an arc of U on a cylinder Wo about an axis along K's, K
+tangent to Wo (outside a concave Wo, inside a convex one), K on the
+material's side of U (a convex chain), where the ball of R touching U,
+Wp and Wo exists and both blends' contacts on U beside K (sampled up to
+R from K along each edge) lie inside U, off its edges; it marks such a
+corner Rolled, and PerformTightCorners
+builds it with PerformTightObtuseCorner. A corner port patch 4991 takes
+(ChFi3d_TightArcCurved: Wo convex) stays 4991's; this one is tried where
+that one is not taken. The ends are not walked on past the corner
+(ExtendAtTightObtuseCorners takes only obtuse corners). With
+MITCAD_TRACE_FILLET_WALK set it prints each such corner taken.
+
+The contacts' test keeps the corner out where U is a band as wide as the
+ball: a tube wall's end face 1 wide, its outline a notch of radius 1.6
+between two plane walls with corners of 0.5, its inner outline 1 inside
+(a line 1 from each wall, an arc of 2.6 about the notch's axis), rounded
+with 1. The contacts on U run along U's inner edges there; taken, the
+chain was split at the corners, the wall's run alone went to the narrow
+face's chamfer path (ChamferOverNarrowFace) and its walk past the corner
+failed, failing the whole rounding where the chain walked round K as one
+had built it (a stored design's rounding of that outline: valid, 82
+faces, its volume the file's to 1e-4 mm³).
+
+SplitAtTightCorners keeps the vertices of such arcs too in 4991's
+myTightCurvedEnds, so PerformSetOfSurf does not cut the chain's ends
+there by the face at the end (ChFi3d_KPartCutToEnd, port patch 0059):
+the contact on Wo reaches K's edge at the end, and cut by K first the
+end lost its Tangent status, PerformTightCorners passed over it, no
+corner was built and the two blends' contacts on U crossed each other
+(the fillet failed in ChFi3d_StripeEdgeInter).
+
+The corner is built Exact (PerformTightObtuseCorner's new argument,
+tcBuildCorner): its faces fitted to a tenth of the approximation
+tolerance, its points' tolerance the largest gap between them and the
+curves ending there (at least that tolerance) instead of ten times it.
+Fitted to the approximation tolerance itself its edges lay up to 6.5e-4
+off the blends and its points had 1e-3, against the roundings' 1e-4; now
+1e-4 and 1.5e-4. The obtuse corners (1426) are built as before.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 90197ed1..e65ac244 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1087,7 +1087,9 @@ protected:
+   //! beside a convex cylinder wall (mitcad#4991): the ends there are cut
+   //! back by PerformTightCorners, not by the face at the end
+   //! (ChFi3d_KPartCutToEnd), however far the arc reaches into the face
+-  //! along the chain.
++  //! along the chain. Also those of the arcs whose corner is K's own ball
++  //! rolled between the blends beside a cylinder along K, concave or convex
++  //! (mitcad#4997).
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myTightCurvedEnds;
+ 
+ private:
+@@ -1604,7 +1606,10 @@ private:
+   //! blends down to where their contacts on U meet: a strip and a triangle
+   //! as PerformTightConcaveCorners builds. SP's end (FirstP) runs along Wp,
+   //! SO's along Wo; the corners go to Corners. Returns false where the
+-  //! corner cannot be built.
++  //! corner cannot be built. Exact (mitcad#4997): the corner's faces fitted
++  //! to a tenth of the approximation tolerance and its points' tolerance
++  //! their real gaps to the curves ending there (at least that tolerance),
++  //! not ten times it.
+   Standard_EXPORT bool PerformTightObtuseCorner(const occ::handle<ChFiDS_Stripe>&             SP,
+                                                 const bool                                    FirstP,
+                                                 const occ::handle<ChFiDS_Stripe>&             SO,
+@@ -1614,7 +1619,8 @@ private:
+                                                 const TopoDS_Face&                            K,
+                                                 const TopoDS_Face&                            Wp,
+                                                 const TopoDS_Face&                            Wo,
+-                                                NCollection_List<occ::handle<ChFiDS_Stripe>>& Corners);
++                                                NCollection_List<occ::handle<ChFiDS_Stripe>>& Corners,
++                                                const bool                                    Exact = false);
+ 
+   //! Concave contours of constant radius R whose tangent chain runs through
+   //! an arc between the chain's face U and a cylinder K of radius below R
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index e502915d..921aa054 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -53,6 +53,7 @@
+ #include <Geom_ToroidalSurface.hxx>
+ #include <gp_Cylinder.hxx>
+ #include <gp_Torus.hxx>
++#include <gp_Circ.hxx>
+ #include <GeomAdaptor_Curve.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
+@@ -6969,6 +6970,11 @@ namespace
+ //! (its rounding a torus), the other a line whose wall Wp is a plane
+ //! square to U; K a cylinder square to U, tangent to both (ASquare names
+ //! the plane Wp, as for Angled; its normal at K stands for Wo's).
++//! Rolled (mitcad#4997): K a cylinder square to U between a plane Wp and a
++//! cylinder Wo along K's axis, concave or convex where Curved does not
++//! take it (the chain's edge on Wo an arc of U): the corner is K's own
++//! ball rolled on between the blends (PerformTightObtuseCorner's
++//! triangle); ASquare names Wa the plane.
+ struct ChFi3d_TightArcData
+ {
+   TopoDS_Face U, K, Wa, Wb;
+@@ -6982,6 +6988,7 @@ struct ChFi3d_TightArcData
+   bool        Obtuse = false;
+   bool        Angled = false;
+   bool        Curved = false;
++  bool        Rolled = false;
+ };
+ } // namespace
+ 
+@@ -7137,6 +7144,16 @@ static bool ChFi3d_TightArcCurved(const TopoDS_Edge&       Ea,
+ //            a wall's corner rounded with less than R (ChFi3d_TightArcData).
+ //=======================================================================
+ 
++static bool ChFi3d_TightArcBesideCylinder(const BRepAdaptor_Curve& aCa,
++                                          const BRepAdaptor_Curve& aCb,
++                                          const TopoDS_Edge&       Ea,
++                                          const TopoDS_Edge&       Eb,
++                                          const ChFiDS_Map&        EFMap,
++                                          const gp_Pln&            PlU,
++                                          const double             R,
++                                          const double             tol,
++                                          ChFi3d_TightArcData&     D);
++
+ static bool ChFi3d_TightArc(const TopoDS_Edge&   Ek,
+                             const TopoDS_Edge&   Ea,
+                             const TopoDS_Edge&   Eb,
+@@ -7146,6 +7163,7 @@ static bool ChFi3d_TightArc(const TopoDS_Edge&   Ek,
+                             ChFi3d_TightArcData& D)
+ {
+   const double angTol = 1.e-6;
++  D.Rolled            = false;
+   if (BRep_Tool::Degenerated(Ek) || BRep_Tool::Degenerated(Ea) || BRep_Tool::Degenerated(Eb)
+       || !EFMap.Contains(Ek) || EFMap(Ek).Extent() != 2 || Ek.IsSame(Ea) || Ek.IsSame(Eb)
+       || Ea.IsSame(Eb))
+@@ -7202,7 +7220,14 @@ static bool ChFi3d_TightArc(const TopoDS_Edge&   Ek,
+           || (aCa.GetType() == GeomAbs_Circle && aCb.GetType() == GeomAbs_Line)))
+   {
+     // (A line and a circle on U: a convex cylinder's wall, mitcad#4991.)
+-    return ChFi3d_TightArcCurved(Ea, Eb, aCa, aCb, PlU, EFMap, tol, D);
++    if (ChFi3d_TightArcCurved(Ea, Eb, aCa, aCb, PlU, EFMap, tol, D))
++    {
++      return true;
++    }
++    // (Else a cylinder along K on the circle's side, concave or convex: K's
++    // own ball rolled on between the blends, mitcad#4997.)
++    D.Curved = false;
++    return ChFi3d_TightArcBesideCylinder(aCa, aCb, Ea, Eb, EFMap, PlU, R, tol, D);
+   }
+   if (aCa.GetType() != GeomAbs_Line || aCb.GetType() != GeomAbs_Line)
+   {
+@@ -7366,6 +7391,205 @@ static bool ChFi3d_TightArc(const TopoDS_Edge&   Ek,
+   return aSeamA && aSeamB;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_TightArcBesideCylinder
++// purpose  : ChFi3d_TightArc's arc Ek (K a cylinder of radius rk < R,
++//            square to U) where the chain's edge on one side is a line on
++//            a plane Wp along K's axis, rk from it, and on the other an arc
++//            of U on a cylinder Wo about an axis along K's, K tangent to Wo
++//            (outside Wo where Wo is concave, inside where convex): a tab's
++//            end face whose walls' top arcs, tighter than the ball, run on
++//            into a groove or a round top (mitcad#4997). The blends along Wp
++//            and Wo (a cylinder and a torus) both reach K's edges in the
++//            plane R inside U, at K's section there; K's own ball rolls on
++//            between the two blends from that section down to where their
++//            contacts on U meet (D.Rolled), as the `.f3d` designs store the
++//            corner. Before, the chain was walked round K and the corner
++//            was a spline patch of the walk's that left the walls' faces.
++//=======================================================================
++
++static bool ChFi3d_TightArcBesideCylinder(const BRepAdaptor_Curve& aCa,
++                                          const BRepAdaptor_Curve& aCb,
++                                          const TopoDS_Edge&       Ea,
++                                          const TopoDS_Edge&       Eb,
++                                          const ChFiDS_Map&        EFMap,
++                                          const gp_Pln&            PlU,
++                                          const double             R,
++                                          const double             tol,
++                                          ChFi3d_TightArcData&     D)
++{
++  const double angTol = 1.e-6;
++  const bool   aLineA = aCa.GetType() == GeomAbs_Line && aCb.GetType() == GeomAbs_Circle;
++  const bool   aLineB = aCb.GetType() == GeomAbs_Line && aCa.GetType() == GeomAbs_Circle;
++  if (D.KTorus || aLineA == aLineB)
++  {
++    return false;
++  }
++  D.Wa = ChFi3d_FaceBeyond(EFMap, Ea, D.U);
++  D.Wb = ChFi3d_FaceBeyond(EFMap, Eb, D.U);
++  if (D.Wa.IsNull() || D.Wb.IsNull() || D.Wa.IsSame(D.Wb))
++  {
++    return false;
++  }
++  const TopoDS_Face&       Wp  = aLineA ? D.Wa : D.Wb;
++  const TopoDS_Face&       Wo  = aLineA ? D.Wb : D.Wa;
++  const BRepAdaptor_Curve& aCo = aLineA ? aCb : aCa;
++  const gp_Lin             Lp  = (aLineA ? aCa : aCb).Line();
++  const gp_Circ            Co  = aCo.Circle();
++  gp_Pln                   PlP;
++  gp_Dir                   np;
++  if (!ChFi3d_PlaneOf(Wp, PlP, np))
++  {
++    return false;
++  }
++  const BRepAdaptor_Surface aWo(Wo, false);
++  if (aWo.GetType() != GeomAbs_Cylinder)
++  {
++    return false;
++  }
++  const gp_Cylinder CylO = aWo.Cylinder();
++  const gp_Dir&     a    = D.Axis.Direction();
++  const gp_Lin      aAxO(CylO.Axis());
++  // K and Wo along U's normal, Wp along it; the line on U and Wp, the arc
++  // Wo's section in U.
++  if (std::abs(std::abs(a.Dot(D.n)) - 1.) > angTol || std::abs(std::abs(CylO.Axis().Direction().Dot(a)) - 1.) > angTol
++      || std::abs(np.Dot(a)) > angTol || std::abs(Lp.Direction().Dot(D.n)) > angTol
++      || PlU.Distance(Lp.Location()) > tol || std::abs(Lp.Direction().Dot(np)) > angTol
++      || PlP.Distance(Lp.Location()) > tol || std::abs(std::abs(Co.Axis().Direction().Dot(D.n)) - 1.) > angTol
++      || PlU.Distance(Co.Location()) > tol || aAxO.Distance(Co.Location()) > tol
++      || std::abs(Co.Radius() - CylO.Radius()) > tol)
++  {
++    return false;
++  }
++  // K's axis rk inside Wp.
++  const gp_Pnt& O = D.Axis.Location();
++  if (std::abs(gp_Vec(PlP.Location(), O).Dot(gp_Vec(np)) + D.rk) > tol)
++  {
++    return false;
++  }
++  // A convex chain: K (and so the walls) on the inner side of U, its edge
++  // with U convex (a pocket's floor, its walls above it, is concave).
++  {
++    double u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++    BRepTools::UVBounds(D.K, u1, u2, v1, v2);
++    const gp_Pnt Pm = BRepAdaptor_Surface(D.K).Value(0.5 * (u1 + u2), 0.5 * (v1 + v2));
++    if (!(gp_Vec(PlU.Location(), Pm).Dot(gp_Vec(D.n)) < -10. * tol))
++    {
++      return false;
++    }
++  }
++  // Wo's outward normal at a point of the arc: away from its axis where Wo
++  // is convex (sO = 1), towards it where concave (sO = -1); K tangent to Wo,
++  // its axis rw - sO rk from Wo's.
++  const gp_Pnt Mo = aCo.Value(aCo.FirstParameter());
++  gp_Vec       aRad(ElCLib::Value(ElCLib::Parameter(aAxO, Mo), aAxO), Mo);
++  if (aRad.Magnitude() < 10. * tol)
++  {
++    return false;
++  }
++  aRad.Normalize();
++  gp_Dir no;
++  {
++    double u = 0., v = 0.;
++    ElSLib::Parameters(CylO, Mo, u, v);
++    gp_Pnt Pc;
++    gp_Vec du, dv;
++    ElSLib::D1(u, v, CylO, Pc, du, dv);
++    gp_Vec aN = du.Crossed(dv);
++    if (aN.Magnitude() < 1.e-12)
++    {
++      return false;
++    }
++    if (Wo.Orientation() == TopAbs_REVERSED)
++    {
++      aN.Reverse();
++    }
++    no = gp_Dir(aN);
++  }
++  const double sO = no.Dot(gp_Dir(aRad)) > 0. ? 1. : -1.;
++  const double rw = CylO.Radius();
++  if (std::abs(aAxO.Distance(O) - (rw - sO * D.rk)) > tol)
++  {
++    return false;
++  }
++  // The ball of R touching U, Wp and Wo: Wo's axis within rw - sO R of the
++  // plane R inside Wp.
++  const double rho0 = rw - sO * R;
++  const double dP   = gp_Vec(PlP.Location(), CylO.Location()).Dot(gp_Vec(np)) + R;
++  if (!(rho0 > 10. * tol) || std::abs(dP) > rho0)
++  {
++    return false;
++  }
++  // The blends' contacts on U beside K inside U, off its edges: the corner
++  // closes where they meet in U. On a band of U as wide as the ball (a
++  // tube wall's end face, its inner outline R inside the rounded one) the
++  // contacts run along U's other edges, the runs between the corners alone
++  // cannot be built there and the chain is walked round K as one.
++  {
++    const gp_Lin       aAxK(D.Axis);
++    const TopoDS_Edge& Ep = aLineA ? Ea : Eb;
++    TopoDS_Vertex      vp1, vp2;
++    TopExp::Vertices(Ep, vp1, vp2);
++    gp_Pnt Pk = BRep_Tool::Pnt(vp1), Pf = BRep_Tool::Pnt(vp2);
++    if (aAxK.Distance(Pf) < aAxK.Distance(Pk))
++    {
++      std::swap(Pk, Pf);
++    }
++    const double aLenP = Pk.Distance(Pf);
++    const double fo = aCo.FirstParameter(), lo = aCo.LastParameter();
++    const bool   aKAtFirst = aAxK.Distance(aCo.Value(fo)) < aAxK.Distance(aCo.Value(lo));
++    const double aLenO     = std::abs(lo - fo) * rw;
++    if (aLenP < 10. * tol || aLenO < 10. * tol)
++    {
++      return false;
++    }
++    const gp_Vec aDirP(Pk, Pf);
++    for (const double f : {0.25, 0.5, 0.75, 1.})
++    {
++      const double sP = f * std::min(R, 0.5 * aLenP);
++      const gp_Pnt Cp = Pk.Translated(aDirP * (sP / aLenP)).Translated(-R * gp_Vec(np));
++      const double sO2 = f * std::min(R, 0.5 * aLenO) / rw;
++      const gp_Pnt Q   = aCo.Value(aKAtFirst ? fo + sO2 : lo - sO2);
++      gp_Vec       aRq(ElCLib::Value(ElCLib::Parameter(aAxO, Q), aAxO), Q);
++      if (aRq.Magnitude() < 10. * tol)
++      {
++        return false;
++      }
++      const gp_Pnt Co2 = Q.Translated(aRq.Normalized() * (-sO * R));
++      for (const gp_Pnt& C : {Cp, Co2})
++      {
++        BRepClass_FaceClassifier aCl(D.U, C, tol);
++        if (aCl.State() != TopAbs_IN)
++        {
++          return false;
++        }
++      }
++    }
++  }
++  D.ASquare            = aLineA;
++  (aLineA ? D.na : D.nb) = np;
++  (aLineA ? D.nb : D.na) = no;
++  D.CylO               = CylO;
++  D.Obtuse             = false;
++  D.Rolled             = true;
++  // K's edges with the walls (no other face between).
++  bool aSeamA = false, aSeamB = false;
++  for (TopExp_Explorer ex(D.K, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++    aSeamA = aSeamA || ChFi3d_HasFace(EFMap, E, D.Wa);
++    aSeamB = aSeamB || ChFi3d_HasFace(EFMap, E, D.Wb);
++  }
++  if (aSeamA && aSeamB && std::getenv("MITCAD_TRACE_FILLET_WALK") != nullptr)
++  {
++    const gp_Pnt Pk = BRep_Tool::Pnt(TopExp::FirstVertex(aLineA ? Ea : Eb));
++    std::cout << "fillet tight corner beside a cylinder: K radius " << D.rk << " at (" << Pk.X() << " " << Pk.Y()
++              << " " << Pk.Z() << "), the cylinder " << (sO > 0. ? "convex" : "concave") << " of radius " << rw
++              << std::endl;
++  }
++  return aSeamA && aSeamB;
++}
++
+ namespace
+ {
+ //! A convex mitre at the end of a chain (ChFi3d_ConvexMitre): the chain's
+@@ -7649,9 +7873,10 @@ void ChFi3d_Builder::SplitAtTightCorners()
+       {
+         aTight(i) = true;
+         nTight++;
+-        if (D.Curved)
++        if (D.Curved || D.Rolled)
+         {
+-          // (The runs' ends there: PerformTightCorners cuts them back.)
++          // (The runs' ends there: PerformTightCorners cuts them back; a
++          // rolled corner's too, mitcad#4997.)
+           TopoDS_Vertex v1, v2;
+           TopExp::Vertices(sp->Edges(i), v1, v2);
+           myTightCurvedEnds.Add(v1);
+@@ -8158,11 +8383,13 @@ bool ChFi3d_Builder::PerformTightCorners()
+       {
+         return false;
+       }
+-      if (D.Obtuse)
++      if (D.Obtuse || D.Rolled)
+       {
+         // (The other wall's edge with U obtuse: K's own ball rolled on
+-        // between the blends, mitcad#1426.)
+-        if (!PerformTightObtuseCorner(SP, fP, SO, fO, Ek, D.U, D.K, Wp, Wo, aCorners))
++        // between the blends, mitcad#1426. The same where the other wall is
++        // a cylinder along K, from K's section, its faces and points to the
++        // approximation tolerance, mitcad#4997.)
++        if (!PerformTightObtuseCorner(SP, fP, SO, fO, Ek, D.U, D.K, Wp, Wo, aCorners, D.Rolled))
+         {
+           return false;
+         }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_TightConcave.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_TightConcave.cxx
+index f6e64ab0..fec67b66 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_TightConcave.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_TightConcave.cxx
+@@ -102,6 +102,9 @@ struct TCArc
+   TopoDS_Edge Ka, Kb;
+   double      rk = 0.;
+   gp_Ax1      Axis;
++  //! The corner to the approximation tolerance (PerformTightObtuseCorner's
++  //! Exact, mitcad#4997).
++  bool        Exact = false;
+ };
+ 
+ //! One section of the ball of radius rk: its height along the axis, the
+@@ -1043,6 +1046,8 @@ struct TCEnd
+   occ::handle<Geom_Surface>    Sf;
+   double                       tW = 0., hW = 0.;
+   gp_Pnt                       PW;
++  //! The distance between the contact on W at tW and PW.
++  double                       dW = 0.;
+ };
+ 
+ } // namespace
+@@ -1652,6 +1657,7 @@ static bool tcBuildCorner(
+     {
+       return false;
+     }
++    e.dW = d;
+     e.hW = gp_Vec(e.PW.XYZ()).Dot(gp_Vec(a));
+   }
+   // L: the end lower on its wall, H the higher; the strip lies on L's wall
+@@ -1798,7 +1804,7 @@ static bool tcBuildCorner(
+   const double                    dh = (hTop - hBot) / 48.;
+   NCollection_Sequence<TCSection> aStripS, aTriS;
+   gp_Pnt                          PQ, PQ2, PK1;
+-  double                          tQL = 0.;
++  double                          tQL = 0., dQL = 0.;
+   gp_Pnt2d                        uvQL;
+   TCSection                       aLast;
+   {
+@@ -1963,8 +1969,7 @@ static bool tcBuildCorner(
+     aStripS = aEven;
+     PQ      = aLast.X1;
+     PQ2     = aLast.X2;
+-    double d = 0.;
+-    if (!tcOnCurve(CLW, FiLW.FirstParameter(), FiLW.LastParameter(), PQ, tQL, d) || d > tol)
++    if (!tcOnCurve(CLW, FiLW.FirstParameter(), FiLW.LastParameter(), PQ, tQL, dQL) || dQL > tol)
+     {
+       return false;
+     }
+@@ -2017,8 +2022,9 @@ static bool tcBuildCorner(
+     }
+   }
+ 
+-  // The faces.
+-  const double                     tolFit = std::max(tolapp3d, 1.e-6);
++  // The faces. (Exact: fitted to a tenth of the approximation tolerance, so
++  // that their edges lie on the blends within it, mitcad#4997.)
++  const double                     tolFit = D.Exact ? std::max(0.1 * tolapp3d, 1.e-7) : std::max(tolapp3d, 1.e-6);
+   occ::handle<Geom_BSplineSurface> aSs;
+   if (aStrip)
+   {
+@@ -2141,41 +2147,79 @@ static bool tcBuildCorner(
+     return false;
+   }
+ 
+-  // The points.
++  // The points: K1 and W on K's edges, W on H's contact with its wall.
++  // Their tolerance tol, or (Exact) the largest gap between them and the
++  // curves that end there, at least tolapp3d (mitcad#4997).
++  const TopoDS_Edge             EL = TopoDS::Edge(eL.E.Oriented(TopAbs_FORWARD));
++  const TopoDS_Edge             EH = TopoDS::Edge(eH.E.Oriented(TopAbs_FORWARD));
++  double                        fL = 0., lL = 0., fH = 0., lH = 0.;
++  const occ::handle<Geom_Curve> CEL = BRep_Tool::Curve(EL, fL, lL);
++  const occ::handle<Geom_Curve> CEH = BRep_Tool::Curve(EH, fH, lH);
++  double                        wL = 0., wH = 0., dL = 0., dH = 0.;
++  if (CEL.IsNull() || CEH.IsNull())
++  {
++    return false;
++  }
++  tcOnCurve(CEL, fL, lL, aStrip ? PK1 : PQ, wL, dL);
++  tcOnCurve(CEH, fH, lH, eH.PW, wH, dH);
++  if (dL > tol || dH > tol)
++  {
++    return false;
++  }
++  double tWH = 0., dWH = 0.;
++  {
++    const occ::handle<Geom_Curve>& CHW = DStr.Curve(FiHW.LineIndex()).Curve();
++    if (!tcOnCurve(CHW, FiHW.FirstParameter(), FiHW.LastParameter(), eH.PW, tWH, dWH) || dWH > tol)
++    {
++      return false;
++    }
++  }
++  double tolPt = tol;
++  if (D.Exact)
++  {
++    double aGap = std::max({dL,
++                            dH,
++                            dWH,
++                            dPH,
++                            dQL,
++                            eL.dW,
++                            eH.dW,
++                            cT1->Value(vt1).Distance(PQ),
++                            cT1->Value(vt2).Distance(PP),
++                            cT2->Value(vt2).Distance(PP),
++                            cT2->Value(vt1).Distance(PQ2),
++                            cTop->Value(tu1).Distance(aStrip ? PK1 : PQ),
++                            cTop->Value(tu2).Distance(eH.PW),
++                            cHEnd->Value(cHEnd->FirstParameter()).Distance(eH.PW),
++                            cHEnd->Value(cHEnd->LastParameter()).Distance(PP)});
++    if (aStrip)
++    {
++      aGap = std::max({aGap,
++                       cS1->Value(vs1).Distance(PK1),
++                       cS1->Value(vs2).Distance(PQ),
++                       cS2->Value(vs1).Distance(eH.PW),
++                       cS2->Value(vs2).Distance(PQ2),
++                       cQ->Value(us1).Distance(PQ),
++                       cQ->Value(us2).Distance(PQ2)});
++    }
++    tolPt = std::max(tolapp3d, 1.5 * aGap);
++  }
+   ChFiDS_CommonPoint cpP, cpQ, cpQ2, cpK1, cpW;
+   for (ChFiDS_CommonPoint* cp : {&cpP, &cpQ, &cpQ2, &cpK1, &cpW})
+   {
+     cp->Reset();
+-    cp->SetTolerance(tol);
++    cp->SetTolerance(tolPt);
+   }
+   cpP.SetPoint(PP);
+   cpQ.SetPoint(PQ);
+   cpQ2.SetPoint(PQ2);
+   cpK1.SetPoint(aStrip ? PK1 : PQ);
+   cpW.SetPoint(eH.PW);
++  cpK1.SetArc(tolPt, EL, wL, tcKeptAboveAt(EL, wL, a));
++  cpW.SetArc(tolPt, EH, wH, tcKeptAboveAt(EH, wH, a));
++  if (!aStrip)
+   {
+-    const TopoDS_Edge             EL = TopoDS::Edge(eL.E.Oriented(TopAbs_FORWARD));
+-    const TopoDS_Edge             EH = TopoDS::Edge(eH.E.Oriented(TopAbs_FORWARD));
+-    double                        fL = 0., lL = 0., fH = 0., lH = 0.;
+-    const occ::handle<Geom_Curve> CEL = BRep_Tool::Curve(EL, fL, lL);
+-    const occ::handle<Geom_Curve> CEH = BRep_Tool::Curve(EH, fH, lH);
+-    double                        wL = 0., wH = 0., dL = 0., dH = 0.;
+-    if (CEL.IsNull() || CEH.IsNull())
+-    {
+-      return false;
+-    }
+-    tcOnCurve(CEL, fL, lL, aStrip ? PK1 : PQ, wL, dL);
+-    tcOnCurve(CEH, fH, lH, eH.PW, wH, dH);
+-    if (dL > tol || dH > tol)
+-    {
+-      return false;
+-    }
+-    cpK1.SetArc(tol, EL, wL, tcKeptAboveAt(EL, wL, a));
+-    cpW.SetArc(tol, EH, wH, tcKeptAboveAt(EH, wH, a));
+-    if (!aStrip)
+-    {
+-      cpQ = cpK1;
+-    }
++    cpQ = cpK1;
+   }
+   const int iP  = ChFi3d_IndexPointInDS(cpP, DStr);
+   const int iQ  = ChFi3d_IndexPointInDS(cpQ, DStr);
+@@ -2185,15 +2229,6 @@ static bool tcBuildCorner(
+ 
+   // The blends' ends: L's cut along the triangle's contact from Q to P,
+   // H's along both contacts from W to P.
+-  double tWH = 0.;
+-  {
+-    double                         d   = 0.;
+-    const occ::handle<Geom_Curve>& CHW = DStr.Curve(FiHW.LineIndex()).Curve();
+-    if (!tcOnCurve(CHW, FiHW.FirstParameter(), FiHW.LastParameter(), eH.PW, tWH, d) || d > tol)
+-    {
+-      return false;
+-    }
+-  }
+   {
+     ChFiDS_CommonPoint p = cpP, q = cpQ;
+     p.SetParameter(eL.Fd->Vertex(eL.First, eL.sU).Parameter());
+@@ -2440,13 +2475,15 @@ bool ChFi3d_Builder::PerformTightObtuseCorner(const occ::handle<ChFiDS_Stripe>&
+                                               const TopoDS_Face&                            K,
+                                               const TopoDS_Face&                            Wp,
+                                               const TopoDS_Face&                            Wo,
+-                                              NCollection_List<occ::handle<ChFiDS_Stripe>>& Corners)
++                                              NCollection_List<occ::handle<ChFiDS_Stripe>>& Corners,
++                                              const bool                                    Exact)
+ {
+   TCArc D;
+-  D.U  = U;
+-  D.K  = K;
+-  D.Fa = Wp;
+-  D.Fb = Wo;
++  D.U     = U;
++  D.K     = K;
++  D.Fa    = Wp;
++  D.Fb    = Wo;
++  D.Exact = Exact;
+   const BRepAdaptor_Surface aK(K, false);
+   if (aK.GetType() == GeomAbs_Torus)
+   {

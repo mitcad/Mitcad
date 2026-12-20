@@ -1,0 +1,15 @@
+[
+  {"comment": "A DXF file converted by mitcad-cli convert (mitcad#4751, drafting-convert-test.cmake writes it): its drawing Plate holds the file's two lines and circle in millimeters, read back by a window; a line typed on the command line goes on from the file's corner."},
+  {"expect": {"query": {"query": "drafting_query", "drawing": "Plate", "window": [[-1, -1], [101, 51]], "types": ["LINE"]},
+    "result": {"total": 2, "entities": [
+      {"type": "LINE", "start": [0, 0], "end": [100, 0]},
+      {"type": "LINE", "start": [100, 0], "end": [100, 50]}]}}},
+  {"expect": {"query": {"query": "drafting_query", "drawing": "Plate", "window": [[-1, -1], [101, 51]], "types": ["CIRCLE"]},
+    "result": {"total": 1, "entities": [{"center": [50, 25], "radius": 10}]}}},
+  {"cmd": "drafting_command_line", "drawing": "Plate", "input": {"input": "text", "text": "line"}},
+  {"cmd": "drafting_command_line", "drawing": "Plate", "input": {"input": "text", "text": "100,50"}},
+  {"cmd": "drafting_command_line", "drawing": "Plate", "input": {"input": "text", "text": "@-100,0"}},
+  {"cmd": "drafting_command_line", "drawing": "Plate", "input": {"input": "enter"}},
+  {"expect": {"query": {"query": "drafting_query", "drawing": "Plate", "window": [[-1, -1], [101, 51]], "types": ["LINE"], "offset": 2},
+    "result": {"total": 3, "entities": [{"start": [100, 50], "end": [0, 50]}]}}}
+]

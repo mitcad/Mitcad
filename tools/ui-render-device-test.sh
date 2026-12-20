@@ -10,6 +10,9 @@
 #   - Preferences > Display lists the devices; choosing the CPU starts the
 #     worker again on it, which renders; the choice is saved in the user's
 #     settings (render/device).
+#   - Its Automatic item names the device the automatic choice renders on;
+#     with no GPU listed, a note under the list says which GPU types this
+#     build renders on and why none was found (mitcad#5527).
 #   - A device that is not there (a choice of an earlier machine): the CPU
 #     renders and the view says why; Preferences keeps the choice as "Not
 #     found".
@@ -61,6 +64,30 @@ for kind in ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"):
             sys.exit(0)' "$WORK/devices.json")
 CPU=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["devices"][0]["name"])' "$WORK/devices.json")
 echo "     devices: ${GPU:-no GPU}; CPU $CPU"
+# Preferences' Automatic item names that device; with no GPU listed, the
+# note under the list says which GPU types this build renders on and why
+# none of them was found (mitcad#5527: the worker's "gpu_types").
+if [ -n "$GPU" ]; then
+  AUTOMATIC="Automatic ($GPU)"
+  NOTE=""
+else
+  AUTOMATIC="Automatic (CPU: $CPU)"
+  NOTE=$(python3 -c '
+import json, sys
+kinds = {"CUDA": "NVIDIA CUDA GPUs", "OPTIX": "NVIDIA OptiX GPUs", "HIP": "AMD HIP GPUs",
+         "METAL": "Apple Metal GPUs", "ONEAPI": "Intel oneAPI GPUs"}
+reasons = {"driver": ", but their driver was not found",
+           "kernels": ", but this installation lacks the programs that render on them"}
+types = json.load(open(sys.argv[1]))["gpu_types"]
+if not types:
+    print("No GPU for rendering: this MitCad renders on the CPU only.")
+else:
+    clauses = [kinds.get(t["type"], t["type"] + " GPUs") + reasons.get(t.get("missing"), ", and none was found")
+               for t in types]
+    print("No GPU for rendering: this MitCad renders on %s. Rendering uses the CPU." % "; ".join(clauses))' \
+    "$WORK/devices.json") || ui_fail "the worker's --list-devices has no gpu_types"
+fi
+echo "     Automatic item: $AUTOMATIC; note: ${NOTE:-none}"
 
 # expect_rendered description: the last view sent rendered all its samples.
 expect_rendered() {
@@ -91,6 +118,8 @@ ui_mark
 ui_step "preferences, Display (search)" ui_command "Preferences: Display"
 ui_expect_new "Preferences: render devices auto, cpu" "Preferences lists the automatic choice, the CPU and the GPUs"
 ui_expect_new "Preferences render device at " "the device's list is shown"
+ui_expect_new "Preferences: render device automatic item \"$AUTOMATIC\"; note \"$NOTE\"" \
+  "the Automatic item names ${GPU:-the CPU}${NOTE:+, and the note says why no GPU is listed}"
 ui_focus_dialog '^Preferences$'
 # The list: Automatic, the CPU, the GPUs.
 ui_step "open the device list" ui_click_logged "Preferences render device"

@@ -19,6 +19,7 @@
 #include <QByteArray>
 #include <QCloseEvent>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -167,6 +168,22 @@ void MainWindow::writeRecoveryCopy(bool ending) {
   // A design edited in place here has a recovery of its own.
   if (m_sourceAutosave != nullptr && (m_inPlaceHolder || m_inPlaceKept)) {
     m_sourceAutosave->writeNow(ending);
+  }
+}
+
+void MainWindow::writeRecoveryCopiesAfterGraphicsReset() {
+  // Every window's 3D view finds the same reset: the copies once for it.
+  static QElapsedTimer last;
+  if (last.isValid() && last.elapsed() < 10000) {
+    return;
+  }
+  last.start();
+  const QList<MainWindow*> windows =
+      m_windowManager != nullptr ? m_windowManager->windows() : QList<MainWindow*>{this};
+  qInfo().noquote() << QStringLiteral("Graphics reset: writing the recovery copy of %1 open design(s)")
+                           .arg(windows.size());
+  for (MainWindow* window : windows) {
+    window->writeRecoveryCopy(false);
   }
 }
 

@@ -466,7 +466,7 @@ fn a_finish_on_the_sheet_is_a_general_symbol() {
                "slide": [0, 5]}),
     );
     assert!(
-        error.contains("its finish, a place and a height only"),
+        error.contains("its finish, a place, a height and its colors only"),
         "{error}"
     );
     // A text note still takes no finish.

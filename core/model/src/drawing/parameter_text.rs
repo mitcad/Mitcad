@@ -143,7 +143,7 @@ impl Drawing {
     /// any changed. A sheet without such a reference stays shared
     /// (mitcad#4828, [`Drawing::change_sheets`]).
     pub fn rename_parameter(&mut self, old: &str, new: &str) -> bool {
-        self.change_sheets(|sheet| {
+        let mut changed = self.change_sheets(|sheet| {
             let mut changed = false;
             let mut follow = |text: &mut String| {
                 if let Some(renamed) = rename_references(text, old, new) {
@@ -155,7 +155,7 @@ impl Drawing {
                 follow(&mut note.text);
             }
             let views_sketch = sheet.views.iter_mut().flat_map(|v| v.sketch.iter_mut());
-            for item in sheet.sketch.iter_mut().chain(views_sketch) {
+            for item in sheet.legacy_sketch.iter_mut().chain(views_sketch) {
                 if let SketchItem::Text { text, .. } = item {
                     follow(text);
                 }
@@ -177,7 +177,48 @@ impl Drawing {
                 }
             }
             changed
-        })
+        });
+        // The texts drawn on its sheets, in their paper spaces
+        // (mitcad#4734); a sheet without such a text stays shared.
+        for si in 0..self.sheets.len() {
+            let renamed: Vec<SketchItem> = self
+                .sheet_sketch(si)
+                .into_iter()
+                .filter_map(|item| match item {
+                    SketchItem::Text {
+                        id,
+                        text,
+                        at,
+                        height,
+                        style,
+                    } => rename_references(&text, old, new).map(|text| SketchItem::Text {
+                        id,
+                        text,
+                        at,
+                        height,
+                        style,
+                    }),
+                    _ => None,
+                })
+                .collect();
+            for item in &renamed {
+                if self.replace_sheet_sketch(si, item).unwrap_or(false) {
+                    changed = true;
+                }
+            }
+        }
+        // Its drafting's dimensional constraints' expressions
+        // (mitcad#4753).
+        if self
+            .drafting
+            .get()
+            .is_some_and(|d| !d.constraints.is_empty())
+            && let Ok(drafting) = self.drafting_mut()
+            && mitcad_drafting::constraint::rename_parameter(drafting, old, new)
+        {
+            changed = true;
+        }
+        changed
     }
 }
 

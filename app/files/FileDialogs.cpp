@@ -277,7 +277,8 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
                                       const QVector<QPair<QString, QString>>& sketches,
                                       const QString& sketch, bool occurrences, const QString& designUnit,
                                       const ExportPlates& plates, const QVector<QPair<QString, QString>>& frames,
-                                      const QVector<QPair<QString, QString>>& others, const QString& startOther) {
+                                      const QVector<QPair<QString, QString>>& others, const QString& startOther,
+                                      const QVector<QPair<QString, int>>& displayStates) {
   // The last export's choices (mitcad#1164).
   QSettings settings;
   settings.beginGroup(QLatin1String(kExportGroup));
@@ -366,6 +367,18 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
   QObject::connect(bodies, &QComboBox::activated, &dialog,
                    [bodies, picked](int index) { *picked = bodies->itemData(index).toString(); });
   form->addRow(QObject::tr("Bodies:"), bodies);
+  // The Display State Visible bodies exports by (mitcad#5547): the bodies
+  // a state shows, without applying it (the model's `display_state`), each
+  // with how many it shows; first the design's display as it is. Offered
+  // with Visible bodies while the design has states.
+  auto* stateBox = new QComboBox;
+  stateBox->setObjectName(QStringLiteral("exportDisplayState"));
+  stateBox->addItem(QObject::tr("The design's display (%n body(ies))", nullptr, visibleBodies), QString());
+  for (const auto& [stateName, stateBodies] : displayStates) {
+    stateBox->addItem(QObject::tr("%1 (%n body(ies))", nullptr, stateBodies).arg(stateName), stateName);
+  }
+  stateBox->setToolTip(QObject::tr("The bodies a Display State shows, exported without applying it"));
+  form->addRow(QObject::tr("Display State:"), stateBox);
   // Where the bodies go (mitcad#19): as the design shows them, or each in
   // its component's coordinates; or in a coordinate system's frame
   // (mitcad#1775).
@@ -479,7 +492,8 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
   // The rows of the model's types, hidden for another kind of file.
   const QList<QWidget*> modelRows{bodies,       coordinates, unit,     refinement, stlFormat,
                                   sketchBox,    dxfUnit,     construction, pointsBox, plateBox,
-                                  slicerBox,    onBed,       centerBox, dropBox,   source};
+                                  slicerBox,    onBed,       centerBox, dropBox,   source,
+                                  stateBox};
   const auto showRows = [=] {
     const bool other = !otherOf(type->currentIndex()).isEmpty();
     form->setRowVisible(fileRow, !other);
@@ -514,6 +528,10 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     // Visible bodies for the files that print the bodies directly
     // (mitcad#3191); the plates keep their own bodies.
     fillBodies(format == QStringLiteral("stl") || (threeMf && !platesChosen));
+    // With Visible bodies, the Display State to export by (mitcad#5547).
+    form->setRowVisible(stateBox, !displayStates.isEmpty() && format != QStringLiteral("dxf") && !page &&
+                                      !platesChosen && !urdf && !sketchIges &&
+                                      bodies->currentData().toString() == QLatin1String("visible"));
     form->setRowVisible(coordinates, chooseCoordinates && format != QStringLiteral("dxf") && !page && !gltf && !bed &&
                                          !urdf && !sketchIges);
     form->setRowVisible(plateBox, threeMf && hasPlates);
@@ -550,6 +568,7 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     }
   });
   QObject::connect(plateBox, &QComboBox::currentIndexChanged, &dialog, [=](int) { showRows(); });
+  QObject::connect(bodies, &QComboBox::currentIndexChanged, &dialog, [=](int) { showRows(); });
   QObject::connect(source, &QComboBox::currentIndexChanged, &dialog, [=](int) { showRows(); });
   QObject::connect(onBed, &QCheckBox::toggled, &dialog, [=](bool) { showRows(); });
   QObject::connect(slicerBox, &QComboBox::currentIndexChanged, &dialog, [=](int) {
@@ -607,6 +626,16 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
                                  : startBodies == QLatin1String("visible")
                                      ? QStringLiteral("Visible bodies (%1)").arg(visibleBodies)
                                      : QStringLiteral("All bodies"));
+  // The Display States offered with Visible bodies (mitcad#5547), for UI
+  // tests: "Export dialog display states: The design's display (3) |
+  // Base Only (1)".
+  if (!displayStates.isEmpty()) {
+    QStringList offeredStates{QStringLiteral("The design's display (%1)").arg(visibleBodies)};
+    for (const auto& [stateName, stateBodies] : displayStates) {
+      offeredStates << QStringLiteral("%1 (%2)").arg(stateName).arg(stateBodies);
+    }
+    qDebug().noquote() << QStringLiteral("Export dialog display states: %1").arg(offeredStates.join(QStringLiteral(" | ")));
+  }
 
   // What an IGES file can hold (mitcad#3540), for UI tests.
   if (!sketches.isEmpty()) {
@@ -645,6 +674,10 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     choice.selectedOnly = bodies->currentData().toString() == QLatin1String("selected");
     // Offered for STL and 3MF without plates only (mitcad#3191).
     choice.visibleOnly = bodies->currentData().toString() == QLatin1String("visible");
+    // By a Display State (mitcad#5547), while its row is offered.
+    if (choice.visibleOnly && form->isRowVisible(stateBox)) {
+      choice.displayState = stateBox->currentData().toString();
+    }
     choice.sketch = sketchBox->currentData().toString();
     choice.dxfUnit = dxfUnit->currentText();
     choice.dxfConstruction = construction->isChecked();
@@ -665,6 +698,7 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
       choice.source = QStringLiteral("sketch");
       choice.selectedOnly = false;
       choice.visibleOnly = false;
+      choice.displayState.clear();
       choice.coordinates.clear();
       choice.frame.clear();
     }
@@ -672,6 +706,7 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
       // The whole design where it places the bodies (mitcad#2100).
       choice.selectedOnly = false;
       choice.visibleOnly = false;
+      choice.displayState.clear();
       choice.coordinates.clear();
     }
     if (choice.format == QStringLiteral("3mf")) {
@@ -690,6 +725,7 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
       if (!choice.plates.isEmpty()) {
         choice.selectedOnly = false;
         choice.visibleOnly = false;
+        choice.displayState.clear();
       }
       if (choice.onBed) {
         // On the bed the bodies are where the design shows them.
@@ -705,8 +741,20 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
           QObject::tr("A USDZ file keeps the design's coordinates: choose them, or another type of file."));
       continue;
     }
-    // Nothing shown (mitcad#3191): said, not the hidden bodies written.
-    if (choice.visibleOnly && visibleBodies <= 0) {
+    // Nothing shown (mitcad#3191): said, not the hidden bodies written; by
+    // a Display State, nothing it shows (mitcad#5547).
+    if (!choice.displayState.isEmpty()) {
+      int stateBodies = 0;
+      for (const auto& [stateName, count] : displayStates) {
+        if (stateName == choice.displayState) {
+          stateBodies = count;
+        }
+      }
+      if (stateBodies <= 0) {
+        message->setText(QObject::tr("The Display State shows no bodies to export. Choose another, or All bodies."));
+        continue;
+      }
+    } else if (choice.visibleOnly && visibleBodies <= 0) {
       message->setText(QObject::tr("There are no visible bodies to export. Show a body, or choose All bodies."));
       continue;
     }
@@ -776,8 +824,9 @@ std::optional<DxfChoice> askDxfInsert(QWidget* parent, const QString& file,
   dialog.setWindowTitle(QObject::tr("Insert DXF"));
   auto* layout = new QVBoxLayout(&dialog);
   const QString name = QFileInfo(file).fileName();
-  layout->addWidget(new QLabel(planes.isEmpty() ? QObject::tr("%1 goes into the edited sketch.").arg(name)
-                                                : QObject::tr("%1 goes into a new sketch.").arg(name)));
+  auto* destination = new QLabel(planes.isEmpty() ? QObject::tr("%1 goes into the edited sketch.").arg(name)
+                                                  : QObject::tr("%1 goes into a new sketch.").arg(name));
+  layout->addWidget(destination);
   auto* form = new QFormLayout;
   layout->addLayout(form);
   auto* plane = new QComboBox;
@@ -849,6 +898,19 @@ std::optional<DxfChoice> askDxfInsert(QWidget* parent, const QString& file,
   }
   layers->setMaximumHeight(120);
   form->addRow(QObject::tr("Layers:"), layers);
+  // One sketch per layer (mitcad#5748): only for new sketches, off at
+  // first; the edited sketch takes the drawing as one.
+  auto* perLayer = new QCheckBox(QObject::tr("One sketch per layer"));
+  perLayer->setToolTip(QObject::tr("Each checked layer goes into a new sketch of its own, named as the layer"));
+  form->addRow(QString(), perLayer);
+  const bool offerPerLayer = !planes.isEmpty() && layers->count() > 0;
+  form->setRowVisible(perLayer, offerPerLayer);
+  QObject::connect(perLayer, &QCheckBox::toggled, &dialog, [destination, name](bool each) {
+    destination->setText(each ? QObject::tr("%1 goes into a new sketch for each checked layer.").arg(name)
+                              : QObject::tr("%1 goes into a new sketch.").arg(name));
+    qDebug().noquote() << QStringLiteral("Insert DXF one sketch per layer %1: %2")
+                              .arg(each ? QStringLiteral("on") : QStringLiteral("off"), destination->text());
+  });
   auto* size = new QLabel;
   form->addRow(QObject::tr("Size:"), size);
   auto* message = new QLabel;
@@ -891,8 +953,11 @@ std::optional<DxfChoice> askDxfInsert(QWidget* parent, const QString& file,
   qDebug().noquote() << QStringLiteral("Insert DXF drawing: unit %1, layers %2")
                             .arg(ownUnit.isString() ? ownUnit.toString() : QStringLiteral("none"),
                                  offered.join(QStringLiteral(" | ")));
+  if (offerPerLayer) {
+    qDebug().noquote() << QStringLiteral("Insert DXF offers one sketch per layer");
+  }
   // Where the inputs are, in the main window's coordinates (UI tests).
-  TestSync::singleShot(200, &dialog, [anchorButtons, x, y, layers, buttons, parent] {
+  TestSync::singleShot(200, &dialog, [anchorButtons, x, y, layers, perLayer, buttons, parent] {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     const QPoint origin = parent != nullptr ? parent->window()->mapToGlobal(QPoint(0, 0)) : QPoint();
     const auto at = [&origin](const QWidget* widget, const QPoint& point) {
@@ -912,6 +977,12 @@ std::optional<DxfChoice> askDxfInsert(QWidget* parent, const QString& file,
       qDebug().noquote() << QStringLiteral("Insert DXF layer %1 at %2")
                                 .arg(layers->item(i)->data(Qt::UserRole).toString(),
                                      at(layers->viewport(), rect.center()));
+    }
+    if (perLayer->isVisible()) {
+      // On its box and text (mitcad#5748), not the empty rest of a row
+      // the form stretched it across.
+      const QPoint label(std::min(perLayer->sizeHint().width(), perLayer->width()) / 2, perLayer->height() / 2);
+      qDebug().noquote() << QStringLiteral("Insert DXF one sketch per layer at %1").arg(at(perLayer, label));
     }
     if (QPushButton* ok = buttons->button(QDialogButtonBox::Ok)) {
       qDebug().noquote() << QStringLiteral("Insert DXF OK at %1").arg(at(ok, ok->rect().center()));
@@ -935,7 +1006,10 @@ std::optional<DxfChoice> askDxfInsert(QWidget* parent, const QString& file,
       message->setText(QObject::tr("Check a layer to insert."));
       continue;
     }
-    if (all) {
+    // A sketch per layer names every checked layer, also when all are
+    // (mitcad#5748).
+    choice.perLayer = offerPerLayer && perLayer->isChecked();
+    if (all && !choice.perLayer) {
       choice.layers.clear();
     }
     // The chosen point of the drawing goes to (X, Y).
@@ -949,115 +1023,15 @@ std::optional<DxfChoice> askDxfInsert(QWidget* parent, const QString& file,
     }
     choice.x = x->value() - from.x();
     choice.y = y->value() - from.y();
-    qDebug().noquote() << QStringLiteral("Insert DXF: %1 at (%2, %3), layers %4")
+    qDebug().noquote() << QStringLiteral("Insert DXF: %1 at (%2, %3), layers %4%5")
                               .arg(anchor->text().toLower())
                               .arg(x->value())
                               .arg(y->value())
-                              .arg(all ? QStringLiteral("all") : choice.layers.join(QStringLiteral(", ")));
+                              .arg(all ? QStringLiteral("all") : choice.layers.join(QStringLiteral(", ")),
+                                   choice.perLayer ? QStringLiteral(", one sketch per layer") : QString());
     return choice;
   }
   return std::nullopt;
-}
-
-std::optional<DxfChoice> askSvgInsert(QWidget* parent, const QString& file,
-                                      const QVector<QPair<QString, QString>>& planes, const QJsonObject& info) {
-  QDialog dialog(parent);
-  dialog.setWindowTitle(QObject::tr("Insert SVG"));
-  auto* layout = new QVBoxLayout(&dialog);
-  const QString name = QFileInfo(file).fileName();
-  layout->addWidget(new QLabel(planes.isEmpty() ? QObject::tr("%1 goes into the edited sketch.").arg(name)
-                                                : QObject::tr("%1 goes into a new sketch.").arg(name)));
-  auto* form = new QFormLayout;
-  layout->addLayout(form);
-  auto* plane = new QComboBox;
-  for (const auto& [value, label] : planes) {
-    plane->addItem(label, value);
-  }
-  form->addRow(QObject::tr("Plane:"), plane);
-  form->setRowVisible(plane, !planes.isEmpty());
-  auto* scale = new DecimalSpinBox;
-  scale->setRange(1e-6, 1e6);
-  scale->setDecimals(4);
-  scale->setValue(1.0);
-  scale->setToolTip(QObject::tr("Millimeters in the sketch per millimeter of the drawing"));
-  form->addRow(QObject::tr("Scale:"), scale);
-  const auto coordinate = [] {
-    auto* box = new DecimalSpinBox;
-    box->setRange(-1e6, 1e6);
-    box->setDecimals(3);
-    box->setSuffix(QStringLiteral(" mm"));
-    return box;
-  };
-  auto* x = coordinate();
-  auto* y = coordinate();
-  x->setToolTip(QObject::tr("Where the drawing's lower left corner goes in the sketch"));
-  form->addRow(QObject::tr("Lower left at X:"), x);
-  form->addRow(QObject::tr("Lower left at Y:"), y);
-  auto* bands = new QCheckBox(QObject::tr("Stroked paths as bands of their stroke width"));
-  bands->setToolTip(QObject::tr("A stroked path becomes the outline of its stroke, a region to extrude; "
-                                "otherwise its middle line"));
-  bands->setEnabled(info.value(QStringLiteral("stroked")).toInt() > 0);
-  form->addRow(QString(), bands);
-  const QJsonArray drawn = info.value(QStringLiteral("size")).toArray();
-  auto* size = new QLabel;
-  form->addRow(QObject::tr("Size:"), size);
-  const auto updateSize = [size, scale, drawn] {
-    size->setText(QObject::tr("%1 × %2 mm")
-                      .arg(drawn.at(0).toDouble() * scale->value(), 0, 'g', 6)
-                      .arg(drawn.at(1).toDouble() * scale->value(), 0, 'g', 6));
-  };
-  QObject::connect(scale, &QDoubleSpinBox::valueChanged, &dialog, [updateSize] { updateSize(); });
-  updateSize();
-  form->addRow(QObject::tr("Contents:"),
-               new QLabel(QObject::tr("%1 filled shapes, %2 stroked, %3 texts")
-                              .arg(info.value(QStringLiteral("filled")).toInt())
-                              .arg(info.value(QStringLiteral("stroked")).toInt())
-                              .arg(info.value(QStringLiteral("texts")).toInt())));
-  auto* buttons = okCancel(dialog);
-  layout->addWidget(buttons);
-  scale->setFocus();
-  scale->selectAll();
-  // The log keeps its own form of the size, whatever the label says.
-  qDebug().noquote() << QStringLiteral("Insert SVG dialog opened: %1 x %2 mm, %3 filled, %4 stroked, %5 texts")
-                            .arg(drawn.at(0).toDouble() * scale->value(), 0, 'g', 6)
-                            .arg(drawn.at(1).toDouble() * scale->value(), 0, 'g', 6)
-                            .arg(info.value(QStringLiteral("filled")).toInt())
-                            .arg(info.value(QStringLiteral("stroked")).toInt())
-                            .arg(info.value(QStringLiteral("texts")).toInt());
-  // Where the inputs are, in the main window's coordinates (UI tests).
-  TestSync::singleShot(200, &dialog, [scale, x, y, bands, buttons, parent] {
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-    const QPoint origin = parent != nullptr ? parent->window()->mapToGlobal(QPoint(0, 0)) : QPoint();
-    const auto at = [&origin](const QWidget* widget) {
-      const QPoint global = widget->mapToGlobal(widget->rect().center()) - origin;
-      return QStringLiteral("%1,%2").arg(global.x()).arg(global.y());
-    };
-    for (const auto& [label, widget] :
-         {std::pair<const char*, QWidget*>{"scale", scale}, std::pair<const char*, QWidget*>{"x", x},
-          std::pair<const char*, QWidget*>{"y", y}, std::pair<const char*, QWidget*>{"bands", bands}}) {
-      qDebug().noquote() << QStringLiteral("Insert SVG %1 at %2").arg(QLatin1String(label), at(widget));
-    }
-    if (QPushButton* ok = buttons->button(QDialogButtonBox::Ok)) {
-      qDebug().noquote() << QStringLiteral("Insert SVG OK at %1").arg(at(ok));
-    }
-  });
-
-  prepareModal(&dialog);
-  if (execDialog(&dialog) != QDialog::Accepted) {
-    return std::nullopt;
-  }
-  DxfChoice choice;
-  choice.plane = plane->currentData().toString();
-  choice.scale = scale->value();
-  choice.x = x->value();
-  choice.y = y->value();
-  choice.strokeOutline = bands->isChecked();
-  qDebug().noquote() << QStringLiteral("Insert SVG: scale %1, lower left at (%2, %3), bands %4")
-                            .arg(choice.scale)
-                            .arg(choice.x)
-                            .arg(choice.y)
-                            .arg(choice.strokeOutline ? QStringLiteral("on") : QStringLiteral("off"));
-  return choice;
 }
 
 std::optional<PointsChoice> askPointsInsert(QWidget* parent, const QString& file,

@@ -259,7 +259,9 @@ impl FeatureInfo for RevolveDef {
         if let Some(face) = &self.profile_face {
             check_face_profile(self, ctx, face)?;
             check_participants(ctx, self.operation, &self.participants)?;
-            return self.axis.check(ctx);
+            self.axis.check(ctx)?;
+            // Up to an object (mitcad#5751), as a sketch profile's.
+            return self.check_object(ctx);
         }
         // A curve feature's curve (mitcad#5021) lies in no sketch plane to
         // project the axis into.
@@ -301,17 +303,7 @@ impl FeatureInfo for RevolveDef {
         }
         check_participants(ctx, self.operation, &self.participants)?;
         self.axis.check(ctx)?;
-        if let RevolveExtent::ToObject { object } = &self.extent {
-            // A point or a line is an extrusion's or a hole's object (mitcad#1329).
-            if object.is_point_or_line() {
-                return Err(
-                    "a revolution ends at a plane, a face or a body, not a point or a line"
-                        .to_owned(),
-                );
-            }
-            object.check(ctx)?;
-        }
-        Ok(())
+        self.check_object(ctx)
     }
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
@@ -738,6 +730,22 @@ impl RevolveDef {
         Ok(offset)
     }
 
+    /// The object of a revolution up to one, whatever its profile: a
+    /// plane, a face or a body before the feature, not a point or a line.
+    fn check_object(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if let RevolveExtent::ToObject { object } = &self.extent {
+            // A point or a line is an extrusion's or a hole's object (mitcad#1329).
+            if object.is_point_or_line() {
+                return Err(
+                    "a revolution ends at a plane, a face or a body, not a point or a line"
+                        .to_owned(),
+                );
+            }
+            object.check(ctx)?;
+        }
+        Ok(())
+    }
+
     fn params_of_extent(&self) -> Vec<ParamId> {
         match &self.extent {
             RevolveExtent::Angle { angle } | RevolveExtent::Symmetric { angle } => vec![*angle],
@@ -749,13 +757,11 @@ impl RevolveDef {
 
 // A planar body face as the profile (mitcad#539).
 
-/// How a revolution of a body face turns.
-const FACE_EXTENTS: &str =
-    "a revolution of a body face turns by angles (one side, full, symmetric or two sides)";
-
 /// Checks a revolution whose profile is a body face: nothing a sketch
-/// profile has besides it, angles only, the face's body and the features
-/// its name refers to before the feature.
+/// profile has besides it, the axis as it is, the face's body and the
+/// features its name refers to before the feature. Every extent a sketch
+/// profile takes, up to an object too (mitcad#5751), whose object is
+/// checked as theirs is in [`RevolveDef::check`].
 fn check_face_profile(
     def: &RevolveDef,
     ctx: &CheckContext<'_>,
@@ -770,9 +776,6 @@ fn check_face_profile(
     if def.project_axis {
         return Err("a revolution of a body face does not project its axis".to_owned());
     }
-    if matches!(def.extent, RevolveExtent::ToObject { .. }) {
-        return Err(FACE_EXTENTS.to_owned());
-    }
     face.check(ctx)
 }
 
@@ -782,8 +785,11 @@ impl RevolveDef {
     /// again, with a warning), turned by the kernel, its faces named after
     /// the feature. The angles as a revolution of sketch profiles takes
     /// them: a negative single angle turns the other way, a side of
-    /// nothing leaves one side. A face that is gone, not planar or of a
-    /// mesh body fails the feature; no other profile is taken instead.
+    /// nothing leaves one side; up to an object (mitcad#5751) the positive
+    /// way to the object as a sketch profile's revolution resolves it (with
+    /// its link, read again on every recompute). A face that is gone, not
+    /// planar or of a mesh body fails the feature; no other profile is
+    /// taken instead.
     fn face_tool<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
@@ -808,6 +814,7 @@ impl RevolveDef {
         };
         check_angles(&self.extent, &value)?;
         let reverse = |axis: &mut Axis| axis.direction = axis.direction.map(|v| -v);
+        let mut target = None;
         let (angle1, angle2) = match &self.extent {
             RevolveExtent::Angle { angle } => {
                 let a = value(*angle);
@@ -835,7 +842,12 @@ impl RevolveDef {
                     (a, Some(b))
                 }
             }
-            RevolveExtent::ToObject { .. } => return Err(FACE_EXTENTS.to_owned()),
+            // Up to an object (mitcad#5751): the same target a sketch
+            // profile's revolution turns to (`revolution`).
+            RevolveExtent::ToObject { object } => {
+                target = Some(object.resolve_linked(ctx, &self.object_links)?);
+                (0.0, None)
+            }
         };
         let spec = FaceRevolveSpec {
             feature: ctx.uid,
@@ -845,6 +857,7 @@ impl RevolveDef {
             axis,
             angle1,
             angle2,
+            target,
         };
         ctx.kernel
             .revolve_face(&spec)

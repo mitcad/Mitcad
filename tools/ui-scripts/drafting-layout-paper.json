@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-layout-paper.mitcad-ui (mitcad#5032): Drawing1 (D1) with one empty A3 sheet; the script reads the wrapper's DXF file with an A1 layout into the drawing Plan (D2)."},
+  {"cmd": "add_drawing", "size": "A3"}
+]

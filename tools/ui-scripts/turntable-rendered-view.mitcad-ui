@@ -19,6 +19,8 @@
 #   6. The Render workspace converges. An offscreen MCP image of a
 #      different aspect draws the bodies with their edges.
 #   7. A full turn in the Render workspace makes four 320 x 180 frames.
+# In steps 3 and 7 the live rendered view rests while the frames render
+# (mitcad#5741): its worker stops and starts again after the export.
 # The harness checks the size and distinct pixels of the frames of each turn.
 # Run by tools/ui-turntable-rendered-view-test.sh.
 expect-ever 'View area'
@@ -79,12 +81,16 @@ button '^Export$' turntableExport
 wait-log '^Turntable dialog: frames, 4 frames of 90 deg about z at [0-9.]+ fps, 120 x 200, view style, video none, frames .*/ui-turntable-rendered-view[.][A-Za-z0-9]+/(floating|docked)/turntable-rendered-frames$'
 wait-log '^Turntable style: the view is rendered: the frames rendered by the render worker$'
 wait-log '^Turntable started: 4 frames of 90 deg about z through [(][-0-9., ]+[)] along [(]0[.]0000, 0[.]0000, 1[.]0000[)], step 30[.]0000 deg, 120 x 200, rendered$'
+# The live rendered view rests while the frames render (mitcad#5741): its
+# worker stops, and a new one starts once the export is done.
+wait-log '^Rendered view rests during an output render: worker stopped [(]pid [0-9]+[)]$'
 wait-log '^Turntable render scene: [0-9]+ bodies, worker '
 wait-log '^Turntable frame 1 of 4: render job written, worker started$' 120
 wait-log '^Turntable frame 4 of 4: camera direction [(][-0-9., ]+[)], step 30[.]00 deg$' 600
 expect-no-log '^Turntable frame [0-9]+ of 4: camera direction [(][-0-9., ]+[)], step (?!-$)(?!30[.]00 deg$)'
 wait-log '^Turntable frames saved .*/turntable-rendered-frames: 4 frames, 120 x 200$' 120
 wait-log '^Turntable done: 4 frames' 60
+wait-log '^Rendered view rests no longer: worker started$' 30
 expect-no-log '^Snapshot [0-9]+ x [0-9]+: '
 expect-no-log '^Turntable failed'
 expect-files ${MITCAD_TEST_WORK}/turntable-rendered-frames 'frame-*.png' 4
@@ -175,10 +181,13 @@ button '^Export$' turntableExport
 wait-log '^Turntable dialog: frames, 4 frames of 360 deg about z at [0-9.]+ fps, 320 x 180, view style, video none, frames .*/render-workspace-frames$'
 wait-log '^Turntable style: the view is rendered: the frames rendered by the render worker$'
 wait-log '^Turntable started: 4 frames of 360 deg about z through [(][-0-9., ]+[)] along [(]0[.]0000, 0[.]0000, 1[.]0000[)], step 90[.]0000 deg, 320 x 180, rendered$'
+wait-log '^Rendered view rests during an output render: worker stopped [(]pid [0-9]+[)]$'
 wait-log '^Turntable frame 1 of 4: render job written, worker started$' 120
 wait-log '^Turntable frame 4 of 4: camera direction [(][-0-9., ]+[)], step 90[.]00 deg$' 120
 wait-log '^Turntable frames saved .*/render-workspace-frames: 4 frames, 320 x 180$' 60
 wait-log '^Turntable done: 4 frames' 60
+wait-log '^Rendered view rests no longer: worker started$' 30
+wait-log '^Render worker ready: ' 60
 expect-no-log '^Snapshot [0-9]+ x [0-9]+: '
 expect-no-log '^Render workspace closed$'
 expect-no-log '^Turntable failed'

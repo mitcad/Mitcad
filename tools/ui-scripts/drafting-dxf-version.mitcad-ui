@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# DXF with Model and Layouts in a DXF version chosen (mitcad#5131) on
+# drafting-dxf-export.json (Drawing1, one empty A3 sheet) and the DXF file
+# the wrapper writes (MITCAD_DRAFTING_DXF): an R2018 file of one line from
+# 0,0 to 8,0 in a true color, read as the drawing Plan (D2).
+#   1. Plan opened; DXF with Model and Layouts offers the DXF versions as
+#      its file types, the drawing's own (R2018) first: kept, the file is
+#      written in R2018 and reads back as R2018 (Own, D3).
+#   2. DXF R2000 chosen: the file is written in R2000, the true color as
+#      an index color (a note in the log), and reads back as R2000 with
+#      its line (Old, D4); Plan itself stays R2018.
+# Run by tools/ui-windows-drafting-dxf-version-test.ps1 (Windows),
+# tools/ui-drafting-dxf-version-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-dxf-version-test.sh (macOS).
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_DRAFTING_DXF}","name":"Plan"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+dblclick-logged '^Browser Root/Drawings/Plan at '
+wait-log '^Drawing opened: D2 Plan, sheet 1 of 1'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D2"}' 'drafting_dxf_version' '^AC1032$'
+
+# 1. The drawing's own version, the first file type, kept.
+mark
+command drawing.export_drafting_dxf
+focus-dialog '^Export DXF with Model and Layouts$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/plan-own.dxf"
+key Return
+expect-dialog-gone '^Export DXF with Model and Layouts$'
+focus-main
+wait-log '^Export DXF with Model and Layouts dialog: version R2018 [(]R2018 [|] R2013 [|] R2010 [|] R2007 [|] R2004 [|] R2000[)]$'
+wait-log '^Exported .*plan-own[.]dxf: drafting of drawing Plan, 1 layouts$'
+wait-log '^Exported .*plan-own[.]dxf: DXF version R2018$'
+expect-no-log 'plan-own[.]dxf: .*nearest index color'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_TEST_WORK}/plan-own.dxf","name":"Own"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D3"}' 'drafting_dxf_version' '^AC1032$'
+
+# 2. DXF R2000 chosen in the file types.
+mark
+command drawing.export_drafting_dxf
+focus-dialog '^Export DXF with Model and Layouts$'
+qt-choice fileTypeCombo 'DXF R2000 (*.dxf)'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/plan-r2000.dxf"
+key Return
+expect-dialog-gone '^Export DXF with Model and Layouts$'
+focus-main
+wait-log '^Export DXF with Model and Layouts dialog: version R2000 [(]R2018 '
+wait-log '^Exported .*plan-r2000[.]dxf: drafting of drawing Plan, 1 layouts$'
+wait-log '^Exported .*plan-r2000[.]dxf: DXF version R2000$'
+wait-log '^Exported .*plan-r2000[.]dxf: 1 true color written as the nearest index color'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_TEST_WORK}/plan-r2000.dxf","name":"Old"}'
+wait-log '^TestDriver model command: drafting_import_dxf'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D4"}' 'drafting_dxf_version' '^AC1015$'
+expect-model-text '{"query":"drafting_pick","drawing":"D4","at":[4,0],"tolerance":0.2}' 'entity.type' '^LINE$'
+expect-model-text '{"query":"drawing","drawing":"D2"}' 'drafting_dxf_version' '^AC1032$'
+wait-idle
+expect-never 'TestDriver: FAIL'

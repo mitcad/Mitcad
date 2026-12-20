@@ -2490,6 +2490,7 @@ fn mapped_reference(
     let feature = |uid: &FeatureUid| features.get(uid).copied();
     Some(match geometry {
         GeomRef::Datum(uid) => GeomRef::Datum(feature(uid)?),
+        GeomRef::FeatureCurve(uid) => GeomRef::FeatureCurve(feature(uid)?),
         GeomRef::SketchCurves { sketch, curves } => GeomRef::SketchCurves {
             sketch: feature(sketch)?,
             curves: curves.clone(),

@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 use super::ApiError;
 use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
+use mitcad_model::features::HolePlacement;
 use mitcad_model::features::hole::hole_face;
+use mitcad_model::features::hole::scaled_thread_size;
 use mitcad_model::features::pattern::repeated;
 use mitcad_model::features::thread::{CustomSize, DEFAULT_CHAMFER_ANGLE, default_chamfer_diameter};
 use mitcad_model::features::thread::{UndercutForm, undercut};
@@ -23,14 +25,17 @@ use mitcad_model::features::{
 };
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::internal::features::CREST_ON_FACE;
-use mitcad_model::kernel::{Cylinder, Kernel};
+use mitcad_model::kernel::{Axis, Cylinder, Kernel, Plane};
 use mitcad_model::parameters::ParamId;
+use mitcad_model::sheet::pick::{PickedFace, parse_face};
+use mitcad_model::sheet::{SheetCurveId, SheetDomainRef};
 use mitcad_model::topo::{FaceName, RoleKey};
 
 /// (length, offset, from the high end) of a partial thread.
 type Part = Option<(f64, f64, bool)>;
 
 /// What the query reads of a thread's definition.
+#[derive(Clone)]
 struct ThreadOf<'a> {
     entry: &'a FeatureEntry,
     size: ThreadSize,
@@ -52,9 +57,35 @@ struct ThreadOf<'a> {
     on_input: bool,
     /// A taper pipe thread that tapers (mitcad#733).
     tapers: bool,
+    /// Over the whole face, with both or neither end free, a tapering
+    /// thread starts at the high end of the axis of the face's cylinder (a
+    /// thread feature's `location`, as the feature asks the kernel for it;
+    /// mitcad#5137).
+    starts_high: bool,
     /// A thread undercut (mitcad#3137): the groove at the thread's end
     /// shortens it where its part reaches the face's end.
     undercut: Option<UndercutOf>,
+    /// A custom thread's size: a scaled copy's thread is its major diameter
+    /// scaled at its pitch (mitcad#5684).
+    custom: Option<&'a CustomSize>,
+}
+
+impl ThreadOf<'_> {
+    /// The thread of a copy scaled by `factor` (a Size per Step's copy of
+    /// a tapped hole, mitcad#5684): at the size the copy takes, as the copy
+    /// is built ([`scaled_thread_size`]: the size of its series at or below
+    /// its major diameter times the factor, a custom thread's major
+    /// diameter times it at its pitch). None where no size is that small
+    /// (the pattern makes no such copy of a hole) or the thread has no
+    /// size.
+    fn scaled(&self, factor: f64) -> Option<Self> {
+        let data = self.data.as_ref()?;
+        let data = scaled_thread_size(self.size.standard, self.custom, data, factor).ok()?;
+        Some(Self {
+            data: Some(data),
+            ..self.clone()
+        })
+    }
 }
 
 /// What the query reads of a thread's undercut (mitcad#3137): its form,
@@ -195,7 +226,9 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                         profile: (diameters, value(def.radial_clearance).unwrap_or(0.0)),
                         on_input: true,
                         tapers: def.tapers(),
+                        starts_high: def.location.is_high(),
                         undercut,
+                        custom: def.custom.as_ref(),
                     };
                     for face in &def.faces {
                         threads.extend(self.thread_json(&of, face.body, &face.face, false));
@@ -260,7 +293,10 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                         profile: (None, value(thread.radial_clearance).unwrap_or(0.0)),
                         on_input: false,
                         tapers: thread.tapers(),
+                        // (The hole's start, from its wall, mitcad#5137.)
+                        starts_high: false,
                         undercut,
+                        custom: thread.custom.as_ref(),
                     };
                     // A hole on every point of its sketch (mitcad#4777):
                     // one wall per point.
@@ -277,6 +313,15 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                         for wall in &walls {
                             threads.extend(self.thread_json(&of, body.uid, wall, false));
                         }
+                        // A cosmetic tap in a sheet that Unfold or Refold
+                        // rebuilt from its material, whose walls are named
+                        // by the sheet's curves (mitcad#5764).
+                        threads.extend(self.rebuilt_walls_json(
+                            &of,
+                            body.uid,
+                            &walls,
+                            &def.placement,
+                        ));
                         // A cosmetic tap on the copies of its walls a mirror
                         // or a pattern made (`F7:inst1(F3:hole0.wall)`,
                         // mitcad#2501): the copy is a plain bore, and the
@@ -314,7 +359,9 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                         profile: (None, 0.0),
                         on_input: false,
                         tapers: false,
+                        starts_high: false,
                         undercut: None,
+                        custom: None,
                     };
                     let bore = FaceName::new(entry.uid, "bore", None);
                     for body in self.bodies() {
@@ -350,7 +397,9 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                             profile: (None, 0.0),
                             on_input: false,
                             tapers: false,
+                            starts_high: false,
                             undercut: None,
+                            custom: None,
                         };
                         for body in self.bodies() {
                             threads.extend(self.thread_json(&of, body.uid, &face, false));
@@ -359,6 +408,38 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                 }
                 _ => {}
             }
+        }
+        // A thread on a body shown flat (mitcad#5757): the view shows the
+        // Flat Pattern's developed solid in the folded body's place, so the
+        // thread's axis there too (`flat`: its `start` and `end` on the
+        // developed solid), or null where the Flat Pattern has no place for
+        // it (on a bend, across a panel's edge): drawn nowhere then.
+        for thread in &mut threads {
+            let read = |key: &str| serde_json::from_value::<[f64; 3]>(thread[key].clone()).ok();
+            let (Some(body), Some(from), Some(to), Some(radius)) = (
+                thread["body"]
+                    .as_str()
+                    .and_then(|b| b.parse::<BodyUid>().ok()),
+                read("start"),
+                read("end"),
+                thread["radius"].as_f64(),
+            ) else {
+                continue;
+            };
+            // The material around its face: outside a tapped hole's wall,
+            // inside a shaft's.
+            let ring = if thread["internal"].as_bool().unwrap_or(true) {
+                radius * 1.05
+            } else {
+                radius * 0.95
+            };
+            let Some(placed) = self.flat_shown_axis(body, from, to, ring) else {
+                continue;
+            };
+            thread["flat"] = match placed {
+                Some((start, end)) => json!({"start": start, "end": end}),
+                None => Value::Null,
+            };
         }
         Value::Array(threads)
     }
@@ -391,7 +472,53 @@ trait ThreadsLocal<K: Kernel> {
         body: BodyUid,
         face: &FaceName,
         copy: bool,
+    ) -> Option<Value> {
+        self.thread_json_from(of, body, face, copy, None)
+    }
+
+    /// [`ThreadsLocal::thread_json`], with the face's cylinder turned so
+    /// that its axis starts at the end nearer `start` (where a tapped hole
+    /// starts on a sheet rebuilt by Unfold or Refold, mitcad#5764) when
+    /// given.
+    fn thread_json_from(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        face: &FaceName,
+        copy: bool,
+        start: Option<&Plane>,
     ) -> Option<Value>;
+
+    /// A plain cosmetic tapped hole's thread on a sheet body that Unfold or
+    /// Refold rebuilt from its sheet (mitcad#5764): the rebuilt body names
+    /// the hole's walls by the sheet's curves the hole made
+    /// (`F4:sheet_side0(F7:sheet_curve(0))`), not as the hole did
+    /// (`F7:hole0.wall`), so where none of the hole's `walls` is on `body`
+    /// the thread is measured on each of those walls, in the body's own
+    /// place (flat where the Unfold laid the panel flat), from the side of
+    /// the sheet the hole started on (`placement`). Nothing for a modelled
+    /// thread, a tapering one or one with a recess, whose faces the sheet
+    /// does not keep.
+    fn rebuilt_walls_json(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        walls: &[FaceName],
+        placement: &HolePlacement,
+    ) -> Vec<Value>;
+
+    /// The side of the sheet a tapped hole started on, for its wall
+    /// `rebuilt` on `body` (mitcad#5764): the face the hole was placed on
+    /// when `body` has it, else the front or back of the wall's panel the
+    /// hole's start lay on as the hole left the body.
+    fn hole_start_side(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        walls: &[FaceName],
+        placement: &HolePlacement,
+        rebuilt: &FaceName,
+    ) -> Option<Plane>;
 
     /// A cosmetic thread on the copies of its faces `originals` on `body`
     /// that a mirror or a pattern made (`F7:inst1(F3:hole0.wall)`, copies
@@ -409,14 +536,36 @@ trait ThreadsLocal<K: Kernel> {
 
     /// The face a modelled thread is on as it was before the thread, with
     /// its cylinder, while the faces the thread made from it are on the
-    /// body at the marker.
-    fn face_before(
+    /// body at the marker; and for a tapped hole's wall, whether the hole
+    /// starts at the high end of the cylinder's axis (mitcad#5137).
+    fn face_before(&self, of: &ThreadOf<'_>, body: BodyUid, face: &FaceName) -> Option<FaceBefore>;
+
+    /// A cosmetic tapering thread on `copy`, a mirror's or a pattern's copy
+    /// on `body` of its face `original` (mitcad#5546): the original's span
+    /// on its cone, carried over to the copy. The cone took both faces
+    /// along the thread's part, and the copy is the original moved or
+    /// mirrored, so what is left of the copy at the marker is the image of
+    /// what is left of the original, its cylinder's axis the image of the
+    /// original's: each point of the span keeps its place along that axis.
+    /// None when either is not at the marker, or they are no images of
+    /// each other (another length or radius).
+    fn coned_copy_span(
         &self,
         of: &ThreadOf<'_>,
         body: BodyUid,
-        face: &FaceName,
-    ) -> Option<(FaceName, Option<Cylinder>)>;
+        copy: &FaceName,
+        original: &FaceName,
+    ) -> Option<CopiedSpan>;
 }
+
+/// A copy's span ([`ThreadsLocal::coned_copy_span`]): its `start`, its
+/// `end`, and the original's `taper_from_end`.
+type CopiedSpan = (Value, Value, Option<Value>);
+
+/// A face as it was before a thread ([`ThreadsLocal::face_before`]): its
+/// name, its cylinder, and for a tapped hole's wall whether the hole starts
+/// at the high end of the cylinder's axis.
+type FaceBefore = (FaceName, Option<Cylinder>, Option<bool>);
 
 impl<K: Kernel> ThreadsLocal<K> for Document<K> {
     fn copies_json(
@@ -445,16 +594,91 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
                     .iter()
                     .any(|(on, face)| *on == body && same_face(face, copy))
             })
-            .filter_map(|copy| self.thread_json(of, body, copy, true))
+            .filter_map(|copy| {
+                // A copy a pattern scaled (a Size per Step's, mitcad#5684)
+                // has the thread of the size it takes, as the copy of a
+                // tapped hole is built; a copy moved, turned or mirrored
+                // the original's.
+                let factor = originals
+                    .iter()
+                    .find_map(|original| copy_factor(self, copy, original))
+                    .unwrap_or(1.0);
+                let mut thread = if (factor - 1.0).abs() <= UNSCALED {
+                    self.thread_json(of, body, copy, true)?
+                } else {
+                    self.thread_json(&of.scaled(factor)?, body, copy, true)?
+                };
+                // A cosmetic tapering thread's cone takes the copy's face
+                // along the thread's part too (mitcad#5546): what is left
+                // of it lies past the cone, so the copy has the original's
+                // span, carried over to it.
+                let coned = of.tapers && !of.modeled;
+                let span = originals
+                    .iter()
+                    .find(|original| copiers(copy, original).is_some())
+                    .filter(|_| coned)
+                    .and_then(|original| self.coned_copy_span(of, body, copy, original));
+                if let Some((start, end, from_end)) = span {
+                    thread["start"] = start;
+                    thread["end"] = end;
+                    if let Some(from_end) = from_end {
+                        thread["taper_from_end"] = from_end;
+                    }
+                }
+                Some(thread)
+            })
             .collect()
     }
 
-    fn thread_json(
+    fn coned_copy_span(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        copy: &FaceName,
+        original: &FaceName,
+    ) -> Option<CopiedSpan> {
+        use mitcad_vec3::{add_scaled, dot, sub, unit};
+        let kernel = self.kernel();
+        // What the cone left of a face at the marker.
+        let left = |on: BodyUid, face: &FaceName| {
+            let shape = self.body_shape(on)?;
+            let found = find_face(kernel, shape, face)?;
+            kernel.face_cylinder(shape, &found).ok()
+        };
+        let on_copy = left(body, copy)?;
+        let (on_original, thread) = self.bodies().into_iter().find_map(|b| {
+            let on_original = left(b.uid, original)?;
+            Some((on_original, self.thread_json(of, b.uid, original, false)?))
+        })?;
+        // A mirror's or a pattern's copy is the original moved or mirrored,
+        // with its cylinder's axis: the same length and radius. (A scaled
+        // copy, or one a later feature cut otherwise, is not.)
+        const SAME: f64 = 1e-6;
+        if (on_copy.length - on_original.length).abs() > SAME
+            || (on_copy.radius - on_original.radius).abs() > SAME
+        {
+            return None;
+        }
+        let (from, along) = (on_original.axis.origin, unit(on_original.axis.direction)?);
+        let (to, onto) = (on_copy.axis.origin, unit(on_copy.axis.direction)?);
+        let carried = |point: &Value| -> Option<Value> {
+            let p = [point[0].as_f64()?, point[1].as_f64()?, point[2].as_f64()?];
+            Some(json!(add_scaled(to, onto, dot(sub(p, from), along))))
+        };
+        Some((
+            carried(&thread["start"])?,
+            carried(&thread["end"])?,
+            thread.get("taper_from_end").cloned(),
+        ))
+    }
+
+    fn thread_json_from(
         &self,
         of: &ThreadOf<'_>,
         body: BodyUid,
         face: &FaceName,
         copy: bool,
+        start: Option<&Plane>,
     ) -> Option<Value> {
         let shape = self.body_shape(body)?;
         let kernel = self.kernel();
@@ -479,7 +703,13 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         // or cosmetic: what is left of it at the marker ends at the groove
         // or lies in pieces on both sides of it, so the face is measured as
         // it was before the thread, and the groove is taken off the span.
+        // So does a cosmetic tapering thread's cone (mitcad#5137), which
+        // takes the face along the thread's part: what is left of it lies
+        // past the cone. (A copy is measured on itself; `copies_json` gives
+        // it the original's span, mitcad#5546.)
+        let coned = of.tapers && !of.modeled && !copy;
         let spans = of.undercut.is_none()
+            && !coned
             && at_marker.as_ref().is_some_and(|(_, cylinder)| {
                 !of.modeled || cylinder.as_ref().is_some_and(|c| !crest_off(of, &data, c))
             });
@@ -493,12 +723,22 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         } else {
             self.face_before(of, body, face)
         };
-        let (face, cylinder, trimmed) = match (before, at_marker) {
-            (Some((found, cylinder)), _) => (found, cylinder, false),
-            (None, Some((found, cylinder))) => (found, cylinder, true),
+        let (face, cylinder, trimmed, hole_start_high) = match (before, at_marker) {
+            (Some((found, cylinder, start_high)), _) => (found, cylinder, false, start_high),
+            (None, Some((found, cylinder))) => (found, cylinder, true, None),
             (None, None) => return None,
         };
+        let cylinder = match start {
+            Some(plane) => cylinder.map(|c| started_at(c, plane)),
+            None => cylinder,
+        };
         let face = &face;
+        // A cosmetic tapering tapped hole's part, measured from the hole's
+        // start as the hole measured it (mitcad#5137).
+        let part = match (of.part, hole_start_high) {
+            (Some((length, offset, _)), Some(high)) if coned => Some((length, offset, high)),
+            (part, _) => part,
+        };
         let mut thread = json!({
             "feature": entry.uid,
             "name": entry.name,
@@ -584,7 +824,7 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             } else {
                 (cylinder.length, 0.0)
             };
-            let (from, to) = match of.part {
+            let (from, to) = match part {
                 None => (0.0, whole),
                 Some((length, offset, true)) => (whole - offset - length, whole - offset),
                 Some((length, offset, false)) => (offset, offset + length),
@@ -625,6 +865,24 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
                 thread["start_minor_diameter"] = json!(start_minor);
                 thread["gauge_length"] = json!(gauge_length);
                 thread["gauge_major_diameter"] = json!(gauge_major);
+                // Where it starts (mitcad#5137), as the kernel takes it: at
+                // the end its part is measured from; over the whole face at
+                // its one free end, else at a tapped hole's start or a
+                // thread feature's `location`. The start diameters are
+                // there, at `end` when true, else at `start`.
+                let from_high = match part {
+                    Some((_, _, high)) => high,
+                    None => hole_start_high
+                        .or_else(|| {
+                            if !of.on_input || trimmed {
+                                return None;
+                            }
+                            let before = self.body_before(entry.uid, body)?;
+                            free_end_high(kernel, before, &cylinder, data.pitch)
+                        })
+                        .unwrap_or(of.starts_high),
+                };
+                thread["taper_from_end"] = json!(from_high);
             }
             thread["start"] = json!(at(from));
             thread["end"] = json!(at(to));
@@ -632,12 +890,7 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         Some(thread)
     }
 
-    fn face_before(
-        &self,
-        of: &ThreadOf<'_>,
-        body: BodyUid,
-        face: &FaceName,
-    ) -> Option<(FaceName, Option<Cylinder>)> {
+    fn face_before(&self, of: &ThreadOf<'_>, body: BodyUid, face: &FaceName) -> Option<FaceBefore> {
         let shape = self.body_shape(body)?;
         let kernel = self.kernel();
         let entry = of.entry;
@@ -648,12 +901,14 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             let before = self.body_before(entry.uid, body)?;
             let found = find_face(kernel, before, face)?;
             // (A cosmetic thread's undercut makes the groove's faces,
-            // mitcad#3137.)
+            // mitcad#3137, a cosmetic tapering thread its cone's,
+            // mitcad#5137.)
             let made = [
                 "thread",
                 "thread_chamfer_low",
                 "thread_chamfer_high",
                 "thread_undercut",
+                "thread_taper",
             ]
             .into_iter()
             .any(|role| has_face(kernel, shape, &derived(entry, role, &found)));
@@ -661,23 +916,200 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
                 return None;
             }
             let cylinder = kernel.face_cylinder(before, &found).ok();
-            Some((found, cylinder))
+            Some((found, cylinder, None))
         } else {
             // A tapped hole makes its wall in the same step as the thread,
             // so no body before the hole has it: the hole measured it
             // before cutting the thread (mitcad#436, mitcad#628), a wall
-            // with a recess too (mitcad#3137). Its thread faces stand in its
-            // place, or the recess's of a cosmetic thread.
-            let cylinder = *self.threaded_wall(entry.uid, body, face)?;
-            let made = ["thread", "thread_undercut"]
+            // with a recess too (mitcad#3137), or with a cosmetic tapering
+            // thread's cone (mitcad#5137). Its thread faces stand in its
+            // place, or the recess's or the cone's of a cosmetic thread.
+            let wall = self.threaded_wall(entry.uid, body, face)?;
+            let made = ["thread", "thread_undercut", "thread_taper"]
                 .into_iter()
                 .any(|role| has_face(kernel, shape, &derived(entry, role, face)));
             if !made {
                 return None;
             }
-            Some((face.clone(), Some(cylinder)))
+            Some((face.clone(), Some(wall.cylinder), Some(wall.start_high)))
         }
     }
+
+    fn rebuilt_walls_json(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        walls: &[FaceName],
+        placement: &HolePlacement,
+    ) -> Vec<Value> {
+        if of.modeled || of.tapers || of.undercut.is_some() {
+            return Vec::new();
+        }
+        let Some(shape) = self.body_shape(body) else {
+            return Vec::new();
+        };
+        let kernel = self.kernel();
+        if walls
+            .iter()
+            .any(|wall| find_face(kernel, shape, wall).is_some())
+        {
+            return Vec::new();
+        }
+        // Only a body the hole cut, its walls there as it left the body
+        // (the faces of others are not listed).
+        let cut = self
+            .body_after(of.entry.uid, body)
+            .is_some_and(|made| walls.iter().any(|wall| has_face(kernel, made, wall)));
+        if !cut {
+            return Vec::new();
+        }
+        let mut threads = Vec::new();
+        for wall in sheet_walls_of(kernel, shape, of.entry.uid) {
+            let internal = kernel
+                .face_cylinder(shape, &wall)
+                .is_ok_and(|cylinder| cylinder.internal);
+            if !internal {
+                continue;
+            }
+            let start = self.hole_start_side(of, body, walls, placement, &wall);
+            threads.extend(self.thread_json_from(of, body, &wall, false, start.as_ref()));
+        }
+        threads
+    }
+
+    fn hole_start_side(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        walls: &[FaceName],
+        placement: &HolePlacement,
+        rebuilt: &FaceName,
+    ) -> Option<Plane> {
+        let shape = self.body_shape(body)?;
+        let kernel = self.kernel();
+        // The face the hole was placed on, where the sheet keeps it (a
+        // panel's front or back keeps its name through Unfold and Refold).
+        let placed = match placement {
+            HolePlacement::Face { face, .. } | HolePlacement::FaceOffsets { face, .. } => {
+                Some(face)
+            }
+            _ => None,
+        };
+        if let Some(plane) = placed
+            .and_then(|face| find_face(kernel, shape, face))
+            .and_then(|face| kernel.face_plane(shape, &face).ok())
+        {
+            return Some(plane);
+        }
+        // Else the front or back of the wall's panel: the one the hole's
+        // start lay on as the hole left the body, its wall's axis pointing
+        // into the material from there (as the query measures the hole on
+        // the body it made), or out where the hole measured so.
+        let Some(PickedFace::Wall(SheetDomainRef::Panel(panel), _)) =
+            parse_face(&rebuilt.to_string())
+        else {
+            return None;
+        };
+        let caps: Vec<FaceName> = ["sheet_front", "sheet_back"]
+            .into_iter()
+            .filter_map(|role| {
+                format!("{}:{role}({})", panel.feature, panel.slot)
+                    .parse::<FaceName>()
+                    .ok()
+            })
+            .collect();
+        let made = self.body_after(of.entry.uid, body)?;
+        let starts: Vec<[f64; 3]> = walls
+            .iter()
+            .filter_map(|wall| {
+                let found = find_face(kernel, made, wall)?;
+                let cylinder = kernel.face_cylinder(made, &found).ok()?;
+                let high = self
+                    .threaded_wall(of.entry.uid, body, wall)
+                    .is_some_and(|w| w.start_high);
+                Some(if high {
+                    axis_end(&cylinder)
+                } else {
+                    cylinder.axis.origin
+                })
+            })
+            .collect();
+        let cap = caps.iter().find(|cap| {
+            kernel.face_plane(made, cap).is_ok_and(|plane| {
+                starts
+                    .iter()
+                    .any(|start| off_plane(*start, &plane) <= ON_START_SIDE)
+            })
+        })?;
+        kernel.face_plane(shape, cap).ok()
+    }
+}
+
+/// How far a tapped hole's start may lie off the plane of the sheet's
+/// front or back it started on (mm, mitcad#5764).
+const ON_START_SIDE: f64 = 1.0e-4;
+
+/// The high end of a cylindrical face's axis.
+fn axis_end(cylinder: &Cylinder) -> [f64; 3] {
+    let axis = &cylinder.axis;
+    std::array::from_fn(|i| axis.origin[i] + cylinder.length * axis.direction[i])
+}
+
+/// The distance of a point from a plane.
+fn off_plane(point: [f64; 3], plane: &Plane) -> f64 {
+    (0..3)
+        .map(|i| (point[i] - plane.origin[i]) * plane.normal[i])
+        .sum::<f64>()
+        .abs()
+}
+
+/// `cylinder` with its axis starting at the end nearer `start` (mitcad#5764):
+/// the same face, its axis turned round when its high end is the nearer.
+fn started_at(cylinder: Cylinder, start: &Plane) -> Cylinder {
+    let high = axis_end(&cylinder);
+    if off_plane(high, start) < off_plane(cylinder.axis.origin, start) {
+        Cylinder {
+            axis: Axis {
+                origin: high,
+                direction: cylinder.axis.direction.map(|d| -d),
+            },
+            ..cylinder
+        }
+    } else {
+        cylinder
+    }
+}
+
+/// The walls of a sheet body along the sheet's curves feature `feature`
+/// made (a hole's, mitcad#5764): `<panel>:sheet_side<slot>(<feature>:
+/// sheet_curve(<k>))`, by their names without piece numbers, in the order
+/// of their names.
+fn sheet_walls_of<K: Kernel>(kernel: &K, shape: &K::Shape, feature: FeatureUid) -> Vec<FaceName> {
+    let Ok(faces) = kernel.faces(shape) else {
+        return Vec::new();
+    };
+    let mut walls: Vec<FaceName> = Vec::new();
+    for name in faces.iter().flat_map(|info| info.names.iter()) {
+        let ours = matches!(
+            parse_face(name),
+            Some(PickedFace::Wall(
+                SheetDomainRef::Panel(_),
+                SheetCurveId::Generated { feature: by, .. }
+            )) if by == feature
+        );
+        if !ours {
+            continue;
+        }
+        let Ok(mut face) = name.parse::<FaceName>() else {
+            continue;
+        };
+        face.split.clear();
+        if !walls.contains(&face) {
+            walls.push(face);
+        }
+    }
+    walls.sort_by_cached_key(ToString::to_string);
+    walls
 }
 
 /// A modelled thread's crest and root diameters on a face (internal or
@@ -719,6 +1151,56 @@ fn gauge_plane(taper: &thread_table::Taper, internal: bool, start_major: f64) ->
 fn crest_off(of: &ThreadOf<'_>, data: &ThreadData, cylinder: &Cylinder) -> bool {
     let (crest, _) = profile_diameters(of, data, cylinder.internal);
     (crest / 2.0 - cylinder.radius).abs() > CREST_ON_FACE
+}
+
+/// Over a whole face, the one end of it that is free (nothing of the body
+/// before the thread past it), as the kernel looks for it where a tapering
+/// thread starts (mitcad#733, mitcad#5137): material at radii a tenth of a
+/// pitch around the face's, a twentieth or a quarter of a pitch past the
+/// end, at eight angles. Whether it is the high end of the cylinder's
+/// axis; None when both or neither end is free, or the kernel cannot tell.
+fn free_end_high<K: Kernel>(
+    kernel: &K,
+    before: &K::Shape,
+    cylinder: &Cylinder,
+    pitch: f64,
+) -> Option<bool> {
+    use mitcad_vec3::{add_scaled, cross, unit};
+    let along = unit(cylinder.axis.direction)?;
+    // Two directions across the axis.
+    let least = (0..3)
+        .min_by(|&a, &b| along[a].abs().total_cmp(&along[b].abs()))
+        .unwrap_or(0);
+    let mut other = [0.0; 3];
+    other[least] = 1.0;
+    let across = unit(cross(along, other))?;
+    let third = cross(along, across);
+    let radius = cylinder.radius;
+    let margin = 0.1 * pitch;
+    let inner = (radius - margin).max(0.5 * radius);
+    let outer = radius + margin;
+    let mut points = Vec::new();
+    for (at, side) in [(0.0, -1.0), (cylinder.length, 1.0)] {
+        for past in [0.05, 0.25] {
+            let centre = add_scaled(cylinder.axis.origin, along, at + side * past * pitch);
+            for k in 0..8 {
+                let angle = std::f64::consts::TAU * f64::from(k) / 8.0;
+                let (sin, cos) = angle.sin_cos();
+                for f in [0.05, 0.5, 0.95] {
+                    let r = inner + f * (outer - inner);
+                    let point = add_scaled(centre, across, r * cos);
+                    points.push(add_scaled(point, third, r * sin));
+                }
+            }
+        }
+    }
+    let inside = kernel.points_inside(before, &points).ok()?;
+    if inside.len() != points.len() {
+        return None;
+    }
+    let (low, high) = inside.split_at(points.len() / 2);
+    let (free_low, free_high) = (!low.iter().any(|&i| i), !high.iter().any(|&i| i));
+    (free_low != free_high).then_some(free_high)
 }
 
 /// A face of a shape by its name, or the face a sketch change renamed, as
@@ -779,6 +1261,27 @@ fn copiers(copy: &FaceName, original: &FaceName) -> Option<Vec<FeatureUid>> {
         by.push(face.feature);
         if same_face(inner, original) {
             return Some(by);
+        }
+        face = inner;
+    }
+    None
+}
+
+/// How far from 1 a copy's factor is taken as no scale (mitcad#5684): a
+/// rigid motion's rounding.
+const UNSCALED: f64 = 1e-9;
+
+/// The factor `copy`, a copy of `original`, is scaled by (mitcad#5684):
+/// that of each copy around it (a Size per Step's, a pattern's `scale`),
+/// multiplied ([`Document::copy_scale`], 1 for a copier that keeps no
+/// such element); None when `copy` is no copy of it.
+fn copy_factor<K: Kernel>(doc: &Document<K>, copy: &FaceName, original: &FaceName) -> Option<f64> {
+    let mut factor = 1.0;
+    let mut face = copy;
+    while let Some(inner) = copied(face) {
+        factor *= doc.copy_scale(face.feature, &face.role).unwrap_or(1.0);
+        if same_face(inner, original) {
+            return Some(factor);
         }
         face = inner;
     }

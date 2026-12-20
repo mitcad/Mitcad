@@ -4,8 +4,10 @@
 # f3d-plate-feet-rounding-test.cmake), the design and its earlier copy found
 # by their content ids in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS: Fillet3
 # and Fillet1 parametric and verified without a retry, the suppressed
-# Thread1 with its definition (mitcad#4532), nothing else falling back but
-# OffsetFaces1; each skipped without its design. One test per design
+# Thread1 with its definition (mitcad#4532), OffsetFaces1 past every
+# removal of its roundings (parametric, or falling back only where they are
+# made again, its row printed, mitcad#5411), nothing else falling back;
+# each skipped without its design. One test per design
 # (mitcad#4838): the two imports one after the other took 520 to 620 s in
 # one test, each about half of it.
 foreach(plate_feet_design IN ITEMS 98a29231 24523ade)

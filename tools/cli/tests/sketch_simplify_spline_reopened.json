@@ -1,0 +1,17 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Simplify Spline (mitcad#5550): the design sketch_simplify_spline.json saved, opened again: the simplified c8 through p1 and p7 only, the zigzag c16 as it was; Undo history starts anew, and simplifying c8 again leaves it unchanged (two points, the fewest)."},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"entities":[
+    {"id":"p1"},{"id":"p7"},
+    {"id":"c8","type":"fitted_spline","points":["p1","p7"]},
+    {"id":"p9"},{"id":"p10"},{"id":"c11","type":"line"},
+    {"id":"p12"},{"id":"p13"},{"id":"p14"},{"id":"p15"},
+    {"id":"c16","type":"fitted_spline","points":["p12","p13","p14","p15"]}]}}},
+  {"cmd":"sketch.simplify_spline","sketch":"F1","curve":"c8","tolerance":1},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"entities":[
+    {"id":"p1"},{"id":"p7"},
+    {"id":"c8","type":"fitted_spline","points":["p1","p7"]},
+    {"id":"p9"},{"id":"p10"},{"id":"c11","type":"line"},
+    {"id":"p12"},{"id":"p13"},{"id":"p14"},{"id":"p15"},
+    {"id":"c16","type":"fitted_spline","points":["p12","p13","p14","p15"]}]}}}
+]

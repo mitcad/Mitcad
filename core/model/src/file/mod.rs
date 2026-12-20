@@ -413,7 +413,9 @@
 //! the design uses are written (mitcad#5142,
 //! `DocState::library_looks_in_use`): a set whose look nothing names any
 //! more stays in the open design and is left out of the file, its images
-//! with it unless an appearance refers to them.
+//! with it unless an appearance refers to them. The default material's
+//! look counts as used while a body shows it (mitcad#5654,
+//! `Document::default_look_shown`).
 //!
 //! Render settings (mitcad#47), when they are not the defaults: `render`
 //! with the sections `environment`, `background`, `ground`, `film` and
@@ -427,7 +429,8 @@
 //! eyes, mitcad#1771: `{"C0": {"sketches": true}}`, the root's
 //! Annotations folder as `"annotations": true`, mitcad#2041; a design
 //! without it has every folder shown); timeline groups are `groups`
-//! (`name`, `features`).
+//! (`name`, `features`, and `folded: true` for one shown folded at first,
+//! mitcad#5579).
 //!
 //! Typed and published parameters and the design's form (mitcad#2691,
 //! `docs/parameter-forms.md`): a parameter has `type` when one was set
@@ -582,6 +585,16 @@ mod kernel_splines;
 // that has none (mitcad#5009, the command line tool's saves).
 mod drawn_preview;
 pub use self::drawn_preview::PreviewedSave;
+// The check right before a design file is replaced: mitcad-cli refuses a
+// destination open in a running MitCad (mitcad#5703).
+mod write_guard;
+pub use self::write_guard::{
+    DesignWriteGuard, check_design_write, check_design_write_by, set_design_write_guard,
+};
+// A project's new B-rep and drafting files held back until the guard lets
+// the save through: a refused save leaves none (mitcad#5718).
+mod held_store;
+use self::held_store::HeldStore;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -592,11 +605,15 @@ pub use self::project::{
     BREP_DIR, BlobStore, FsStore, GITATTRIBUTES, GITIGNORE, LOCAL_DIR, MemoryStore, PROJECT_MARKER,
     Project, brep_path, check_writable, rename_retrying, shown_path, write_atomically,
 };
+// The drawings' 2D drafting chunk files of a project (mitcad#4734).
+pub use self::project::DRAFTING_DIR;
 use crate::document::{DisplayState, DocState, Document};
+use crate::drawing::shared::SharedDrawing;
 use crate::expr::is_reserved_name;
 use crate::features::{Brep, FeatureDef, FeatureEntry};
 use crate::kernel::Kernel;
 pub use crate::sha256::Sha256;
+pub use mitcad_drafting::save::chunk_path;
 
 /// Value of the `"format"` field.
 pub(crate) const FORMAT: &str = "mitcad";
@@ -821,11 +838,12 @@ impl<K: Kernel> Document<K> {
 
     fn json_from_state(&self, state: &DocState) -> String {
         // A single file: with the conversation saved with it (mitcad#3289).
-        v2::save_with_conversation(
+        v2::save_with_shown(
             state,
             &self.design_statistics(),
             self.kept_design_preview().as_ref(),
             self.kept_conversation().as_ref(),
+            self.default_look_shown(state),
         )
     }
 
@@ -882,11 +900,12 @@ impl<K: Kernel> Document<K> {
         if let (Some(from), Some(to)) = (previous.parent(), target.parent()) {
             DocState::link_rebaser(from, to)(&mut state);
         }
-        let json = v2::save_with_conversation(
+        let json = v2::save_with_shown(
             &state,
             &self.design_statistics(),
             self.kept_design_preview().as_ref(),
             Some(snapshot),
+            self.default_look_shown(&state),
         );
         write_atomically(path, json.as_bytes())
             .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", shown_path(path))))?;
@@ -912,14 +931,26 @@ impl<K: Kernel> Document<K> {
     ) -> std::io::Result<String> {
         let statistics = self.design_statistics();
         let preview = self.kept_design_preview();
+        let default_look_shown = self.default_look_shown(state);
+        // Drawings' 2D drafting into the project's chunk files
+        // (mitcad#4734), where the store has them.
+        let chunks = store.drafting_chunks();
+        let drafted = chunks.is_some() && state.drawings.iter().any(|d| d.drafting.get().is_some());
         if state.display.is_default()
             && !state
                 .features
                 .iter()
                 .any(|f| matches!(f.def, FeatureDef::Base(_)))
             && state.library_sources.is_empty()
+            && !drafted
         {
-            return Ok(v2::save_with(state, &statistics, preview.as_ref()));
+            return Ok(v2::save_with_shown(
+                state,
+                &statistics,
+                preview.as_ref(),
+                None,
+                default_look_shown,
+            ));
         }
         let mut written = HashSet::new();
         let mut referring = state.clone();
@@ -946,25 +977,50 @@ impl<K: Kernel> Document<K> {
                 ..(**entry).clone()
             });
         }
-        Ok(v2::save_with(&referring, &statistics, preview.as_ref()))
+        // Only the chunks edited since the last save are written
+        // (`DrawingDrafting::with_chunks_in`).
+        if let Some(chunks) = chunks {
+            for drawing in &mut referring.drawings {
+                if drawing.drafting.get().is_none() {
+                    continue;
+                }
+                let saved = drawing
+                    .drafting
+                    .with_chunks_in(chunks)
+                    .map_err(std::io::Error::other)?;
+                SharedDrawing::make_mut(drawing).drafting = saved;
+            }
+        }
+        Ok(v2::save_with_shown(
+            &referring,
+            &statistics,
+            preview.as_ref(),
+            None,
+            default_look_shown,
+        ))
     }
 
     /// Writes the design file to `path`, whole or not at all (a temporary
     /// file renamed over it), in `format`; returns the text written. In a
-    /// project the B-rep files are written before the design file, so an
-    /// interruption leaves at most files nothing refers to, and the display
+    /// project the B-rep files are written once the process's guard lets
+    /// the save through (a refused save leaves none, mitcad#5718) and
+    /// before the design file, so an interruption leaves at most files
+    /// nothing refers to, and the display
     /// state goes to the project's per-user state
     /// ([`Project::local_state_path`]; as far as it can be written: it is
     /// no part of the design).
     pub fn save_file(&self, path: &Path, format: FileFormat) -> Result<String, DesignError> {
-        self.write_design_file(path, format, &self.saved_state())
+        self.write_design_file(path, format, &self.saved_state(), None)
     }
 
+    /// `held`: the files a [`Document::file_text`] of the same save holds
+    /// already (they are not compressed again).
     fn write_design_file(
         &self,
         path: &Path,
         format: FileFormat,
         state: &DocState,
+        held: Option<HeldStore>,
     ) -> Result<String, DesignError> {
         let absolute = std::path::absolute(path)
             .map_err(|e| DesignError::Io(format!("cannot resolve {}: {e}", path.display())))?;
@@ -972,7 +1028,27 @@ impl<K: Kernel> Document<K> {
         // design itself is read-only. Check access to the actual target.
         check_writable(path)
             .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", shown_path(path))))?;
-        let (json, project) = self.file_text(path, format, state)?;
+        let FileText {
+            json,
+            project,
+            held,
+        } = self.file_text(path, format, state, held)?;
+        // Immediately before anything beside the design or the design itself
+        // is written, after the B-rep data and the text took their time:
+        // the process's guard (mitcad-cli: a destination open in a running
+        // MitCad, mitcad#5703) may refuse it.
+        check_design_write(path).map_err(DesignError::Io)?;
+        // The project's new B-rep and drafting chunk files, held back until
+        // now (mitcad#5718), before the design file that refers to them.
+        if let Some(held) = &held {
+            held.write().map_err(|e| {
+                DesignError::Io(format!(
+                    "cannot write the B-rep data of {} to {}: {e}",
+                    path.display(),
+                    held.dir().display()
+                ))
+            })?;
+        }
         // A project's file that holds a saved conversation (a single-file
         // design in a folder made a project, not recorded yet) keeps it in
         // a copy outside the project before it is written without it
@@ -1084,12 +1160,17 @@ impl<K: Kernel> Document<K> {
     /// The text [`Document::save_file`] writes to `path` in `format`, and
     /// the project the file is in when it goes there (the B-rep data not
     /// yet in the project's store is written to it).
+    /// The design file's text for `path` in `format`. In a project the
+    /// B-rep and drafting chunk files it refers to are held in memory
+    /// ([`FileText::held`]), not written yet (mitcad#5718); `held`: those
+    /// of an earlier call for the same save.
     fn file_text(
         &self,
         path: &Path,
         format: FileFormat,
         state: &DocState,
-    ) -> Result<(String, Option<Project>), DesignError> {
+        held: Option<HeldStore>,
+    ) -> Result<FileText, DesignError> {
         let project = match format {
             FileFormat::Single => None,
             FileFormat::Auto => Project::find(path),
@@ -1098,19 +1179,28 @@ impl<K: Kernel> Document<K> {
                     .ok_or_else(|| DesignError::NotInProject(path.display().to_string()))?,
             ),
         };
-        let json = match &project {
-            Some(project) => self
-                .project_json_from_state(state, &project.store())
-                .map_err(|e| {
+        let (json, held) = match &project {
+            Some(project) => {
+                let store = project.store();
+                let held = held
+                    .filter(|held| held.dir() == store.dir())
+                    .unwrap_or_else(|| HeldStore::new(store));
+                let json = self.project_json_from_state(state, &held).map_err(|e| {
                     DesignError::Io(format!(
                         "cannot write the B-rep data of {} to {}: {e}",
                         path.display(),
-                        project.store().dir().display()
+                        held.dir().display()
                     ))
-                })?,
-            None => self.json_from_state(state),
+                })?;
+                (json, Some(held))
+            }
+            None => (self.json_from_state(state), None),
         };
-        Ok((json, project))
+        Ok(FileText {
+            json,
+            project,
+            held,
+        })
     }
 
     /// [`Document::save_file`] as the application's Save does it
@@ -1190,15 +1280,15 @@ impl<K: Kernel> Document<K> {
     ) -> Result<String, DesignError> {
         let before = self.kept_statistics();
         let preview_before = self.kept_design_preview();
-        let (unstamped, _) = self.file_text(path, format, state)?;
-        let unchanged = std::fs::read(path).is_ok_and(|bytes| bytes == unstamped.as_bytes());
+        let unstamped = self.file_text(path, format, state, None)?;
+        let unchanged = std::fs::read(path).is_ok_and(|bytes| bytes == unstamped.json.as_bytes());
         if !unchanged {
             self.set_kept_statistics(before.stamped(stamp));
             if let Some(preview) = preview {
                 self.set_kept_design_preview(Some(preview));
             }
         }
-        self.write_design_file(path, format, state)
+        self.write_design_file(path, format, state, unstamped.held)
             .inspect_err(|_| {
                 self.set_kept_statistics(before);
                 self.set_kept_design_preview(preview_before);
@@ -1326,6 +1416,15 @@ impl<K: Kernel> Document<K> {
 #[doc(hidden)]
 pub fn load_state(json: &str) -> Result<(DocState, Vec<String>), FileError> {
     load_parts(json).map(|loaded| (loaded.state, loaded.warnings))
+}
+
+/// A design file's text as a save computes it ([`Document::file_text`]):
+/// the project it is saved into, if any, and that project's new B-rep and
+/// drafting chunk files, held back until the save may write (mitcad#5718).
+struct FileText {
+    json: String,
+    project: Option<Project>,
+    held: Option<HeldStore>,
 }
 
 /// What a design file gives: its definition state, what loading changed,
@@ -1699,6 +1798,70 @@ pub fn brep_references(json: &str) -> Result<BTreeSet<Sha256>, FileError> {
     Ok(out)
 }
 
+/// The 2D drafting chunk files that a design file's drawings refer to by
+/// SHA-256 (mitcad#4734), read without loading the file: what a project's
+/// `.mitcad/drafting` must keep for it, as [`brep_references`] for its
+/// `.mitcad/brep`. Entities kept in the file are no reference.
+pub fn drafting_references(json: &str) -> Result<BTreeSet<Sha256>, FileError> {
+    #[derive(serde::Deserialize)]
+    struct Head {
+        #[serde(default)]
+        drawings: Vec<serde_json::Value>,
+    }
+    let json = json.strip_prefix('\u{feff}').unwrap_or(json);
+    let head: Head = serde_json::from_str(json).map_err(|e| FileError::Syntax(e.to_string()))?;
+    let mut out: BTreeSet<Sha256> = BTreeSet::new();
+    let mut take = |at: String, chunks: Option<&serde_json::Value>| -> Result<(), FileError> {
+        for chunk in chunks
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(sha256) = chunk.get("sha256") else {
+                continue;
+            };
+            let sha256 = sha256
+                .as_str()
+                .and_then(|text| text.parse::<Sha256>().ok())
+                .ok_or_else(|| FileError::Invalid(format!("{at}: sha256 is not a SHA-256")))?;
+            out.insert(sha256);
+        }
+        Ok(())
+    };
+    for (i, drawing) in head.drawings.iter().enumerate() {
+        let Some(drafting) = drawing.get("drafting") else {
+            continue;
+        };
+        take(
+            format!("drawings[{i}]: drafting: model"),
+            drafting.get("model"),
+        )?;
+        if let Some(papers) = drafting
+            .get("papers")
+            .and_then(serde_json::Value::as_object)
+        {
+            for (key, chunks) in papers {
+                take(
+                    format!("drawings[{i}]: drafting: papers: {key}"),
+                    Some(chunks),
+                )?;
+            }
+        }
+        let blocks = drafting.get("blocks").and_then(serde_json::Value::as_array);
+        for (j, block) in blocks.into_iter().flatten().enumerate() {
+            take(
+                format!("drawings[{i}]: drafting: blocks[{j}]"),
+                block.get("chunks"),
+            )?;
+        }
+        take(
+            format!("drawings[{i}]: drafting: objects"),
+            drafting.get("objects"),
+        )?;
+    }
+    Ok(out)
+}
+
 /// Refuses to rewrite a design file's text when it has what this build did
 /// not read and would drop: fields a newer MitCad wrote (mitcad#1132), a
 /// CAM section that could not be read (mitcad#2581).
@@ -2003,6 +2166,26 @@ fn resolve(state: &mut DocState, store: &dyn BlobStore, warnings: &mut Vec<Strin
     // parts take from them (mitcad#1817).
     state.library_sources.resolve(store, warnings);
     state.settle_library_materials();
+    // Drawings' 2D drafting from the project's chunk files (mitcad#4734):
+    // one whose files are missing or damaged stays unread, not edited,
+    // with a warning.
+    for drawing in &mut state.drawings {
+        if !drawing.drafting.is_unread() {
+            continue;
+        }
+        let mut drafting = drawing.drafting.clone();
+        let read = match store.drafting_chunks() {
+            Some(chunks) => drafting.read_chunks(chunks).map_err(|e| e.to_string()),
+            None => Err(format!("its files are not in a project's {DRAFTING_DIR}")),
+        };
+        match read {
+            Ok(()) => SharedDrawing::make_mut(drawing).drafting = drafting,
+            Err(e) => warnings.push(format!(
+                "drawing {}: its 2D drafting is not read, so it cannot be edited: {e}",
+                drawing.name
+            )),
+        }
+    }
     let mut found: HashMap<Sha256, Option<Brep>> = HashMap::new();
     // The data read from the store counts against one budget, each piece
     // once however many bodies share it (mitcad#928).
@@ -2104,3 +2287,7 @@ mod project_tests;
 // (mitcad#4011).
 #[cfg(test)]
 mod hangul_names_tests;
+// Saves on a network share while another program reads the design, on the
+// real file system (mitcad#4218).
+#[cfg(test)]
+mod share_tests;

@@ -161,6 +161,8 @@ pub mod knurl;
 pub mod sliver_faces;
 // Wrap Body: bodies bent round an axis (mitcad#5024).
 pub mod wrap_body;
+// Face sets: the edges of a set of a body's faces (mitcad#5629).
+pub mod face_set;
 
 use std::sync::Arc;
 
@@ -834,6 +836,14 @@ impl Kernel for OcctKernel {
             } => PrimitiveInput {
                 kind: PrimitiveKind::Cone,
                 sizes: [radius, top_radius, height],
+            },
+            PrimitiveShape::Tube {
+                outer_radius,
+                inner_radius,
+                height,
+            } => PrimitiveInput {
+                kind: PrimitiveKind::Tube,
+                sizes: [outer_radius, inner_radius, height],
             },
         };
         transform::ffi::primitive(
@@ -2715,12 +2725,20 @@ impl Kernel for OcctKernel {
             two_sides: spec.angle2.is_some(),
             angle2: spec.angle2.unwrap_or(0.0),
         };
+        // Up to an object (mitcad#5751).
+        let mut bodies = profile_feature::Bodies::default();
+        let target = match &spec.target {
+            Some(t) => profile_feature::target(t, 0.0, &mut bodies)?,
+            None => profile_feature::unset(),
+        };
         face_revolve::ffi::revolve_face(
             &spec.feature.to_string(),
             occt(spec.body)?,
             &spec.face.to_string(),
             &spec.key.to_string(),
             &revolution,
+            &target,
+            &bodies.list(),
         )
         .map_err(failed)
     }
@@ -4636,6 +4654,18 @@ impl Kernel for OcctKernel {
             extend,
         )
         .map_err(failed)
+    }
+
+    // Face sets: the edges of a set of a body's faces (mitcad#5629;
+    // face_set.rs).
+    fn face_set_edges(
+        &self,
+        shape: &Self::Shape,
+        faces: &[FaceName],
+    ) -> Result<mitcad_model::kernel::FaceSetEdges, KernelError> {
+        let found =
+            face_set::ffi::face_set_edges(occt(shape)?, &face_names(faces)).map_err(failed)?;
+        face_set::face_set_edges(found)
     }
 }
 

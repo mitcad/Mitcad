@@ -281,5 +281,18 @@ QString remoteHost(const QString& url);
 QString groupsLine(const QVector<Group>& groups);
 QString groupLine(const Group& group, const QStringList& rows);
 
+// The name the Start page gives a project on this computer (mitcad#5502):
+// the display name set in Project Settings, else the project folder's name
+// ("Icons"). Never the address or path of its git remote, which the
+// Projects panel's default name is (defaultProjectName): that one is the
+// row's tooltip (remoteText).
+QString projectName(const ProjectRow& row);
+// The rows with the Start page's names (projectName), in their order.
+QVector<ProjectRow> withStartNames(QVector<ProjectRow> rows);
+// A git project's remote for its tooltip (mitcad#5502): "Remote:
+// github.com/acme/gripper", or a shared folder's path; "" for a project
+// without a git remote.
+QString remoteText(const ProjectRow& row);
+
 } // namespace spaces
 } // namespace mitcad

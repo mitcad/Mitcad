@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-pedit.mitcad-ui (mitcad#5221): Drawing1 (D1) with one A3 sheet; in its model space an open polyline 10,10 40,10 40,40."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1",
+   "entities": [{"type": "LWPOLYLINE", "vertices": [{"at": [10, 10]}, {"at": [40, 10]}, {"at": [40, 40]}]}]}
+]

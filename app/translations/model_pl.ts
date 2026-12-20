@@ -1154,20 +1154,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
 </translation>
     </message>
     <message>
-        <source># Mitcad design files are text with LF line ends on every platform; git
-# merges them only as whole files.
-*.mitcad text eol=lf merge=binary
-# B-rep data of base features: content-addressed, never changed.
-.mitcad/brep/** binary
-</source>
-        <translation># Pliki modeli Mitcad są tekstem z końcami linii LF na każdej platformie; git
-# scala je tylko jako całe pliki.
-*.mitcad text eol=lf merge=binary
-# Dane B-rep operacji bazowych: adresowane treścią, nigdy niezmieniane.
-.mitcad/brep/** binary
-</translation>
-    </message>
-    <message>
         <source>#%1 %2 &apos;%3&apos;: %4 mm3, the file&apos;s %5 %6 mm3 (%7)</source>
         <translation>#%1 %2 &apos;%3&apos;: %4 mm3, w pliku %5 %6 mm3 (%7)</translation>
     </message>
@@ -1296,6 +1282,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 %2 przy tej odległości, a odsunięcia %3 i %4 po obu stronach się nie spotykają</translation>
     </message>
     <message>
+        <source>%1 %2 could not be converted.</source>
+        <translation>%1 %2: nie udało się przekonwertować.</translation>
+    </message>
+    <message>
         <source>%1 %2 could not be read: %3</source>
         <translation>%1 %2: odczyt nie powiódł się: %3</translation>
     </message>
@@ -1342,6 +1332,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 %2 no longer holds: %3, later in the timeline, moves %4</source>
         <translation>%1 %2 już nie obowiązuje: %3 później na osi czasu przesuwa %4</translation>
+    </message>
+    <message>
+        <source>%1 %2 objects form no closed loop.</source>
+        <translation>%1 %2: obiekty nie tworzą zamkniętej pętli.</translation>
     </message>
     <message>
         <source>%1 %2 on view %3: %4</source>
@@ -1424,6 +1418,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 (%2 (%3), fragment ścieżki %4, w (%5, %6, %7))</translation>
     </message>
     <message>
+        <source>%1 (%2 come that close at %3 and %4)</source>
+        <translation>%1 (%2 zbliżają się tak blisko w %3 i %4)</translation>
+    </message>
+    <message>
         <source>%1 (%2 instead of %3)</source>
         <translation>%1 (%2 zamiast %3)</translation>
     </message>
@@ -1490,6 +1488,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 (%2) has no evaluated output</source>
         <translation>%1 (%2) nie ma obliczonego wyniku</translation>
+    </message>
+    <message>
+        <source>%1 (%2) has no length</source>
+        <translation>%1 (%2) nie ma długości</translation>
     </message>
     <message>
         <source>%1 (%2) is a 2D sketch already</source>
@@ -1578,6 +1580,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 (%2) is not drawn: %3</source>
         <translation>%1 (%2): nie narysowano: %3</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is not one straight line: its curve has %3 pieces</source>
+        <translation>%1 (%2) nie jest jedną linią prostą: krzywa składa się z %3 fragmentów</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is not one straight line: its curve is not straight</source>
+        <translation>%1 (%2) nie jest jedną linią prostą: krzywa nie jest prosta</translation>
     </message>
     <message>
         <source>%1 (%2) is of another component</source>
@@ -1746,6 +1756,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 (ustawienie druku %2)</translation>
     </message>
     <message>
+        <source>%1 (shown only)</source>
+        <translation>%1 (tylko wyświetlane)</translation>
+    </message>
+    <message>
+        <source>%1 (stored in %2)</source>
+        <translation>%1 (zapisane w %2)</translation>
+    </message>
+    <message>
         <source>%1 (the geometry kernel&apos;s first note: %2)</source>
         <translation>%1 (pierwsza uwaga jądra geometrycznego: %2)</translation>
     </message>
@@ -1786,6 +1804,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 (powiązany przez %2) nie jest zaimportowanym szkicem</translation>
     </message>
     <message>
+        <source>%1 1 could not be converted.</source>
+        <translation>%1 1: nie udało się przekonwertować.</translation>
+    </message>
+    <message>
+        <source>%1 1 object forms no closed loop.</source>
+        <translation>%1 1: obiekt nie tworzy zamkniętej pętli.</translation>
+    </message>
+    <message>
         <source>%1 At work X %2, Y %3, Z %4.</source>
         <translation>%1 W punkcie X przedmiotu %2, Y %3, Z %4.</translation>
     </message>
@@ -1796,6 +1822,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 B-rep data changed (%2 -&gt; %3 bytes)</source>
         <translation>%1: zmieniono dane B-rep (%2 -&gt; %3 B)</translation>
+    </message>
+    <message>
+        <source>%1 Coincident constraints that held curve ends together were removed</source>
+        <translation>Usunięto wiązania Zbieżność, które trzymały razem końce krzywych: %1</translation>
     </message>
     <message>
         <source>%1 FAT sectors in a file of %2</source>
@@ -2002,6 +2032,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 jako przekształcone kopie brył</translation>
     </message>
     <message>
+        <source>%1 at %2 of %3 bytes is cut short by the end of the file at %4</source>
+        <translation>%1 w %2 z %3 B jest ucięte przez koniec pliku w %4</translation>
+    </message>
+    <message>
         <source>%1 at a strain of %2</source>
         <translation>%1 przy odkształceniu %2</translation>
     </message>
@@ -2076,6 +2110,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 binds no sketch</source>
         <translation>%1 nie wiąże żadnego szkicu</translation>
+    </message>
+    <message>
+        <source>%1 bits of its data left after the fields of the layout read</source>
+        <translation>Po odczycie pól układu pozostały bity danych: %1</translation>
     </message>
     <message>
         <source>%1 block references are left out: explode them in the drawing to bring their lines and texts.</source>
@@ -2286,6 +2324,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Nie można umieścić %1 w %2, który się w nim znajduje</translation>
     </message>
     <message>
+        <source>%1 cannot be read as a plot style table: %2.</source>
+        <translation>Nie można odczytać %1 jako tabeli stylów wydruku: %2.</translation>
+    </message>
+    <message>
         <source>%1 cannot be read in its options now (%2); change its options first</source>
         <translation>%1 nie można teraz odczytać z jego opcjami (%2); najpierw zmień jego opcje</translation>
     </message>
@@ -2378,6 +2420,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie może być spełnione przy obecnym położeniu wystąpień, ponieważ rozdzielają je granice lub wymiary: zmień granicę lub wymiar, zwolnij jeden z jego ruchów lub usuń je</translation>
     </message>
     <message>
+        <source>%1 cannot hold these objects.</source>
+        <translation>%1 nie może pomieścić tych obiektów.</translation>
+    </message>
+    <message>
+        <source>%1 cannot hold this object.</source>
+        <translation>%1 nie może pomieścić tego obiektu.</translation>
+    </message>
+    <message>
         <source>%1 cannot hold: free one of its motions, or remove it</source>
         <translation>%1 nie może być spełnione: zwolnij jeden z jego ruchów lub usuń je</translation>
     </message>
@@ -2388,6 +2438,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 cannot lie on a plane or face of %2: %3 comes after %4 in the timeline, and a sketch&apos;s plane must be made before it</source>
         <translation>%1 nie może leżeć na płaszczyźnie ani ścianie %2: %3 występuje po %4 na osi czasu, a płaszczyzna szkicu musi powstać przed nim</translation>
+    </message>
+    <message>
+        <source>%1 cannot measure these objects.</source>
+        <translation>%1 nie może zmierzyć tych obiektów.</translation>
     </message>
     <message>
         <source>%1 cannot move there: %2</source>
@@ -2412,6 +2466,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 cannot round a corner of the sheet: its two sides run on in one line.</source>
         <translation>%1 nie może zaokrąglić naroża blachy: jego dwa boki biegną dalej w jednej linii.</translation>
+    </message>
+    <message>
+        <source>%1 cannot run during another command.</source>
+        <translation>%1 nie może działać podczas innego polecenia.</translation>
+    </message>
+    <message>
+        <source>%1 cannot run during another transparent command.</source>
+        <translation>%1 nie może działać podczas innego polecenia przezroczystego.</translation>
     </message>
     <message>
         <source>%1 cannot take %2 of %3: it is a percentage of no single value</source>
@@ -2502,6 +2564,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>dezaktywowano wiązania (%1): obrót wyprowadził je z osi szkicu</translation>
     </message>
     <message>
+        <source>%1 constraints deleted.</source>
+        <translation>Usunięto wiązania: %1.</translation>
+    </message>
+    <message>
         <source>%1 constraints lost their geometry when their block was edited: the block no longer has the curves or points they held</source>
         <translation>wiązania (%1) straciły geometrię podczas edycji ich bloku: blok nie ma już krzywych ani punktów, które wiązały</translation>
     </message>
@@ -2510,12 +2576,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>wiązania, które utraciły geometrię podczas edycji bloku: %1</translation>
     </message>
     <message>
+        <source>%1 constraints or dimensions</source>
+        <translation>wiązania lub wymiary (%1)</translation>
+    </message>
+    <message>
         <source>%1 constraints or dimensions that held the whole split curve were removed</source>
         <translation>usunięto wiązania lub wymiary (%1), które obejmowały całą podzieloną krzywą</translation>
     </message>
     <message>
+        <source>%1 constraints were removed with what they held.</source>
+        <translation>Wiązania usunięte razem z tym, co wiązały: %1.</translation>
+    </message>
+    <message>
         <source>%1 continuity (MitCad&apos;s go up to G2)</source>
         <translation>ciągłość %1 (MitCad obsługuje najwyżej G2)</translation>
+    </message>
+    <message>
+        <source>%1 control points for degree %2</source>
+        <translation>Punkty kontrolne: %1 dla stopnia %2</translation>
     </message>
     <message>
         <source>%1 copies built once and combined (%2)</source>
@@ -2670,6 +2748,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1° wokół %2</translation>
     </message>
     <message>
+        <source>%1 degrees of freedom.</source>
+        <translation>Stopnie swobody: %1.</translation>
+    </message>
+    <message>
         <source>%1 departs from the turn after %2: %3</source>
         <translation>%1 odbiega od obrotu po %2: %3</translation>
     </message>
@@ -2710,6 +2792,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 różni się od najnowszej wersji, która przechowuje swoje dane w projekcie: wersja zapisuje go jako pojedynczy plik z tymi danymi wewnątrz, a plik w folderze pozostaje bez zmian</translation>
     </message>
     <message>
+        <source>%1 dimensions converted.</source>
+        <translation>Przekonwertowane wymiary: %1.</translation>
+    </message>
+    <message>
         <source>%1 dimensions from the split curve&apos;s midpoint were removed: no piece has the old middle</source>
         <translation>Wymiary od punktu środkowego podzielonej krzywej zostały usunięte (%1): żaden fragment nie ma dawnego środka</translation>
     </message>
@@ -2744,6 +2830,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 does not change the work offset within a program: write the pattern with shifted coordinates (no work offset per copy).</source>
         <translation>%1 nie zmienia przesunięcia pracy w programie: napisz wzór z przesuniętymi współrzędnymi (bez przesunięcie pracy na kopię).</translation>
+    </message>
+    <message>
+        <source>%1 does not compare the %2: choose %3.</source>
+        <translation>%1 nie porównuje: %2; wybierz %3.</translation>
     </message>
     <message>
         <source>%1 does not develop flat: %2</source>
@@ -2870,6 +2960,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie może tutaj wyprowadzić manuala G-code. Usuń bloki manualne lub wygeneruj kod dla innego kontrolera.</translation>
     </message>
     <message>
+        <source>%1 drawings are not written</source>
+        <translation>Rysunki niezapisane: %1</translation>
+    </message>
+    <message>
         <source>%1 edge lists for %2 edge sets</source>
         <translation>listy krawędzi: %1 dla zestawów krawędzi: %2</translation>
     </message>
@@ -2914,12 +3008,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>osadzone w nim elementy (%1) niczego nie wycinają (brak ich kroku wycięcia, pętli wycięcia i geometrii pustki)</translation>
     </message>
     <message>
+        <source>%1 entities selected.</source>
+        <translation>Zaznaczone obiekty: %1.</translation>
+    </message>
+    <message>
         <source>%1 exists already.</source>
         <translation>%1 już istnieje.</translation>
     </message>
     <message>
         <source>%1 exploded views of the assembly: not mapped yet</source>
         <translation>widoki rozstrzelone złożenia (%1): jeszcze nieodwzorowane</translation>
+    </message>
+    <message>
+        <source>%1 external references %2 refer back to a drawing that holds them: they are not loaded.</source>
+        <translation>Odwołania zewnętrzne (%1) %2 odwołują się z powrotem do rysunku, który je zawiera: nie są wczytywane.</translation>
+    </message>
+    <message>
+        <source>%1 external references %2 were not found: they show nothing%3.</source>
+        <translation>Nie znaleziono odwołań zewnętrznych (%1) %2: nic nie pokazują%3.</translation>
     </message>
     <message>
         <source>%1 faces against the file&apos;s %2</source>
@@ -3062,6 +3168,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 korzysta z profilu punktowego %2: najpierw zmień w nim pole Geometria.</translation>
     </message>
     <message>
+        <source>%1 found no entity.</source>
+        <translation>%1 nie znalazło żadnego obiektu.</translation>
+    </message>
+    <message>
         <source>%1 from the file: %2</source>
         <translation>%1 z pliku: %2</translation>
     </message>
@@ -3136,6 +3246,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 grips shanks of %2 to %3 mm, not %4 mm.</source>
         <translation>%1 chwyta chwyty od %2 do %3 mm, a nie %4 mm.</translation>
+    </message>
+    <message>
+        <source>%1 groups of constrained objects cannot follow the edit: their constraints are marked as conflicting.</source>
+        <translation>Grupy obiektów z wiązaniami (%1) nie mogą podążać za edycją: ich wiązania są oznaczone jako sprzeczne.</translation>
     </message>
     <message>
         <source>%1 had a chat conversation saved in it: the restored version leaves it out, and it is kept in a copy of the design outside the project, %2</source>
@@ -3394,6 +3508,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie ma danych z karty Budowa: nie jest częścią karty BUDOWA</translation>
     </message>
     <message>
+        <source>%1 has no circle or an arc</source>
+        <translation>%1: brak okręgu lub łuku</translation>
+    </message>
+    <message>
+        <source>%1 has no circle or arc %2</source>
+        <translation>%1: brak okręgu lub łuku %2</translation>
+    </message>
+    <message>
         <source>%1 has no circle, arc or ellipse %2</source>
         <translation>%1 nie ma okręgu, łuku ani elipsy %2</translation>
     </message>
@@ -3470,6 +3592,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie ma krzywych do rzutowania</translation>
     </message>
     <message>
+        <source>%1 has no curves, points or texts to copy</source>
+        <translation>%1 nie ma krzywych, punktów ani tekstów do skopiowania</translation>
+    </message>
+    <message>
         <source>%1 has no datum at the timeline marker</source>
         <translation>%1 nie ma elementu odniesienia w miejscu znacznika osi czasu</translation>
     </message>
@@ -3532,6 +3658,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 has no ends</source>
         <translation>%1 nie ma końców</translation>
+    </message>
+    <message>
+        <source>%1 has no entities</source>
+        <translation>%1 nie ma obiektów</translation>
+    </message>
+    <message>
+        <source>%1 has no entities there</source>
+        <translation>%1 nie ma tam obiektów</translation>
+    </message>
+    <message>
+        <source>%1 has no entity %2</source>
+        <translation>%1 nie ma obiektu %2</translation>
     </message>
     <message>
         <source>%1 has no extent to turn</source>
@@ -3958,6 +4096,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie ma zapisanego kształtu</translation>
     </message>
     <message>
+        <source>%1 has no such circle or arc</source>
+        <translation>%1: brak takiego okręgu lub łuku</translation>
+    </message>
+    <message>
         <source>%1 has no such curve</source>
         <translation>%1 nie ma takiej krzywej</translation>
     </message>
@@ -4142,6 +4284,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>zawinięcie %1: zawinięcie %2 kołnierza o jego szczelinie i długości, jedno gięcie o 180°, którego promień wewnętrzny to połowa szczeliny</translation>
     </message>
     <message>
+        <source>%1 holds %2 objects or points.</source>
+        <translation>%1 zawiera obiekty lub punkty: %2.</translation>
+    </message>
+    <message>
+        <source>%1 holds %2 to %3 objects or points.</source>
+        <translation>%1 zawiera od %2 do %3 obiektów lub punktów.</translation>
+    </message>
+    <message>
         <source>%1 holds %2, which a 3D sketch does not take: hold a point there with Midpoint before the conversion</source>
         <translation>%1 zawiera %2, czego szkic 3D nie przyjmuje: przed konwersją zablokuj tam punkt wiązaniem Punkt środkowy</translation>
     </message>
@@ -4184,6 +4334,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 holds no design</source>
         <translation>%1 nie zawiera modelu</translation>
+    </message>
+    <message>
+        <source>%1 holds one object.</source>
+        <translation>%1 zawiera jeden obiekt.</translation>
     </message>
     <message>
         <source>%1 holds only curves, which %2 files cannot hold: export it to STEP, IGES or BRep</source>
@@ -4322,8 +4476,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 ma wysokość %2 mm; siatka elementu %3 ma miejsce na %4 mm</translation>
     </message>
     <message>
+        <source>%1 is %2: the drawing keeps it from its file, shown only.</source>
+        <translation>%1 ma wartość %2: rysunek zachowuje ją z pliku, tylko wyświetlaną.</translation>
+    </message>
+    <message>
         <source>%1 is %2; 3MF takes solids and mesh bodies</source>
         <translation>%1 to %2; 3MF przyjmuje bryły i bryły siatkowe</translation>
+    </message>
+    <message>
+        <source>%1 is 0 to 8 decimal places.</source>
+        <translation>%1 to liczba miejsc po przecinku od 0 do 8.</translation>
     </message>
     <message>
         <source>%1 is Flexible: drag its free parts, or place them with joints and constraints of this design</source>
@@ -4360,6 +4522,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is a MitCad project already: open it (Open Project)</source>
         <translation>%1 jest już projektem MitCad: otwórz go (Otwórz projekt)</translation>
+    </message>
+    <message>
+        <source>%1 is a block of the drawing, not an external reference.</source>
+        <translation>%1 to blok rysunku, a nie odwołanie zewnętrzne.</translation>
+    </message>
+    <message>
+        <source>%1 is a block of the drawing, not an external reference: edit it with Edit Block.</source>
+        <translation>%1 to blok rysunku, a nie odwołanie zewnętrzne: edytuj go poleceniem Edytuj blok.</translation>
     </message>
     <message>
         <source>%1 is a body of %2, not of %3</source>
@@ -4478,6 +4648,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 to arkusz cięcia: linie jego części są liniami cięcia</translation>
     </message>
     <message>
+        <source>%1 is a distance of zero or more.</source>
+        <translation>%1 to odległość równa zero lub większa.</translation>
+    </message>
+    <message>
         <source>%1 is a drawing, not a cut sheet</source>
         <translation>%1 to rysunek, a nie arkusz cięcia</translation>
     </message>
@@ -4554,6 +4728,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 to notatka: otwór zachowuje swoją średnicę</translation>
     </message>
     <message>
+        <source>%1 is a number greater than zero.</source>
+        <translation>%1 to liczba większa od zera.</translation>
+    </message>
+    <message>
         <source>%1 is a number or Auto</source>
         <translation>%1 to liczba lub Auto</translation>
     </message>
@@ -4608,6 +4786,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is a result of a linked Convert to Curve</source>
         <translation>%1 jest wynikiem powiązanej konwersji na krzywą</translation>
+    </message>
+    <message>
+        <source>%1 is a section of a sketch of this design: it follows its sketch, not a library</source>
+        <translation>%1 jest przekrojem ze szkicu tego modelu: podąża za swoim szkicem, a nie za biblioteką</translation>
     </message>
     <message>
         <source>%1 is a shared repository already</source>
@@ -4678,6 +4860,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 to całkowita liczba miejsc dziesiętnych</translation>
     </message>
     <message>
+        <source>%1 is a whole number.</source>
+        <translation>%1 to liczba całkowita.</translation>
+    </message>
+    <message>
         <source>%1 is a wood fastener: %2 is a connector&apos;s nut or screw</source>
         <translation>%1 to łącznik do drewna: %2 to nakrętka lub śruba złączki</translation>
     </message>
@@ -4746,6 +4932,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 to krzywa z równania</translation>
     </message>
     <message>
+        <source>%1 is an external reference: edit it with Edit Reference, which saves it back into its drawing file.</source>
+        <translation>%1 to odwołanie zewnętrzne: edytuj je poleceniem Edytuj odwołanie, które zapisuje je z powrotem w jego pliku rysunku.</translation>
+    </message>
+    <message>
         <source>%1 is an external thread; use Rc %2 for a hole</source>
         <translation>%1 to gwint zewnętrzny; dla otworu użyj Rc %2</translation>
     </message>
@@ -4768,6 +4958,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is animated by more than one track</source>
         <translation>%1 jest animowany przez więcej niż jedną ścieżkę</translation>
+    </message>
+    <message>
+        <source>%1 is at the frame&apos;s origin: it gives no direction, pick a point away from it</source>
+        <translation>%1 leży w początku układu: nie wyznacza kierunku, wskaż punkt poza nim</translation>
     </message>
     <message>
         <source>%1 is attached already; detach it first</source>
@@ -4852,6 +5046,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is encrypted</source>
         <translation>%1 jest zaszyfrowany</translation>
+    </message>
+    <message>
+        <source>%1 is every named table&apos;s first style: it stays.</source>
+        <translation>%1 to pierwszy styl każdej nazwanej tabeli: pozostaje.</translation>
     </message>
     <message>
         <source>%1 is filled in by itself and cannot be a property of the template</source>
@@ -5078,16 +5276,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 jest mierzony przez swój szkic i nie może być zmieniany krokowo</translation>
     </message>
     <message>
-        <source>%1 is measured on one pick; several are added together as a total length or a total area</source>
-        <translation>%1 jest mierzony na jednym wskazanym elemencie; kilka elementów sumuje się jako długość całkowita lub pole całkowite</translation>
-    </message>
-    <message>
         <source>%1 is measured on the picks alone, without a second pick</source>
         <translation>%1 jest mierzony tylko na wskazanych elementach, bez drugiego elementu</translation>
     </message>
     <message>
         <source>%1 is missing</source>
         <translation>%1: brak</translation>
+    </message>
+    <message>
+        <source>%1 is more than 0: give another.</source>
+        <translation>%1 jest większe niż 0: podaj inną wartość.</translation>
     </message>
     <message>
         <source>%1 is mounted already: repeat it, or mount a copy</source>
@@ -5150,6 +5348,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie jest powiązaną długością</translation>
     </message>
     <message>
+        <source>%1 is no byte</source>
+        <translation>%1 nie jest bajtem</translation>
+    </message>
+    <message>
         <source>%1 is no cam profile</source>
         <translation>%1 nie jest profilem krzywki</translation>
     </message>
@@ -5204,6 +5406,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is no dimension or hole callout</source>
         <translation>%1 nie jest wymiarem ani opisem otworu</translation>
+    </message>
+    <message>
+        <source>%1 is no dimension variable MitCad draws with (DIMTXT, DIMDEC, …)</source>
+        <translation>%1 nie jest zmienną wymiarowania, której MitCad używa przy rysowaniu (DIMTXT, DIMDEC, …)</translation>
     </message>
     <message>
         <source>%1 is no face</source>
@@ -5406,6 +5612,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie jest wierszem %2</translation>
     </message>
     <message>
+        <source>%1 is no scale: paper to drawing units, as 1:25 or 3/8&quot; = 1&apos;-0&quot;</source>
+        <translation>%1 nie jest skalą: papier do jednostek rysunku, np. 1:25 lub 3/8&quot; = 1&apos;-0&quot;</translation>
+    </message>
+    <message>
+        <source>%1 is no shape number</source>
+        <translation>%1 nie jest numerem kształtu</translation>
+    </message>
+    <message>
         <source>%1 is no shot id: use letters, digits, &apos;_&apos; and &apos;-&apos;</source>
         <translation>%1 nie jest identyfikatorem ujęcia: użyj liter, cyfr, &apos;_&apos; i &apos;-&apos;</translation>
     </message>
@@ -5574,6 +5788,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie jest kodem w rodzaju &quot;t5&quot;</translation>
     </message>
     <message>
+        <source>%1 is not a color index (0 to 256)</source>
+        <translation>%1 nie jest indeksem koloru (od 0 do 256)</translation>
+    </message>
+    <message>
         <source>%1 is not a component from bodies</source>
         <translation>%1 nie jest komponentem z brył</translation>
     </message>
@@ -5636,6 +5854,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is not a domain of this sheet</source>
         <translation>%1 nie jest obszarem tej blachy</translation>
+    </message>
+    <message>
+        <source>%1 is not a drawing unit: millimeters, inches, feet, meters, centimeters, … or unitless</source>
+        <translation>%1 nie jest jednostką rysunku: milimetry, cale, stopy, metry, centymetry, … lub bez jednostek</translation>
     </message>
     <message>
         <source>%1 is not a face</source>
@@ -5738,8 +5960,8 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie jest linią</translation>
     </message>
     <message>
-        <source>%1 is not a line: a contour flange&apos;s chain is made of lines (its corners become the bends)</source>
-        <translation>%1 nie jest linią: łańcuch kołnierza konturowego składa się z linii (jego narożniki stają się gięciami)</translation>
+        <source>%1 is not a line weight: -1 by layer, -2 by block, -3 the default or a standard weight in hundredths of a millimeter (0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211)</source>
+        <translation>%1 nie jest grubością linii: -1 wg warstwy, -2 wg bloku, -3 domyślna lub standardowa grubość w setnych częściach milimetra (0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211)</translation>
     </message>
     <message>
         <source>%1 is not a linked component; only a linked design can be shown by its envelope</source>
@@ -6234,6 +6456,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie jest połączony ze swoimi komponentami i opcjami: zmieniaj osobno części połączone z ich komponentami i opcjami, a osobno pozostałe</translation>
     </message>
     <message>
+        <source>%1 is not locked.</source>
+        <translation>%1 nie jest zablokowane.</translation>
+    </message>
+    <message>
         <source>%1 is not mounted as a shaft</source>
         <translation>Komponent %1 nie jest zamontowany jako wałek</translation>
     </message>
@@ -6286,6 +6512,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 nie jest żadną z wartości %2</translation>
     </message>
     <message>
+        <source>%1 is not one straight line</source>
+        <translation>%1 nie jest jedną linią prostą</translation>
+    </message>
+    <message>
         <source>%1 is not open; Refold cannot close it again</source>
         <translation>%1 nie jest otwarty; polecenie Zagnij ponownie nie może go ponownie zamknąć</translation>
     </message>
@@ -6324,6 +6554,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is not placed in the component the Build parts go in</source>
         <translation>%1 nie jest umieszczony w komponencie, do którego trafiają elementy karty Budowa</translation>
+    </message>
+    <message>
+        <source>%1 is not placed in the component the captured position is in: left out</source>
+        <translation>%1 nie jest umieszczony w komponencie, w którym znajduje się zapisane położenie: pominięto</translation>
     </message>
     <message>
         <source>%1 is not placed in the design</source>
@@ -6480,6 +6714,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 is outside %2</source>
         <translation>%1 leży poza %2</translation>
+    </message>
+    <message>
+        <source>%1 is outside a byte</source>
+        <translation>%1 jest poza zakresem bajtu</translation>
     </message>
     <message>
         <source>%1 is outside every timeline group</source>
@@ -6642,12 +6880,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 zaznaczono dwukrotnie</translation>
     </message>
     <message>
+        <source>%1 is shown only: it cannot be set here.</source>
+        <translation>%1 jest tylko wyświetlane: nie można go tu ustawić.</translation>
+    </message>
+    <message>
         <source>%1 is square to its sketch</source>
         <translation>%1 jest prostopadły do swojego szkicu</translation>
     </message>
     <message>
         <source>%1 is suppressed</source>
         <translation>%1 jest wygaszony</translation>
+    </message>
+    <message>
+        <source>%1 is symmetric about none of its own planes and its mirrored component was deleted, so its copy is turned, not mirrored</source>
+        <translation>%1 nie jest symetryczny względem żadnej z własnych płaszczyzn, a jego lustrzany komponent został usunięty, więc jego kopia jest obrócona, a nie odbita lustrzanie</translation>
+    </message>
+    <message>
+        <source>%1 is symmetric about none of its own planes, so its mirror image is the component %2, which mirrors its bodies</source>
+        <translation>%1 nie jest symetryczny względem żadnej z własnych płaszczyzn, więc jego odbicie lustrzane to komponent %2, który odbija jego bryły</translation>
     </message>
     <message>
         <source>%1 is taken twice (%2)</source>
@@ -6842,12 +7092,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 przechowuje w projekcie dane, które zostałyby utracone po usunięciu projektu: %2</translation>
     </message>
     <message>
+        <source>%1 keeps its name.</source>
+        <translation>%1 zachowuje swoją nazwę.</translation>
+    </message>
+    <message>
         <source>%1 keeps no presets MitCad reads from its folder</source>
         <translation>%1 nie przechowuje w swoim folderze ustawień wstępnych odczytywanych przez MitCad</translation>
     </message>
     <message>
         <source>%1 keeps points on another plane</source>
         <translation>%1 utrzymuje punkty na innej płaszczyźnie</translation>
+    </message>
+    <message>
+        <source>%1 kept as stored but not drawn: %2 (the warnings say why)</source>
+        <translation>%1 zachowane jak zapisane, ale nierysowane: %2 (powód podają ostrzeżenia)</translation>
+    </message>
+    <message>
+        <source>%1 kept as stored: </source>
+        <translation>%1 zachowane jak zapisane: </translation>
     </message>
     <message>
         <source>%1 knots for %2 control points of degree %3</source>
@@ -6870,8 +7132,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: pominięto, tak jak w pliku</translation>
     </message>
     <message>
+        <source>%1 left out: </source>
+        <translation>%1 pominięte: </translation>
+    </message>
+    <message>
         <source>%1 left out: %2</source>
         <translation>%1: pominięto: %2</translation>
+    </message>
+    <message>
+        <source>%1 left out: a DXF file of %2 has none</source>
+        <translation>%1 pominięte: plik DXF wersji %2 ich nie ma</translation>
+    </message>
+    <message>
+        <source>%1 left to the 3D import</source>
+        <translation>%1 pozostawione importowi 3D</translation>
     </message>
     <message>
         <source>%1 left where the file stored them: a snap onto the model&apos;s edge would change the sketch&apos;s regions</source>
@@ -6904,6 +7178,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 lies on a face: pick a flat face or a plane, not a round one</source>
         <translation>%1 leży na ścianie: wskaż płaską ścianę lub płaszczyznę, a nie okrągłą</translation>
+    </message>
+    <message>
+        <source>%1 lifted off the drawing&apos;s plane drawn flat</source>
+        <translation>%1 uniesione nad płaszczyznę rysunku narysowano płasko</translation>
     </message>
     <message>
         <source>%1 lines of its sketch lie on its line (one is needed)</source>
@@ -6964,6 +7242,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 made no surface body to copy</source>
         <translation>%1 nie utworzył bryły powierzchniowej do skopiowania</translation>
+    </message>
+    <message>
+        <source>%1 made or changed in MitCad left out: MitCad writes a region&apos;s shape in DXF files up to R2010</source>
+        <translation>%1 utworzone lub zmienione w MitCad pominięte: MitCad zapisuje kształt obszaru w plikach DXF do wersji R2010</translation>
     </message>
     <message>
         <source>%1 makes no curve</source>
@@ -7050,6 +7332,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 przeniesiono z %2 do %3 (liczba %4, było %5)</translation>
     </message>
     <message>
+        <source>%1 moved to the freed curves&apos; new ends</source>
+        <translation>Na nowe końce uwolnionych krzywych przeniesiono: %1</translation>
+    </message>
+    <message>
         <source>%1 moved what the driven dimension %2 (%3) measures: %4 before, %5 after, so %6 would depend on itself. Constrain that geometry fully without them</source>
         <translation>%1 przesunęły to, co mierzy wymiar sterowany %2 (%3): przed %4, po %5, więc %6 zależałby sam od siebie. Zwiąż tę geometrię w pełni bez nich</translation>
     </message>
@@ -7072,6 +7358,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 moves too many occurrences over %2 frames: more than %3 samples</source>
         <translation>%1 przesuwa zbyt wiele wystąpień w %2 klatkach: ponad %3 próbek</translation>
+    </message>
+    <message>
+        <source>%1 must be 0 or more.</source>
+        <translation>%1 musi wynosić 0 lub więcej.</translation>
     </message>
     <message>
         <source>%1 must be a body (a uid or name, or {&quot;body&quot;, &quot;occurrence&quot;}), got %2</source>
@@ -7104,6 +7394,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 must be a whole number of at least 1, got %2</source>
         <translation>%1 musi być liczbą całkowitą nie mniejszą niż 1, otrzymano %2</translation>
+    </message>
+    <message>
+        <source>%1 must be above 0.</source>
+        <translation>%1 musi być większe od 0.</translation>
     </message>
     <message>
         <source>%1 must be above absolute zero (-273.15 °C), got %2 °C</source>
@@ -7158,6 +7452,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 musi być napisane w jednym z G54 do G59.</translation>
     </message>
     <message>
+        <source>%1 must be zero or more, got %2</source>
+        <translation>%1 musi wynosić zero lub więcej, podano %2</translation>
+    </message>
+    <message>
         <source>%1 must be zero or more.</source>
         <translation>%1: wartość musi być równa zero lub większa.</translation>
     </message>
@@ -7168,6 +7466,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 must hold ids as texts</source>
         <translation>%1 musi zawierać identyfikatory jako teksty</translation>
+    </message>
+    <message>
+        <source>%1 must not be 0.</source>
+        <translation>%1 nie może wynosić 0.</translation>
     </message>
     <message>
         <source>%1 must not be an empty list</source>
@@ -7346,6 +7648,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 wymaga dwóch punktów</translation>
     </message>
     <message>
+        <source>%1 needs two regions or more.</source>
+        <translation>%1 wymaga co najmniej dwóch obszarów.</translation>
+    </message>
+    <message>
         <source>%1 neither joins, cuts nor makes a body</source>
         <translation>%1 ani nie dodaje, ani nie wycina, ani nie tworzy bryły</translation>
     </message>
@@ -7366,12 +7672,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: nie zastosowano: jego edytowany profil wyznacza jego kształt</translation>
     </message>
     <message>
+        <source>%1 not found: %2 drawn as a frame with the file’s path</source>
+        <translation>Nie znaleziono %1: %2 narysowano jako ramkę ze ścieżką pliku</translation>
+    </message>
+    <message>
         <source>%1 not imported</source>
         <translation>%1: nie zaimportowano</translation>
     </message>
     <message>
         <source>%1 not valid</source>
         <translation>%1: nieprawidłowe</translation>
+    </message>
+    <message>
+        <source>%1 not written: an object they hold is no longer in the drawing</source>
+        <translation>%1 niezapisane: obiekt, który zawierają, nie jest już w rysunku</translation>
     </message>
     <message>
         <source>%1 notes (text anchored to a point in the model): not mapped</source>
@@ -7388,6 +7702,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 now keeps what its views showed when the design was opened (%2): hiding, showing or adding components no longer changes them</source>
         <translation>%1 zachowuje teraz to, co pokazywały jego widoki przy otwarciu modelu (%2): ukrywanie, pokazywanie lub dodawanie komponentów już ich nie zmienia</translation>
+    </message>
+    <message>
+        <source>%1 objects of the file could not be read: they are left out</source>
+        <translation>Nie można było odczytać obiektów pliku: %1; zostały pominięte</translation>
     </message>
     <message>
         <source>%1 occurrences placed where the file saved them: their moves typed as expressions are not kept</source>
@@ -7590,8 +7908,44 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>liczba krzywych kończących się w p%2: %1; wskaż narożniki dwóch krzywych</translation>
     </message>
     <message>
+        <source>%1 of the drawing left out: an object they hold was erased or changed by another program</source>
+        <translation>Pominięte elementy rysunku (%1): obiekt, który zawierają, został usunięty lub zmieniony przez inny program</translation>
+    </message>
+    <message>
         <source>%1 of the features it copies could not be told among %2 features</source>
         <translation>kopiowane operacje nierozpoznane wśród %2 operacji: %1</translation>
+    </message>
+    <message>
+        <source>%1 of the file could not be read</source>
+        <translation>Nie można było odczytać elementów pliku: %1</translation>
+    </message>
+    <message>
+        <source>%1 of the file kept as they are and written back unchanged: they are not read as constraints, as their layout in the file is not known</source>
+        <translation>Elementy pliku (%1) zachowano bez zmian i zapisano z powrotem w niezmienionej postaci: nie są odczytywane jako wiązania, bo ich układ w pliku nie jest znany</translation>
+    </message>
+    <message>
+        <source>%1 of the file kept as they are and written back unchanged: they are not read, as their layout in the file is not known</source>
+        <translation>Elementy pliku (%1) zachowano bez zmian i zapisano z powrotem w niezmienionej postaci: nie są odczytywane, bo ich układ w pliku nie jest znany</translation>
+    </message>
+    <message>
+        <source>%1 of the file kept as they are and written back unchanged: they hold objects or kinds MitCad&apos;s constraints do not take</source>
+        <translation>Elementy pliku (%1) zachowano bez zmian i zapisano z powrotem w niezmienionej postaci: zawierają obiekty lub rodzaje, których wiązania MitCad nie przyjmują</translation>
+    </message>
+    <message>
+        <source>%1 of the file left out with their constraint groups: they showed the groups&apos; dynamic constraints</source>
+        <translation>Elementy pliku (%1) pominięto razem z ich grupami wiązań: pokazywały dynamiczne wiązania tych grup</translation>
+    </message>
+    <message>
+        <source>%1 of the file left out: a drawing keeps its constraints&apos; names only</source>
+        <translation>Elementy pliku (%1) pominięto: rysunek zachowuje tylko nazwy swoich wiązań</translation>
+    </message>
+    <message>
+        <source>%1 of the file left out: an object they hold was erased or changed</source>
+        <translation>Elementy pliku (%1) pominięto: obiekt, który zawierają, został usunięty lub zmieniony</translation>
+    </message>
+    <message>
+        <source>%1 of the file read as %2</source>
+        <translation>Elementy pliku (%1) odczytano jako %2</translation>
     </message>
     <message>
         <source>%1 of the file refused, the first on a line: %2; nothing is imported</source>
@@ -7600,6 +7954,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 of the file refused, the first on line %2, %3: %4; nothing is imported</source>
         <translation>odrzucono z pliku: %1 (pierwszy w wierszu %2, %3: %4); nic nie zaimportowano</translation>
+    </message>
+    <message>
+        <source>%1 of the file written back as they were read</source>
+        <translation>Elementy pliku (%1) zapisano z powrotem tak, jak je odczytano</translation>
+    </message>
+    <message>
+        <source>%1 of the file written back as they were read: edits made since are not in them</source>
+        <translation>Elementy pliku (%1) zapisano z powrotem tak, jak je odczytano: późniejsze edycje w nich nie występują</translation>
+    </message>
+    <message>
+        <source>%1 of the file&apos;s constraints replaced by the value it gives: it uses a parameter of the file or a form MitCad does not read</source>
+        <translation>Wiązania pliku (%1) zastąpiono podaną przez niego wartością: używa on parametru pliku lub postaci, której MitCad nie odczytuje</translation>
     </message>
     <message>
         <source>%1 of the kinds built as features came in as meshes, bodies or boxes instead</source>
@@ -7634,6 +8000,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 na innym komponencie, a %2 nie jest umieszczony dokładnie raz</translation>
     </message>
     <message>
+        <source>%1 on layer %2</source>
+        <translation>%1 na warstwie %2</translation>
+    </message>
+    <message>
         <source>%1 on the layer %2</source>
         <translation>%1 na warstwie %2</translation>
     </message>
@@ -7652,6 +8022,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 operation%2 for %3 group%4 of holes.</source>
         <translation>Zabiegi: %1%2, grupy otworów: %3%4.</translation>
+    </message>
+    <message>
+        <source>%1 outside the drawing&apos;s plane</source>
+        <translation>%1 poza płaszczyzną rysunku</translation>
     </message>
     <message>
         <source>%1 paints its triangles with %2 twice</source>
@@ -7704,6 +8078,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 past the end at %2</source>
         <translation>%1 za końcem w %2</translation>
+    </message>
+    <message>
+        <source>%1 pasted entities could not be made into sketch geometry</source>
+        <translation>Wklejone obiekty (%1) nie mogły zostać zamienione w geometrię szkicu</translation>
     </message>
     <message>
         <source>%1 pieces cut at the plane, joined by %2 %3.</source>
@@ -7838,6 +8216,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 odwołuje się do przeniesionej geometrii przez wiązanie złożenia; edytuj to odwołanie przed wybraniem innego miejsca docelowego</translation>
     </message>
     <message>
+        <source>%1 regions could not be read: they are kept as stored and not drawn</source>
+        <translation>Nie można było odczytać obszarów: %1; zachowano je jak zapisane i nie rysowano</translation>
+    </message>
+    <message>
         <source>%1 regions found again after a change in %2</source>
         <translation>obszary odnalezione ponownie po zmianie w %2: %1</translation>
     </message>
@@ -7860,6 +8242,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 removed: midpoint of c%2, which no piece has</source>
         <translation>usunięto %1: punkt środkowy c%2, którego nie ma żaden fragment</translation>
+    </message>
+    <message>
+        <source>%1 removed: they held curve ends at a point</source>
+        <translation>Usunięto: %1 (trzymały końce krzywych w punkcie)</translation>
+    </message>
+    <message>
+        <source>%1 removed: they held curve ends at p%2</source>
+        <translation>Usunięto: %1 (trzymały końce krzywych w p%2)</translation>
     </message>
     <message>
         <source>%1 removed: they held the whole of a curve</source>
@@ -7914,6 +8304,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 rpm to najwyższa prędkość maszyny: to narzędzie %2 mm pracuje z %3 m/min zamiast %4; posuw za nią podąża.</translation>
     </message>
     <message>
+        <source>%1 runs at a selection prompt or with no command running.</source>
+        <translation>%1 działa przy monicie wyboru lub gdy żadne polecenie nie jest uruchomione.</translation>
+    </message>
+    <message>
         <source>%1 s (%2 s of the wall clock)</source>
         <translation>%1 s (%2 s czasu rzeczywistego)</translation>
     </message>
@@ -7944,6 +8338,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 showed no progress for %2 s and was stopped</source>
         <translation>%1: brak postępu przez %2 s, zatrzymano</translation>
+    </message>
+    <message>
+        <source>%1 shown only by the drawing&apos;s stored graphics (read only)</source>
+        <translation>%1 pokazano tylko przez zapisaną grafikę rysunku (tylko do odczytu)</translation>
     </message>
     <message>
         <source>%1 shows an object of another document</source>
@@ -7990,6 +8388,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: podzielono %2 i pozostawiono %3 jako dodatkową bryłę o domyślnej nazwie</translation>
     </message>
     <message>
+        <source>%1 sq in (%2 sq ft)</source>
+        <translation>%1 in² (%2 ft²)</translation>
+    </message>
+    <message>
         <source>%1 stands in no free stretch between profiles</source>
         <translation>%1 nie stoi w żadnym wolnym odcinku między profilami</translation>
     </message>
@@ -8014,8 +8416,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1 zaczyna się i kończy w %2: zamyka się sam w sobie, więc stanowi osobną ścieżkę zamkniętą, a nie fragment dłuższej</translation>
     </message>
     <message>
+        <source>%1 starts at %2, past the end of the file (%3 bytes)</source>
+        <translation>%1 zaczyna się w %2, za końcem pliku (%3 B)</translation>
+    </message>
+    <message>
         <source>%1 starts from a vertical face: the face of %2 clicked is not vertical</source>
         <translation>%1 zaczyna się od pionowej ściany: kliknięta ściana %2 nie jest pionowa</translation>
+    </message>
+    <message>
+        <source>%1 stay on a point</source>
+        <translation>Przy punkcie pozostają: %1</translation>
+    </message>
+    <message>
+        <source>%1 stay on p%2</source>
+        <translation>Przy p%2 pozostają: %1</translation>
+    </message>
+    <message>
+        <source>%1 stayed at the end of the curve that kept the point</source>
+        <translation>Przy końcu krzywej, która zachowała punkt, pozostało: %1</translation>
     </message>
     <message>
         <source>%1 stays in %2 and uses geometry that would go into a component; edit it first</source>
@@ -8060,6 +8478,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 takes a bed from 0, 0 or centered on it, not %2</source>
         <translation>%1 przyjmuje stół zaczynający się w 0, 0 lub wyśrodkowany względem tego punktu, a nie %2</translation>
+    </message>
+    <message>
+        <source>%1 takes a number or a text</source>
+        <translation>%1 przyjmuje liczbę lub tekst</translation>
     </message>
     <message>
         <source>%1 takes its value from %2: change that instead of scaling the sketch</source>
@@ -8278,6 +8700,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: przyjęto ich wartości; parametrów używanych w ich wyrażeniach nie ma w tym modelu</translation>
     </message>
     <message>
+        <source>%1 tool bodies do not touch the target body, so they stay separate bodies. Move them onto the target body to join them, or leave them out of the tools.</source>
+        <translation>Bryły narzędziowe, które nie dotykają bryły docelowej i dlatego pozostają osobne: %1. Przesuń je na bryłę docelową, aby je połączyć, albo pomiń je w narzędziach.</translation>
+    </message>
+    <message>
+        <source>%1 tool bodies stay separate bodies: they do not overlap the target body or share a face with it.</source>
+        <translation>Bryły narzędziowe, które pozostają osobne, bo nie nakładają się na bryłę docelową ani nie mają z nią wspólnej ściany: %1.</translation>
+    </message>
+    <message>
+        <source>%1 tool bodies touch the target body only along an edge, a line or at a point, so they stay separate bodies: bodies join only where they overlap or share a face. Make them overlap the target body a little to join them.</source>
+        <translation>Bryły narzędziowe, które dotykają bryły docelowej tylko wzdłuż krawędzi, linii lub w punkcie i dlatego pozostają osobne: %1. Bryły łączą się tylko tam, gdzie się nakładają lub mają wspólną ścianę. Aby je połączyć, niech trochę nachodzą na bryłę docelową.</translation>
+    </message>
+    <message>
         <source>%1 tracks of %2 frames are more than %3 samples</source>
         <translation>ścieżki: %1, klatki: %2; to więcej niż %3 próbek</translation>
     </message>
@@ -8446,12 +8880,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>nie odtworzono %1 jako operacji</translation>
     </message>
     <message>
+        <source>%1 was not saved: writing its drawing file %2 back would leave out %3, which MitCad&apos;s DWG writer has no form for. Nothing was written; erase them from the edit or discard it.</source>
+        <translation>%1 nie zapisano: zapisanie z powrotem pliku rysunku %2 pominęłoby %3, dla których zapisujący DWG MitCad nie ma postaci. Nic nie zapisano; usuń je z edycji lub odrzuć ją.</translation>
+    </message>
+    <message>
+        <source>%1 was not written: its edit lock cannot be read, so whether someone else edits it cannot be told. See `mitcad-cli lock status`, or save to a file outside the project.</source>
+        <translation>Nie zapisano %1: nie można odczytać blokady edycji, więc nie wiadomo, czy ktoś inny go edytuje. Zobacz `mitcad-cli lock status` lub zapisz do pliku poza projektem.</translation>
+    </message>
+    <message>
+        <source>%1 was not written: someone else holds its edit lock. Ask them to release it (`mitcad-cli lock status` shows who), take it with `mitcad-cli lock take` once it is free, or save to a file outside the project.</source>
+        <translation>Nie zapisano %1: blokadę edycji ma ktoś inny. Poproś o jej zwolnienie (`mitcad-cli lock status` pokazuje, kto), przejmij ją poleceniem `mitcad-cli lock take`, gdy będzie wolna, lub zapisz do pliku poza projektem.</translation>
+    </message>
+    <message>
+        <source>%1 was not written: the edit locks of its project could not be read (%2), so whether someone else edits it cannot be told. Try again when the project&apos;s remote can be reached, or save to a file outside the project.</source>
+        <translation>Nie zapisano %1: nie można odczytać blokad edycji jego projektu (%2), więc nie wiadomo, czy ktoś inny go edytuje. Spróbuj ponownie, gdy zdalne repozytorium projektu będzie dostępne, lub zapisz do pliku poza projektem.</translation>
+    </message>
+    <message>
         <source>%1 was sampled at %2 steps for %3 frames</source>
         <translation>%1 próbkowano w %2 krokach (klatki: %3)</translation>
     </message>
     <message>
+        <source>%1 weights for %2 control points</source>
+        <translation>Wagi: %1 dla punktów kontrolnych: %2</translation>
+    </message>
+    <message>
+        <source>%1 went with the end of the curve it names</source>
+        <translation>Razem z końcem wskazanej krzywej przeszło: %1</translation>
+    </message>
+    <message>
         <source>%1 with a control point that is not a number or a weight of 0</source>
         <translation>%1 z punktem kontrolnym, który nie jest liczbą, lub z wagą 0</translation>
+    </message>
+    <message>
+        <source>%1 with columns written as a text per column: a DXF file of %2 has no columns</source>
+        <translation>%1 z kolumnami zapisanymi jako tekst na kolumnę: plik DXF wersji %2 nie ma kolumn</translation>
     </message>
     <message>
         <source>%1 with that key is not an SSH host key</source>
@@ -8476,6 +8938,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 without an approximation, a support surface and its parameter curve</source>
         <translation>%1 bez przybliżenia, powierzchni bazowej i jej krzywej parametrycznej</translation>
+    </message>
+    <message>
+        <source>%1 without its point</source>
+        <translation>%1 bez swojego punktu</translation>
+    </message>
+    <message>
+        <source>%1 without its point %2</source>
+        <translation>%1 bez swojego punktu %2</translation>
     </message>
     <message>
         <source>%1 work against each other and cannot all hold: free a motion of one of them, or remove one of them</source>
@@ -8596,6 +9066,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1 would show nothing</source>
         <translation>%1 nie pokazywałby niczego</translation>
+    </message>
+    <message>
+        <source>%1 written as a solid fill: a DXF file of %2 has none</source>
+        <translation>%1 zapisano jako wypełnienie pełne: plik DXF wersji %2 go nie ma</translation>
+    </message>
+    <message>
+        <source>%1 written as leaders: a DXF file of %2 has none</source>
+        <translation>%1 zapisano jako linie wiodące: plik DXF wersji %2 ich nie ma</translation>
+    </message>
+    <message>
+        <source>%1 written as the nearest index color: a DXF file of %2 has none</source>
+        <translation>%1 zapisano jako najbliższy kolor indeksowany: plik DXF wersji %2 go nie ma</translation>
     </message>
     <message>
         <source>%1 Ø%2 %3 spots every hole to Ø%4 (%5 mm deep).</source>
@@ -8954,6 +9436,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1, po jednym łańcuchu stycznych naraz</translation>
     </message>
     <message>
+        <source>%1, or Enter for all</source>
+        <translation>%1 lub Enter dla wszystkich</translation>
+    </message>
+    <message>
         <source>%1, so %2 would depend on itself. A driving dimension can use a driven dimension of its own sketch only when it cannot move what that one measures: constrain that geometry fully without it, or measure geometry it does not move</source>
         <translation>%1, więc %2 zależałby od siebie samego. Wymiar sterujący może używać wymiaru sterowanego z własnego szkicu tylko wtedy, gdy nie może przesunąć tego, co tamten mierzy: w pełni zwiąż tę geometrię bez niego albo mierz geometrię, której on nie przesuwa</translation>
     </message>
@@ -9200,6 +9686,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: %2 does not exist</source>
         <translation>%1: %2 nie istnieje</translation>
+    </message>
+    <message>
+        <source>%1: %2 entities where the design has %3</source>
+        <translation>%1: obiekty: %2, a w projekcie: %3</translation>
     </message>
     <message>
         <source>%1: %2 follows an offset and cannot be patterned</source>
@@ -9770,6 +10260,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: a i b są na tym samym wystąpieniu (%2)</translation>
     </message>
     <message>
+        <source>%1: a balloon&apos;s number is not blank</source>
+        <translation>%1: numer odnośnika nie może być pusty</translation>
+    </message>
+    <message>
         <source>%1: a body is empty: left out</source>
         <translation>%1: bryła jest pusta: pominięto</translation>
     </message>
@@ -10022,6 +10516,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: głębokość przekroju cząstkowego jest wskazywana na innym widoku, poprzecznym do niego</translation>
     </message>
     <message>
+        <source>%1: a model space viewport is a base view at its window&apos;s scale</source>
+        <translation>%1: rzutnia przestrzeni modelu to widok bazowy w skali jej okna</translation>
+    </message>
+    <message>
+        <source>%1: a margin of %2 mm in a frame of %3 × %4 mm</source>
+        <translation>%1: margines %2 mm w ramce %3 × %4 mm</translation>
+    </message>
+    <message>
         <source>%1: a note needs a text</source>
         <translation>%1: notatka wymaga tekstu</translation>
     </message>
@@ -10220,6 +10722,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: a symmetry needs two points</source>
         <translation>%1: symetria wymaga dwóch punktów</translation>
+    </message>
+    <message>
+        <source>%1: a table has its cells&apos; texts and styles, no text or style of its own</source>
+        <translation>%1: tabela ma teksty i style swoich komórek, nie ma własnego tekstu ani stylu</translation>
     </message>
     <message>
         <source>%1: a tangency needs two curves</source>
@@ -10906,6 +11412,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: układ %2: rodzaj %3 nie jest żadną z wartości %4</translation>
     </message>
     <message>
+        <source>%1: frame margin %2 mm</source>
+        <translation>%1: margines ramki %2 mm</translation>
+    </message>
+    <message>
         <source>%1: frame “%2” is no frame name (letters, digits, _ - + .)</source>
         <translation>%1: „%2” nie jest prawidłową nazwą układu (litery, cyfry, _ - + .)</translation>
     </message>
@@ -11000,6 +11510,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: its captured position: %2</source>
         <translation>%1: zapisane położenie: %2</translation>
+    </message>
+    <message>
+        <source>%1: its checksum fails</source>
+        <translation>%1: jego suma kontrolna jest niepoprawna</translation>
     </message>
     <message>
         <source>%1: its component list names no assembly</source>
@@ -11168,6 +11682,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: its share along the curve (the point stays on the curve where it is)</source>
         <translation>%1: jego względne położenie wzdłuż krzywej (punkt pozostaje na krzywej tam, gdzie jest)</translation>
+    </message>
+    <message>
+        <source>%1: its sizes are out of range</source>
+        <translation>%1: jego rozmiary są poza zakresem</translation>
     </message>
     <message>
         <source>%1: its start and end are one point</source>
@@ -11422,6 +11940,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: brak wartości dla %2</translation>
     </message>
     <message>
+        <source>%1: no view is made from a model space viewport</source>
+        <translation>%1: z rzutni przestrzeni modelu nie powstaje widok</translation>
+    </message>
+    <message>
         <source>%1: no wall found behind %2; the screw&apos;s head is at the profile&apos;s face</source>
         <translation>%1: nie znaleziono ścianki za %2; łeb śruby jest przy ścianie profilu</translation>
     </message>
@@ -11454,12 +11976,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: nie jest plikiem pozycji: %2</translation>
     </message>
     <message>
+        <source>%1: not found as a data page</source>
+        <translation>%1: nie znaleziono jako strony danych</translation>
+    </message>
+    <message>
         <source>%1: not in its stored shape</source>
         <translation>%1: nie występuje w zapisanym kształcie</translation>
     </message>
     <message>
         <source>%1: not in the file</source>
         <translation>%1: brak w pliku</translation>
+    </message>
+    <message>
+        <source>%1: not in the page map</source>
+        <translation>%1: brak na mapie stron</translation>
     </message>
     <message>
         <source>%1: not in the reference</source>
@@ -11516,6 +12046,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: only a cross-section is revolved onto its line</source>
         <translation>%1: tylko przekrój poprzeczny jest obracany na swoją linię</translation>
+    </message>
+    <message>
+        <source>%1: only a note, a text, a title block field or a table&apos;s cell has a style of its own</source>
+        <translation>%1: własny styl ma tylko notatka, tekst, pole tabliczki rysunkowej lub komórka tabeli</translation>
     </message>
     <message>
         <source>%1: only a plane can be offset, not %2</source>
@@ -11598,6 +12132,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: strona %2 wychodzi poza koniec</translation>
     </message>
     <message>
+        <source>%1: paper space %2 is given to two sheets</source>
+        <translation>%1: obszar papieru %2 jest przypisany do dwóch arkuszy</translation>
+    </message>
+    <message>
         <source>%1: parameter %2 does not exist</source>
         <translation>%1: parametr %2 nie istnieje</translation>
     </message>
@@ -11608,6 +12146,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: parameter %2 needs a finite value or a text</source>
         <translation>%1: parametr %2 wymaga skończonej wartości lub tekstu</translation>
+    </message>
+    <message>
+        <source>%1: past the end of the file</source>
+        <translation>%1: za końcem pliku</translation>
     </message>
     <message>
         <source>%1: periodic (taken as an open spline)</source>
@@ -11666,6 +12208,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: rewizja %2 występuje dwukrotnie</translation>
     </message>
     <message>
+        <source>%1: rotate it without Copy.</source>
+        <translation>%1: obróć bez opcji Kopiuj.</translation>
+    </message>
+    <message>
         <source>%1: row_previews names %2, which is no configuration row of %3</source>
         <translation>%1: row_previews wskazuje %2, który nie jest wierszem konfiguracji %3</translation>
     </message>
@@ -11676,6 +12222,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: run on its own from uncut stock, a rapid move takes the cutter into the stock.</source>
         <translation>%1: uruchomiony osobno na nieobrobionym półfabrykacie, szybki przesuw wprowadza frez w półfabrykat.</translation>
+    </message>
+    <message>
+        <source>%1: scale it without Copy.</source>
+        <translation>%1: skaluj bez opcji Kopiuj.</translation>
+    </message>
+    <message>
+        <source>%1: select the others.</source>
+        <translation>%1: wybierz pozostałe.</translation>
+    </message>
+    <message>
+        <source>%1: sha256 is not a SHA-256</source>
+        <translation>%1: sha256 nie jest sumą SHA-256</translation>
     </message>
     <message>
         <source>%1: slot frame %2 is not named slot_&lt;side&gt;_&lt;n&gt; (side x+, x-, y+ or y-, n from 1)</source>
@@ -11814,6 +12372,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: przycięcie nie pozostawia żadnego punktu</translation>
     </message>
     <message>
+        <source>%1: the data checksum fails</source>
+        <translation>%1: suma kontrolna danych jest niepoprawna</translation>
+    </message>
+    <message>
         <source>%1: the default %2 is not one of its values</source>
         <translation>%1: wartość domyślna %2 nie jest jedną z jego wartości</translation>
     </message>
@@ -11904,6 +12466,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>%1: the filament changes at planes and faces are measured from %2, and other objects of the plate stand at other levels: each change happens on the same layer for all of them</source>
         <translation>%1: zmiany filamentu na płaszczyznach i ścianach są mierzone od %2, a inne obiekty płyty stoją na innych poziomach: każda zmiana następuje na tej samej warstwie dla nich wszystkich</translation>
+    </message>
+    <message>
+        <source>%1: the file ends inside it, read %2 bytes</source>
+        <translation>%1: plik kończy się wewnątrz niego, odczytano bajtów: %2</translation>
     </message>
     <message>
         <source>%1: the file states no unit of %2</source>
@@ -12454,6 +13020,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>%1: wczytano to, co ten import odczytuje; operacje, których nie potrafi odczytać, są symbolami zastępczymi z podaną przyczyną, a to, czego nie zna, pominięto. Operacje mogą budować się inaczej niż w nowszym SolidCraft, który może nadać znanej opcji nowe znaczenie.</translation>
     </message>
     <message>
+        <source>%1: width scale %2 percent</source>
+        <translation>%1: skala szerokości %2 procent</translation>
+    </message>
+    <message>
         <source>%1: Ø%2 drill for Ø%3 holes: %4 mm oversize. Tick Accept Oversize in the drilling if it is meant (clearance holes).</source>
         <translation>%1: wiertło Ø%2 dla otworów Ø%3: nadwymiar %4 mm. Zaznacz Akceptuj nadwymiar we wierceniu, jeśli jest zamierzony (otwory przejściowe).</translation>
     </message>
@@ -12699,6 +13269,30 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
             <numerusform>%n szyk szkicu pominięto w szkicu</numerusform>
             <numerusform>%n szyki szkicu pominięto w szkicu</numerusform>
             <numerusform>%n szyków szkicu pominięto w szkicu</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool bodies do not touch the target body, so they stay separate bodies. Move them onto the target body to join them, or leave them out of the tools.</source>
+        <translation>
+            <numerusform>Bryły narzędziowe, które nie dotykają bryły docelowej i dlatego pozostają osobne: %n. Przesuń je na bryłę docelową, aby je połączyć, albo pomiń je w narzędziach.</numerusform>
+            <numerusform>Bryły narzędziowe, które nie dotykają bryły docelowej i dlatego pozostają osobne: %n. Przesuń je na bryłę docelową, aby je połączyć, albo pomiń je w narzędziach.</numerusform>
+            <numerusform>Bryły narzędziowe, które nie dotykają bryły docelowej i dlatego pozostają osobne: %n. Przesuń je na bryłę docelową, aby je połączyć, albo pomiń je w narzędziach.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool bodies stay separate bodies: they do not overlap the target body or share a face with it.</source>
+        <translation>
+            <numerusform>Bryły narzędziowe, które pozostają osobne, bo nie nakładają się na bryłę docelową ani nie mają z nią wspólnej ściany: %n.</numerusform>
+            <numerusform>Bryły narzędziowe, które pozostają osobne, bo nie nakładają się na bryłę docelową ani nie mają z nią wspólnej ściany: %n.</numerusform>
+            <numerusform>Bryły narzędziowe, które pozostają osobne, bo nie nakładają się na bryłę docelową ani nie mają z nią wspólnej ściany: %n.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool bodies touch the target body only along an edge, a line or at a point, so they stay separate bodies: bodies join only where they overlap or share a face. Make them overlap the target body a little to join them.</source>
+        <translation>
+            <numerusform>Bryły narzędziowe, które dotykają bryły docelowej tylko wzdłuż krawędzi, linii lub w punkcie i dlatego pozostają osobne: %n. Bryły łączą się tylko tam, gdzie się nakładają lub mają wspólną ścianę. Aby je połączyć, niech trochę nachodzą na bryłę docelową.</numerusform>
+            <numerusform>Bryły narzędziowe, które dotykają bryły docelowej tylko wzdłuż krawędzi, linii lub w punkcie i dlatego pozostają osobne: %n. Bryły łączą się tylko tam, gdzie się nakładają lub mają wspólną ścianę. Aby je połączyć, niech trochę nachodzą na bryłę docelową.</numerusform>
+            <numerusform>Bryły narzędziowe, które dotykają bryły docelowej tylko wzdłuż krawędzi, linii lub w punkcie i dlatego pozostają osobne: %n. Bryły łączą się tylko tam, gdzie się nakładają lub mają wspólną ścianę. Aby je połączyć, niech trochę nachodzą na bryłę docelową.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -13374,6 +13968,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>, ściany o własnym kolorze: %1</translation>
     </message>
     <message>
+        <source>, %1 left out</source>
+        <translation>, pominięto: %1</translation>
+    </message>
+    <message>
         <source>, %1 newer on the remote</source>
         <translation>, nowsze w zdalnym repozytorium: %1</translation>
     </message>
@@ -13398,8 +13996,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>, ... (łącznie kandydatów: %1)</translation>
     </message>
     <message>
+        <source>, 1 left out</source>
+        <translation>, pominięto 1</translation>
+    </message>
+    <message>
         <source>, a key of the %1 set</source>
         <translation>, klucz zestawu %1</translation>
+    </message>
+    <message>
+        <source>, and the objects are now the block %1</source>
+        <translation>, a obiekty są teraz blokiem %1</translation>
+    </message>
+    <message>
+        <source>, and the objects were deleted from the drawing</source>
+        <translation>, a obiekty zostały usunięte z rysunku</translation>
     </message>
     <message>
         <source>, coedge reversed</source>
@@ -13506,12 +14116,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>1 gałąź zaktualizowana</translation>
     </message>
     <message>
+        <source>1 constraint deleted.</source>
+        <translation>Usunięto 1 wiązanie.</translation>
+    </message>
+    <message>
+        <source>1 constraint was removed with what it held.</source>
+        <translation>1 wiązanie zostało usunięte razem z tym, co wiązało.</translation>
+    </message>
+    <message>
         <source>1 curve snapped onto the face&apos;s edges</source>
         <translation>1 krzywa przyciągnięta do krawędzi ściany</translation>
     </message>
     <message>
+        <source>1 degree of freedom.</source>
+        <translation>1 stopień swobody.</translation>
+    </message>
+    <message>
         <source>1 design stays in the folder</source>
         <translation>1 model pozostaje w folderze</translation>
+    </message>
+    <message>
+        <source>1 dimension converted.</source>
+        <translation>Przekonwertowano 1 wymiar.</translation>
+    </message>
+    <message>
+        <source>1 entity selected.</source>
+        <translation>Zaznaczono 1 obiekt.</translation>
+    </message>
+    <message>
+        <source>1 external reference %1 refers back to a drawing that holds it: it is not loaded.</source>
+        <translation>Odwołanie zewnętrzne %1 odwołuje się z powrotem do rysunku, który je zawiera: nie jest wczytywane.</translation>
+    </message>
+    <message>
+        <source>1 external reference %1 was not found: it shows nothing%2.</source>
+        <translation>Nie znaleziono odwołania zewnętrznego %1: nic nie pokazuje%2.</translation>
     </message>
     <message>
         <source>1 feature could not be imported</source>
@@ -13550,12 +14188,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>1 część została odtworzona, ale jej zapisane bryły zastępują to, czego odtworzenie nie zdołało dopasować</translation>
     </message>
     <message>
+        <source>1 pasted entity could not be made into sketch geometry</source>
+        <translation>1 wklejony obiekt nie mógł zostać zamieniony w geometrię szkicu</translation>
+    </message>
+    <message>
         <source>1 product could not be built</source>
         <translation>1 produktu nie udało się zbudować</translation>
     </message>
     <message>
         <source>1 referenced file was not found: its component is empty</source>
         <translation>1 pliku, do którego się odwołano, nie znaleziono: jego komponent jest pusty</translation>
+    </message>
+    <message>
+        <source>1 region could not be read: it is kept as stored and not drawn</source>
+        <translation>1 obszaru nie można było odczytać: zachowano go jak zapisany i nie rysowano</translation>
     </message>
     <message>
         <source>1 sub-assembly contains itself: left out</source>
@@ -13650,6 +14296,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>; Spłaszczenie obejmuje komponenty w nim umieszczone</translation>
     </message>
     <message>
+        <source>; MitCad drafting aliases: one &quot;alias, command&quot; a line. Lines starting
+; with ; are comments.
+</source>
+        <translation>; Aliasy rysunkowe MitCad: jeden wiersz „alias, polecenie”. Wiersze zaczynające się
+; od ; są komentarzami.
+</translation>
+    </message>
+    <message>
         <source>; also updated: %1</source>
         <translation>; zaktualizowano także: %1</translation>
     </message>
@@ -13742,12 +14396,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>&gt; 0, lub brak przy historii złożonej wyłącznie ze szkiców</translation>
     </message>
     <message>
+        <source>A %1 cannot be annotative.</source>
+        <translation>%1 nie może być adnotacyjny.</translation>
+    </message>
+    <message>
+        <source>A %1 cannot be negative.</source>
+        <translation>%1 nie może być ujemny.</translation>
+    </message>
+    <message>
+        <source>A %1 has no property “%2”.</source>
+        <translation>%1 nie ma właściwości „%2”.</translation>
+    </message>
+    <message>
+        <source>A %1 has no such part to constrain.</source>
+        <translation>%1 nie ma takiej części, którą można związać.</translation>
+    </message>
+    <message>
+        <source>A %1 has no value “%2” to set.</source>
+        <translation>%1 nie ma wartości „%2” do ustawienia.</translation>
+    </message>
+    <message>
+        <source>A %1 table&apos;s file name ends in %2.</source>
+        <translation>Nazwa pliku tabeli %1 kończy się na %2.</translation>
+    </message>
+    <message>
         <source>A %1&apos;s name has at most %2 characters.</source>
         <translation>Nazwa elementu typu %1 może mieć najwyżej %2 znaków.</translation>
     </message>
     <message>
         <source>A 3D operation takes bodies, and faces or sketch profiles as its boundary.</source>
         <translation>Zabieg 3D przyjmuje bryły, a jako granicę ściany lub profile szkicu.</translation>
+    </message>
+    <message>
+        <source>A 3D sketch&apos;s curves cannot be copied into a drawing: copy a 2D sketch&apos;s</source>
+        <translation>Krzywych szkicu 3D nie można kopiować do rysunku: skopiuj krzywe szkicu 2D</translation>
     </message>
     <message>
         <source>A CAM input is in a component placed more than once: pick it in one of its placements.</source>
@@ -13770,6 +14452,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Naroże Po przekątnej wymaga szczeliny naroża większej niż 0; przy 0 ścianki stykałyby się wzdłuż linii.</translation>
     </message>
     <message>
+        <source>A PDF underlay is not mirrored</source>
+        <translation>Podkład PDF nie jest odbijany lustrzanie</translation>
+    </message>
+    <message>
         <source>A Rectangular bend relief needs a width and a depth above 0. Give it a size, or choose Tear for a relief that removes no material.</source>
         <translation>Podcięcie gięcia Prostokątny wymaga szerokości i głębokości większych od 0. Podaj jego rozmiar lub wybierz Rozdarcie, aby uzyskać podcięcie niezabierające materiału.</translation>
     </message>
@@ -13786,6 +14472,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Naroże typu Przytnij ścianki do gięcia jest przeznaczone dla kołnierza z jednym gięciem na każdej krawędzi; wybierz inny kształt tego naroża.</translation>
     </message>
     <message>
+        <source>A UCS cannot be aligned with this kind of entity: pick a line, an arc, a circle, a polyline, a text or a block reference.</source>
+        <translation>Układu współrzędnych użytkownika nie można wyrównać do tego rodzaju obiektu: wskaż linię, łuk, okrąg, polilinię, tekst lub odwołanie do bloku.</translation>
+    </message>
+    <message>
+        <source>A UCS&apos;s name cannot have “%1” in it.</source>
+        <translation>Nazwa układu współrzędnych użytkownika nie może zawierać „%1”.</translation>
+    </message>
+    <message>
+        <source>A UCS&apos;s name has at most 255 letters.</source>
+        <translation>Nazwa układu współrzędnych użytkownika ma najwyżej 255 znaków.</translation>
+    </message>
+    <message>
         <source>A Weld Gap corner needs a Corner Gap above 0; at 0 the walls would touch along a line.</source>
         <translation>Naroże Szczelina spawalnicza wymaga Szczeliny naroża większej niż 0; przy 0 ścianki stykałyby się wzdłuż linii.</translation>
     </message>
@@ -13796,6 +14494,58 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>A blob is not stored.</source>
         <translation>Obiekt binarny nie jest zapisany.</translation>
+    </message>
+    <message>
+        <source>A block cannot hold a reference of itself, directly or through another block.</source>
+        <translation>Blok nie może zawierać odwołania do samego siebie, bezpośrednio ani przez inny blok.</translation>
+    </message>
+    <message>
+        <source>A block is being edited already: save or discard it first.</source>
+        <translation>Blok jest już edytowany: najpierw go zapisz lub odrzuć.</translation>
+    </message>
+    <message>
+        <source>A block is being edited in place: close it with Close Block first.</source>
+        <translation>Blok jest edytowany w miejscu: zamknij go najpierw poleceniem Zamknij blok.</translation>
+    </message>
+    <message>
+        <source>A block needs a name.</source>
+        <translation>Blok wymaga nazwy.</translation>
+    </message>
+    <message>
+        <source>A block reference scaled differently along x and y can only be broken into lines, straight polylines, points, splines and solid fills; its block has circles, arcs, texts or other shapes.</source>
+        <translation>Odwołanie do bloku skalowane różnie wzdłuż x i y można rozbić tylko na linie, proste polilinie, punkty, splajny i wypełnienia pełne; jego blok zawiera okręgi, łuki, teksty lub inne kształty.</translation>
+    </message>
+    <message>
+        <source>A block reference scaled to nothing cannot be edited.</source>
+        <translation>Odwołania do bloku przeskalowanego do zera nie można edytować.</translation>
+    </message>
+    <message>
+        <source>A block reference selected is on a locked layer.</source>
+        <translation>Zaznaczone odwołanie do bloku jest na zablokowanej warstwie.</translation>
+    </message>
+    <message>
+        <source>A block reference selected names a block the drawing does not have.</source>
+        <translation>Zaznaczone odwołanie do bloku wskazuje blok, którego rysunek nie ma.</translation>
+    </message>
+    <message>
+        <source>A block&apos;s %1 cannot be placed out of its block.</source>
+        <translation>%1 bloku nie można umieścić poza jego blokiem.</translation>
+    </message>
+    <message>
+        <source>A block&apos;s name cannot have any of &lt; &gt; / \ &quot; : ; ? * | , = `.</source>
+        <translation>Nazwa bloku nie może zawierać żadnego ze znaków &lt; &gt; / \ &quot; : ; ? * | , = `.</translation>
+    </message>
+    <message>
+        <source>A block&apos;s name cannot start with *.</source>
+        <translation>Nazwa bloku nie może zaczynać się od *.</translation>
+    </message>
+    <message>
+        <source>A block&apos;s name has at most 255 letters.</source>
+        <translation>Nazwa bloku ma najwyżej 255 znaków.</translation>
+    </message>
+    <message>
+        <source>A block&apos;s scale is a number other than 0.</source>
+        <translation>Skala bloku jest liczbą różną od 0.</translation>
     </message>
     <message>
         <source>A body of %1 cannot be meshed.</source>
@@ -13842,8 +14592,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Głębokość cyklu stałego musi być poniżej jego wysokości wycofania.</translation>
     </message>
     <message>
+        <source>A cell of the block&apos;s lookup table is no number.</source>
+        <translation>Komórka tabeli wyszukiwania bloku nie jest liczbą.</translation>
+    </message>
+    <message>
         <source>A chamfer bit&apos;s angle must be between 0 and 90 degrees.</source>
         <translation>Kąt frezu do fazowania musi wynosić od 0 do 90 stopni.</translation>
+    </message>
+    <message>
+        <source>A chamfer joins two lines; pick two segments of one polyline for its corner.</source>
+        <translation>Fazowanie łączy dwie linie: wskaż dwa segmenty jednej polilinii dla jej naroża.</translation>
+    </message>
+    <message>
+        <source>A chamfer joins two straight segments.</source>
+        <translation>Fazowanie łączy dwa proste segmenty.</translation>
+    </message>
+    <message>
+        <source>A chord must be longer than 0 and at most the diameter.</source>
+        <translation>Cięciwa musi być dłuższa od 0 i najwyżej równa średnicy.</translation>
     </message>
     <message>
         <source>A chosen body</source>
@@ -13866,16 +14632,80 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wybrany element</translation>
     </message>
     <message>
+        <source>A circle needs a radius more than 0.</source>
+        <translation>Okrąg wymaga promienia większego od 0.</translation>
+    </message>
+    <message>
+        <source>A circle&apos;s radius is above 0: drag the grip off its center.</source>
+        <translation>Promień okręgu jest większy od 0: przeciągnij uchwyt od środka.</translation>
+    </message>
+    <message>
+        <source>A clip boundary needs three points at least.</source>
+        <translation>Granica przycięcia wymaga co najmniej trzech punktów.</translation>
+    </message>
+    <message>
+        <source>A clip boundary needs two corners or three points or more.</source>
+        <translation>Granica przycięcia wymaga dwóch narożników lub co najmniej trzech punktów.</translation>
+    </message>
+    <message>
         <source>A clip that holds a cable along the edge of a desk.</source>
         <translation>Uchwyt, który prowadzi kabel wzdłuż krawędzi biurka.</translation>
+    </message>
+    <message>
+        <source>A closed object needs two break points: use Break.</source>
+        <translation>Obiekt zamknięty wymaga dwóch punktów przerwania: użyj polecenia Przerwij.</translation>
+    </message>
+    <message>
+        <source>A closed object needs two different break points.</source>
+        <translation>Obiekt zamknięty wymaga dwóch różnych punktów przerwania.</translation>
     </message>
     <message>
         <source>A closed outline encloses no area.</source>
         <translation>Zamknięty obrys nie obejmuje żadnego pola.</translation>
     </message>
     <message>
+        <source>A closed polyline cannot be joined.</source>
+        <translation>Zamkniętej polilinii nie można połączyć.</translation>
+    </message>
+    <message>
+        <source>A closed polyline cannot be joined: open it first.</source>
+        <translation>Zamkniętej polilinii nie można połączyć: najpierw ją otwórz.</translation>
+    </message>
+    <message>
+        <source>A closed spline cannot be joined to.</source>
+        <translation>Do zamkniętego splajnu nie można niczego dołączyć.</translation>
+    </message>
+    <message>
+        <source>A closed spline cannot be joined.</source>
+        <translation>Zamkniętego splajnu nie można połączyć.</translation>
+    </message>
+    <message>
+        <source>A closed spline has three fit points at least.</source>
+        <translation>Zamknięty splajn ma co najmniej trzy punkty dopasowania.</translation>
+    </message>
+    <message>
+        <source>A closed spline keeps three fit points at least.</source>
+        <translation>Zamknięty splajn zachowuje co najmniej trzy punkty dopasowania.</translation>
+    </message>
+    <message>
         <source>A closed spline of a sketch cannot be machined yet: split it into open pieces.</source>
         <translation>Zamkniętego splajnu szkicu nie można jeszcze obrabiać: podziel go na otwarte fragmenty.</translation>
+    </message>
+    <message>
+        <source>A color index is 1 to 255.</source>
+        <translation>Indeks koloru mieści się w zakresie od 1 do 255.</translation>
+    </message>
+    <message>
+        <source>A color-dependent table has a style for each color: none is added, renamed or deleted.</source>
+        <translation>Tabela zależna od koloru ma styl dla każdego koloru: żaden nie jest dodawany, przemianowywany ani usuwany.</translation>
+    </message>
+    <message>
+        <source>A column&apos;s height is 0 or more.</source>
+        <translation>Wysokość kolumny wynosi 0 lub więcej.</translation>
+    </message>
+    <message>
+        <source>A column&apos;s height is more than 0.</source>
+        <translation>Wysokość kolumny jest większa od 0.</translation>
     </message>
     <message>
         <source>A comment is not closed.</source>
@@ -13884,6 +14714,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>A component has a Tear bend relief&apos;s slits, which a plasma torch cannot cut: export the cut sheet as DXF for a laser instead, or choose a Rectangular or Round relief.</source>
         <translation>Komponent ma szczeliny podcięcia gięcia typu Rozdarcie, których palnik plazmowy nie może wyciąć: zamiast tego wyeksportuj arkusz cięcia do DXF dla lasera lub wybierz podcięcie Prostokątne albo Okrągłe.</translation>
+    </message>
+    <message>
+        <source>A constraint&apos;s expression cannot use its own name.</source>
+        <translation>Wyrażenie wiązania nie może używać jego własnej nazwy.</translation>
+    </message>
+    <message>
+        <source>A construction line has no ends: pick a curve with ends.</source>
+        <translation>Linia konstrukcyjna nie ma końców: wskaż krzywą z końcami.</translation>
+    </message>
+    <message>
+        <source>A construction line of the block has no direction there.</source>
+        <translation>Linia konstrukcyjna bloku nie ma tam kierunku.</translation>
     </message>
     <message>
         <source>A contour flange does not go on a lofted flange&apos;s sheet yet: add a Flange on an edge of a flat facet, or edit the lofted flange.</source>
@@ -13904,6 +14746,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>A contour has 1 to 100 finishing passes.</source>
         <translation>Kontur ma od 1 do 100 przejść wykańczających.</translation>
+    </message>
+    <message>
+        <source>A control point cannot be added there: pick a point inside the spline.</source>
+        <translation>Nie można tam dodać punktu kontrolnego: wskaż punkt wewnątrz splajnu.</translation>
+    </message>
+    <message>
+        <source>A control point&apos;s weight is above 0.</source>
+        <translation>Waga punktu kontrolnego jest większa od 0.</translation>
+    </message>
+    <message>
+        <source>A corner beside a bend whose other side is curved can be rounded, not chamfered.</source>
+        <translation>Narożnik obok gięcia, którego druga strona jest zakrzywiona, można zaokrąglić, ale nie sfazować.</translation>
     </message>
     <message>
         <source>A corner chamfer takes a second distance or an angle, one of the two.</source>
@@ -13946,10 +14800,6 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Krzywej nie można podzielić</translation>
     </message>
     <message>
-        <source>A curve ends at the split point</source>
-        <translation>Krzywa kończy się w punkcie podziału</translation>
-    </message>
-    <message>
         <source>A curve has fewer than two fit points</source>
         <translation>Krzywa ma mniej niż dwa punkty dopasowania</translation>
     </message>
@@ -13962,8 +14812,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Krzywa jest osią szkicu</translation>
     </message>
     <message>
+        <source>A curve is an equation curve</source>
+        <translation>Krzywa jest krzywą z równania</translation>
+    </message>
+    <message>
         <source>A curve is closed</source>
         <translation>Krzywa jest zamknięta</translation>
+    </message>
+    <message>
+        <source>A curve is fixed</source>
+        <translation>Krzywa jest nieruchoma</translation>
     </message>
     <message>
         <source>A curve is in the sketch already: not projected again</source>
@@ -14022,6 +14880,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Krzywa nie jest linią: Sketch Fillet zaokrągla narożniki linii</translation>
     </message>
     <message>
+        <source>A curve is not a spline</source>
+        <translation>Krzywa nie jest splajnem</translation>
+    </message>
+    <message>
         <source>A curve is not a spline by control points</source>
         <translation>Krzywa nie jest splajnem o punktach kontrolnych</translation>
     </message>
@@ -14052,6 +14914,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>A curve lies on a curve (the same curve twice): a curve is offset%1</source>
         <translation>Krzywa leży na krzywej (ta sama krzywa dwukrotnie): krzywa jest odsunięta%1</translation>
+    </message>
+    <message>
+        <source>A curve now ends at a point</source>
+        <translation>Krzywa kończy się teraz w punkcie</translation>
+    </message>
+    <message>
+        <source>A curve solved is %1 mm from the original, tolerance %2 mm</source>
+        <translation>Krzywa po rozwiązaniu jest oddalona o %1 mm od oryginału, tolerancja %2 mm</translation>
     </message>
     <message>
         <source>A curve takes no in-plane relations</source>
@@ -14134,8 +15004,44 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Maksymalna liczba maszyn w modelu: %1.</translation>
     </message>
     <message>
+        <source>A diameter cannot be negative.</source>
+        <translation>Średnica nie może być ujemna.</translation>
+    </message>
+    <message>
+        <source>A dimension style of that name is there already.</source>
+        <translation>Styl wymiarowania o tej nazwie już istnieje.</translation>
+    </message>
+    <message>
         <source>A dovetail bit&apos;s angle must be between 0 and 45 degrees.</source>
         <translation>Kąt frezu do jaskółczych ogonów musi wynosić od 0 do 45 stopni.</translation>
+    </message>
+    <message>
+        <source>A drafting chunk could not be written</source>
+        <translation>Nie można było zapisać fragmentu rysunkowego</translation>
+    </message>
+    <message>
+        <source>A drafting chunk of the design is damaged</source>
+        <translation>Fragment rysunkowy projektu jest uszkodzony</translation>
+    </message>
+    <message>
+        <source>A drafting chunk of the design is missing</source>
+        <translation>Brakuje fragmentu rysunkowego projektu</translation>
+    </message>
+    <message>
+        <source>A drafting chunk of the design is not one</source>
+        <translation>Fragment rysunkowy projektu nie jest fragmentem</translation>
+    </message>
+    <message>
+        <source>A drafting chunk of the design names no file</source>
+        <translation>Fragment rysunkowy projektu nie wskazuje żadnego pliku</translation>
+    </message>
+    <message>
+        <source>A drafting chunk of the design was saved by a newer MitCad</source>
+        <translation>Fragment rysunkowy projektu zapisała nowsza wersja MitCad</translation>
+    </message>
+    <message>
+        <source>A drafting entity could not be written</source>
+        <translation>Nie można było zapisać obiektu rysunkowego</translation>
     </message>
     <message>
         <source>A dwell at the bottom is for drilling in one go, not with pecks.</source>
@@ -14202,8 +15108,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Posuw musi być większy od zera.</translation>
     </message>
     <message>
+        <source>A file of that name is there. Replace it</source>
+        <translation>Plik o tej nazwie już istnieje. Zastąp go</translation>
+    </message>
+    <message>
+        <source>A fillet joins lines and arcs; pick two segments of one polyline for its corner.</source>
+        <translation>Zaokrąglenie łączy linie i łuki; wskaż dwa segmenty jednej polilinii dla jej naroża.</translation>
+    </message>
+    <message>
         <source>A fillet on the edges of a shelled body fails.</source>
         <translation>Zaokrąglenie krawędzi bryły skorupowej kończy się niepowodzeniem.</translation>
+    </message>
+    <message>
+        <source>A fit tolerance is 0 or more.</source>
+        <translation>Tolerancja pasowania wynosi 0 lub więcej.</translation>
+    </message>
+    <message>
+        <source>A fitted polyline&apos;s segments are its fit&apos;s.</source>
+        <translation>Segmenty polilinii dopasowanej należą do jej dopasowania.</translation>
+    </message>
+    <message>
+        <source>A fitted polyline&apos;s vertices are its frame&apos;s.</source>
+        <translation>Wierzchołki polilinii dopasowanej należą do jej ramki.</translation>
     </message>
     <message>
         <source>A fixture of the setup is not in the design at the timeline marker.</source>
@@ -14246,12 +15172,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Folder w Twojej własnej przestrzeni to tylko miejsce na Twoje projekty: nadaj dostęp do znajdujących się w nim projektów.</translation>
     </message>
     <message>
+        <source>A font&apos;s name cannot start or end with a space.</source>
+        <translation>Nazwa czcionki nie może zaczynać się ani kończyć spacją.</translation>
+    </message>
+    <message>
         <source>A found hole&apos;s face %1 has no name.</source>
         <translation>Znaleziona powierzchnia otworu %1 nie ma nazwy.</translation>
     </message>
     <message>
         <source>A found hole&apos;s face has no name.</source>
         <translation>Twarz znalezionego otworu nie ma nazwy.</translation>
+    </message>
+    <message>
+        <source>A frozen layer cannot be made current: thaw it first.</source>
+        <translation>Zamrożonej warstwy nie można ustawić jako bieżącej: najpierw ją odmroź.</translation>
+    </message>
+    <message>
+        <source>A gap is 0 or more.</source>
+        <translation>Odstęp wynosi 0 lub więcej.</translation>
+    </message>
+    <message>
+        <source>A geometric constraint has no value.</source>
+        <translation>Wiązanie geometryczne nie ma wartości.</translation>
+    </message>
+    <message>
+        <source>A gradient fill has no pattern: choose its gradient.</source>
+        <translation>Wypełnienie gradientowe nie ma wzorca: wybierz jego gradient.</translation>
+    </message>
+    <message>
+        <source>A gutter&apos;s width is 0 or more.</source>
+        <translation>Szerokość marginesu wewnętrznego wynosi 0 lub więcej.</translation>
+    </message>
+    <message>
+        <source>A hatch is made associative again by hatching its boundaries anew.</source>
+        <translation>Kreskowanie ponownie staje się asocjacyjne po nowym wykreskowaniu jego granic.</translation>
     </message>
     <message>
         <source>A hem goes only on a straight edge of the sheet.</source>
@@ -14282,8 +15236,56 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Półfabrykat tokarki to pręt: podaj jego średnicę i długość albo bryłę półfabrykatu, nie pudełko o stałym rozmiarze.</translation>
     </message>
     <message>
+        <source>A layer is not merged into itself: choose another target.</source>
+        <translation>Warstwa nie jest scalana sama ze sobą: wybierz inny cel.</translation>
+    </message>
+    <message>
+        <source>A layer state&apos;s name does not start with *.</source>
+        <translation>Nazwa stanu warstw nie zaczyna się od *.</translation>
+    </message>
+    <message>
+        <source>A layer state&apos;s name has at most 255 letters.</source>
+        <translation>Nazwa stanu warstw ma najwyżej 255 znaków.</translation>
+    </message>
+    <message>
+        <source>A layer state&apos;s name is not empty and has no space at either end.</source>
+        <translation>Nazwa stanu warstw nie jest pusta i nie ma spacji na żadnym końcu.</translation>
+    </message>
+    <message>
+        <source>A layer&apos;s color is an indexed or a true color.</source>
+        <translation>Kolor warstwy to kolor indeksowany lub true color.</translation>
+    </message>
+    <message>
+        <source>A layer&apos;s line weight is a weight or the default.</source>
+        <translation>Grubość linii warstwy to grubość lub domyślna.</translation>
+    </message>
+    <message>
+        <source>A layer&apos;s name cannot have “%1”: none of %2</source>
+        <translation>Nazwa warstwy nie może zawierać „%1”: żadnego ze znaków %2</translation>
+    </message>
+    <message>
+        <source>A layer&apos;s name has at most 255 letters.</source>
+        <translation>Nazwa warstwy ma najwyżej 255 znaków.</translation>
+    </message>
+    <message>
+        <source>A layer&apos;s name is not empty and has no space at either end.</source>
+        <translation>Nazwa warstwy nie jest pusta i nie ma spacji na żadnym końcu.</translation>
+    </message>
+    <message>
+        <source>A layer&apos;s transparency is 0 to %1 percent.</source>
+        <translation>Przezroczystość warstwy wynosi od 0 do %1 procent.</translation>
+    </message>
+    <message>
         <source>A lead in or out runs into the part; make its radius or length smaller.</source>
         <translation>Najazd lub odjazd narzędzia wchodzi w część; zmniejsz jego promień lub długość.</translation>
+    </message>
+    <message>
+        <source>A leader needs a second point.</source>
+        <translation>Linia wiodąca wymaga drugiego punktu.</translation>
+    </message>
+    <message>
+        <source>A length must be more than 0.</source>
+        <translation>Długość musi być większa od 0.</translation>
     </message>
     <message>
         <source>A limit of the contour flange&apos;s width is a point or a plane that crosses its edge.</source>
@@ -14314,6 +15316,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wiersz wykonuje ruch bez polecenia ruchu.</translation>
     </message>
     <message>
+        <source>A line needs two different points: give another point.</source>
+        <translation>Linia wymaga dwóch różnych punktów: podaj inny punkt.</translation>
+    </message>
+    <message>
+        <source>A line of no length has no direction to lengthen.</source>
+        <translation>Linia o zerowej długości nie ma kierunku, w którym można ją wydłużyć.</translation>
+    </message>
+    <message>
+        <source>A line of no length has no direction.</source>
+        <translation>Linia o zerowej długości nie ma kierunku.</translation>
+    </message>
+    <message>
+        <source>A line of the alias file is no “alias, command”.</source>
+        <translation>Wiersz pliku aliasów nie ma postaci „alias, polecenie”.</translation>
+    </message>
+    <message>
+        <source>A line of the alias file: %1.</source>
+        <translation>Wiersz pliku aliasów: %1.</translation>
+    </message>
+    <message>
         <source>A line of the contour flange&apos;s cross-section is listed twice.</source>
         <translation>Linia przekroju kołnierza konturowego występuje na liście dwukrotnie.</translation>
     </message>
@@ -14330,6 +15352,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Linia przekroju jest za krótka dla gięć na jej końcach: wydłuż ją lub zmniejsz promień gięcia.</translation>
     </message>
     <message>
+        <source>A line of the font map is not a font file and its replacement separated by a semicolon.</source>
+        <translation>Wiersz mapy czcionek nie jest plikiem czcionki i jego zamiennikiem rozdzielonymi średnikiem.</translation>
+    </message>
+    <message>
+        <source>A line of the pattern file comes before the first pattern&apos;s name.</source>
+        <translation>Wiersz pliku wzorców występuje przed nazwą pierwszego wzorca.</translation>
+    </message>
+    <message>
+        <source>A line of the pattern file is no “angle, x, y, dx, dy” line.</source>
+        <translation>Wiersz pliku wzorców nie jest wierszem „kąt, x, y, dx, dy”.</translation>
+    </message>
+    <message>
+        <source>A line of the pattern file names no pattern.</source>
+        <translation>Wiersz pliku wzorców nie podaje żadnego wzorca.</translation>
+    </message>
+    <message>
+        <source>A line of the pattern file puts its lines no distance apart.</source>
+        <translation>Wiersz pliku wzorców nie ustawia odstępu między swoimi liniami.</translation>
+    </message>
+    <message>
         <source>A line of the tool changer&apos;s G-code has an unclosed brace.</source>
         <translation>Wiersz G-code zmieniacza narzędzi ma niezamknięty nawias klamrowy.</translation>
     </message>
@@ -14338,12 +15380,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wiersz G-code zmieniacza narzędzi zawiera w nawiasach klamrowych nieznaną wartość.</translation>
     </message>
     <message>
+        <source>A line or an arc is edited only when it may become a polyline.</source>
+        <translation>Linię lub łuk można edytować tylko wtedy, gdy może zostać polilinią.</translation>
+    </message>
+    <message>
         <source>A line sets a work offset (G10 or G92), which the reader does not follow.</source>
         <translation>Wiersz ustawia przesunięcie punktu zerowego (G10 lub G92), czego czytnik nie obsługuje.</translation>
     </message>
     <message>
+        <source>A line spacing factor is from 0.25 to 4.</source>
+        <translation>Współczynnik interlinii wynosi od 0,25 do 4.</translation>
+    </message>
+    <message>
+        <source>A line type scale is a number more than 0.</source>
+        <translation>Skala typu linii jest liczbą większą od 0.</translation>
+    </message>
+    <message>
         <source>A line uses parameters or expressions, which the reader does not follow.</source>
         <translation>Wiersz używa parametrów lub wyrażeń, których czytnik nie obsługuje.</translation>
+    </message>
+    <message>
+        <source>A line weight is a standard one: 0.00, 0.05, 0.09, 0.13, 0.15, 0.18, 0.20, 0.25, 0.30, 0.35, 0.40, 0.50, 0.53, 0.60, 0.70, 0.80, 0.90, 1.00, 1.06, 1.20, 1.40, 1.58, 2.00 or 2.11 mm.</source>
+        <translation>Grubość linii jest standardowa: 0,00, 0,05, 0,09, 0,13, 0,15, 0,18, 0,20, 0,25, 0,30, 0,35, 0,40, 0,50, 0,53, 0,60, 0,70, 0,80, 0,90, 1,00, 1,06, 1,20, 1,40, 1,58, 2,00 lub 2,11 mm.</translation>
     </message>
     <message>
         <source>A machine needs a name of at most 120 characters.</source>
@@ -14352,6 +15410,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>A machine&apos;s id is 1 to 64 letters, digits, underscores or hyphens.</source>
         <translation>Identyfikator maszyny ma od 1 do 64 liter, cyfr, podkreśleń lub łączników.</translation>
+    </message>
+    <message>
+        <source>A mask&apos;s offset is from 1 to 5.</source>
+        <translation>Przesunięcie maski wynosi od 1 do 5.</translation>
     </message>
     <message>
         <source>A mirror&apos;s symmetries hold some points twice</source>
@@ -14398,6 +15460,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Arkusze rozmieszczenia obrabia się na frezarce, nie na tokarce.</translation>
     </message>
     <message>
+        <source>A new length</source>
+        <translation>Nowa długość</translation>
+    </message>
+    <message>
         <source>A newer version</source>
         <translation>Nowsza wersja</translation>
     </message>
@@ -14434,6 +15500,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Szyk: 1 wymiar wynika z pozostałych</translation>
     </message>
     <message>
+        <source>A pen number is 0 (automatic) to 32.</source>
+        <translation>Numer pióra wynosi od 0 (automatyczne) do 32.</translation>
+    </message>
+    <message>
         <source>A permissive hardware license: keep the notices.</source>
         <translation>Liberalna licencja sprzętowa: zachowaj noty licencyjne.</translation>
     </message>
@@ -14460,6 +15530,34 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>A plate has at most 10000 holes: the spacing is too small.</source>
         <translation>Płyta ma co najwyżej 10000 otworów: rozstaw jest zbyt mały.</translation>
+    </message>
+    <message>
+        <source>A plot style table&apos;s name is a file name, without folders.</source>
+        <translation>Nazwa tabeli stylów wydruku jest nazwą pliku, bez folderów.</translation>
+    </message>
+    <message>
+        <source>A plot style&apos;s color is &quot;object&quot; or #rrggbb, not %1.</source>
+        <translation>Kolor stylu wydruku to „object” lub #rrggbb, a nie %1.</translation>
+    </message>
+    <message>
+        <source>A plot style&apos;s description is one line.</source>
+        <translation>Opis stylu wydruku to jeden wiersz.</translation>
+    </message>
+    <message>
+        <source>A plot style&apos;s line type is &quot;object&quot; or 0 to 30.</source>
+        <translation>Typ linii stylu wydruku to „object” lub od 0 do 30.</translation>
+    </message>
+    <message>
+        <source>A plot style&apos;s line weight is &quot;object&quot; or more than 0 and at most 10 mm.</source>
+        <translation>Grubość linii stylu wydruku to „object” lub więcej niż 0 i najwyżej 10 mm.</translation>
+    </message>
+    <message>
+        <source>A plot style&apos;s name has a letter or more.</source>
+        <translation>Nazwa stylu wydruku ma co najmniej jedną literę.</translation>
+    </message>
+    <message>
+        <source>A plot style&apos;s name has no quote, brace or equals sign.</source>
+        <translation>Nazwa stylu wydruku nie zawiera cudzysłowu, nawiasu klamrowego ani znaku równości.</translation>
     </message>
     <message>
         <source>A point a region grows from does not lie on the body; click on the body to start the region there</source>
@@ -14522,8 +15620,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Punkt nie jest narożnikiem dwóch linii (kończy się tam jedna krzywa)</translation>
     </message>
     <message>
+        <source>A point is projected, computed by an offset or a point of a pattern or a block</source>
+        <translation>Punkt jest rzutowany, obliczany przez odsunięcie albo jest punktem szyku lub bloku</translation>
+    </message>
+    <message>
         <source>A point is projected, computed by an offset or part of a pattern: it cannot be merged into another point</source>
         <translation>Punkt jest rzutowany, obliczony przez odsunięcie lub należy do szyku: nie można go scalić z innym punktem</translation>
+    </message>
+    <message>
+        <source>A point is shared by no other curve&apos;s end and no Coincident holds another curve&apos;s end there</source>
+        <translation>Punkt nie jest wspólny z końcem żadnej innej krzywej i żadne wiązanie Zbieżność nie trzyma tam końca innej krzywej</translation>
     </message>
     <message>
         <source>A point is twice a control point of a curve and cannot move to keep its shape</source>
@@ -14562,8 +15668,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Punkt: promień narożnika musi być większy od zera.</translation>
     </message>
     <message>
+        <source>A polygon has a whole number of sides from 3 to %1.</source>
+        <translation>Wielokąt ma całkowitą liczbę boków od 3 do %1.</translation>
+    </message>
+    <message>
+        <source>A polygonal boundary needs three points at least.</source>
+        <translation>Granica wielokątna wymaga co najmniej trzech punktów.</translation>
+    </message>
+    <message>
+        <source>A polyline keeps two vertices at least.</source>
+        <translation>Polilinia zachowuje co najmniej dwa wierzchołki.</translation>
+    </message>
+    <message>
+        <source>A polyline needs two different vertices for an offset.</source>
+        <translation>Polilinia wymaga dwóch różnych wierzchołków do odsunięcia.</translation>
+    </message>
+    <message>
         <source>A post of your own writes a toolpath pattern with shifted coordinates only: turn off the work offset per copy.</source>
         <translation>Niestandardowe postprocesory wyprowadzają wzorce ścieżek narzędzi przy użyciu tylko przetłumaczonych współrzędnych. Wyłącz oddzielne przesunięcie robocze dla każdej kopii.</translation>
+    </message>
+    <message>
+        <source>A precision is 0 to 8 decimal places.</source>
+        <translation>Dokładność to od 0 do 8 miejsc po przecinku.</translation>
+    </message>
+    <message>
+        <source>A precision is 0 to 99.</source>
+        <translation>Dokładność wynosi od 0 do 99.</translation>
     </message>
     <message>
         <source>A publication has one 3D view file.</source>
@@ -14590,12 +15720,44 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Tekst w cudzysłowie nie jest zamknięty.</translation>
     </message>
     <message>
+        <source>A radius must be more than 0.</source>
+        <translation>Promień musi być większy od 0.</translation>
+    </message>
+    <message>
+        <source>A rapid move of the pocket would run through the material below its top here, so no toolpath is made: set the retract height above the top.</source>
+        <translation>Ruch szybki kieszeni przeszedłby tutaj przez materiał poniżej jej góry, więc ścieżka narzędzia nie powstaje: ustaw wysokość wycofania powyżej góry.</translation>
+    </message>
+    <message>
+        <source>A reference cannot hold a reference of itself, directly or through another block.</source>
+        <translation>Odwołanie nie może zawierać odwołania do samego siebie, bezpośrednio ani przez inny blok.</translation>
+    </message>
+    <message>
+        <source>A reference length</source>
+        <translation>Długość odniesienia</translation>
+    </message>
+    <message>
+        <source>A reference scaled to nothing cannot be clipped.</source>
+        <translation>Odwołania przeskalowanego do zera nie można przyciąć.</translation>
+    </message>
+    <message>
+        <source>A reference scaled to nothing cannot be edited.</source>
+        <translation>Odwołania przeskalowanego do zera nie można edytować.</translation>
+    </message>
+    <message>
         <source>A region is a flat area with nothing inside it, so it makes no piece to print; color it instead, or take in the walls around it</source>
         <translation>Region jest płaskim obszarem bez zawartości, więc nie tworzy części do wydruku; zamiast tego pokoloruj go albo objmij ściany wokół niego</translation>
     </message>
     <message>
+        <source>A region selected is not in this space.</source>
+        <translation>Zaznaczony obszar nie jest w tej przestrzeni.</translation>
+    </message>
+    <message>
         <source>A region takes none of the body: pick more of the body for it, or remove it</source>
         <translation>Region nie obejmuje żadnej części bryły: wskaż dla niego więcej bryły albo go usuń</translation>
+    </message>
+    <message>
+        <source>A region whose shape MitCad cannot read cannot be combined.</source>
+        <translation>Obszaru, którego kształtu MitCad nie umie odczytać, nie można połączyć.</translation>
     </message>
     <message>
         <source>A region&apos;s border does not lie in one plane, so its piece cannot be closed with a flat cut; pick that region by height, or grow it up to edges that lie in one plane</source>
@@ -14618,8 +15780,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Region: oznaczany przez niego profil szkicu nie przecina bryły tam, gdzie płaszczyzna szkicu widzi przez niego bryłę</translation>
     </message>
     <message>
+        <source>A region’s shape is kept as its file has it</source>
+        <translation>Kształt obszaru jest zachowany tak, jak ma go plik</translation>
+    </message>
+    <message>
         <source>A report takes up to %1 attachments. Pick fewer files.</source>
         <translation>Raport przyjmuje załączniki (najwyżej %1). Wybierz mniej plików.</translation>
+    </message>
+    <message>
+        <source>A row of “%1” is named.</source>
+        <translation>Wiersz „%1” jest nazwany.</translation>
+    </message>
+    <message>
+        <source>A scale factor</source>
+        <translation>Współczynnik skali</translation>
+    </message>
+    <message>
+        <source>A scale factor is above 0.</source>
+        <translation>Współczynnik skali jest większy od 0.</translation>
+    </message>
+    <message>
+        <source>A scale is a number other than 0.</source>
+        <translation>Skala jest liczbą różną od 0.</translation>
+    </message>
+    <message>
+        <source>A scale needs a name.</source>
+        <translation>Skala wymaga nazwy.</translation>
+    </message>
+    <message>
+        <source>A scale&apos;s paper and drawing units are above 0.</source>
+        <translation>Jednostki papieru i rysunku skali są większe od 0.</translation>
+    </message>
+    <message>
+        <source>A segment needs two different points: give another point.</source>
+        <translation>Odcinek wymaga dwóch różnych punktów: podaj inny punkt.</translation>
     </message>
     <message>
         <source>A setup has at most %1 operations.</source>
@@ -14634,8 +15828,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zamocowanie używa tej maszyny: najpierw wybierz dla niego inną maszynę.</translation>
     </message>
     <message>
+        <source>A sheet’s viewport is not copied in its sheet</source>
+        <translation>Rzutnia arkusza nie jest kopiowana w jego arkuszu</translation>
+    </message>
+    <message>
+        <source>A sheet’s viewport stays upright</source>
+        <translation>Rzutnia arkusza pozostaje wyprostowana</translation>
+    </message>
+    <message>
         <source>A shop number for %1 is not a number above zero.</source>
         <translation>Wartość warsztatowa dla %1 nie jest liczbą większą od zera.</translation>
+    </message>
+    <message>
+        <source>A single-line text has one line: type it without line breaks.</source>
+        <translation>Tekst jednowierszowy ma jeden wiersz: wpisz go bez podziałów wierszy.</translation>
     </message>
     <message>
         <source>A sketch curve of the operation is gone.</source>
@@ -14666,8 +15872,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Przestrzeni nie można tutaj usunąć.</translation>
     </message>
     <message>
+        <source>A spline fit puts one point at least on a segment.</source>
+        <translation>Dopasowanie splajnu umieszcza co najmniej jeden punkt na segmencie.</translation>
+    </message>
+    <message>
+        <source>A spline keeps two fit points at least.</source>
+        <translation>Splajn zachowuje co najmniej dwa punkty dopasowania.</translation>
+    </message>
+    <message>
         <source>A spline of a sketch cannot be read.</source>
         <translation>Nie można odczytać splajnu szkicu.</translation>
+    </message>
+    <message>
+        <source>A spline of order %1 keeps %2 control points at least.</source>
+        <translation>Splajn rzędu %1 zachowuje co najmniej %2 punktów kontrolnych.</translation>
+    </message>
+    <message>
+        <source>A spline through fit points has two of them at least.</source>
+        <translation>Splajn przez punkty dopasowania ma ich co najmniej dwa.</translation>
     </message>
     <message>
         <source>A stand for a set of hex keys, from the smallest to the largest.</source>
@@ -14694,8 +15916,52 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Powierzchnia zabiegu ma punkt, który nie jest liczbą.</translation>
     </message>
     <message>
+        <source>A table has at most %1 cells: give fewer rows.</source>
+        <translation>Tabela ma najwyżej %1 komórek: podaj mniej wierszy.</translation>
+    </message>
+    <message>
+        <source>A tag is a name without spaces.</source>
+        <translation>Znacznik jest nazwą bez spacji.</translation>
+    </message>
+    <message>
+        <source>A tangent has a direction: give a point other than the end.</source>
+        <translation>Styczna ma kierunek: podaj punkt inny niż koniec.</translation>
+    </message>
+    <message>
         <source>A target body is no longer there: an earlier change removed it or moved it to another component. Pick the target bodies again.</source>
         <translation>Bryły docelowej już nie ma: wcześniejsza zmiana usunęła ją lub przeniosła do innego komponentu. Wskaż ponownie bryły docelowe.</translation>
+    </message>
+    <message>
+        <source>A text has from 2 to 100 static columns.</source>
+        <translation>Tekst ma od 2 do 100 kolumn statycznych.</translation>
+    </message>
+    <message>
+        <source>A text needs a letter: erase it instead.</source>
+        <translation>Tekst wymaga litery: zamiast tego go usuń.</translation>
+    </message>
+    <message>
+        <source>A text style needs a name.</source>
+        <translation>Styl tekstu wymaga nazwy.</translation>
+    </message>
+    <message>
+        <source>A text style&apos;s height is 0 (each text&apos;s own) or more.</source>
+        <translation>Wysokość stylu tekstu wynosi 0 (własna każdego tekstu) lub więcej.</translation>
+    </message>
+    <message>
+        <source>A text style&apos;s name cannot have “%1”: none of %2</source>
+        <translation>Nazwa stylu tekstu nie może zawierać „%1”: żadnego ze znaków %2</translation>
+    </message>
+    <message>
+        <source>A text style&apos;s name cannot start or end with a space.</source>
+        <translation>Nazwa stylu tekstu nie może zaczynać się ani kończyć spacją.</translation>
+    </message>
+    <message>
+        <source>A text&apos;s height is more than 0.</source>
+        <translation>Wysokość tekstu jest większa od 0.</translation>
+    </message>
+    <message>
+        <source>A text&apos;s width is more than 0.</source>
+        <translation>Szerokość tekstu jest większa od 0.</translation>
     </message>
     <message>
         <source>A thread has at most 99 finishing passes.</source>
@@ -14710,6 +15976,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Gwint biegnie od początku w kierunku uchwytu.</translation>
     </message>
     <message>
+        <source>A tool body does not touch the target body, so it stays a separate body. Move it onto the target body to join it, or leave it out of the tools.</source>
+        <translation>Bryła narzędziowa nie dotyka bryły docelowej, więc pozostaje osobna. Przesuń ją na bryłę docelową, aby ją połączyć, albo pomiń ją w narzędziach.</translation>
+    </message>
+    <message>
+        <source>A tool body stays a separate body: it does not overlap the target body or share a face with it.</source>
+        <translation>Bryła narzędziowa pozostaje osobna: nie nakłada się na bryłę docelową ani nie ma z nią wspólnej ściany.</translation>
+    </message>
+    <message>
+        <source>A tool body touches the target body only along an edge, a line or at a point, so it stays a separate body: bodies join only where they overlap or share a face. Make it overlap the target body a little to join it.</source>
+        <translation>Bryła narzędziowa dotyka bryły docelowej tylko wzdłuż krawędzi, linii lub w punkcie, więc pozostaje osobna: bryły łączą się tylko tam, gdzie się nakładają lub mają wspólną ścianę. Aby ją połączyć, niech trochę nachodzi na bryłę docelową.</translation>
+    </message>
+    <message>
         <source>A tool library has at most %1 tools.</source>
         <translation>Maksymalna liczba narzędzi w bibliotece narzędzi: %1.</translation>
     </message>
@@ -14720,6 +15998,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>A tool number must be from 1 to 999.</source>
         <translation>Numer narzędzia musi mieścić się w zakresie od 1 do 999.</translation>
+    </message>
+    <message>
+        <source>A true color is #rrggbb.</source>
+        <translation>Kolor true color to #rrggbb.</translation>
     </message>
     <message>
         <source>A turning operation turns the setup&apos;s bodies; grooving and threading also take the face they cut.</source>
@@ -14742,12 +16024,80 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wartość nie jest liczbą skończoną.</translation>
     </message>
     <message>
+        <source>A vertex edit takes one polyline.</source>
+        <translation>Edycja wierzchołków obsługuje jedną polilinię.</translation>
+    </message>
+    <message>
+        <source>A vertex is inserted after a vertex that has a next one.</source>
+        <translation>Wierzchołek wstawia się po wierzchołku, który ma następny.</translation>
+    </message>
+    <message>
+        <source>A view&apos;s category has at most 255 letters.</source>
+        <translation>Kategoria widoku ma najwyżej 255 znaków.</translation>
+    </message>
+    <message>
+        <source>A view&apos;s category is one line.</source>
+        <translation>Kategoria widoku to jeden wiersz.</translation>
+    </message>
+    <message>
+        <source>A view&apos;s description has at most 255 letters.</source>
+        <translation>Opis widoku ma najwyżej 255 znaków.</translation>
+    </message>
+    <message>
+        <source>A view&apos;s description is one line.</source>
+        <translation>Opis widoku to jeden wiersz.</translation>
+    </message>
+    <message>
+        <source>A view&apos;s layer state has at most 255 letters.</source>
+        <translation>Stan warstw widoku ma najwyżej 255 znaków.</translation>
+    </message>
+    <message>
+        <source>A view&apos;s layer state is one line.</source>
+        <translation>Stan warstw widoku to jeden wiersz.</translation>
+    </message>
+    <message>
+        <source>A view&apos;s name cannot have “%1” in it.</source>
+        <translation>Nazwa widoku nie może zawierać „%1”.</translation>
+    </message>
+    <message>
+        <source>A view&apos;s name has at most 255 letters.</source>
+        <translation>Nazwa widoku ma najwyżej 255 znaków.</translation>
+    </message>
+    <message>
+        <source>A visibility state is named.</source>
+        <translation>Stan widoczności ma nazwę.</translation>
+    </message>
+    <message>
         <source>A wall of the flange that lies in one plane with an existing flange&apos;s wall needs a Corner Gap above 0 where they meet; at 0 they would touch over their cut faces.</source>
         <translation>Ścianka kołnierza leżąca w jednej płaszczyźnie ze ścianką istniejącego kołnierza wymaga w miejscu styku Odstępu narożnika większego od 0; przy 0 stykałyby się ścianami cięcia.</translation>
     </message>
     <message>
         <source>A weakly reciprocal hardware license: changes to it are shared under the same license.</source>
         <translation>Licencja sprzętowa ze słabym copyleftem: zmiany w niej są udostępniane na tej samej licencji.</translation>
+    </message>
+    <message>
+        <source>A width cannot be negative.</source>
+        <translation>Szerokość nie może być ujemna.</translation>
+    </message>
+    <message>
+        <source>A width factor is more than 0 and at most 100.</source>
+        <translation>Współczynnik szerokości jest większy od 0 i najwyżej równy 100.</translation>
+    </message>
+    <message>
+        <source>A width is 0 or more.</source>
+        <translation>Szerokość wynosi 0 lub więcej.</translation>
+    </message>
+    <message>
+        <source>A width is zero or more.</source>
+        <translation>Szerokość wynosi zero lub więcej.</translation>
+    </message>
+    <message>
+        <source>A width must be more than 0.</source>
+        <translation>Szerokość musi być większa od 0.</translation>
+    </message>
+    <message>
+        <source>A window needs two corners apart both ways: give another corner.</source>
+        <translation>Okno wymaga dwóch narożników oddalonych od siebie w obu kierunkach: podaj inny narożnik.</translation>
     </message>
     <message>
         <source>A word of a line has no number.</source>
@@ -14770,6 +16120,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Gwinty calowe ANSI Unified</translation>
     </message>
     <message>
+        <source>ARC_DIMENSION seen from below</source>
+        <translation>ARC_DIMENSION widziany od dołu</translation>
+    </message>
+    <message>
         <source>ASM file is incomplete</source>
         <translation>Plik ASM jest niekompletny</translation>
     </message>
@@ -14780,6 +16134,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>ASM history state %1</source>
         <translation>Stan historii ASM %1</translation>
+    </message>
+    <message>
+        <source>AUNITS is 0 (degrees), 1 (degrees, minutes and seconds), 2 (gradians), 3 (radians) or 4 (surveyor&apos;s units).</source>
+        <translation>AUNITS wynosi 0 (stopnie), 1 (stopnie, minuty i sekundy), 2 (grady), 3 (radiany) lub 4 (jednostki geodezyjne).</translation>
+    </message>
+    <message>
+        <source>Above an entity</source>
+        <translation>Nad obiektem</translation>
     </message>
     <message>
         <source>Absolute value</source>
@@ -14810,8 +16172,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Dodaj %1 %2 i odnośniki (%3) do %4</translation>
     </message>
     <message>
+        <source>Add %1 constraint to %2</source>
+        <translation>Dodaj wiązanie %1 do %2</translation>
+    </message>
+    <message>
         <source>Add %1 dimensions to %2</source>
         <translation>Dodaj wymiary (%1) do %2</translation>
+    </message>
+    <message>
+        <source>Add %1 entities to %2 of %3</source>
+        <translation>Dodaj obiekty (%1) do %2 z %3</translation>
     </message>
     <message>
         <source>Add %1 missing balloons to %2</source>
@@ -14878,12 +16248,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Dodaj wiązanie do %1</translation>
     </message>
     <message>
+        <source>Add Current Scale</source>
+        <translation>Dodaj bieżącą skalę</translation>
+    </message>
+    <message>
         <source>Add Dimension</source>
         <translation>Dodaj wymiar</translation>
     </message>
     <message>
         <source>Add Dimension to %1</source>
         <translation>Dodaj wymiar do %1</translation>
+    </message>
+    <message>
+        <source>Add Display State %1</source>
+        <translation>Dodaj stan wyświetlania %1</translation>
     </message>
     <message>
         <source>Add Ellipse</source>
@@ -14912,6 +16290,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Add Mesh Bodies</source>
         <translation>Dodaj bryły siatkowe</translation>
+    </message>
+    <message>
+        <source>Add Model Space View</source>
+        <translation>Dodaj widok przestrzeni modelu</translation>
     </message>
     <message>
         <source>Add Named View %1</source>
@@ -14978,8 +16360,48 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Dodaj tekst do %1</translation>
     </message>
     <message>
+        <source>Add Vertex</source>
+        <translation>Dodaj wierzchołek</translation>
+    </message>
+    <message>
+        <source>Add Vertex takes a vertex or a segment.</source>
+        <translation>Dodaj wierzchołek przyjmuje wierzchołek lub segment.</translation>
+    </message>
+    <message>
+        <source>Add a column to</source>
+        <translation>Dodaj kolumnę do</translation>
+    </message>
+    <message>
+        <source>Add a layer to %1</source>
+        <translation>Dodaj warstwę do %1</translation>
+    </message>
+    <message>
+        <source>Add a row to</source>
+        <translation>Dodaj wiersz do</translation>
+    </message>
+    <message>
+        <source>Add a text style to %1</source>
+        <translation>Dodaj styl tekstu do %1</translation>
+    </message>
+    <message>
+        <source>Add an entity to %1 of %2</source>
+        <translation>Dodaj obiekt do %1 z %2</translation>
+    </message>
+    <message>
+        <source>Add control point</source>
+        <translation>Dodaj punkt kontrolny</translation>
+    </message>
+    <message>
+        <source>Add fit point</source>
+        <translation>Dodaj punkt dopasowania</translation>
+    </message>
+    <message>
         <source>Add folder %1</source>
         <translation>Dodaj folder %1</translation>
+    </message>
+    <message>
+        <source>Add layer %1 to %2</source>
+        <translation>Dodaj warstwę %1 do %2</translation>
     </message>
     <message>
         <source>Add missing balloon %1 to %2</source>
@@ -14988,6 +16410,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Add note %1 to %2</source>
         <translation>Dodaj notatkę %1 do %2</translation>
+    </message>
+    <message>
+        <source>Add or delete scales</source>
+        <translation>Dodaj lub usuń skale</translation>
     </message>
     <message>
         <source>Add part %1 to %2</source>
@@ -15000,6 +16426,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Add revision %1 to %2</source>
         <translation>Dodaj rewizję %1 do %2</translation>
+    </message>
+    <message>
+        <source>Add table %1 to %2</source>
+        <translation>Dodaj tabelę %1 do %2</translation>
+    </message>
+    <message>
+        <source>Add text style %1 to %2</source>
+        <translation>Dodaj styl tekstu %1 do %2</translation>
     </message>
     <message>
         <source>Add view %1 to %2</source>
@@ -15022,6 +16456,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Kategoria przyczepności</translation>
     </message>
     <message>
+        <source>Adjust images</source>
+        <translation>Dopasuj obrazy</translation>
+    </message>
+    <message>
         <source>Adopt Parameters to %1</source>
         <translation>Przejmij parametry do %1</translation>
     </message>
@@ -15040,6 +16478,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Airsoft ball %1 mm</source>
         <translation>Kulka ASG %1 mm</translation>
+    </message>
+    <message>
+        <source>Align and Fit take a second point: justify the text with the Text command.</source>
+        <translation>Opcje Wyrównaj i Dopasuj przyjmują drugi punkt: wyrównaj tekst poleceniem Tekst.</translation>
+    </message>
+    <message>
+        <source>Align the items to the path?</source>
+        <translation>Wyrównać elementy do ścieżki?</translation>
     </message>
     <message>
         <source>Aligned back</source>
@@ -15078,6 +16524,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Naprzemienna dodatkowa ściana</translation>
     </message>
     <message>
+        <source>An angle needs end points apart from its vertex.</source>
+        <translation>Kąt wymaga punktów końcowych różnych od jego wierzchołka.</translation>
+    </message>
+    <message>
+        <source>An angle to fill is not 0: give another.</source>
+        <translation>Kąt do wypełnienia nie wynosi 0: podaj inny.</translation>
+    </message>
+    <message>
+        <source>An arc cannot grow to a whole circle.</source>
+        <translation>Łuk nie może urosnąć do pełnego okręgu.</translation>
+    </message>
+    <message>
         <source>An arc given by its radius cannot be a whole turn.</source>
         <translation>Łuk podany przez promień nie może być pełnym obrotem.</translation>
     </message>
@@ -15090,8 +16548,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Łuk nie ma promienia.</translation>
     </message>
     <message>
+        <source>An arc length must be more than 0.</source>
+        <translation>Długość łuku musi być większa od 0.</translation>
+    </message>
+    <message>
+        <source>An arc needs a radius more than 0.</source>
+        <translation>Łuk wymaga promienia większego od 0.</translation>
+    </message>
+    <message>
         <source>An arc of more than one turn is not read.</source>
         <translation>Łuk dłuższy niż jeden pełny obrót nie jest odczytywany.</translation>
+    </message>
+    <message>
+        <source>An arc segment cannot grow to a whole circle.</source>
+        <translation>Segment łukowy nie może urosnąć do pełnego okręgu.</translation>
     </message>
     <message>
         <source>An arc starts or ends where the position is not known.</source>
@@ -15106,12 +16576,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Koniec łuku nie leży na jego okręgu.</translation>
     </message>
     <message>
+        <source>An arc&apos;s included angle must be between 0 and a full turn.</source>
+        <translation>Kąt rozwarcia łuku musi mieścić się między 0 a pełnym obrotem.</translation>
+    </message>
+    <message>
         <source>An arc&apos;s radius does not reach its end.</source>
         <translation>Promień łuku nie sięga jego końca.</translation>
     </message>
     <message>
+        <source>An area needs three corners or more.</source>
+        <translation>Pole wymaga co najmniej trzech narożników.</translation>
+    </message>
+    <message>
+        <source>An array has at least one column and one row.</source>
+        <translation>Szyk ma co najmniej jedną kolumnę i jeden wiersz.</translation>
+    </message>
+    <message>
+        <source>An array has two items at least: give more columns.</source>
+        <translation>Szyk ma co najmniej dwa elementy: podaj więcej kolumn.</translation>
+    </message>
+    <message>
+        <source>An array of more than %1 entities is refused: give fewer items.</source>
+        <translation>Szyk z więcej niż %1 obiektów jest odrzucany: podaj mniej elementów.</translation>
+    </message>
+    <message>
+        <source>An array of more than 10 000 copies of a block is not exploded.</source>
+        <translation>Szyk z więcej niż 10 000 kopii bloku nie jest rozbijany.</translation>
+    </message>
+    <message>
         <source>An attachment has not arrived.</source>
         <translation>Załącznik nie dotarł.</translation>
+    </message>
+    <message>
+        <source>An attribute&apos;s tag is one word.</source>
+        <translation>Znacznik atrybutu to jedno słowo.</translation>
     </message>
     <message>
         <source>An edge for a height must be level with the work plane: pick a level edge, a point or a flat face.</source>
@@ -15142,6 +16640,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Krawędź wskazuje kilka krawędzi na %1</translation>
     </message>
     <message>
+        <source>An edge needs two different points.</source>
+        <translation>Krawędź wymaga dwóch różnych punktów.</translation>
+    </message>
+    <message>
         <source>An edge of the operation is gone.</source>
         <translation>Krawędź zabiegu zniknęła.</translation>
     </message>
@@ -15154,8 +16656,52 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Krawędź, do której sięga szerokość kołnierza, biegnie wzdłuż krawędzi kołnierza i nigdzie jej nie przecina; wskaż krawędź poprzeczną do niej, wierzchołek lub płaszczyznę.</translation>
     </message>
     <message>
+        <source>An ellipse has no single radius: select an arc or a circle.</source>
+        <translation>Elipsa nie ma jednego promienia: wybierz łuk lub okrąg.</translation>
+    </message>
+    <message>
+        <source>An end vertex does not split the polyline.</source>
+        <translation>Końcowy wierzchołek nie dzieli polilinii.</translation>
+    </message>
+    <message>
+        <source>An entity MitCad does not read keeps its place</source>
+        <translation>Obiekt, którego MitCad nie odczytuje, zachowuje swoje miejsce</translation>
+    </message>
+    <message>
+        <source>An entity is there twice.</source>
+        <translation>Obiekt występuje tam dwukrotnie.</translation>
+    </message>
+    <message>
+        <source>An entity of the selection is no longer in the drawing.</source>
+        <translation>Obiekt zaznaczenia nie jest już w rysunku.</translation>
+    </message>
+    <message>
+        <source>An entity selected is not in this space.</source>
+        <translation>Zaznaczony obiekt nie jest w tej przestrzeni.</translation>
+    </message>
+    <message>
+        <source>An entity selected is on a locked layer: unlock its layer, or keep the entities as they are.</source>
+        <translation>Zaznaczony obiekt jest na zablokowanej warstwie: odblokuj jego warstwę lub pozostaw obiekty bez zmian.</translation>
+    </message>
+    <message>
+        <source>An external reference is being edited in place: close it with Close Reference first.</source>
+        <translation>Odwołanie zewnętrzne jest edytowane w miejscu: najpierw zamknij je poleceniem Zamknij odwołanie.</translation>
+    </message>
+    <message>
+        <source>An external reference is edited in place: close it with Close Reference.</source>
+        <translation>Odwołanie zewnętrzne jest edytowane w miejscu: zamknij je poleceniem Zamknij odwołanie.</translation>
+    </message>
+    <message>
+        <source>An external reference needs its drawing&apos;s file.</source>
+        <translation>Odwołanie zewnętrzne wymaga pliku swojego rysunku.</translation>
+    </message>
+    <message>
         <source>An inactive constraint the geometry does not meet</source>
         <translation>Nieaktywne wiązanie, którego geometria nie spełnia</translation>
+    </message>
+    <message>
+        <source>An included angle must be between 0 and a full turn.</source>
+        <translation>Kąt rozwarcia musi mieścić się między 0 a pełnym obrotem.</translation>
     </message>
     <message>
         <source>An incremental move starts where the position is not known.</source>
@@ -15172,6 +16718,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>An inside corner beside a bend cannot be rounded or chamfered: that would add material across the bend.</source>
         <translation>Narożnika wewnętrznego obok gięcia nie można zaokrąglić ani sfazować: dodałoby to materiał w poprzek gięcia.</translation>
+    </message>
+    <message>
+        <source>An object the constraint holds is not in the drawing.</source>
+        <translation>Obiekt, który zawiera wiązanie, nie jest w rysunku.</translation>
+    </message>
+    <message>
+        <source>An object the constraint is to hold is not in the space.</source>
+        <translation>Obiekt, który ma zawierać wiązanie, nie jest w przestrzeni.</translation>
+    </message>
+    <message>
+        <source>An oblique angle is at most 85° either way.</source>
+        <translation>Kąt pochylenia wynosi najwyżej 85° w każdą stronę.</translation>
+    </message>
+    <message>
+        <source>An obliquing angle is from -85 to 85 degrees.</source>
+        <translation>Kąt pochylenia wynosi od -85 do 85 stopni.</translation>
     </message>
     <message>
         <source>An offcut is a closed sketch profile without holes.</source>
@@ -15200,6 +16762,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>An operation&apos;s tool number must be from 1 to 999.</source>
         <translation>Numer narzędzia zabiegu musi mieścić się w zakresie od 1 do 999.</translation>
+    </message>
+    <message>
+        <source>An order is a whole number.</source>
+        <translation>Rząd jest liczbą całkowitą.</translation>
     </message>
     <message>
         <source>An outline has 1 to 64 holding tabs.</source>
@@ -15238,12 +16804,72 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Gwint zewnętrzny wymaga noża do gwintów zewnętrznych.</translation>
     </message>
     <message>
+        <source>Angle end point</source>
+        <translation>Punkt końcowy kąta</translation>
+    </message>
+    <message>
+        <source>Angle format</source>
+        <translation>Format kąta</translation>
+    </message>
+    <message>
         <source>Angle from two coordinates</source>
         <translation>Kąt z dwóch współrzędnych</translation>
     </message>
     <message>
+        <source>Angle of the dimension line</source>
+        <translation>Kąt linii wymiarowej</translation>
+    </message>
+    <message>
+        <source>Angle of the line</source>
+        <translation>Kąt linii</translation>
+    </message>
+    <message>
+        <source>Angle precision (decimal places)</source>
+        <translation>Dokładność kąta (miejsca po przecinku)</translation>
+    </message>
+    <message>
+        <source>Angle start point</source>
+        <translation>Punkt początkowy kąta</translation>
+    </message>
+    <message>
+        <source>Angle to fill</source>
+        <translation>Kąt do wypełnienia</translation>
+    </message>
+    <message>
+        <source>Angle to turn the axes by</source>
+        <translation>Kąt obrotu osi</translation>
+    </message>
+    <message>
+        <source>Angle vertex</source>
+        <translation>Wierzchołek kąta</translation>
+    </message>
+    <message>
+        <source>Angle vertex point</source>
+        <translation>Punkt wierzchołka kąta</translation>
+    </message>
+    <message>
+        <source>Angles measured</source>
+        <translation>Zmierzone kąty</translation>
+    </message>
+    <message>
+        <source>Annotation Scale</source>
+        <translation>Skala adnotacji</translation>
+    </message>
+    <message>
         <source>Annotation Text Height</source>
         <translation>Wysokość tekstu adnotacji</translation>
+    </message>
+    <message>
+        <source>Annotation scale</source>
+        <translation>Skala adnotacji</translation>
+    </message>
+    <message>
+        <source>Annotation text</source>
+        <translation>Tekst adnotacji</translation>
+    </message>
+    <message>
+        <source>Another constraint is named “%1”.</source>
+        <translation>Inne wiązanie nosi nazwę „%1”.</translation>
     </message>
     <message>
         <source>Another nest has that name.</source>
@@ -15252,6 +16878,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Another project publishes a library with this id.</source>
         <translation>Inny projekt publikuje bibliotekę o tym identyfikatorze.</translation>
+    </message>
+    <message>
+        <source>Another view has that name.</source>
+        <translation>Inny widok ma tę nazwę.</translation>
     </message>
     <message>
         <source>Answered the request for %1</source>
@@ -15298,12 +16928,56 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Każdy może go używać, zmieniać i udostępniać, zachowując noty licencyjne i opisując zmiany.</translation>
     </message>
     <message>
+        <source>Apparent intersection</source>
+        <translation>Przecięcie pozorne</translation>
+    </message>
+    <message>
         <source>Application Support</source>
         <translation>Application Support</translation>
     </message>
     <message>
+        <source>Apply Display State %1</source>
+        <translation>Zastosuj stan wyświetlania %1</translation>
+    </message>
+    <message>
+        <source>Apply template format to %1 %2 of %3</source>
+        <translation>Zastosuj format szablonu do: %1 %2 w %3</translation>
+    </message>
+    <message>
+        <source>Apply to</source>
+        <translation>Zastosuj do</translation>
+    </message>
+    <message>
+        <source>Arc Length</source>
+        <translation>Długość łuku</translation>
+    </message>
+    <message>
+        <source>Arc Length Dimension</source>
+        <translation>Wymiar długości łuku</translation>
+    </message>
+    <message>
         <source>Arc fitting</source>
         <translation>Dopasowanie łuków</translation>
+    </message>
+    <message>
+        <source>Arc length</source>
+        <translation>Długość łuku</translation>
+    </message>
+    <message>
+        <source>Arc length dimension location</source>
+        <translation>Położenie wymiaru długości łuku</translation>
+    </message>
+    <message>
+        <source>Arc or polyline&apos;s arc segment</source>
+        <translation>Łuk lub segment łukowy polilinii</translation>
+    </message>
+    <message>
+        <source>Arc, circle or line</source>
+        <translation>Łuk, okrąg lub linia</translation>
+    </message>
+    <message>
+        <source>Arc, circle or polyline&apos;s arc segment</source>
+        <translation>Łuk, okrąg lub segment łukowy polilinii</translation>
     </message>
     <message>
         <source>Archimedean chords</source>
@@ -15316,6 +16990,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Arithmetic mean of values, also of a table column</source>
         <translation>Średnia arytmetyczna wartości, również kolumny tabeli</translation>
+    </message>
+    <message>
+        <source>Array type</source>
+        <translation>Typ szyku</translation>
+    </message>
+    <message>
+        <source>Arrow Size</source>
+        <translation>Rozmiar strzałki</translation>
+    </message>
+    <message>
+        <source>Arrowhead Size</source>
+        <translation>Rozmiar grotu strzałki</translation>
+    </message>
+    <message>
+        <source>Arrowhead point</source>
+        <translation>Punkt grotu strzałki</translation>
     </message>
     <message>
         <source>Ask Before a Hybrid Assembly</source>
@@ -15378,6 +17068,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>W narożniku ścianka kołnierza nie pokryłaby całego gięcia; zmniejsz Odstęp narożnika.</translation>
     </message>
     <message>
+        <source>At least</source>
+        <translation>Co najmniej</translation>
+    </message>
+    <message>
         <source>At most 12 tags.</source>
         <translation>Co najwyżej 12 tagów.</translation>
     </message>
@@ -15388,6 +17082,66 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>At this angle from the picked face or plane the wall would lie flat in the panel&apos;s plane; change the angle.</source>
         <translation>Przy tym kącie od wskazanej ściany lub płaszczyzny ścianka leżałaby płasko w płaszczyźnie panelu; zmień kąt.</translation>
+    </message>
+    <message>
+        <source>Attach External Reference</source>
+        <translation>Dołącz odwołanie zewnętrzne</translation>
+    </message>
+    <message>
+        <source>Attach Image</source>
+        <translation>Dołącz obraz</translation>
+    </message>
+    <message>
+        <source>Attach PDF</source>
+        <translation>Dołącz PDF</translation>
+    </message>
+    <message>
+        <source>Attach an image</source>
+        <translation>Dołącz obraz</translation>
+    </message>
+    <message>
+        <source>Attach page %1 of a PDF file</source>
+        <translation>Dołącz stronę %1 pliku PDF</translation>
+    </message>
+    <message>
+        <source>Attach the drawing %1 to %2</source>
+        <translation>Dołącz rysunek %1 do %2</translation>
+    </message>
+    <message>
+        <source>Attached an image of %1 × %2 pixels.</source>
+        <translation>Dołączono obraz %1 × %2 pikseli.</translation>
+    </message>
+    <message>
+        <source>Attached page %1 of the PDF file.</source>
+        <translation>Dołączono stronę %1 pliku PDF.</translation>
+    </message>
+    <message>
+        <source>Attribute Definition</source>
+        <translation>Definicja atrybutu</translation>
+    </message>
+    <message>
+        <source>Attribute tag</source>
+        <translation>Znacznik atrybutu</translation>
+    </message>
+    <message>
+        <source>Audit found %1 defects and fixed them.</source>
+        <translation>Kontrola znalazła defekty (%1) i naprawiła je.</translation>
+    </message>
+    <message>
+        <source>Audit found %1 defects; nothing was changed.</source>
+        <translation>Kontrola znalazła defekty (%1); nic nie zmieniono.</translation>
+    </message>
+    <message>
+        <source>Audit found 1 defect and fixed it.</source>
+        <translation>Kontrola znalazła 1 defekt i naprawiła go.</translation>
+    </message>
+    <message>
+        <source>Audit found 1 defect; nothing was changed.</source>
+        <translation>Kontrola znalazła 1 defekt; nic nie zmieniono.</translation>
+    </message>
+    <message>
+        <source>Audit found no defects.</source>
+        <translation>Kontrola nie znalazła defektów.</translation>
     </message>
     <message>
         <source>Author of this project: %1 &lt;%2&gt;</source>
@@ -15462,6 +17216,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Automatyczne podnoszenie</translation>
     </message>
     <message>
+        <source>Auto height</source>
+        <translation>Wysokość automatyczna</translation>
+    </message>
+    <message>
         <source>Automatic Bend Order</source>
         <translation>Automatyczna kolejność gięć</translation>
     </message>
@@ -15488,6 +17246,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Axis distance: %1 mm, from %2 to %3</source>
         <translation>Odległość osi: %1 mm, od %2 do %3</translation>
+    </message>
+    <message>
+        <source>Axis endpoint</source>
+        <translation>Punkt końcowy osi</translation>
+    </message>
+    <message>
+        <source>Axis endpoint of elliptical arc</source>
+        <translation>Punkt końcowy osi łuku eliptycznego</translation>
     </message>
     <message>
         <source>Axis in %1</source>
@@ -15558,6 +17324,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>części BUILD (%1) z operacjami, które je tworzą</translation>
     </message>
     <message>
+        <source>Background Mask</source>
+        <translation>Maska tła</translation>
+    </message>
+    <message>
         <source>Bad Request</source>
         <translation>Nieprawidłowe żądanie</translation>
     </message>
@@ -15578,8 +17348,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Odsunięcie dolne</translation>
     </message>
     <message>
+        <source>Base Point</source>
+        <translation>Punkt bazowy</translation>
+    </message>
+    <message>
+        <source>Base dimension</source>
+        <translation>Wymiar bazowy</translation>
+    </message>
+    <message>
         <source>Base height</source>
         <translation>Wysokość podstawy</translation>
+    </message>
+    <message>
+        <source>Base point</source>
+        <translation>Punkt bazowy</translation>
+    </message>
+    <message>
+        <source>Base point of the offset</source>
+        <translation>Punkt bazowy odsunięcia</translation>
     </message>
     <message>
         <source>Base-ten logarithm</source>
@@ -15634,6 +17420,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Kolejność gięć</translation>
     </message>
     <message>
+        <source>Bend Table</source>
+        <translation>Tabela gięć</translation>
+    </message>
+    <message>
         <source>Bend radius</source>
         <translation>Promień gięcia</translation>
     </message>
@@ -15642,8 +17432,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zestawienie materiałów</translation>
     </message>
     <message>
+        <source>Bind the external reference %1</source>
+        <translation>Powiąż odwołanie zewnętrzne %1</translation>
+    </message>
+    <message>
+        <source>Bind type</source>
+        <translation>Typ powiązania</translation>
+    </message>
+    <message>
+        <source>Binding by insert reads the reference&apos;s drawing again.</source>
+        <translation>Powiązanie przez wstawienie ponownie odczytuje rysunek odwołania.</translation>
+    </message>
+    <message>
         <source>Blend Curve in %1</source>
         <translation>Krzywa przejściowa w %1</translation>
+    </message>
+    <message>
+        <source>Block Reference</source>
+        <translation>Odwołanie do bloku</translation>
+    </message>
+    <message>
+        <source>Block name</source>
+        <translation>Nazwa bloku</translation>
+    </message>
+    <message>
+        <source>Blocks holding themselves</source>
+        <translation>Bloki zawierające same siebie</translation>
     </message>
     <message>
         <source>Board case</source>
@@ -15658,12 +17472,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Obie strony linii zgięcia są połączone także w innym miejscu, więc zgięcie nie może obrócić jednej strony i zachować drugiej.</translation>
     </message>
     <message>
+        <source>Bottom Center</source>
+        <translation>Dół pośrodku</translation>
+    </message>
+    <message>
         <source>Bottom Groove</source>
         <translation>Rowek dna</translation>
     </message>
     <message>
+        <source>Bottom Left</source>
+        <translation>Dół z lewej</translation>
+    </message>
+    <message>
         <source>Bottom Rabbet</source>
         <translation>Wręg dna</translation>
+    </message>
+    <message>
+        <source>Bottom Right</source>
+        <translation>Dół z prawej</translation>
+    </message>
+    <message>
+        <source>Bottom center</source>
+        <translation>Dół pośrodku</translation>
     </message>
     <message>
         <source>Bottom color depth</source>
@@ -15680,6 +17510,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Bottom interface spacing</source>
         <translation>Odstęp dolnych warstw łączących</translation>
+    </message>
+    <message>
+        <source>Bottom left</source>
+        <translation>Dół z lewej</translation>
+    </message>
+    <message>
+        <source>Bottom right</source>
+        <translation>Dół z prawej</translation>
     </message>
     <message>
         <source>Bottom shell thickness</source>
@@ -15702,6 +17540,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wzór dolnej powierzchni</translation>
     </message>
     <message>
+        <source>Bound %1 as a block of the drawing.</source>
+        <translation>Powiązano %1 jako blok rysunku.</translation>
+    </message>
+    <message>
+        <source>Boundary edges</source>
+        <translation>Krawędzie graniczne</translation>
+    </message>
+    <message>
+        <source>Boundary in %1</source>
+        <translation>Granica w %1</translation>
+    </message>
+    <message>
+        <source>Boundary made %1.</source>
+        <translation>Granica utworzona jako %1.</translation>
+    </message>
+    <message>
+        <source>Boundary to keep what lies outside</source>
+        <translation>Granica, która zachowuje to, co leży na zewnątrz</translation>
+    </message>
+    <message>
         <source>Bounding box difference: %1 mm</source>
         <translation>Różnica prostopadłościanu ograniczającego: %1 mm</translation>
     </message>
@@ -15716,8 +17574,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Gałąź %1 nie śledzi żadnej gałęzi zdalnej</translation>
     </message>
     <message>
+        <source>Break at Point</source>
+        <translation>Przerwij w punkcie</translation>
+    </message>
+    <message>
         <source>Break in %1</source>
         <translation>Przerwanie w %1</translation>
+    </message>
+    <message>
+        <source>Break point</source>
+        <translation>Punkt przerwania</translation>
+    </message>
+    <message>
+        <source>Break takes lines, arcs, circles, ellipses, splines and polylines.</source>
+        <translation>Polecenie Przerwij przyjmuje linie, łuki, okręgi, elipsy, splajny i polilinie.</translation>
     </message>
     <message>
         <source>Bridge acceleration</source>
@@ -15778,6 +17648,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Bring the holes of %1 along</source>
         <translation>Przesuń otwory %1 za komponentem</translation>
+    </message>
+    <message>
+        <source>Bring to front</source>
+        <translation>Przenieś na wierzch</translation>
     </message>
     <message>
         <source>British Standard Whitworth</source>
@@ -15846,6 +17720,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>CC BY-SA 4.0</translation>
     </message>
     <message>
+        <source>CECOLOR is ByLayer, ByBlock, a color&apos;s name, Color 1 to Color 255 or #rrggbb.</source>
+        <translation>CECOLOR to WgWarstwy, WgBloku, nazwa koloru, Kolor 1 do Kolor 255 lub #rrggbb.</translation>
+    </message>
+    <message>
+        <source>CELWEIGHT is ByLayer, ByBlock, Default or a standard line weight in millimeters (0.35 mm).</source>
+        <translation>CELWEIGHT to WgWarstwy, WgBloku, Domyślna lub standardowa grubość linii w milimetrach (0,35 mm).</translation>
+    </message>
+    <message>
         <source>CENTI METRE</source>
         <translation>CENTI METRE</translation>
     </message>
@@ -15862,8 +17744,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>CERN OHL-W 2.0</translation>
     </message>
     <message>
+        <source>CETRANSPARENCY is ByLayer, ByBlock or a percent from 0 to 90.</source>
+        <translation>CETRANSPARENCY to WgWarstwy, WgBloku lub procent od 0 do 90.</translation>
+    </message>
+    <message>
         <source>CORNER OF THE VIEW</source>
         <translation>NAROŻNIK WIDOKU</translation>
+    </message>
+    <message>
+        <source>CPLOTSTYLE is set in a drawing of named plot styles: this drawing plots by color.</source>
+        <translation>CPLOTSTYLE jest ustawiane w rysunku z nazwanymi stylami wydruku: ten rysunek drukuje według koloru.</translation>
     </message>
     <message>
         <source>CRC-32 mismatch in %1</source>
@@ -15946,6 +17836,30 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Rozstaw osi: %1 mm</translation>
     </message>
     <message>
+        <source>Center of donut</source>
+        <translation>Środek pierścienia</translation>
+    </message>
+    <message>
+        <source>Center of ellipse</source>
+        <translation>Środek elipsy</translation>
+    </message>
+    <message>
+        <source>Center of polygon</source>
+        <translation>Środek wielokąta</translation>
+    </message>
+    <message>
+        <source>Center point</source>
+        <translation>Punkt środkowy</translation>
+    </message>
+    <message>
+        <source>Center point of the array</source>
+        <translation>Punkt środkowy szyku</translation>
+    </message>
+    <message>
+        <source>Center point of the baseline</source>
+        <translation>Punkt środkowy linii bazowej</translation>
+    </message>
+    <message>
         <source>Centerline in %1</source>
         <translation>Linia środkowa w %1</translation>
     </message>
@@ -15976,6 +17890,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Change Dimension in %1</source>
         <translation>Zmień wymiar w %1</translation>
+    </message>
+    <message>
+        <source>Change Display State %1</source>
+        <translation>Zmień stan wyświetlania %1</translation>
     </message>
     <message>
         <source>Change Light %1</source>
@@ -16010,12 +17928,68 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zmień ustawienia projektu: %1</translation>
     </message>
     <message>
+        <source>Change the annotation scale of %1</source>
+        <translation>Zmień skalę adnotacji %1</translation>
+    </message>
+    <message>
+        <source>Change the annotation scales of %1 of %2</source>
+        <translation>Zmień skale adnotacji %1 z %2</translation>
+    </message>
+    <message>
+        <source>Change the clip of the reference</source>
+        <translation>Zmień przycięcie odwołania</translation>
+    </message>
+    <message>
+        <source>Change the current layer of %1</source>
+        <translation>Zmień bieżącą warstwę %1</translation>
+    </message>
+    <message>
+        <source>Change the drafting units of %1</source>
+        <translation>Zmień jednostki rysunkowe %1</translation>
+    </message>
+    <message>
+        <source>Change the image settings</source>
+        <translation>Zmień ustawienia obrazu</translation>
+    </message>
+    <message>
+        <source>Change the layer of %1 of %2 of %3</source>
+        <translation>Zmień warstwę %1 z %2 z %3</translation>
+    </message>
+    <message>
+        <source>Change the layers of view %1 of %2</source>
+        <translation>Zmień warstwy widoku %1 z %2</translation>
+    </message>
+    <message>
+        <source>Change the line display of %1</source>
+        <translation>Zmień wyświetlanie linii %1</translation>
+    </message>
+    <message>
+        <source>Change the properties of %1 of %2 of %3</source>
+        <translation>Zmień właściwości %1 z %2 z %3</translation>
+    </message>
+    <message>
+        <source>Change the snaps of %1</source>
+        <translation>Zmień przyciągania %1</translation>
+    </message>
+    <message>
+        <source>Change to Current Layer</source>
+        <translation>Zmień na bieżącą warstwę</translation>
+    </message>
+    <message>
         <source>Change to tool %1: %2</source>
         <translation>Zmień narzędzie na %1: %2</translation>
     </message>
     <message>
         <source>Changed in the folder, not recorded as versions: %1</source>
         <translation>Zmienione w folderze, niezapisane jako wersje: %1</translation>
+    </message>
+    <message>
+        <source>Changed the clip of 1 reference.</source>
+        <translation>Zmieniono przycięcie 1 odwołania.</translation>
+    </message>
+    <message>
+        <source>Changed the clips of %1 references.</source>
+        <translation>Zmieniono przycięcia odwołań (%1).</translation>
     </message>
     <message>
         <source>Changes from %1 to %2:
@@ -16038,6 +18012,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zmiana zdalnego repozytorium %1</translation>
     </message>
     <message>
+        <source>Check a layer to insert: each checked layer becomes a sketch.</source>
+        <translation>Zaznacz warstwę do wstawienia: każda zaznaczona warstwa staje się szkicem.</translation>
+    </message>
+    <message>
         <source>Check that the feature still uses the intended area; select its profiles again, or use auto_fix to keep the regions found.</source>
         <translation>Sprawdź, czy operacja nadal używa zamierzonego obszaru; zaznacz ponownie jej profile lub użyj auto_fix, aby zachować znalezione obszary.</translation>
     </message>
@@ -16050,8 +18028,148 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Sprawdź drukarkę i końcowy układ płyt; podziel lub przestaw części, które się nie mieszczą.</translation>
     </message>
     <message>
+        <source>Choose ?, Delete, Restore, Save or Window.</source>
+        <translation>Wybierz ?, Delete, Restore, Save lub Window.</translation>
+    </message>
+    <message>
+        <source>Choose ?, Load or Set.</source>
+        <translation>Wybierz ?, Load lub Set.</translation>
+    </message>
+    <message>
+        <source>Choose Add or Delete.</source>
+        <translation>Wybierz Add lub Delete.</translation>
+    </message>
+    <message>
+        <source>Choose Add, Delete or Reset.</source>
+        <translation>Wybierz Add, Delete lub Reset.</translation>
+    </message>
+    <message>
+        <source>Choose All: the model space is plotted through the sheets&apos; viewports.</source>
+        <translation>Wybierz All: przestrzeń modelu jest drukowana przez rzutnie arkuszy.</translation>
+    </message>
+    <message>
+        <source>Choose Attach, Reload, Bind, Detach or Open.</source>
+        <translation>Wybierz Attach, Reload, Bind, Detach lub Open.</translation>
+    </message>
+    <message>
+        <source>Choose Attachment or Overlay.</source>
+        <translation>Wybierz Attachment lub Overlay.</translation>
+    </message>
+    <message>
+        <source>Choose Bind or Insert.</source>
+        <translation>Wybierz Bind lub Insert.</translation>
+    </message>
+    <message>
+        <source>Choose Block, Objects or Entire drawing.</source>
+        <translation>Wybierz Block, Objects lub Entire drawing.</translation>
+    </message>
+    <message>
+        <source>Choose Bring to front, Send to back, Above an entity or Under an entity.</source>
+        <translation>Wybierz Bring to front, Send to back, Above an entity lub Under an entity.</translation>
+    </message>
+    <message>
+        <source>Choose Convert, Keep or Delete.</source>
+        <translation>Wybierz Convert, Keep lub Delete.</translation>
+    </message>
+    <message>
+        <source>Choose Current or All.</source>
+        <translation>Wybierz Current lub All.</translation>
+    </message>
+    <message>
+        <source>Choose Fade, Contrast or Monochrome.</source>
+        <translation>Wybierz Fade, Contrast lub Monochrome.</translation>
+    </message>
+    <message>
+        <source>Choose Fit or CV.</source>
+        <translation>Wybierz Fit lub CV.</translation>
+    </message>
+    <message>
+        <source>Choose Inscribed in circle or Circumscribed about circle.</source>
+        <translation>Wybierz Inscribed in circle lub Circumscribed about circle.</translation>
+    </message>
+    <message>
         <source>Choose Linked Parts of %1</source>
         <translation>Wybierz połączone części %1</translation>
+    </message>
+    <message>
+        <source>Choose New boundary, On, Off or Delete.</source>
+        <translation>Wybierz New boundary, On, Off lub Delete.</translation>
+    </message>
+    <message>
+        <source>Choose New boundary, On, Off, Delete or Generate Polyline.</source>
+        <translation>Wybierz New boundary, On, Off, Delete lub Generate Polyline.</translation>
+    </message>
+    <message>
+        <source>Choose On or Off.</source>
+        <translation>Wybierz On lub Off.</translation>
+    </message>
+    <message>
+        <source>Choose On, Off, Origin or Corner.</source>
+        <translation>Wybierz On, Off, Origin lub Corner.</translation>
+    </message>
+    <message>
+        <source>Choose Plot or No Plot.</source>
+        <translation>Wybierz Plot lub No Plot.</translation>
+    </message>
+    <message>
+        <source>Choose Rectangular, Polar or Path.</source>
+        <translation>Wybierz Rectangular, Polar lub Path.</translation>
+    </message>
+    <message>
+        <source>Choose Rectangular, Polygonal or Invert Clip.</source>
+        <translation>Wybierz Rectangular, Polygonal lub Invert Clip.</translation>
+    </message>
+    <message>
+        <source>Choose Restore, Save or Delete.</source>
+        <translation>Wybierz Restore, Save lub Delete.</translation>
+    </message>
+    <message>
+        <source>Choose Retain, Convert to block or Delete from drawing.</source>
+        <translation>Wybierz Retain, Convert to block lub Delete from drawing.</translation>
+    </message>
+    <message>
+        <source>Choose Save or Discard.</source>
+        <translation>Wybierz Save lub Discard.</translation>
+    </message>
+    <message>
+        <source>Choose Select Polyline, Polygonal, Rectangular or Invert Clip.</source>
+        <translation>Wybierz Select Polyline, Polygonal, Rectangular lub Invert Clip.</translation>
+    </message>
+    <message>
+        <source>Choose Show all or Hide all.</source>
+        <translation>Wybierz Show all lub Hide all.</translation>
+    </message>
+    <message>
+        <source>Choose Show or Hide.</source>
+        <translation>Wybierz Show lub Hide.</translation>
+    </message>
+    <message>
+        <source>Choose Yes or No.</source>
+        <translation>Wybierz Yes lub No.</translation>
+    </message>
+    <message>
+        <source>Choose a DXF version.</source>
+        <translation>Wybierz wersję DXF.</translation>
+    </message>
+    <message>
+        <source>Choose a kind of constraint.</source>
+        <translation>Wybierz rodzaj wiązania.</translation>
+    </message>
+    <message>
+        <source>Choose a kind of dimensional constraint.</source>
+        <translation>Wybierz rodzaj wiązania wymiarowego.</translation>
+    </message>
+    <message>
+        <source>Choose a layer at least.</source>
+        <translation>Wybierz co najmniej jedną warstwę.</translation>
+    </message>
+    <message>
+        <source>Choose a layer state option.</source>
+        <translation>Wybierz opcję stanu warstw.</translation>
+    </message>
+    <message>
+        <source>Choose a length format.</source>
+        <translation>Wybierz format długości.</translation>
     </message>
     <message>
         <source>Choose a licence for the project: everyone will be able to see and download what you save in it.</source>
@@ -16062,32 +18180,104 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wybierz maszynę dla zamocowania: narzędzia są w jej bibliotece narzędzi.</translation>
     </message>
     <message>
+        <source>Choose a property, or press Enter.</source>
+        <translation>Wybierz właściwość lub naciśnij Enter.</translation>
+    </message>
+    <message>
         <source>Choose a result by matching a value</source>
         <translation>Wybierz wynik przez dopasowanie wartości</translation>
+    </message>
+    <message>
+        <source>Choose a setting, or press Enter.</source>
+        <translation>Wybierz ustawienie lub naciśnij Enter.</translation>
     </message>
     <message>
         <source>Choose a value by its one-based index</source>
         <translation>Wybierz wartość według jej indeksu liczonego od jedynki</translation>
     </message>
     <message>
+        <source>Choose an angle format.</source>
+        <translation>Wybierz format kąta.</translation>
+    </message>
+    <message>
+        <source>Choose an option, or press Enter to end.</source>
+        <translation>Wybierz opcję lub naciśnij Enter, aby zakończyć.</translation>
+    </message>
+    <message>
         <source>Choose at least one unused item to remove.</source>
         <translation>Wybierz co najmniej jeden nieużywany element do usunięcia.</translation>
+    </message>
+    <message>
+        <source>Choose at least or exactly.</source>
+        <translation>Wybierz at least lub exactly.</translation>
     </message>
     <message>
         <source>Choose between two values</source>
         <translation>Wybierz jedną z dwóch wartości</translation>
     </message>
     <message>
+        <source>Choose dynamic, static or no columns.</source>
+        <translation>Wybierz kolumny dynamiczne, statyczne lub brak kolumn.</translation>
+    </message>
+    <message>
         <source>Choose for each file: --resolve &lt;path&gt;=mine|theirs|copy (copy keeps both)</source>
         <translation>Wybierz dla każdego pliku: --resolve &lt;path&gt;=mine|theirs|copy (copy zachowuje oba)</translation>
+    </message>
+    <message>
+        <source>Choose one of %1.</source>
+        <translation>Wybierz jedno z: %1.</translation>
+    </message>
+    <message>
+        <source>Choose one of the block&apos;s parameters.</source>
+        <translation>Wybierz jeden z parametrów bloku.</translation>
+    </message>
+    <message>
+        <source>Choose one of the block&apos;s visibility states.</source>
+        <translation>Wybierz jeden ze stanów widoczności bloku.</translation>
+    </message>
+    <message>
+        <source>Choose one of the options.</source>
+        <translation>Wybierz jedną z opcji.</translation>
+    </message>
+    <message>
+        <source>Choose one of the page&apos;s layers.</source>
+        <translation>Wybierz jedną z warstw strony.</translation>
+    </message>
+    <message>
+        <source>Choose one of the references.</source>
+        <translation>Wybierz jedno z odwołań.</translation>
+    </message>
+    <message>
+        <source>Choose one of the values of “%1”.</source>
+        <translation>Wybierz jedną z wartości „%1”.</translation>
     </message>
     <message>
         <source>Choose the bigger tool the rest machining follows.</source>
         <translation>Wybierz większe narzędzie, po którym następuje obróbka resztek.</translation>
     </message>
     <message>
+        <source>Choose the color-dependent plot style table to convert through.</source>
+        <translation>Wybierz tabelę stylów wydruku zależnych od koloru, przez którą ma nastąpić konwersja.</translation>
+    </message>
+    <message>
         <source>Choose the operations to post: none were chosen.</source>
         <translation>Wybierz zabiegi do przetwarzania końcowego: nie wybrano żadnego.</translation>
+    </message>
+    <message>
+        <source>Choose what to change, or Enter.</source>
+        <translation>Wybierz, co zmienić, lub naciśnij Enter.</translation>
+    </message>
+    <message>
+        <source>Choose what to change.</source>
+        <translation>Wybierz, co zmienić.</translation>
+    </message>
+    <message>
+        <source>Choose what to purge.</source>
+        <translation>Wybierz, co wyczyścić.</translation>
+    </message>
+    <message>
+        <source>Chord length</source>
+        <translation>Długość cięciwy</translation>
     </message>
     <message>
         <source>Circle compensation</source>
@@ -16108,6 +18298,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Circular Pattern in %1</source>
         <translation>Szyk kołowy w %1</translation>
+    </message>
+    <message>
+        <source>Circumscribed about circle</source>
+        <translation>Opisany na okręgu</translation>
     </message>
     <message>
         <source>Clean Up Projections in %1</source>
@@ -16166,8 +18360,84 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Cleo Example</translation>
     </message>
     <message>
+        <source>Click a block reference, or choose Name.</source>
+        <translation>Kliknij odwołanie do bloku lub wybierz Nazwa.</translation>
+    </message>
+    <message>
+        <source>Click a block reference.</source>
+        <translation>Kliknij odwołanie do bloku.</translation>
+    </message>
+    <message>
+        <source>Click a closed polyline.</source>
+        <translation>Kliknij zamkniętą polilinię.</translation>
+    </message>
+    <message>
+        <source>Click a dynamic block&apos;s reference.</source>
+        <translation>Kliknij odwołanie do bloku dynamicznego.</translation>
+    </message>
+    <message>
+        <source>Click a point on the entity to align with.</source>
+        <translation>Kliknij punkt na obiekcie, do którego wyrównać.</translation>
+    </message>
+    <message>
+        <source>Click an external reference.</source>
+        <translation>Kliknij odwołanie zewnętrzne.</translation>
+    </message>
+    <message>
+        <source>Clip External Reference</source>
+        <translation>Przytnij odwołanie zewnętrzne</translation>
+    </message>
+    <message>
+        <source>Clip Frame</source>
+        <translation>Ramka przycięcia</translation>
+    </message>
+    <message>
+        <source>Clip an image</source>
+        <translation>Przytnij obraz</translation>
+    </message>
+    <message>
+        <source>Clip frame: 0 not shown, 1 shown and plotted, 2 shown and not plotted</source>
+        <translation>Ramka przycięcia: 0 niepokazywana, 1 pokazywana i drukowana, 2 pokazywana i niedrukowana</translation>
+    </message>
+    <message>
+        <source>Clip the reference</source>
+        <translation>Przytnij odwołanie</translation>
+    </message>
+    <message>
+        <source>Clipping option</source>
+        <translation>Opcja przycięcia</translation>
+    </message>
+    <message>
+        <source>Clipping type (inside mode)</source>
+        <translation>Typ przycięcia (tryb wewnątrz)</translation>
+    </message>
+    <message>
+        <source>Clipping type (outside mode)</source>
+        <translation>Typ przycięcia (tryb na zewnątrz)</translation>
+    </message>
+    <message>
+        <source>Close Block</source>
+        <translation>Zamknij blok</translation>
+    </message>
+    <message>
+        <source>Close Reference</source>
+        <translation>Zamknij odwołanie</translation>
+    </message>
+    <message>
         <source>Close holes</source>
         <translation>Zamykaj otwory</translation>
+    </message>
+    <message>
+        <source>Close needs a first point.</source>
+        <translation>Opcja Zamknij wymaga pierwszego punktu.</translation>
+    </message>
+    <message>
+        <source>Close the block edited in place first.</source>
+        <translation>Najpierw zamknij blok edytowany w miejscu.</translation>
+    </message>
+    <message>
+        <source>Closed Filled</source>
+        <translation>Zamknięta wypełniona</translation>
     </message>
     <message>
         <source>Closed timing belt GT2 6 mm wide, 200 mm</source>
@@ -16218,8 +18488,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Współczynnik rozszerzalności cieplnej</translation>
     </message>
     <message>
+        <source>Color (1 to 255, a standard color&apos;s name such as red, or #rrggbb)</source>
+        <translation>Kolor (od 1 do 255, nazwa koloru standardowego, np. red, lub #rrggbb)</translation>
+    </message>
+    <message>
         <source>Color of %1</source>
         <translation>Kolor elementu %1</translation>
+    </message>
+    <message>
+        <source>Color-dependent plot style table whose colors become the named plot styles</source>
+        <translation>Tabela stylów wydruku zależnych od koloru, której kolory stają się nazwanymi stylami wydruku</translation>
     </message>
     <message>
         <source>Colored %1 regions of the body</source>
@@ -16228,6 +18506,34 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Colored 1 region of the body</source>
         <translation>Pokolorowano 1 region bryły</translation>
+    </message>
+    <message>
+        <source>Column Count</source>
+        <translation>Liczba kolumn</translation>
+    </message>
+    <message>
+        <source>Column Height</source>
+        <translation>Wysokość kolumny</translation>
+    </message>
+    <message>
+        <source>Column Width</source>
+        <translation>Szerokość kolumny</translation>
+    </message>
+    <message>
+        <source>Column height</source>
+        <translation>Wysokość kolumny</translation>
+    </message>
+    <message>
+        <source>Column spacing</source>
+        <translation>Odstęp kolumn</translation>
+    </message>
+    <message>
+        <source>Column type</source>
+        <translation>Typ kolumn</translation>
+    </message>
+    <message>
+        <source>Combine entities that meet end to end?</source>
+        <translation>Połączyć obiekty, które stykają się końcami?</translation>
     </message>
     <message>
         <source>Combine infill layers</source>
@@ -16270,6 +18576,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Polecenie Połącz wymaga siatek, które same się nie przecinają, a siatka narzędzia %1 się przecina: 1 para jej trójkątów przecina się nawzajem</translation>
     </message>
     <message>
+        <source>Combine partly overlapping entities?</source>
+        <translation>Połączyć obiekty, które częściowo się pokrywają?</translation>
+    </message>
+    <message>
         <source>Combine works on mesh bodies (triangles from an STL, OBJ or 3MF file); the body picked is not one</source>
         <translation>Polecenie Połącz działa na bryłach siatkowych (trójkątach z pliku STL, OBJ lub 3MF); wskazana bryła nią nie jest</translation>
     </message>
@@ -16286,6 +18596,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Compared with: %1</source>
         <translation>Porównano z: %1</translation>
+    </message>
+    <message>
+        <source>Compared: the type only. Choose a property to compare</source>
+        <translation>Porównywane: tylko typ. Wybierz właściwość do porównania</translation>
+    </message>
+    <message>
+        <source>Compared: the type, %1. Choose a property to compare or not</source>
+        <translation>Porównywane: typ, %1. Wybierz właściwość do porównania lub zrezygnuj</translation>
     </message>
     <message>
         <source>Compensated diameter limit</source>
@@ -16320,12 +18638,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Jednolita powierzchnia</translation>
     </message>
     <message>
+        <source>Constraint Bar</source>
+        <translation>Pasek wiązań</translation>
+    </message>
+    <message>
+        <source>Constraint symbols</source>
+        <translation>Symbole wiązań</translation>
+    </message>
+    <message>
         <source>Constraints and dimensions that tied the scaled geometry to the rest were removed: %1 and %2</source>
         <translation>Usunięto wiązania i wymiary łączące skalowaną geometrię z resztą: %1 i %2</translation>
     </message>
     <message>
+        <source>Constraints on missing entities</source>
+        <translation>Wiązania na brakujących obiektach</translation>
+    </message>
+    <message>
         <source>Constraints that tied the scaled geometry to the rest were removed: %1</source>
         <translation>Usunięto wiązania łączące skalowaną geometrię z resztą: %1</translation>
+    </message>
+    <message>
+        <source>Construction Line</source>
+        <translation>Linia konstrukcyjna</translation>
     </message>
     <message>
         <source>Construction in %1</source>
@@ -16344,16 +18678,44 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Kontur i otwory</translation>
     </message>
     <message>
+        <source>Control Points</source>
+        <translation>Punkty kontrolne</translation>
+    </message>
+    <message>
+        <source>Control point to delete</source>
+        <translation>Punkt kontrolny do usunięcia</translation>
+    </message>
+    <message>
         <source>Control radius</source>
         <translation>Promień kontrolny</translation>
+    </message>
+    <message>
+        <source>Convert Plot Styles</source>
+        <translation>Konwertuj style wydruku</translation>
     </message>
     <message>
         <source>Convert degrees to radians</source>
         <translation>Zamień stopnie na radiany</translation>
     </message>
     <message>
+        <source>Convert dimensions of %1</source>
+        <translation>Konwertuj wymiary %1</translation>
+    </message>
+    <message>
         <source>Convert radians to degrees</source>
         <translation>Zamień radiany na stopnie</translation>
+    </message>
+    <message>
+        <source>Convert segment</source>
+        <translation>Konwertuj segment</translation>
+    </message>
+    <message>
+        <source>Convert the drawing to color-dependent plot styles? Its named plot styles are dropped</source>
+        <translation>Przekonwertować rysunek na style wydruku zależne od koloru? Jego nazwane style wydruku zostaną usunięte</translation>
+    </message>
+    <message>
+        <source>Convert to Arc</source>
+        <translation>Konwertuj na łuk</translation>
     </message>
     <message>
         <source>Convert to Curve does not take %1</source>
@@ -16366,6 +18728,34 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Convert to Features</source>
         <translation>Konwertuj na operacje</translation>
+    </message>
+    <message>
+        <source>Convert to Line</source>
+        <translation>Konwertuj na linię</translation>
+    </message>
+    <message>
+        <source>Convert to block</source>
+        <translation>Konwertuj na blok</translation>
+    </message>
+    <message>
+        <source>Convert to polyline</source>
+        <translation>Konwertuj na polilinię</translation>
+    </message>
+    <message>
+        <source>Converted from %1</source>
+        <translation>Przekonwertowano z %1</translation>
+    </message>
+    <message>
+        <source>Converted to color-dependent plot styles: the plot styles of %1 and %2 dropped; %3 plotted without a plot style table.</source>
+        <translation>Przekonwertowano na style wydruku zależne od koloru: style wydruku %1 i %2 usunięto; %3 drukowane bez tabeli stylów wydruku.</translation>
+    </message>
+    <message>
+        <source>Converted to named plot styles: %1 and %2 given a plot style; %3 now plotted with %4.</source>
+        <translation>Przekonwertowano na nazwane style wydruku: %1 i %2 otrzymały styl wydruku; %3 jest teraz drukowane z %4.</translation>
+    </message>
+    <message>
+        <source>Converting to named plot styles takes a color-dependent plot style table (table): its colors become the named styles.</source>
+        <translation>Konwersja na nazwane style wydruku wymaga tabeli stylów wydruku zależnych od koloru (table): jej kolory stają się nazwanymi stylami.</translation>
     </message>
     <message>
         <source>Cool plate first layer temperature</source>
@@ -16568,6 +18958,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Krzyżowy zygzak</translation>
     </message>
     <message>
+        <source>Crossed lines</source>
+        <translation>Linie przecinające się</translation>
+    </message>
+    <message>
         <source>Crown Drive</source>
         <translation>Przekładnia koronowa</translation>
     </message>
@@ -16586,6 +18980,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Cura uses the printer and materials chosen in Cura: MitCad sends the bodies, each body&apos;s extruder number and its process settings.</source>
         <translation>Cura używa drukarki i materiałów wybranych w Cura: MitCad wysyła bryły, numer ekstrudera każdej bryły i jej ustawienia procesu.</translation>
+    </message>
+    <message>
+        <source>Current Plot Style of %1</source>
+        <translation>Bieżący styl wydruku %1</translation>
+    </message>
+    <message>
+        <source>Current Selection</source>
+        <translation>Bieżące zaznaczenie</translation>
+    </message>
+    <message>
+        <source>Current layer or style missing</source>
+        <translation>Brak bieżącej warstwy lub stylu</translation>
     </message>
     <message>
         <source>Curtain Wall</source>
@@ -16614,6 +19020,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Curves make no corner to chamfer: %1</source>
         <translation>Krzywe nie tworzą narożnika do sfazowania: %1</translation>
+    </message>
+    <message>
+        <source>Custom Scale</source>
+        <translation>Skala niestandardowa</translation>
     </message>
     <message>
         <source>Cut %1 meshes: a closed mesh enclosing %2 mm³ (triangles: %3)</source>
@@ -16652,12 +19062,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Przecięto siatkę, przekrój pozostawiony otwarty: zachowano części powyżej i poniżej</translation>
     </message>
     <message>
+        <source>Cutting edges</source>
+        <translation>Krawędzie tnące</translation>
+    </message>
+    <message>
         <source>Cycle Type, the dwell, the pecking depth reduction and Drill Tip Through Bottom are for mills; on a lathe drill with Peck and Chip Break.</source>
         <translation>Typ cyklu, czas trwania pauzy, przyrostowe zmniejszenie głębokości wiercenia i przebicie końcówki wiertła mają zastosowanie do frezarek. Na tokarce użyj opcji wiercenia przyrostowego i łamania wiórów.</translation>
     </message>
     <message>
         <source>Cycle time</source>
         <translation>Czas cyklu</translation>
+    </message>
+    <message>
+        <source>DIMENSION seen from below</source>
+        <translation>DIMENSION widziany od dołu</translation>
     </message>
     <message>
         <source>DIN 6885 has no keyway for a bore of %1 mm (6 to 230 mm)</source>
@@ -16676,12 +19094,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>DXF, wiersz %1: %2</translation>
     </message>
     <message>
+        <source>DXF version</source>
+        <translation>Wersja DXF</translation>
+    </message>
+    <message>
+        <source>Dash dot __ . __ . __ .</source>
+        <translation>Kreska-kropka __ . __ . __ .</translation>
+    </message>
+    <message>
         <source>Deactivate in %1</source>
         <translation>Dezaktywuj w %1</translation>
     </message>
     <message>
         <source>Deceleration share of acceleration</source>
         <translation>Udział zwalniania w przyspieszeniu</translation>
+    </message>
+    <message>
+        <source>Decimal Degrees</source>
+        <translation>Stopnie dziesiętne</translation>
     </message>
     <message>
         <source>Decimals of %1</source>
@@ -16708,12 +19138,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Domyślny jerk</translation>
     </message>
     <message>
+        <source>Default value</source>
+        <translation>Wartość domyślna</translation>
+    </message>
+    <message>
+        <source>Defects found</source>
+        <translation>Znalezione defekty</translation>
+    </message>
+    <message>
+        <source>Define the block %1 in %2</source>
+        <translation>Zdefiniuj blok %1 w %2</translation>
+    </message>
+    <message>
         <source>Delay on filament change</source>
         <translation>Opóźnienie przy zmianie filamentu</translation>
     </message>
     <message>
+        <source>Delete %1 and erase the %2 on %3?</source>
+        <translation>Usunąć %1 i skasować %2 na %3?</translation>
+    </message>
+    <message>
         <source>Delete %1 annotations of %2</source>
         <translation>Usuń adnotacje (%1) w %2</translation>
+    </message>
+    <message>
+        <source>Delete %1 layers of %2</source>
+        <translation>Usuń warstwy (%1) z %2</translation>
     </message>
     <message>
         <source>Delete %1 parts of %2</source>
@@ -16754,6 +19204,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Delete Comment %1</source>
         <translation>Usuń komentarz %1</translation>
+    </message>
+    <message>
+        <source>Delete Constraints</source>
+        <translation>Usuń wiązania</translation>
+    </message>
+    <message>
+        <source>Delete Display State %1</source>
+        <translation>Usuń stan wyświetlania %1</translation>
     </message>
     <message>
         <source>Delete Edge Loop</source>
@@ -16820,8 +19278,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Usuń adnotację %1 w %2</translation>
     </message>
     <message>
+        <source>Delete constraints of %1</source>
+        <translation>Usuń wiązania %1</translation>
+    </message>
+    <message>
+        <source>Delete control point</source>
+        <translation>Usuń punkt kontrolny</translation>
+    </message>
+    <message>
+        <source>Delete fit point</source>
+        <translation>Usuń punkt dopasowania</translation>
+    </message>
+    <message>
+        <source>Delete from drawing</source>
+        <translation>Usuń z rysunku</translation>
+    </message>
+    <message>
         <source>Delete in %1</source>
         <translation>Usuń w %1</translation>
+    </message>
+    <message>
+        <source>Delete layer %1 of %2</source>
+        <translation>Usuń warstwę %1 z %2</translation>
+    </message>
+    <message>
+        <source>Delete layer state %1 of %2</source>
+        <translation>Usuń stan warstw %1 z %2</translation>
+    </message>
+    <message>
+        <source>Delete old boundary</source>
+        <translation>Usuń starą granicę</translation>
     </message>
     <message>
         <source>Delete part %1 of %2</source>
@@ -16832,8 +19318,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Usuń rewizję %1 w %2</translation>
     </message>
     <message>
+        <source>Delete the clip boundary</source>
+        <translation>Usuń granicę przycięcia</translation>
+    </message>
+    <message>
+        <source>Delete view %1</source>
+        <translation>Usuń widok %1</translation>
+    </message>
+    <message>
         <source>Delete view %1 of %2</source>
         <translation>Usuń widok %1 w %2</translation>
+    </message>
+    <message>
+        <source>Deleted %1 and erased %2.</source>
+        <translation>Usunięto %1 i skasowano %2.</translation>
+    </message>
+    <message>
+        <source>Deleted %1 and moved %2 to layer “%3”.</source>
+        <translation>Usunięto %1 i przeniesiono %2 na warstwę „%3”.</translation>
+    </message>
+    <message>
+        <source>Deleted layer state “%1”.</source>
+        <translation>Usunięto stan warstw „%1”.</translation>
     </message>
     <message>
         <source>Depth of Cut (mm)</source>
@@ -16846,6 +19352,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Derived source</source>
         <translation>Źródło pochodne</translation>
+    </message>
+    <message>
+        <source>Describe layer state %1 of %2</source>
+        <translation>Opisz stan warstw %1 z %2</translation>
+    </message>
+    <message>
+        <source>Description of the layer state (Enter for none)</source>
+        <translation>Opis stanu warstw (Enter, aby pominąć)</translation>
     </message>
     <message>
         <source>Design Properties</source>
@@ -16870,6 +19384,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Desk organizer</source>
         <translation>Organizer na biurko</translation>
+    </message>
+    <message>
+        <source>Destination objects</source>
+        <translation>Obiekty docelowe</translation>
+    </message>
+    <message>
+        <source>Detach the external reference %1</source>
+        <translation>Odłącz odwołanie zewnętrzne %1</translation>
+    </message>
+    <message>
+        <source>Detached %1 and its %2.</source>
+        <translation>Odłączono %1 i jego %2.</translation>
+    </message>
+    <message>
+        <source>Detached the PDF %1 and its %2.</source>
+        <translation>Odłączono PDF %1 i jego %2.</translation>
+    </message>
+    <message>
+        <source>Detached the image %1 and its %2.</source>
+        <translation>Odłączono obraz %1 i jego %2.</translation>
     </message>
     <message>
         <source>Detail Folder</source>
@@ -16908,16 +19442,92 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Linie wykrojnika</translation>
     </message>
     <message>
+        <source>Dim Style</source>
+        <translation>Styl wym.</translation>
+    </message>
+    <message>
+        <source>Dimension Override</source>
+        <translation>Przesłonięcie wymiaru</translation>
+    </message>
+    <message>
+        <source>Dimension Style</source>
+        <translation>Styl wymiarowania</translation>
+    </message>
+    <message>
+        <source>Dimension Styles</source>
+        <translation>Style wymiarowania</translation>
+    </message>
+    <message>
+        <source>Dimension arc line location</source>
+        <translation>Położenie linii łuku wymiaru</translation>
+    </message>
+    <message>
+        <source>Dimension line location</source>
+        <translation>Położenie linii wymiarowej</translation>
+    </message>
+    <message>
+        <source>Dimension style to make current</source>
+        <translation>Styl wymiarowania do ustawienia jako bieżący</translation>
+    </message>
+    <message>
+        <source>Dimension text</source>
+        <translation>Tekst wymiaru</translation>
+    </message>
+    <message>
         <source>Dimension the intended sizes and constrain the remaining motion to stable references.</source>
         <translation>Zwymiaruj zamierzone rozmiary i zwiąż pozostały ruch ze stabilnymi odniesieniami.</translation>
+    </message>
+    <message>
+        <source>Dimension variable to override</source>
+        <translation>Zmienna wymiarowania do przesłonięcia</translation>
+    </message>
+    <message>
+        <source>Dimension variable to set</source>
+        <translation>Zmienna wymiarowania do ustawienia</translation>
+    </message>
+    <message>
+        <source>Dimensional Constraint</source>
+        <translation>Wiązanie wymiarowe</translation>
+    </message>
+    <message>
+        <source>Dimensional constraint</source>
+        <translation>Wiązanie wymiarowe</translation>
     </message>
     <message>
         <source>Dimensions that tied the scaled geometry to the rest were removed: %1</source>
         <translation>Usunięto wymiary łączące skalowaną geometrię z resztą: %1</translation>
     </message>
     <message>
+        <source>Dimensions with a missing style</source>
+        <translation>Wymiary z brakującym stylem</translation>
+    </message>
+    <message>
+        <source>Direction of angle 0</source>
+        <translation>Kierunek kąta 0</translation>
+    </message>
+    <message>
+        <source>Direction of the vertex tangent</source>
+        <translation>Kierunek stycznej w wierzchołku</translation>
+    </message>
+    <message>
         <source>Discard History of %1</source>
         <translation>Odrzuć historię komponentu %1</translation>
+    </message>
+    <message>
+        <source>Discard the changes of the block %1</source>
+        <translation>Odrzuć zmiany bloku %1</translation>
+    </message>
+    <message>
+        <source>Discard the changes of the external reference</source>
+        <translation>Odrzuć zmiany odwołania zewnętrznego</translation>
+    </message>
+    <message>
+        <source>Discarded the reference&apos;s changes: its file was not written.</source>
+        <translation>Odrzucono zmiany odwołania: jego plik nie został zapisany.</translation>
+    </message>
+    <message>
+        <source>Display Locked</source>
+        <translation>Wyświetlanie zablokowane</translation>
     </message>
     <message>
         <source>Display name on this computer: %1</source>
@@ -16930,6 +19540,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Distance and Angle</source>
         <translation>Odległość i kąt</translation>
+    </message>
+    <message>
+        <source>Distance between columns</source>
+        <translation>Odległość między kolumnami</translation>
+    </message>
+    <message>
+        <source>Distance between rows</source>
+        <translation>Odległość między wierszami</translation>
+    </message>
+    <message>
+        <source>Distance to other axis</source>
+        <translation>Odległość do drugiej osi</translation>
     </message>
     <message>
         <source>Document Summary</source>
@@ -16948,8 +19570,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Przeciągnij w %1</translation>
     </message>
     <message>
+        <source>Draw Order</source>
+        <translation>Kolejność rysowania</translation>
+    </message>
+    <message>
+        <source>Draw the clip boundary as a polyline</source>
+        <translation>Narysuj granicę przycięcia jako polilinię</translation>
+    </message>
+    <message>
         <source>Drawer Front</source>
         <translation>Front szuflady</translation>
+    </message>
+    <message>
+        <source>Drawing file to attach</source>
+        <translation>Plik rysunku do dołączenia</translation>
+    </message>
+    <message>
+        <source>Drawing file to import layer states from (.dxf or .dwg)</source>
+        <translation>Plik rysunku, z którego zaimportować stany warstw (.dxf lub .dwg)</translation>
+    </message>
+    <message>
+        <source>Drawing file to recover</source>
+        <translation>Plik rysunku do odzyskania</translation>
+    </message>
+    <message>
+        <source>DrawingDrafting(not read)</source>
+        <translation>DrawingDrafting(nie odczytano)</translation>
+    </message>
+    <message>
+        <source>Drew %1 boundaries as polylines.</source>
+        <translation>Narysowane granice jako polilinie: %1.</translation>
+    </message>
+    <message>
+        <source>Drew 1 boundary as a polyline.</source>
+        <translation>Narysowano 1 granicę jako polilinię.</translation>
     </message>
     <message>
         <source>Drill Angle</source>
@@ -16966,6 +19620,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Duplicate Thread Size %1</source>
         <translation>Duplikuj rozmiar gwintu %1</translation>
+    </message>
+    <message>
+        <source>Dynamic Constraint Display</source>
+        <translation>Wyświetlanie wiązań dynamicznych</translation>
+    </message>
+    <message>
+        <source>Dynamic Value</source>
+        <translation>Wartość dynamiczna</translation>
+    </message>
+    <message>
+        <source>Dynamic constraints</source>
+        <translation>Wiązania dynamiczne</translation>
+    </message>
+    <message>
+        <source>ELLIPSE seen from below</source>
+        <translation>ELIPSA widoczna od spodu</translation>
     </message>
     <message>
         <source>Each strain and stress of the stress–strain curve must be a number</source>
@@ -16992,8 +19662,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Krawędzie operacji spotykają się na różnych wysokościach: fazuj krawędzie każdej wysokości w osobnej operacji.</translation>
     </message>
     <message>
+        <source>Edit %1 entities of %2 of %3</source>
+        <translation>Edytuj obiekty (liczba: %1) w %2 z %3</translation>
+    </message>
+    <message>
         <source>Edit Appearance %1</source>
         <translation>Edytuj wygląd %1</translation>
+    </message>
+    <message>
+        <source>Edit Attributes</source>
+        <translation>Edytuj atrybuty</translation>
+    </message>
+    <message>
+        <source>Edit Block</source>
+        <translation>Edytuj blok</translation>
     </message>
     <message>
         <source>Edit Block %1</source>
@@ -17048,6 +19730,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Edytuj materiał %1</translation>
     </message>
     <message>
+        <source>Edit Model Space View</source>
+        <translation>Edytuj widok przestrzeni modelu</translation>
+    </message>
+    <message>
         <source>Edit Offset in %1</source>
         <translation>Edytuj odsunięcie w %1</translation>
     </message>
@@ -17064,6 +19750,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Edytuj szyk w %1</translation>
     </message>
     <message>
+        <source>Edit Polyline</source>
+        <translation>Edytuj polilinię</translation>
+    </message>
+    <message>
+        <source>Edit Polyline (%1) in %2 of %3</source>
+        <translation>Edytuj polilinię (%1) w %2 z %3</translation>
+    </message>
+    <message>
+        <source>Edit Polyline has no such operation.</source>
+        <translation>Edycja polilinii nie ma takiej operacji.</translation>
+    </message>
+    <message>
+        <source>Edit Polyline takes polylines, lines and arcs.</source>
+        <translation>Edycja polilinii obsługuje polilinie, linie i łuki.</translation>
+    </message>
+    <message>
         <source>Edit Purchased Item %1</source>
         <translation>Edytuj element kupowany %1</translation>
     </message>
@@ -17072,8 +19774,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Edytuj kod QR w %1</translation>
     </message>
     <message>
+        <source>Edit Reference</source>
+        <translation>Edytuj odwołanie</translation>
+    </message>
+    <message>
         <source>Edit Reply to %1</source>
         <translation>Edytuj odpowiedź na %1</translation>
+    </message>
+    <message>
+        <source>Edit Spline</source>
+        <translation>Edytuj splajn</translation>
+    </message>
+    <message>
+        <source>Edit Spline: %1</source>
+        <translation>Edytuj splajn: %1</translation>
     </message>
     <message>
         <source>Edit Standard Box</source>
@@ -17084,6 +19798,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Edytuj tabelę %1</translation>
     </message>
     <message>
+        <source>Edit Text</source>
+        <translation>Edytuj tekst</translation>
+    </message>
+    <message>
         <source>Edit Text in %1</source>
         <translation>Edytuj tekst w %1</translation>
     </message>
@@ -17092,12 +19810,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Edytuj rozmiar gwintu %1</translation>
     </message>
     <message>
+        <source>Edit an entity of %1 of %2</source>
+        <translation>Edytuj obiekt w %1 z %2</translation>
+    </message>
+    <message>
+        <source>Edit constraint of %1</source>
+        <translation>Edytuj wiązanie %1</translation>
+    </message>
+    <message>
+        <source>Edit dimension style %1 of %2</source>
+        <translation>Edytuj styl wymiarowania %1 w %2</translation>
+    </message>
+    <message>
         <source>Edit hatching on %1 of %2</source>
         <translation>Edytuj kreskowanie na %1 w %2</translation>
     </message>
     <message>
         <source>Edit hidden and tangent edges in view %1 of %2</source>
         <translation>Edytuj krawędzie ukryte i styczne w widoku %1 w %2</translation>
+    </message>
+    <message>
+        <source>Edit layer %1 of %2</source>
+        <translation>Edytuj warstwę %1 w %2</translation>
     </message>
     <message>
         <source>Edit line in view %1 of %2</source>
@@ -17140,12 +19874,44 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Edytuj rewizję %1 w %2</translation>
     </message>
     <message>
+        <source>Edit text style %1 of %2</source>
+        <translation>Edytuj styl tekstu %1 w %2</translation>
+    </message>
+    <message>
+        <source>Edit the attributes of a block reference in %1</source>
+        <translation>Edytuj atrybuty odwołania do bloku w %1</translation>
+    </message>
+    <message>
+        <source>Edit the block %1 in place</source>
+        <translation>Edytuj blok %1 w miejscu</translation>
+    </message>
+    <message>
+        <source>Edit the external reference %1 in place</source>
+        <translation>Edytuj odwołanie zewnętrzne %1 w miejscu</translation>
+    </message>
+    <message>
+        <source>Edit the scale list</source>
+        <translation>Edytuj listę skal</translation>
+    </message>
+    <message>
+        <source>Edit the scale list of %1</source>
+        <translation>Edytuj listę skal w %1</translation>
+    </message>
+    <message>
         <source>Edit the section line of view %1 of %2</source>
         <translation>Edytuj linię przekroju widoku %1 w %2</translation>
     </message>
     <message>
         <source>Edit title block of %1 of %2</source>
         <translation>Edytuj tabliczkę rysunkową %1 w %2</translation>
+    </message>
+    <message>
+        <source>Edit vertex</source>
+        <translation>Edytuj wierzchołek</translation>
+    </message>
+    <message>
+        <source>Edit view %1</source>
+        <translation>Edytuj widok %1</translation>
     </message>
     <message>
         <source>Edit view %1 of %2</source>
@@ -17156,12 +19922,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Kompensacja stopy słonia</translation>
     </message>
     <message>
+        <source>Elevate order</source>
+        <translation>Podwyższ rząd</translation>
+    </message>
+    <message>
         <source>Elevation at Top</source>
         <translation>Rzędna góry</translation>
     </message>
     <message>
+        <source>Elliptical Arc</source>
+        <translation>Łuk eliptyczny</translation>
+    </message>
+    <message>
+        <source>Elongation at break</source>
+        <translation>Wydłużenie przy zerwaniu</translation>
+    </message>
+    <message>
         <source>Embed walls into infill</source>
         <translation>Osadzaj ściany w wypełnieniu</translation>
+    </message>
+    <message>
+        <source>Embedded Object</source>
+        <translation>Obiekt osadzony</translation>
+    </message>
+    <message>
+        <source>Empty Texts</source>
+        <translation>Puste teksty</translation>
     </message>
     <message>
         <source>Enable pressure advance</source>
@@ -17176,8 +19962,48 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Enable%1Min</translation>
     </message>
     <message>
+        <source>End Angle</source>
+        <translation>Kąt końcowy</translation>
+    </message>
+    <message>
+        <source>End angle</source>
+        <translation>Kąt końcowy</translation>
+    </message>
+    <message>
+        <source>End point</source>
+        <translation>Punkt końcowy</translation>
+    </message>
+    <message>
+        <source>End point of arc</source>
+        <translation>Punkt końcowy łuku</translation>
+    </message>
+    <message>
         <source>End radius</source>
         <translation>Promień końcowy</translation>
+    </message>
+    <message>
+        <source>End tangent</source>
+        <translation>Styczna końcowa</translation>
+    </message>
+    <message>
+        <source>End to End</source>
+        <translation>Koniec do końca</translation>
+    </message>
+    <message>
+        <source>Ending half-width</source>
+        <translation>Końcowa półszerokość</translation>
+    </message>
+    <message>
+        <source>Ending width</source>
+        <translation>Szerokość końcowa</translation>
+    </message>
+    <message>
+        <source>Ending width for the next segment</source>
+        <translation>Szerokość końcowa następnego odcinka</translation>
+    </message>
+    <message>
+        <source>Endpoint of axis</source>
+        <translation>Punkt końcowy osi</translation>
     </message>
     <message>
         <source>Enforced support layers</source>
@@ -17196,10 +20022,50 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zapewnij grubość powłoki pionowej</translation>
     </message>
     <message>
+        <source>Enter a vertex editing option</source>
+        <translation>Wprowadź opcję edycji wierzchołka</translation>
+    </message>
+    <message>
+        <source>Enter an option</source>
+        <translation>Wprowadź opcję</translation>
+    </message>
+    <message>
+        <source>Entire Drawing</source>
+        <translation>Cały rysunek</translation>
+    </message>
+    <message>
+        <source>Entire drawing</source>
+        <translation>Cały rysunek</translation>
+    </message>
+    <message>
+        <source>Entities erased</source>
+        <translation>Obiekty usunięte</translation>
+    </message>
+    <message>
+        <source>Entities on a missing layer</source>
+        <translation>Obiekty na brakującej warstwie</translation>
+    </message>
+    <message>
         <source>Entities taken: %1
 </source>
         <translation>Pobrane encje: %1
 </translation>
+    </message>
+    <message>
+        <source>Entities with a missing line type</source>
+        <translation>Obiekty z brakującym typem linii</translation>
+    </message>
+    <message>
+        <source>Entities with invalid geometry</source>
+        <translation>Obiekty z nieprawidłową geometrią</translation>
+    </message>
+    <message>
+        <source>Entity to go above</source>
+        <translation>Obiekt, który ma znaleźć się wyżej</translation>
+    </message>
+    <message>
+        <source>Entity to go under</source>
+        <translation>Obiekt, który ma znaleźć się niżej</translation>
     </message>
     <message>
         <source>Equal Spacing</source>
@@ -17214,8 +20080,44 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Równa odległość</translation>
     </message>
     <message>
+        <source>Erase %1 entities of %2 of %3</source>
+        <translation>Usuń obiekty (liczba: %1) w %2 z %3</translation>
+    </message>
+    <message>
+        <source>Erase an entity of %1 of %2</source>
+        <translation>Usuń obiekt w %1 z %2</translation>
+    </message>
+    <message>
+        <source>Erase the source entities?</source>
+        <translation>Usunąć obiekty źródłowe?</translation>
+    </message>
+    <message>
+        <source>Erased %1 %2 and combined %3 overlapping %4.</source>
+        <translation>Usunięto %1 %2 i połączono %3 nakładających się %4.</translation>
+    </message>
+    <message>
+        <source>Every color black</source>
+        <translation>Wszystkie kolory czarne</translation>
+    </message>
+    <message>
+        <source>Every color in its gray</source>
+        <translation>Wszystkie kolory w odcieniach szarości</translation>
+    </message>
+    <message>
         <source>Every copy of the pattern is skipped: keep at least one.</source>
         <translation>Każda kopia wzoru jest pomijana: zachowaj przynajmniej jedną.</translation>
+    </message>
+    <message>
+        <source>Every layer is on already.</source>
+        <translation>Wszystkie warstwy są już włączone.</translation>
+    </message>
+    <message>
+        <source>Every layer is thawed already.</source>
+        <translation>Wszystkie warstwy są już odmrożone.</translation>
+    </message>
+    <message>
+        <source>Every layer is unlocked already.</source>
+        <translation>Wszystkie warstwy są już odblokowane.</translation>
     </message>
     <message>
         <source>Every linked design is up to date</source>
@@ -17262,8 +20164,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Rozbij blok %1</translation>
     </message>
     <message>
+        <source>Explode block references in %1</source>
+        <translation>Rozbij odwołania do bloków w %1</translation>
+    </message>
+    <message>
+        <source>Explode takes polylines, block references and regions.</source>
+        <translation>Rozbijanie obsługuje polilinie, odwołania do bloków i obszary.</translation>
+    </message>
+    <message>
         <source>Exponential of a number</source>
         <translation>Funkcja wykładnicza liczby</translation>
+    </message>
+    <message>
+        <source>Ext Line Ext</source>
+        <translation>Wydłużenie linii wymiarowej</translation>
+    </message>
+    <message>
+        <source>Ext Line Offset</source>
+        <translation>Odsunięcie linii pomocniczej</translation>
     </message>
     <message>
         <source>Extend Aligned follows the side of the longer face, and that side does not run away from the bend at this end; choose Perpendicular.</source>
@@ -17284,6 +20202,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Extend takes a distance or an object to extend up to, not both</source>
         <translation>Wydłuż przyjmuje odległość albo obiekt, do którego wydłużyć, nie oba</translation>
+    </message>
+    <message>
+        <source>Extend takes lines, arcs and open polylines.</source>
+        <translation>Wydłużanie obsługuje linie, łuki i otwarte polilinie.</translation>
+    </message>
+    <message>
+        <source>External References</source>
+        <translation>Odwołania zewnętrzne</translation>
+    </message>
+    <message>
+        <source>External references</source>
+        <translation>Odwołania zewnętrzne</translation>
+    </message>
+    <message>
+        <source>External references are read from drawing files, which this command line cannot open here.</source>
+        <translation>Odwołania zewnętrzne są odczytywane z plików rysunków, których ten wiersz poleceń nie może tu otworzyć.</translation>
+    </message>
+    <message>
+        <source>External references&apos; drawing files cannot be opened or written from this command line here.</source>
+        <translation>Plików rysunków odwołań zewnętrznych nie można tu otworzyć ani zapisać z tego wiersza poleceń.</translation>
     </message>
     <message>
         <source>Extra length after filament change</source>
@@ -17340,6 +20278,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Fast flush temperature</source>
         <translation>Temperatura szybkiego płukania</translation>
+    </message>
+    <message>
+        <source>Feature location</source>
+        <translation>Położenie operacji</translation>
     </message>
     <message>
         <source>Fetched from %1: %2; %3</source>
@@ -17414,6 +20356,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Typ filamentu</translation>
     </message>
     <message>
+        <source>File name and path</source>
+        <translation>Nazwa pliku i ścieżka</translation>
+    </message>
+    <message>
         <source>Files updated</source>
         <translation>Zaktualizowano pliki</translation>
     </message>
@@ -17440,6 +20386,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Fillet in %1</source>
         <translation>Zaokrąglenie w %1</translation>
+    </message>
+    <message>
+        <source>Fillet radius</source>
+        <translation>Promień zaokrąglenia</translation>
     </message>
     <message>
         <source>Find Repeated Parts in %1</source>
@@ -17490,8 +20440,68 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Odporność ogniowa</translation>
     </message>
     <message>
+        <source>First angle endpoint</source>
+        <translation>Pierwszy punkt końcowy kąta</translation>
+    </message>
+    <message>
+        <source>First break point</source>
+        <translation>Pierwszy punkt przerwania</translation>
+    </message>
+    <message>
+        <source>First chamfer distance</source>
+        <translation>Pierwsza odległość fazki</translation>
+    </message>
+    <message>
+        <source>First control point</source>
+        <translation>Pierwszy punkt kontrolny</translation>
+    </message>
+    <message>
         <source>First cooling move speed</source>
         <translation>Prędkość pierwszego ruchu chłodzącego</translation>
+    </message>
+    <message>
+        <source>First corner</source>
+        <translation>Pierwszy narożnik</translation>
+    </message>
+    <message>
+        <source>First corner of the crossing</source>
+        <translation>Pierwszy narożnik okna przecinającego</translation>
+    </message>
+    <message>
+        <source>First corner of the crossing window</source>
+        <translation>Pierwszy narożnik okna przecinającego</translation>
+    </message>
+    <message>
+        <source>First corner of the window</source>
+        <translation>Pierwszy narożnik okna</translation>
+    </message>
+    <message>
+        <source>First corner point</source>
+        <translation>Pierwszy punkt narożny</translation>
+    </message>
+    <message>
+        <source>First destination point</source>
+        <translation>Pierwszy punkt docelowy</translation>
+    </message>
+    <message>
+        <source>First end of diameter</source>
+        <translation>Pierwszy koniec średnicy</translation>
+    </message>
+    <message>
+        <source>First end of the angle</source>
+        <translation>Pierwszy koniec kąta</translation>
+    </message>
+    <message>
+        <source>First end of the baseline</source>
+        <translation>Pierwszy koniec linii bazowej</translation>
+    </message>
+    <message>
+        <source>First endpoint of edge</source>
+        <translation>Pierwszy punkt końcowy krawędzi</translation>
+    </message>
+    <message>
+        <source>First extension line origin or pick an object</source>
+        <translation>Początek pierwszej linii pomocniczej lub wskaż obiekt</translation>
     </message>
     <message>
         <source>First layer</source>
@@ -17546,8 +20556,44 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Prędkość jałowa pierwszej warstwy</translation>
     </message>
     <message>
+        <source>First line (distances %1 and %2)</source>
+        <translation>Pierwsza linia (odległości %1 i %2)</translation>
+    </message>
+    <message>
+        <source>First object (radius %1)</source>
+        <translation>Pierwszy obiekt (promień %1)</translation>
+    </message>
+    <message>
+        <source>First point</source>
+        <translation>Pierwszy punkt</translation>
+    </message>
+    <message>
+        <source>First point of the middle</source>
+        <translation>Pierwszy punkt środka</translation>
+    </message>
+    <message>
+        <source>First point of the mirror line</source>
+        <translation>Pierwszy punkt linii odbicia</translation>
+    </message>
+    <message>
+        <source>First point of the reference</source>
+        <translation>Pierwszy punkt odniesienia</translation>
+    </message>
+    <message>
+        <source>First point on circle</source>
+        <translation>Pierwszy punkt na okręgu</translation>
+    </message>
+    <message>
+        <source>First source point</source>
+        <translation>Pierwszy punkt źródłowy</translation>
+    </message>
+    <message>
         <source>First version</source>
         <translation>Pierwsza wersja</translation>
+    </message>
+    <message>
+        <source>Fit Points</source>
+        <translation>Punkty dopasowania</translation>
     </message>
     <message>
         <source>Fit Surface</source>
@@ -17556,6 +20602,30 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Fit Surface works on mesh bodies (triangles from an STL, OBJ or 3MF file); the body picked is not one</source>
         <translation>Polecenie Dopasuj powierzchnię działa na bryłach siatkowych (trójkątach z pliku STL, OBJ lub 3MF); wskazana bryła nią nie jest</translation>
+    </message>
+    <message>
+        <source>Fit Tolerance</source>
+        <translation>Tolerancja dopasowania</translation>
+    </message>
+    <message>
+        <source>Fit data</source>
+        <translation>Dane dopasowania</translation>
+    </message>
+    <message>
+        <source>Fit data option</source>
+        <translation>Opcja danych dopasowania</translation>
+    </message>
+    <message>
+        <source>Fit point to add next to</source>
+        <translation>Punkt dopasowania, obok którego dodać następny</translation>
+    </message>
+    <message>
+        <source>Fit point to delete</source>
+        <translation>Punkt dopasowania do usunięcia</translation>
+    </message>
+    <message>
+        <source>Fit points</source>
+        <translation>Punkty dopasowania</translation>
     </message>
     <message>
         <source>Fit to Extent does not work with a Guide Curve or a Size Increment, which change the size of each copy: use Spacing or Extent</source>
@@ -17582,12 +20652,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Dopasuj do zakresu: szerokość %1 mm i odstęp %2 mm nie dają skoku</translation>
     </message>
     <message>
+        <source>Fit tolerance</source>
+        <translation>Tolerancja dopasowania</translation>
+    </message>
+    <message>
         <source>Fitted %1; the mesh lies within %2 mm of it</source>
         <translation>Dopasowano %1; siatka odbiega od wyniku najwyżej o %2 mm</translation>
     </message>
     <message>
         <source>Fix in %1</source>
         <translation>Utwierdź w %1</translation>
+    </message>
+    <message>
+        <source>Fix the defects found?</source>
+        <translation>Naprawić znalezione wady?</translation>
     </message>
     <message>
         <source>Fixed in the next version. Thank you for the report.</source>
@@ -17606,8 +20684,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Rozkład na formatki wymaga prostopadłościanu: bryła nie jest prostopadłościanem zgodnym z osiami komponentu</translation>
     </message>
     <message>
+        <source>Flat Pattern boundary length</source>
+        <translation>Długość konturu rozwinięcia</translation>
+    </message>
+    <message>
+        <source>Flat Pattern inner boundary length</source>
+        <translation>Długość konturu wewnętrznego rozwinięcia</translation>
+    </message>
+    <message>
         <source>Flat Pattern of %1</source>
         <translation>Rozwinięcie %1</translation>
+    </message>
+    <message>
+        <source>Flat Pattern outer boundary length</source>
+        <translation>Długość konturu zewnętrznego rozwinięcia</translation>
     </message>
     <message>
         <source>Flat Patterns</source>
@@ -17660,6 +20750,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Folding carton 0.5 mm</source>
         <translation>Karton składany 0,5 mm</translation>
+    </message>
+    <message>
+        <source>Font file or family, . for the sheets&apos;</source>
+        <translation>Plik czcionki lub rodzina, . dla czcionek arkuszy</translation>
     </message>
     <message>
         <source>Form %1: %2 vertices, %3 faces, %4 creased edges, %5 corners, %6%7
@@ -17796,8 +20890,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Front Plane@</translation>
     </message>
     <message>
+        <source>Front iso</source>
+        <translation>Izometria z przodu</translation>
+    </message>
+    <message>
+        <source>Froze %1 in this viewport.</source>
+        <translation>Zamrożono %1 w tym oknie rzutu.</translation>
+    </message>
+    <message>
+        <source>Frozen Layers</source>
+        <translation>Zamrożone warstwy</translation>
+    </message>
+    <message>
         <source>Full fan speed from layer</source>
         <translation>Pełna prędkość wentylatora od warstwy</translation>
+    </message>
+    <message>
+        <source>Full turn</source>
+        <translation>Pełny obrót</translation>
+    </message>
+    <message>
+        <source>Fully constrained.</source>
+        <translation>W pełni związany.</translation>
     </message>
     <message>
         <source>Fully overhanging speed</source>
@@ -17806,6 +20920,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Fully overhanging speed (filament)</source>
         <translation>Prędkość przy pełnym nawisie (filament)</translation>
+    </message>
+    <message>
+        <source>Fuzz distance</source>
+        <translation>Odległość rozmycia</translation>
     </message>
     <message>
         <source>Fuzzy skin</source>
@@ -17940,12 +21058,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Tworzywo ogólne</translation>
     </message>
     <message>
+        <source>Generate Polyline</source>
+        <translation>Generuj polilinię</translation>
+    </message>
+    <message>
         <source>Generate Rows from %1</source>
         <translation>Generuj wiersze z %1</translation>
     </message>
     <message>
         <source>Generate Toolpaths</source>
         <translation>Generuj ścieżki narzędzia</translation>
+    </message>
+    <message>
+        <source>Geometric Constraint</source>
+        <translation>Wiązanie geometryczne</translation>
     </message>
     <message>
         <source>Geometry only: the slicer keeps its own printer, process and filaments.</source>
@@ -17956,20 +21082,236 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Pobieranie plików</translation>
     </message>
     <message>
+        <source>Give a corner of the text&apos;s box.</source>
+        <translation>Podaj narożnik ramki tekstu.</translation>
+    </message>
+    <message>
+        <source>Give a corner of the window.</source>
+        <translation>Podaj narożnik okna.</translation>
+    </message>
+    <message>
+        <source>Give a number of sides.</source>
+        <translation>Podaj liczbę boków.</translation>
+    </message>
+    <message>
+        <source>Give a number, or click a point at that distance.</source>
+        <translation>Podaj liczbę lub kliknij punkt w tej odległości.</translation>
+    </message>
+    <message>
+        <source>Give a point away from the last one.</source>
+        <translation>Podaj punkt oddalony od poprzedniego.</translation>
+    </message>
+    <message>
+        <source>Give a point in the cell.</source>
+        <translation>Podaj punkt w komórce.</translation>
+    </message>
+    <message>
+        <source>Give a point not given before.</source>
+        <translation>Podaj punkt, którego jeszcze nie podano.</translation>
+    </message>
+    <message>
+        <source>Give a point on the spline.</source>
+        <translation>Podaj punkt na splajnie.</translation>
+    </message>
+    <message>
+        <source>Give a point or choose an option.</source>
+        <translation>Podaj punkt lub wybierz opcję.</translation>
+    </message>
+    <message>
+        <source>Give a point other than the center.</source>
+        <translation>Podaj punkt inny niż środek.</translation>
+    </message>
+    <message>
+        <source>Give a point other than the first.</source>
+        <translation>Podaj punkt inny niż pierwszy.</translation>
+    </message>
+    <message>
+        <source>Give a point other than the last one.</source>
+        <translation>Podaj punkt inny niż ostatni.</translation>
+    </message>
+    <message>
+        <source>Give a point other than the start point.</source>
+        <translation>Podaj punkt inny niż punkt początkowy.</translation>
+    </message>
+    <message>
+        <source>Give a point other than the vertex.</source>
+        <translation>Podaj punkt inny niż wierzchołek.</translation>
+    </message>
+    <message>
+        <source>Give a point: a point modifier takes points only.</source>
+        <translation>Podaj punkt: modyfikator punktu przyjmuje tylko punkty.</translation>
+    </message>
+    <message>
+        <source>Give a polyline at least.</source>
+        <translation>Podaj co najmniej polilinię.</translation>
+    </message>
+    <message>
+        <source>Give a value of “%1”.</source>
+        <translation>Podaj wartość parametru „%1”.</translation>
+    </message>
+    <message>
+        <source>Give a width or a distance.</source>
+        <translation>Podaj szerokość lub odległość.</translation>
+    </message>
+    <message>
+        <source>Give an angle.</source>
+        <translation>Podaj kąt.</translation>
+    </message>
+    <message>
+        <source>Give an angle: type it or click its direction.</source>
+        <translation>Podaj kąt: wpisz go lub kliknij jego kierunek.</translation>
+    </message>
+    <message>
+        <source>Give an end point other than the start point.</source>
+        <translation>Podaj punkt końcowy inny niż początkowy.</translation>
+    </message>
+    <message>
         <source>Give at least one tab.</source>
         <translation>Podaj co najmniej jeden mostek.</translation>
+    </message>
+    <message>
+        <source>Give the angle&apos;s points first.</source>
+        <translation>Najpierw podaj punkty kąta.</translation>
+    </message>
+    <message>
+        <source>Give the base point.</source>
+        <translation>Podaj punkt bazowy.</translation>
+    </message>
+    <message>
+        <source>Give the baseline&apos;s other end.</source>
+        <translation>Podaj drugi koniec linii bazowej.</translation>
+    </message>
+    <message>
+        <source>Give the block and its insertion point.</source>
+        <translation>Podaj blok i jego punkt wstawienia.</translation>
+    </message>
+    <message>
+        <source>Give the boundary&apos;s next point.</source>
+        <translation>Podaj następny punkt granicy.</translation>
+    </message>
+    <message>
+        <source>Give the corner.</source>
+        <translation>Podaj narożnik.</translation>
+    </message>
+    <message>
+        <source>Give the crossing window first.</source>
+        <translation>Najpierw podaj okno przecinające.</translation>
+    </message>
+    <message>
+        <source>Give the direction, or choose System default.</source>
+        <translation>Podaj kierunek lub wybierz Domyślne systemowe.</translation>
+    </message>
+    <message>
+        <source>Give the ellipse first.</source>
+        <translation>Najpierw podaj elipsę.</translation>
+    </message>
+    <message>
+        <source>Give the extension lines&apos; origins first.</source>
+        <translation>Najpierw podaj początki linii pomocniczych.</translation>
+    </message>
+    <message>
+        <source>Give the first corner.</source>
+        <translation>Podaj pierwszy narożnik.</translation>
+    </message>
+    <message>
+        <source>Give the insertion point.</source>
+        <translation>Podaj punkt wstawienia.</translation>
+    </message>
+    <message>
+        <source>Give the landing away from the arrowhead.</source>
+        <translation>Podaj półkę z dala od grotu.</translation>
+    </message>
+    <message>
+        <source>Give the leader&apos;s points first.</source>
+        <translation>Najpierw podaj punkty linii wiodącej.</translation>
     </message>
     <message>
         <source>Give the library a name of 1 to 200 characters.</source>
         <translation>Nadaj bibliotece nazwę o długości od 1 do 200 znaków.</translation>
     </message>
     <message>
+        <source>Give the new fit point.</source>
+        <translation>Podaj nowy punkt dopasowania.</translation>
+    </message>
+    <message>
+        <source>Give the new location, or choose an option.</source>
+        <translation>Podaj nowe położenie lub wybierz opcję.</translation>
+    </message>
+    <message>
+        <source>Give the new origin or choose an option.</source>
+        <translation>Podaj nowy początek lub wybierz opcję.</translation>
+    </message>
+    <message>
+        <source>Give the next point, or press Enter to close the boundary.</source>
+        <translation>Podaj następny punkt lub naciśnij Enter, aby zamknąć granicę.</translation>
+    </message>
+    <message>
+        <source>Give the opposite corner.</source>
+        <translation>Podaj przeciwległy narożnik.</translation>
+    </message>
+    <message>
+        <source>Give the rotation.</source>
+        <translation>Podaj obrót.</translation>
+    </message>
+    <message>
         <source>Give the setup a machine: Router Edge milling takes the router bit from its tool library.</source>
         <translation>Przypisz zamocowaniu maszynę: obróbka Frezowania krawędzi bierze frez z jej biblioteki narzędzi.</translation>
     </message>
     <message>
+        <source>Give the spacing.</source>
+        <translation>Podaj odstęp.</translation>
+    </message>
+    <message>
+        <source>Give the start point first.</source>
+        <translation>Najpierw podaj punkt początkowy.</translation>
+    </message>
+    <message>
+        <source>Give the start point.</source>
+        <translation>Podaj punkt początkowy.</translation>
+    </message>
+    <message>
+        <source>Give the table&apos;s corner, columns and rows first.</source>
+        <translation>Najpierw podaj narożnik tabeli, kolumny i wiersze.</translation>
+    </message>
+    <message>
+        <source>Give the table&apos;s top left corner.</source>
+        <translation>Podaj lewy górny narożnik tabeli.</translation>
+    </message>
+    <message>
+        <source>Give the text&apos;s box first.</source>
+        <translation>Najpierw podaj ramkę tekstu.</translation>
+    </message>
+    <message>
+        <source>Give the text&apos;s height.</source>
+        <translation>Podaj wysokość tekstu.</translation>
+    </message>
+    <message>
+        <source>Give the text&apos;s point first.</source>
+        <translation>Najpierw podaj punkt tekstu.</translation>
+    </message>
+    <message>
+        <source>Give the text&apos;s point.</source>
+        <translation>Podaj punkt tekstu.</translation>
+    </message>
+    <message>
+        <source>Give the text&apos;s rotation angle.</source>
+        <translation>Podaj kąt obrotu tekstu.</translation>
+    </message>
+    <message>
         <source>Give the thread&apos;s pitch.</source>
         <translation>Podaj skok gwintu.</translation>
+    </message>
+    <message>
+        <source>Give the value %1 takes.</source>
+        <translation>Podaj wartość, którą przyjmuje %1.</translation>
+    </message>
+    <message>
+        <source>Give the value asked.</source>
+        <translation>Podaj żądaną wartość.</translation>
+    </message>
+    <message>
+        <source>Global Width</source>
+        <translation>Szerokość globalna</translation>
     </message>
     <message>
         <source>Global monotonic line</source>
@@ -17984,12 +21326,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Klapki do klejenia</translation>
     </message>
     <message>
+        <source>Gradient Angle</source>
+        <translation>Kąt gradientu</translation>
+    </message>
+    <message>
         <source>Grain: along its height</source>
         <translation>Słoje: wzdłuż wysokości</translation>
     </message>
     <message>
         <source>Grain: along its width</source>
         <translation>Słoje: wzdłuż szerokości</translation>
+    </message>
+    <message>
+        <source>Greater Than</source>
+        <translation>Większe niż</translation>
+    </message>
+    <message>
+        <source>Grip Edit</source>
+        <translation>Edycja uchwytów</translation>
+    </message>
+    <message>
+        <source>Grips are shown for at most %1 selected entities: select fewer.</source>
+        <translation>Uchwyty są pokazywane dla co najwyżej %1 zaznaczonych obiektów: zaznacz mniej.</translation>
     </message>
     <message>
         <source>Grooving needs a clearance and a feed above zero.</source>
@@ -18010,6 +21368,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Group related modeling stages with meaningful names.</source>
         <translation>Grupuj powiązane etapy modelowania pod znaczącymi nazwami.</translation>
+    </message>
+    <message>
+        <source>Gutter Width</source>
+        <translation>Szerokość odstępu</translation>
+    </message>
+    <message>
+        <source>Gutter width</source>
+        <translation>Szerokość odstępu</translation>
+    </message>
+    <message>
+        <source>HATCH seen from below</source>
+        <translation>KRESKOWANIE widoczne od spodu</translation>
     </message>
     <message>
         <source>HEAD is detached (not on a branch)</source>
@@ -18040,12 +21410,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Odsunięcie wysokości od poziomu</translation>
     </message>
     <message>
+        <source>Height, 0 for each text&apos;s own</source>
+        <translation>Wysokość, 0 dla własnej wysokości każdego tekstu</translation>
+    </message>
+    <message>
         <source>Hex bolt</source>
         <translation>Śruba z łbem sześciokątnym</translation>
     </message>
     <message>
         <source>Hex key holder</source>
         <translation>Uchwyt na klucze imbusowe</translation>
+    </message>
+    <message>
+        <source>Hide All %1</source>
+        <translation>Ukryj wszystko: %1</translation>
     </message>
     <message>
         <source>Hide Annotations</source>
@@ -18082,6 +21460,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Hide Sketches</source>
         <translation>Ukryj szkice</translation>
+    </message>
+    <message>
+        <source>Hide all</source>
+        <translation>Ukryj wszystko</translation>
+    </message>
+    <message>
+        <source>Hide the PDF layer %1</source>
+        <translation>Ukryj warstwę PDF %1</translation>
     </message>
     <message>
         <source>Hide view %1 of %2</source>
@@ -18132,8 +21518,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Mostki mocujące są przeznaczone dla konturów.</translation>
     </message>
     <message>
+        <source>Holding tabs are laid out by their count or by their spacing, not both.</source>
+        <translation>Mostki mocujące są rozmieszczane według liczby lub rozstawu, nie według obu naraz.</translation>
+    </message>
+    <message>
         <source>Holding tabs need passes at set depths: cut without the ramp down the contour.</source>
         <translation>Mostki mocujące wymagają przejść na ustalonych głębokościach: skrawaj bez zejścia po rampie wzdłuż konturu.</translation>
+    </message>
+    <message>
+        <source>Holding tabs need their count or their spacing.</source>
+        <translation>Mostki mocujące wymagają podania liczby lub rozstawu.</translation>
     </message>
     <message>
         <source>Hole Depth</source>
@@ -18154,6 +21548,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Hole Selection&apos;s smallest diameter is larger than its largest.</source>
         <translation>Najmniejsza średnica Hole Selection jest większa niż największa.</translation>
+    </message>
+    <message>
+        <source>Hole Table</source>
+        <translation>Tabela otworów</translation>
     </message>
     <message>
         <source>Hole Thread</source>
@@ -18204,6 +21602,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Odległość pozioma</translation>
     </message>
     <message>
+        <source>Hot grip</source>
+        <translation>Gorący uchwyt</translation>
+    </message>
+    <message>
         <source>Housing Bore %1</source>
         <translation>Otwór obudowy %1</translation>
     </message>
@@ -18214,6 +21616,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Housing Joint</source>
         <translation>Połączenie obudowy</translation>
+    </message>
+    <message>
+        <source>How to apply</source>
+        <translation>Sposób zastosowania</translation>
     </message>
     <message>
         <source>Hyperbolic cosine</source>
@@ -18240,6 +21646,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Pliki IGES są zapisywane w mm, cm, m, in lub ft</translation>
     </message>
     <message>
+        <source>IMAGE outside the drawing&apos;s plane</source>
+        <translation>OBRAZ poza płaszczyzną rysunku</translation>
+    </message>
+    <message>
+        <source>INSUNITS is a unit&apos;s code, 0 to 24.</source>
+        <translation>INSUNITS to kod jednostki, od 0 do 24.</translation>
+    </message>
+    <message>
         <source>ISO 7-1 taper pipe</source>
         <translation>Gwint rurowy stożkowy ISO 7-1</translation>
     </message>
@@ -18264,6 +21678,62 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Gwinty zaworów opon ISO</translation>
     </message>
     <message>
+        <source>ISO dash __ __ __</source>
+        <translation>Kreska ISO __ __ __</translation>
+    </message>
+    <message>
+        <source>ISO dash dot __ . __ .</source>
+        <translation>Kreska-kropka ISO __ . __ .</translation>
+    </message>
+    <message>
+        <source>ISO dash double-dot __ . . __ . .</source>
+        <translation>Kreska-dwie kropki ISO __ . . __ . .</translation>
+    </message>
+    <message>
+        <source>ISO dash space __    __    __</source>
+        <translation>Kreska-przerwa ISO __    __    __</translation>
+    </message>
+    <message>
+        <source>ISO dash triple-dot __ . . . __ . . .</source>
+        <translation>Kreska-trzy kropki ISO __ . . . __ . . .</translation>
+    </message>
+    <message>
+        <source>ISO dot . . . . . .</source>
+        <translation>Kropki ISO . . . . . .</translation>
+    </message>
+    <message>
+        <source>ISO double-dash dot __ __ . __ __ .</source>
+        <translation>Podwójna kreska-kropka ISO __ __ . __ __ .</translation>
+    </message>
+    <message>
+        <source>ISO double-dash double-dot __ __ . . __ __ . .</source>
+        <translation>Podwójna kreska-dwie kropki ISO __ __ . . __ __ . .</translation>
+    </message>
+    <message>
+        <source>ISO double-dash triple-dot __ __ . . . __ __ . . .</source>
+        <translation>Podwójna kreska-trzy kropki ISO __ __ . . . __ __ . . .</translation>
+    </message>
+    <message>
+        <source>ISO long-dash dot ____ . ____ .</source>
+        <translation>Długa kreska-kropka ISO ____ . ____ .</translation>
+    </message>
+    <message>
+        <source>ISO long-dash double-dot ____ .. ____ ..</source>
+        <translation>Długa kreska-dwie kropki ISO ____ .. ____ ..</translation>
+    </message>
+    <message>
+        <source>ISO long-dash double-short-dash ____ __ __ ____</source>
+        <translation>Długa kreska-dwie krótkie kreski ISO ____ __ __ ____</translation>
+    </message>
+    <message>
+        <source>ISO long-dash short-dash ____ __ ____ __</source>
+        <translation>Długa kreska-krótka kreska ISO ____ __ ____ __</translation>
+    </message>
+    <message>
+        <source>ISO long-dash triple-dot ____ ... ____ ...</source>
+        <translation>Długa kreska-trzy kropki ISO ____ ... ____ ...</translation>
+    </message>
+    <message>
         <source>ISO metric</source>
         <translation>ISO metryczny</translation>
     </message>
@@ -18274,6 +21744,34 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Ignore small overhangs</source>
         <translation>Ignoruj małe nawisy</translation>
+    </message>
+    <message>
+        <source>Image Adjust</source>
+        <translation>Dopasowanie obrazu</translation>
+    </message>
+    <message>
+        <source>Image Clip</source>
+        <translation>Przycięcie obrazu</translation>
+    </message>
+    <message>
+        <source>Image Frame</source>
+        <translation>Ramka obrazu</translation>
+    </message>
+    <message>
+        <source>Image file to attach</source>
+        <translation>Plik obrazu do dołączenia</translation>
+    </message>
+    <message>
+        <source>Image frame (0 not shown, 1 shown and plotted, 2 shown and not plotted)</source>
+        <translation>Ramka obrazu (0 niepokazana, 1 pokazana i drukowana, 2 pokazana i niedrukowana)</translation>
+    </message>
+    <message>
+        <source>Images and PDF files are read from their files, which this command line cannot open here.</source>
+        <translation>Obrazy i pliki PDF są odczytywane z ich plików, których ten wiersz poleceń nie może tu otworzyć.</translation>
+    </message>
+    <message>
+        <source>Images without their definition</source>
+        <translation>Obrazy bez ich definicji</translation>
     </message>
     <message>
         <source>Impact strength along Z</source>
@@ -18310,6 +21808,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Import Thread List %1</source>
         <translation>Importuj listę gwintów %1</translation>
+    </message>
+    <message>
+        <source>Import layer states into %1</source>
+        <translation>Importuj stany warstw do %1</translation>
     </message>
     <message>
         <source>Import levels and grids</source>
@@ -18398,6 +21900,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>W dłuższej desce wymaga promienia i kąta albo szerokości i wysokości</translation>
     </message>
     <message>
+        <source>Included angle</source>
+        <translation>Kąt zawarty</translation>
+    </message>
+    <message>
+        <source>Included angle for arc</source>
+        <translation>Kąt zawarty łuku</translation>
+    </message>
+    <message>
         <source>Increase the thin walls or select a manufacturing process that can resolve them.</source>
         <translation>Pogrub cienkie ścianki lub wybierz proces wytwarzania, który je odwzoruje.</translation>
     </message>
@@ -18450,6 +21960,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wypełnienie symetryczne względem Y</translation>
     </message>
     <message>
+        <source>Inner Diameter must be above 0 and below Outer Diameter.</source>
+        <translation>Średnica wewnętrzna musi być większa od 0 i mniejsza niż Średnica zewnętrzna.</translation>
+    </message>
+    <message>
         <source>Inner only</source>
         <translation>Tylko wewnętrzne</translation>
     </message>
@@ -18480,6 +21994,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Inner, then outer</source>
         <translation>Wewnętrzne, potem zewnętrzne</translation>
+    </message>
+    <message>
+        <source>Inscribed in circle</source>
+        <translation>Wpisany w okrąg</translation>
+    </message>
+    <message>
+        <source>Inscribed or circumscribed</source>
+        <translation>Wpisany lub opisany</translation>
+    </message>
+    <message>
+        <source>Insert Array</source>
+        <translation>Wstaw szyk</translation>
     </message>
     <message>
         <source>Insert Block %1</source>
@@ -18518,8 +22044,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wstaw punkt splajnu w %1</translation>
     </message>
     <message>
+        <source>Insert the block %1 into %2</source>
+        <translation>Wstaw blok %1 do %2</translation>
+    </message>
+    <message>
         <source>Inserted component</source>
         <translation>Wstawiony komponent</translation>
+    </message>
+    <message>
+        <source>Insertion point</source>
+        <translation>Punkt wstawienia</translation>
+    </message>
+    <message>
+        <source>Insertion unit</source>
+        <translation>Jednostka wstawienia</translation>
     </message>
     <message>
         <source>Inserts copied in place: %1
@@ -18530,6 +22068,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Inset Ratio</source>
         <translation>Współczynnik wcięcia</translation>
+    </message>
+    <message>
+        <source>Inside diameter</source>
+        <translation>Średnica wewnętrzna</translation>
     </message>
     <message>
         <source>Inside the git repository %1</source>
@@ -18608,6 +22150,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Arcus tangens, jako kąt</translation>
     </message>
     <message>
+        <source>Invert Clip</source>
+        <translation>Odwróć przycięcie</translation>
+    </message>
+    <message>
+        <source>Invert Clip (off again)</source>
+        <translation>Odwróć przycięcie (znów wyłączone)</translation>
+    </message>
+    <message>
         <source>Iron support interfaces</source>
         <translation>Prasuj warstwy łączące podpór</translation>
     </message>
@@ -18640,8 +22190,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Prędkość prasowania</translation>
     </message>
     <message>
+        <source>Island Detection</source>
+        <translation>Wykrywanie wysp</translation>
+    </message>
+    <message>
+        <source>Island detection</source>
+        <translation>Wykrywanie wysp</translation>
+    </message>
+    <message>
         <source>Isolate an item</source>
         <translation>Izoluj element</translation>
+    </message>
+    <message>
+        <source>Isolate layers of %1</source>
+        <translation>Izoluj warstwy w %1</translation>
+    </message>
+    <message>
+        <source>Isolate needs at least one layer.</source>
+        <translation>Izolowanie wymaga co najmniej jednej warstwy.</translation>
     </message>
     <message>
         <source>It can go into a folder only.</source>
@@ -18660,8 +22226,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Nie istnieje albo nie możesz go zobaczyć.</translation>
     </message>
     <message>
+        <source>It is a length more than 0.</source>
+        <translation>To długość większa niż 0.</translation>
+    </message>
+    <message>
+        <source>It is a number more than 0.</source>
+        <translation>To liczba większa niż 0.</translation>
+    </message>
+    <message>
+        <source>It is a value from 0 to %1.</source>
+        <translation>To wartość od 0 do %1.</translation>
+    </message>
+    <message>
+        <source>Its value</source>
+        <translation>Jego wartość</translation>
+    </message>
+    <message>
         <source>Its walls cannot be made square to the sheet: the tool&apos;s own walls are cut.</source>
         <translation>Jej ścian nie można ustawić prostopadle do blachy: wycinane są własne ściany narzędzia.</translation>
+    </message>
+    <message>
+        <source>Join and Convert to polyline change the drawing.</source>
+        <translation>Połącz i Konwertuj na polilinię zmieniają rysunek.</translation>
+    </message>
+    <message>
+        <source>Join takes lines, arcs and open polylines that meet the polyline&apos;s ends.</source>
+        <translation>Łączenie obsługuje linie, łuki i otwarte polilinie, które stykają się z końcami polilinii.</translation>
+    </message>
+    <message>
+        <source>Join takes lines, arcs and open polylines.</source>
+        <translation>Łączenie obsługuje linie, łuki i otwarte polilinie.</translation>
+    </message>
+    <message>
+        <source>Join takes lines, arcs, open polylines and open splines.</source>
+        <translation>Łączenie obsługuje linie, łuki, otwarte polilinie i otwarte splajny.</translation>
     </message>
     <message>
         <source>Join texts and numbers as text</source>
@@ -18670,6 +22268,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Join tolerance</source>
         <translation>Tolerancja łączenia</translation>
+    </message>
+    <message>
+        <source>Join type</source>
+        <translation>Typ złączenia</translation>
     </message>
     <message>
         <source>Joined %1 meshes: a closed mesh enclosing %2 mm³ (triangles: %3)</source>
@@ -18728,6 +22330,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Rodzaj %1</translation>
     </message>
     <message>
+        <source>LUNITS is 1 (scientific), 2 (decimal), 3 (engineering), 4 (architectural) or 5 (fractional).</source>
+        <translation>LUNITS to 1 (naukowy), 2 (dziesiętny), 3 (inżynierski), 4 (architektoniczny) lub 5 (ułamkowy).</translation>
+    </message>
+    <message>
         <source>LZ4 a match offset out of range</source>
         <translation>LZ4: przesunięcie dopasowania poza zakresem</translation>
     </message>
@@ -18758,6 +22364,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Lamp shade</source>
         <translation>Abażur</translation>
+    </message>
+    <message>
+        <source>Landing Gap</source>
+        <translation>Odstęp półki</translation>
+    </message>
+    <message>
+        <source>Landing point</source>
+        <translation>Punkt półki</translation>
     </message>
     <message>
         <source>Largest value, also of a table column</source>
@@ -18808,8 +22422,144 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Drugi kąt wypełnienia kratowego</translation>
     </message>
     <message>
+        <source>Layer 0 cannot be deleted.</source>
+        <translation>Warstwy 0 nie można usunąć.</translation>
+    </message>
+    <message>
+        <source>Layer 0 keeps its name.</source>
+        <translation>Warstwa 0 zachowuje swoją nazwę.</translation>
+    </message>
+    <message>
+        <source>Layer Defpoints cannot be deleted.</source>
+        <translation>Warstwy Defpoints nie można usunąć.</translation>
+    </message>
+    <message>
+        <source>Layer Delete</source>
+        <translation>Usuń warstwę</translation>
+    </message>
+    <message>
+        <source>Layer Freeze</source>
+        <translation>Zamroź warstwę</translation>
+    </message>
+    <message>
+        <source>Layer Lock</source>
+        <translation>Zablokuj warstwę</translation>
+    </message>
+    <message>
+        <source>Layer Merge</source>
+        <translation>Scal warstwy</translation>
+    </message>
+    <message>
+        <source>Layer Off</source>
+        <translation>Wyłącz warstwę</translation>
+    </message>
+    <message>
+        <source>Layer Previous in %1</source>
+        <translation>Poprzednia warstwa w %1</translation>
+    </message>
+    <message>
+        <source>Layer Unlock</source>
+        <translation>Odblokuj warstwę</translation>
+    </message>
+    <message>
         <source>Layer height</source>
         <translation>Wysokość warstwy</translation>
+    </message>
+    <message>
+        <source>Layer of the PDF page</source>
+        <translation>Warstwa strony PDF</translation>
+    </message>
+    <message>
+        <source>Layer option (Enter to end)</source>
+        <translation>Opcja warstwy (Enter, aby zakończyć)</translation>
+    </message>
+    <message>
+        <source>Layer shown</source>
+        <translation>Warstwa pokazana</translation>
+    </message>
+    <message>
+        <source>Layer state option</source>
+        <translation>Opcja stanu warstwy</translation>
+    </message>
+    <message>
+        <source>Layer state to delete</source>
+        <translation>Stan warstwy do usunięcia</translation>
+    </message>
+    <message>
+        <source>Layer state to rename</source>
+        <translation>Stan warstwy do zmiany nazwy</translation>
+    </message>
+    <message>
+        <source>Layer state to restore</source>
+        <translation>Stan warstwy do przywrócenia</translation>
+    </message>
+    <message>
+        <source>Layer to make current</source>
+        <translation>Warstwa do ustawienia jako bieżąca</translation>
+    </message>
+    <message>
+        <source>Layer to make current (made when the drawing has none of the name)</source>
+        <translation>Warstwa do ustawienia jako bieżąca (tworzona, gdy rysunek nie ma warstwy o tej nazwie)</translation>
+    </message>
+    <message>
+        <source>Layer to rename</source>
+        <translation>Warstwa do zmiany nazwy</translation>
+    </message>
+    <message>
+        <source>Layer “%1” comes from an external reference: detach or bind the reference instead.</source>
+        <translation>Warstwa „%1” pochodzi z odwołania zewnętrznego: odłącz lub powiąż odwołanie.</translation>
+    </message>
+    <message>
+        <source>Layer “%1” is the current layer.</source>
+        <translation>Warstwa „%1” jest warstwą bieżącą.</translation>
+    </message>
+    <message>
+        <source>Layer “%1” is the current layer: make another layer current first.</source>
+        <translation>Warstwa „%1” jest warstwą bieżącą: najpierw ustaw inną warstwę jako bieżącą.</translation>
+    </message>
+    <message>
+        <source>Layers or styles naming a missing entry</source>
+        <translation>Warstwy lub style wskazujące brakujący obiekt</translation>
+    </message>
+    <message>
+        <source>Layers to change</source>
+        <translation>Warstwy do zmiany</translation>
+    </message>
+    <message>
+        <source>Layers to freeze (* for all)</source>
+        <translation>Warstwy do zamrożenia (* dla wszystkich)</translation>
+    </message>
+    <message>
+        <source>Layers to list (* for all)</source>
+        <translation>Warstwy do wyświetlenia (* dla wszystkich)</translation>
+    </message>
+    <message>
+        <source>Layers to lock (* for all)</source>
+        <translation>Warstwy do zablokowania (* dla wszystkich)</translation>
+    </message>
+    <message>
+        <source>Layers to thaw (* for all)</source>
+        <translation>Warstwy do odmrożenia (* dla wszystkich)</translation>
+    </message>
+    <message>
+        <source>Layers to turn off (* for all)</source>
+        <translation>Warstwy do wyłączenia (* dla wszystkich)</translation>
+    </message>
+    <message>
+        <source>Layers to turn on (* for all)</source>
+        <translation>Warstwy do włączenia (* dla wszystkich)</translation>
+    </message>
+    <message>
+        <source>Layers to unlock (* for all)</source>
+        <translation>Warstwy do odblokowania (* dla wszystkich)</translation>
+    </message>
+    <message>
+        <source>Leader Type</source>
+        <translation>Typ linii wiodącej</translation>
+    </message>
+    <message>
+        <source>Leader endpoint</source>
+        <translation>Punkt końcowy linii wiodącej</translation>
     </message>
     <message>
         <source>Leading edge only</source>
@@ -18844,6 +22594,38 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Length Display</source>
         <translation>Wyświetlanie długości</translation>
+    </message>
+    <message>
+        <source>Length format</source>
+        <translation>Format długości</translation>
+    </message>
+    <message>
+        <source>Length of chord</source>
+        <translation>Długość cięciwy</translation>
+    </message>
+    <message>
+        <source>Length of line</source>
+        <translation>Długość linii</translation>
+    </message>
+    <message>
+        <source>Length of the rectangle</source>
+        <translation>Długość prostokąta</translation>
+    </message>
+    <message>
+        <source>Length precision (decimal places)</source>
+        <translation>Dokładność długości (miejsca po przecinku)</translation>
+    </message>
+    <message>
+        <source>Length to add</source>
+        <translation>Długość do dodania</translation>
+    </message>
+    <message>
+        <source>Lengthen takes lines, arcs and open polylines.</source>
+        <translation>Wydłużanie obsługuje linie, łuki i otwarte polilinie.</translation>
+    </message>
+    <message>
+        <source>Less Than</source>
+        <translation>Mniejsze niż</translation>
     </message>
     <message>
         <source>Letters of the file</source>
@@ -18888,6 +22670,98 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Limits exceeded: %1</source>
         <translation>Przekroczone limity: %1</translation>
+    </message>
+    <message>
+        <source>Line %1 of the alias file is no “alias, command”.</source>
+        <translation>Wiersz %1 pliku aliasów nie ma postaci „alias, polecenie”.</translation>
+    </message>
+    <message>
+        <source>Line %1 of the alias file: %2.</source>
+        <translation>Wiersz %1 pliku aliasów: %2.</translation>
+    </message>
+    <message>
+        <source>Line %1 of the font map is not a font file and its replacement separated by a semicolon.</source>
+        <translation>Wiersz %1 mapy czcionek nie jest plikiem czcionki i jego zamiennikiem oddzielonymi średnikiem.</translation>
+    </message>
+    <message>
+        <source>Line %1 of the pattern file comes before the first pattern&apos;s name.</source>
+        <translation>Wiersz %1 pliku wzorców występuje przed nazwą pierwszego wzorca.</translation>
+    </message>
+    <message>
+        <source>Line %1 of the pattern file is no “angle, x, y, dx, dy” line.</source>
+        <translation>Wiersz %1 pliku wzorców nie ma postaci „kąt, x, y, dx, dy”.</translation>
+    </message>
+    <message>
+        <source>Line %1 of the pattern file names no pattern.</source>
+        <translation>Wiersz %1 pliku wzorców nie nazywa żadnego wzorca.</translation>
+    </message>
+    <message>
+        <source>Line %1 of the pattern file puts its lines no distance apart.</source>
+        <translation>Wiersz %1 pliku wzorców nie zachowuje odstępu między liniami.</translation>
+    </message>
+    <message>
+        <source>Line Spacing Factor</source>
+        <translation>Współczynnik interlinii</translation>
+    </message>
+    <message>
+        <source>Line Spacing Style</source>
+        <translation>Styl interlinii</translation>
+    </message>
+    <message>
+        <source>Line Type</source>
+        <translation>Typ linii</translation>
+    </message>
+    <message>
+        <source>Line Type Scale</source>
+        <translation>Skala typu linii</translation>
+    </message>
+    <message>
+        <source>Line Types</source>
+        <translation>Typy linii</translation>
+    </message>
+    <message>
+        <source>Line Weight</source>
+        <translation>Grubość linii</translation>
+    </message>
+    <message>
+        <source>Line spacing</source>
+        <translation>Interlinia</translation>
+    </message>
+    <message>
+        <source>Line spacing factor</source>
+        <translation>Współczynnik interlinii</translation>
+    </message>
+    <message>
+        <source>Line spacing type</source>
+        <translation>Typ interlinii</translation>
+    </message>
+    <message>
+        <source>Line type (a loaded one)</source>
+        <translation>Typ linii (załadowany)</translation>
+    </message>
+    <message>
+        <source>Line type option</source>
+        <translation>Opcja typu linii</translation>
+    </message>
+    <message>
+        <source>Line type pattern over the vertices</source>
+        <translation>Wzór typu linii przez wierzchołki</translation>
+    </message>
+    <message>
+        <source>Line type to make current</source>
+        <translation>Typ linii do ustawienia jako bieżący</translation>
+    </message>
+    <message>
+        <source>Line types to list</source>
+        <translation>Typy linii do wyświetlenia</translation>
+    </message>
+    <message>
+        <source>Line types to load (* for all)</source>
+        <translation>Typy linii do załadowania (* dla wszystkich)</translation>
+    </message>
+    <message>
+        <source>Line weight in millimeters, or Default</source>
+        <translation>Grubość linii w milimetrach lub Domyślna</translation>
     </message>
     <message>
         <source>Line width</source>
@@ -18942,6 +22816,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Aktualizacje na żywo: brak</translation>
     </message>
     <message>
+        <source>Load line types into %1</source>
+        <translation>Załaduj typy linii do %1</translation>
+    </message>
+    <message>
         <source>Loading and ramming</source>
         <translation>Ładowanie i wyciskanie</translation>
     </message>
@@ -18952,6 +22830,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Loading speed at the start</source>
         <translation>Prędkość ładowania na początku</translation>
+    </message>
+    <message>
+        <source>Location of the new vertex</source>
+        <translation>Położenie nowego wierzchołka</translation>
     </message>
     <message>
         <source>Locked skeleton infill pattern</source>
@@ -19014,6 +22896,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Najniższa zalecana temperatura dyszy</translation>
     </message>
     <message>
+        <source>Ltype gen</source>
+        <translation>Generowanie typu linii</translation>
+    </message>
+    <message>
         <source>M291 P&quot;%1&quot; R&quot;Tool change&quot; S2</source>
         <translation>M291 P&quot;%1&quot; R&quot;Zmiana narzędzia&quot; S2</translation>
     </message>
@@ -19042,6 +22928,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wskazuje go MITCAD_TEST_IAM_REPLAY_FAIL</translation>
     </message>
     <message>
+        <source>MULTILEADER left out: %1</source>
+        <translation>Pominięto LINIĘ WIODĄCĄ WIELOKROTNĄ: %1</translation>
+    </message>
+    <message>
         <source>Machine coordinates (G53) take only straight moves.</source>
         <translation>Współrzędne maszynowe (G53) przyjmują tylko ruchy prostoliniowe.</translation>
     </message>
@@ -19064,6 +22954,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Made the folder %1</source>
         <translation>Utworzono folder %1</translation>
+    </message>
+    <message>
+        <source>Major Radius</source>
+        <translation>Promień większy</translation>
     </message>
     <message>
         <source>Major radius</source>
@@ -19114,6 +23008,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Odrzucono nieprawidłowe referencje blokad lub żądań: %1</translation>
     </message>
     <message>
+        <source>Mark set: Back undoes to it.</source>
+        <translation>Znacznik ustawiony: Wstecz cofa do niego.</translation>
+    </message>
+    <message>
         <source>Marked %1 regions of the body for the slicer&apos;s supports</source>
         <translation>Oznaczono %1 regionów bryły dla podpór slicera</translation>
     </message>
@@ -19122,12 +23020,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Oznaczono 1 region bryły dla podpór slicera</translation>
     </message>
     <message>
+        <source>Mask Offset</source>
+        <translation>Odsunięcie maski</translation>
+    </message>
+    <message>
         <source>Mask openings bottom</source>
         <translation>Otwory maski dolnej</translation>
     </message>
     <message>
         <source>Mask openings top</source>
         <translation>Otwory maski górnej</translation>
+    </message>
+    <message>
+        <source>Match Properties</source>
+        <translation>Dopasuj właściwości</translation>
+    </message>
+    <message>
+        <source>Match the properties of %1 of %2 of %3</source>
+        <translation>Dopasuj właściwości obiektu %1 w %2 z %3</translation>
     </message>
     <message>
         <source>Max deviation: %1 mm (MitCad to STEP %2 mm, STEP to MitCad %3 mm)</source>
@@ -19142,6 +23052,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Maksimum punktów kontrolnych musi być liczbą całkowitą od 4 do 60</translation>
     </message>
     <message>
+        <source>Maximum distance: %1 mm, from %2 to %3</source>
+        <translation>Odległość maksymalna: %1 mm, od %2 do %3</translation>
+    </message>
+    <message>
         <source>Maximum service temperature</source>
         <translation>Maksymalna temperatura pracy</translation>
     </message>
@@ -19154,8 +23068,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Scal materiały %1</translation>
     </message>
     <message>
+        <source>Merge layers into %1 of %2</source>
+        <translation>Scal warstwy do %1 w %2</translation>
+    </message>
+    <message>
+        <source>Merged %1 into layer “%2”: %3 moved.</source>
+        <translation>Scalono %1 do warstwy „%2”: przeniesiono %3.</translation>
+    </message>
+    <message>
         <source>Merged %1 meshes into one body (triangles: %2)</source>
         <translation>Scalono siatki w jedną bryłę: %1 (trójkąty: %2)</translation>
+    </message>
+    <message>
+        <source>Mesh Bodies</source>
+        <translation>Bryły siatkowe</translation>
     </message>
     <message>
         <source>Mesh Section</source>
@@ -19194,12 +23120,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Promień środkowy</translation>
     </message>
     <message>
+        <source>Middle Center</source>
+        <translation>Środek pośrodku</translation>
+    </message>
+    <message>
+        <source>Middle Left</source>
+        <translation>Środek po lewej</translation>
+    </message>
+    <message>
+        <source>Middle Right</source>
+        <translation>Środek po prawej</translation>
+    </message>
+    <message>
+        <source>Middle center</source>
+        <translation>Środek pośrodku</translation>
+    </message>
+    <message>
+        <source>Middle left</source>
+        <translation>Środek po lewej</translation>
+    </message>
+    <message>
         <source>Middle of Gap is measured between the profiles on a side</source>
         <translation>Środek szczeliny jest mierzony między profilami po jednej stronie</translation>
     </message>
     <message>
         <source>Middle of Gap needs a point on the side to find its free stretch</source>
         <translation>Środek szczeliny wymaga punktu po tej stronie, aby znaleźć wolny odcinek</translation>
+    </message>
+    <message>
+        <source>Middle point</source>
+        <translation>Punkt środkowy</translation>
+    </message>
+    <message>
+        <source>Middle right</source>
+        <translation>Środek po prawej</translation>
     </message>
     <message>
         <source>Middle value after sorting, also of a table column</source>
@@ -19212,6 +23166,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Minimum distance: %1 mm, from %2 to %3</source>
         <translation>Minimalna odległość: %1 mm, od %2 do %3</translation>
+    </message>
+    <message>
+        <source>Minor Radius</source>
+        <translation>Promień mniejszy</translation>
     </message>
     <message>
         <source>Minor radius</source>
@@ -19326,6 +23284,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>MitCad Cloud: %1 w przestrzeni %2 na %3</translation>
     </message>
     <message>
+        <source>MitCad Lines</source>
+        <translation>Linie MitCad</translation>
+    </message>
+    <message>
         <source>MitCad app user</source>
         <translation>Użytkownik aplikacji MitCad</translation>
     </message>
@@ -19340,6 +23302,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>MitCad curators</source>
         <translation>Kuratorzy MitCad</translation>
+    </message>
+    <message>
+        <source>MitCad does not apply every action of “%1”.</source>
+        <translation>MitCad nie stosuje wszystkich akcji „%1”.</translation>
+    </message>
+    <message>
+        <source>MitCad does not read the block&apos;s parameter “%1”: it is not set.</source>
+        <translation>MitCad nie odczytuje parametru bloku „%1”: nie jest ustawiony.</translation>
     </message>
     <message>
         <source>MitCad does not run git in this project: the repository&apos;s configuration %1 cannot be read (%2)</source>
@@ -19392,6 +23362,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>MitCad team</source>
         <translation>Zespół MitCad</translation>
+    </message>
+    <message>
+        <source>MitCad test</source>
+        <translation>Test MitCad</translation>
     </message>
     <message>
         <source>MitCad wood and panel materials</source>
@@ -19538,6 +23512,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Przesuń znacznik osi czasu</translation>
     </message>
     <message>
+        <source>Move control point</source>
+        <translation>Przesuń punkt kontrolny</translation>
+    </message>
+    <message>
+        <source>Move fit point</source>
+        <translation>Przesuń punkt dopasowania</translation>
+    </message>
+    <message>
         <source>Move in %1</source>
         <translation>Przesuń w %1</translation>
     </message>
@@ -19554,8 +23536,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Przesuń montaż %1</translation>
     </message>
     <message>
+        <source>Move the pointer the way to go, then type the distance.</source>
+        <translation>Przesuń wskaźnik w żądanym kierunku, a następnie wpisz odległość.</translation>
+    </message>
+    <message>
         <source>Move to origin and Find Repeated Parts cannot both be part of one import</source>
         <translation>Przesunięcie do początku układu i Znajdź powtarzające się części nie mogą być częścią jednego importu</translation>
+    </message>
+    <message>
+        <source>Move to point</source>
+        <translation>Przesuń do punktu</translation>
+    </message>
+    <message>
+        <source>Move vertex</source>
+        <translation>Przesuń wierzchołek</translation>
     </message>
     <message>
         <source>Move view %1 of %2</source>
@@ -19574,6 +23568,26 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Objętość wyciskania przy wielu narzędziach</translation>
     </message>
     <message>
+        <source>Multileader Style</source>
+        <translation>Styl linii wiodącej wielokrotnej</translation>
+    </message>
+    <message>
+        <source>Multileader Styles</source>
+        <translation>Style linii wiodących wielokrotnych</translation>
+    </message>
+    <message>
+        <source>Multiline Styles</source>
+        <translation>Style wielolinii</translation>
+    </message>
+    <message>
+        <source>Multiline Text</source>
+        <translation>Tekst wielowierszowy</translation>
+    </message>
+    <message>
+        <source>Multilines, multileaders or tables with a missing style</source>
+        <translation>Wielolinie, linie wiodące wielokrotne lub tabele z brakującym stylem</translation>
+    </message>
+    <message>
         <source>My library</source>
         <translation>Moja biblioteka</translation>
     </message>
@@ -19588,6 +23602,30 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Name intermediate values inside one formula</source>
         <translation>Nazwij wartości pośrednie w obrębie jednej formuły</translation>
+    </message>
+    <message>
+        <source>Name of the UCS to delete</source>
+        <translation>Nazwa układu współrzędnych użytkownika do usunięcia</translation>
+    </message>
+    <message>
+        <source>Name of the UCS to restore</source>
+        <translation>Nazwa układu współrzędnych użytkownika do przywrócenia</translation>
+    </message>
+    <message>
+        <source>Name of the new dimension style</source>
+        <translation>Nazwa nowego stylu wymiarowania</translation>
+    </message>
+    <message>
+        <source>Name of the new layer state</source>
+        <translation>Nazwa nowego stanu warstw</translation>
+    </message>
+    <message>
+        <source>Name of the view to delete</source>
+        <translation>Nazwa widoku do usunięcia</translation>
+    </message>
+    <message>
+        <source>Name of the view to restore</source>
+        <translation>Nazwa widoku do przywrócenia</translation>
     </message>
     <message>
         <source>Name the copies to post (1 is the operations as they are).</source>
@@ -19610,8 +23648,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Podaj zabiegi do wygenerowania.</translation>
     </message>
     <message>
+        <source>Name the text style first.</source>
+        <translation>Najpierw nazwij styl tekstu.</translation>
+    </message>
+    <message>
+        <source>Name to save the current UCS as</source>
+        <translation>Nazwa, pod którą zapisać bieżący układ współrzędnych użytkownika</translation>
+    </message>
+    <message>
+        <source>Name to save the view shown as</source>
+        <translation>Nazwa, pod którą zapisać pokazywany widok</translation>
+    </message>
+    <message>
+        <source>Name to save the window as</source>
+        <translation>Nazwa, pod którą zapisać okno</translation>
+    </message>
+    <message>
+        <source>Named UCS</source>
+        <translation>Nazwany układ współrzędnych użytkownika</translation>
+    </message>
+    <message>
         <source>Named views</source>
         <translation>Nazwane widoki</translation>
+    </message>
+    <message>
+        <source>Names of the new layers (separated by commas)</source>
+        <translation>Nazwy nowych warstw (oddzielone przecinkami)</translation>
+    </message>
+    <message>
+        <source>Names to purge (* for all)</source>
+        <translation>Nazwy do usunięcia (* dla wszystkich)</translation>
     </message>
     <message>
         <source>Narrowest wall</source>
@@ -19646,16 +23712,116 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Nowy rozmiar gwintu %1</translation>
     </message>
     <message>
+        <source>New angle</source>
+        <translation>Nowy kąt</translation>
+    </message>
+    <message>
+        <source>New boundary</source>
+        <translation>Nowa granica</translation>
+    </message>
+    <message>
+        <source>New entities take the line type %1.</source>
+        <translation>Nowe obiekty przyjmują typ linii %1.</translation>
+    </message>
+    <message>
+        <source>New fit point</source>
+        <translation>Nowy punkt dopasowania</translation>
+    </message>
+    <message>
+        <source>New length</source>
+        <translation>Nowa długość</translation>
+    </message>
+    <message>
+        <source>New location of the control point</source>
+        <translation>Nowe położenie punktu kontrolnego</translation>
+    </message>
+    <message>
+        <source>New location of the fit point</source>
+        <translation>Nowe położenie punktu dopasowania</translation>
+    </message>
+    <message>
+        <source>New location of the marked vertex</source>
+        <translation>Nowe położenie zaznaczonego wierzchołka</translation>
+    </message>
+    <message>
+        <source>New name</source>
+        <translation>Nowa nazwa</translation>
+    </message>
+    <message>
+        <source>New name of the layer state</source>
+        <translation>Nowa nazwa stanu warstw</translation>
+    </message>
+    <message>
+        <source>New order</source>
+        <translation>Nowa kolejność</translation>
+    </message>
+    <message>
+        <source>New text</source>
+        <translation>Nowy tekst</translation>
+    </message>
+    <message>
+        <source>New value for %1</source>
+        <translation>Nowa wartość dla %1</translation>
+    </message>
+    <message>
+        <source>New weight (now %1)</source>
+        <translation>Nowa grubość (obecnie %1)</translation>
+    </message>
+    <message>
+        <source>New width for all segments</source>
+        <translation>Nowa szerokość dla wszystkich odcinków</translation>
+    </message>
+    <message>
         <source>Newer on the remote</source>
         <translation>Nowsze w zdalnym repozytorium</translation>
+    </message>
+    <message>
+        <source>Next control point</source>
+        <translation>Następny punkt kontrolny</translation>
+    </message>
+    <message>
+        <source>Next corner</source>
+        <translation>Następny narożnik</translation>
+    </message>
+    <message>
+        <source>Next handle already in use</source>
+        <translation>Następny uchwyt jest już używany</translation>
+    </message>
+    <message>
+        <source>Next line</source>
+        <translation>Następna linia</translation>
+    </message>
+    <message>
+        <source>Next point</source>
+        <translation>Następny punkt</translation>
+    </message>
+    <message>
+        <source>Next point, or Enter to close</source>
+        <translation>Następny punkt lub Enter, aby zamknąć</translation>
+    </message>
+    <message>
+        <source>No .dxf or .dwg drawing file is there.</source>
+        <translation>Nie ma tam pliku rysunku .dxf ani .dwg.</translation>
     </message>
     <message>
         <source>No Content</source>
         <translation>Brak zawartości</translation>
     </message>
     <message>
+        <source>No Plot</source>
+        <translation>Bez wydruku</translation>
+    </message>
+    <message>
         <source>No account has that e-mail address.</source>
         <translation>Żadne konto nie ma tego adresu e-mail.</translation>
+    </message>
+    <message>
+        <source>No arc of this radius fits between the objects.</source>
+        <translation>Żaden łuk o tym promieniu nie mieści się między obiektami.</translation>
+    </message>
+    <message>
+        <source>No arc of this radius fits the corner.</source>
+        <translation>Żaden łuk o tym promieniu nie pasuje do narożnika.</translation>
     </message>
     <message>
         <source>No author in git&apos;s configuration (user.name, user.email)</source>
@@ -19666,12 +23832,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Bez wentylatora pomocniczego na pierwszych warstwach</translation>
     </message>
     <message>
+        <source>No block is being edited.</source>
+        <translation>Żaden blok nie jest edytowany.</translation>
+    </message>
+    <message>
+        <source>No block reference is there.</source>
+        <translation>Nie ma tam odwołania do bloku.</translation>
+    </message>
+    <message>
+        <source>No boundary edge lies ahead of the end.</source>
+        <translation>Za końcem nie leży żadna krawędź graniczna.</translation>
+    </message>
+    <message>
         <source>No changes</source>
         <translation>Brak zmian</translation>
     </message>
     <message>
         <source>No changes since the latest version of %1</source>
         <translation>Brak zmian od ostatniej wersji %1</translation>
+    </message>
+    <message>
+        <source>No circle of that radius touches both: give another radius.</source>
+        <translation>Żaden okrąg o tym promieniu nie styka się z obydwoma: podaj inny promień.</translation>
+    </message>
+    <message>
+        <source>No columns</source>
+        <translation>Bez kolumn</translation>
+    </message>
+    <message>
+        <source>No command runs.</source>
+        <translation>Żadne polecenie nie jest uruchomione.</translation>
     </message>
     <message>
         <source>No components selected</source>
@@ -19690,12 +23880,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Bez spowalniania chłodzenia na ścianach zewnętrznych</translation>
     </message>
     <message>
+        <source>No corner of the polyline takes these distances.</source>
+        <translation>Żaden narożnik polilinii nie przyjmuje tych odległości.</translation>
+    </message>
+    <message>
+        <source>No corner of the polyline takes this radius.</source>
+        <translation>Żaden narożnik polilinii nie przyjmuje tego promienia.</translation>
+    </message>
+    <message>
         <source>No credential helper: HTTPS remotes need one (Git Credential Manager), or use SSH</source>
         <translation>Brak pomocnika poświadczeń: zdalne repozytoria HTTPS go wymagają (Git Credential Manager); możesz też użyć SSH</translation>
     </message>
     <message>
         <source>No cut is given: the body stays whole.</source>
         <translation>Nie podano cięcia: bryła pozostaje w całości.</translation>
+    </message>
+    <message>
+        <source>No cutting edge crosses the object where it was picked.</source>
+        <translation>Żadna krawędź tnąca nie przecina obiektu w miejscu wskazania.</translation>
     </message>
     <message>
         <source>No differences
@@ -19708,6 +23910,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Brak tak dużego wiertła (największe wyszukane to Ø%1): użyj Kieszeni lub Otworu.</translation>
     </message>
     <message>
+        <source>No duplicates or overlaps found.</source>
+        <translation>Nie znaleziono duplikatów ani nakładania się.</translation>
+    </message>
+    <message>
         <source>No edit locks</source>
         <translation>Brak blokad edycji</translation>
     </message>
@@ -19718,6 +23924,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>No eligible components intersect the cut. Try Flip: the other direction cuts a component</source>
         <translation>Żaden kwalifikujący się komponent nie przecina się z wycięciem. Spróbuj Odwróć: w przeciwnym kierunku wycięcie obejmuje komponent</translation>
+    </message>
+    <message>
+        <source>No external reference is being edited in place.</source>
+        <translation>Żadne odwołanie zewnętrzne nie jest edytowane w miejscu.</translation>
+    </message>
+    <message>
+        <source>No external reference is there.</source>
+        <translation>Nie ma tam odwołania zewnętrznego.</translation>
     </message>
     <message>
         <source>No fan for the first layers</source>
@@ -19738,12 +23952,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Brak git: %1</translation>
     </message>
     <message>
+        <source>No hatch pattern is called “%1”.</source>
+        <translation>Nie ma wzorca kreskowania o nazwie „%1”.</translation>
+    </message>
+    <message>
         <source>No holes to drill in this setup&apos;s range.</source>
         <translation>Brak otworów do wywiercenia w zakresie tego zamocowania.</translation>
     </message>
     <message>
         <source>No interface filament against the part</source>
         <translation>Bez filamentu warstwy łączącej przy części</translation>
+    </message>
+    <message>
+        <source>No layer changed.</source>
+        <translation>Żadna warstwa nie została zmieniona.</translation>
+    </message>
+    <message>
+        <source>No layer deleted.</source>
+        <translation>Żadna warstwa nie została usunięta.</translation>
+    </message>
+    <message>
+        <source>No layer merged.</source>
+        <translation>Żadna warstwa nie została scalona.</translation>
+    </message>
+    <message>
+        <source>No layers are isolated.</source>
+        <translation>Żadne warstwy nie są izolowane.</translation>
+    </message>
+    <message>
+        <source>No line type of the drawing matches.</source>
+        <translation>Żaden typ linii rysunku nie pasuje.</translation>
     </message>
     <message>
         <source>No longer sheet metal, so its walls cannot be made square to the sheet: the tool&apos;s own walls are cut.</source>
@@ -19754,8 +23992,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Nie podano maszyny.</translation>
     </message>
     <message>
+        <source>No mark is set: undo everything?</source>
+        <translation>Nie ustawiono znacznika: cofnąć wszystko?</translation>
+    </message>
+    <message>
         <source>No material</source>
         <translation>Brak materiału</translation>
+    </message>
+    <message>
+        <source>No object is there: pick one.</source>
+        <translation>Nie ma tam obiektu: wskaż jeden.</translation>
     </message>
     <message>
         <source>No part on this nest sheet has the Router Edge the operation runs: its part is on other sheets.</source>
@@ -19812,6 +24058,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Bez rzadkich warstw wieży czyszczącej</translation>
     </message>
     <message>
+        <source>No spline runs through these fit points: move or delete one.</source>
+        <translation>Żaden splajn nie przechodzi przez te punkty dopasowania: przesuń lub usuń jeden.</translation>
+    </message>
+    <message>
+        <source>No spline runs through these points: give another point.</source>
+        <translation>Żaden splajn nie przechodzi przez te punkty: podaj inny punkt.</translation>
+    </message>
+    <message>
         <source>No spot drill or chamfer mill for a Ø%1 spot in the places searched: the spotting is made without a tool.</source>
         <translation>Brak nawiertaka ani frezu do fazowania dla nakiełka Ø%1 w przeszukanych miejscach: nakiełkowanie jest wykonywane bez narzędzia.</translation>
     </message>
@@ -19822,6 +24076,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>No support under bridges</source>
         <translation>Bez podpór pod mostami</translation>
+    </message>
+    <message>
+        <source>No variable matches.</source>
+        <translation>Żadna zmienna nie pasuje.</translation>
     </message>
     <message>
         <source>No version recorded: %1</source>
@@ -19852,12 +24110,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Bieg niemonolityczny</translation>
     </message>
     <message>
+        <source>None of the dimensions is tied to what it measures in a way a constraint holds: select others.</source>
+        <translation>Żaden z wymiarów nie jest związany z tym, co mierzy, w sposób, który utrzymuje wiązanie: zaznacz inne.</translation>
+    </message>
+    <message>
+        <source>None of the objects selected changed: they are not annotative, or have that scale already.</source>
+        <translation>Żaden z zaznaczonych obiektów się nie zmienił: nie są adnotacyjne lub mają już tę skalę.</translation>
+    </message>
+    <message>
+        <source>None of the references has a clip boundary.</source>
+        <translation>Żadne z odwołań nie ma granicy przycięcia.</translation>
+    </message>
+    <message>
         <source>Normal Lift</source>
         <translation>Normalne podniesienie</translation>
     </message>
     <message>
         <source>Nose Radius (mm)</source>
         <translation>Promień naroża (mm)</translation>
+    </message>
+    <message>
+        <source>Not Equal</source>
+        <translation>Różne od</translation>
     </message>
     <message>
         <source>Not Found</source>
@@ -19876,10 +24150,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>To nie jest prawidłowe żądanie logowania.</translation>
     </message>
     <message>
+        <source>Not associative</source>
+        <translation>Nieasocjatywne</translation>
+    </message>
+    <message>
         <source>Not built: %1: %2
 </source>
         <translation>Nie zbudowano: %1: %2
 </translation>
+    </message>
+    <message>
+        <source>Not flipped</source>
+        <translation>Nieodwrócone</translation>
     </message>
     <message>
         <source>Not found.</source>
@@ -19918,8 +24200,48 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Nie zapisano: Symuluj znajduje w tym programie: %1. Popraw: %2 lub zapisz mimo to.</translation>
     </message>
     <message>
+        <source>Notes of the test drawing</source>
+        <translation>Uwagi do rysunku testowego</translation>
+    </message>
+    <message>
+        <source>Nothing converted.</source>
+        <translation>Nic nie przekonwertowano.</translation>
+    </message>
+    <message>
+        <source>Nothing given meets an end of a polyline within the fuzz distance.</source>
+        <translation>Nic z podanego nie styka się z końcem polilinii w odległości rozmycia.</translation>
+    </message>
+    <message>
+        <source>Nothing is left of the object at this distance.</source>
+        <translation>Z obiektu nic nie zostaje przy tej odległości.</translation>
+    </message>
+    <message>
+        <source>Nothing is left of the polyline at this distance.</source>
+        <translation>Z polilinii nic nie zostaje przy tej odległości.</translation>
+    </message>
+    <message>
+        <source>Nothing is left: the regions taken away cover the regions to subtract from.</source>
+        <translation>Nic nie zostaje: odejmowane obszary pokrywają obszary, od których odejmujemy.</translation>
+    </message>
+    <message>
         <source>Nothing of the part stands above the bottom in the picked area: Stock Contours clears round bosses and into open pockets; use Facing to clear the stock flat.</source>
         <translation>We wskazanym obszarze nic z przedmiotu nie wystaje ponad dno: Kontury półfabrykatu obrabiają wokół występów i w otwartych kieszeniach; aby splanować półfabrykat, użyj zabiegu Planowanie.</translation>
+    </message>
+    <message>
+        <source>Nothing of the polyline would be left.</source>
+        <translation>Z polilinii nic by nie zostało.</translation>
+    </message>
+    <message>
+        <source>Nothing of this run is left to take back.</source>
+        <translation>Z tego przebiegu nic nie zostało do cofnięcia.</translation>
+    </message>
+    <message>
+        <source>Nothing selected is a polyline.</source>
+        <translation>Żaden z zaznaczonych obiektów nie jest polilinią.</translation>
+    </message>
+    <message>
+        <source>Nothing selected meets an end of the polyline.</source>
+        <translation>Żaden z zaznaczonych obiektów nie styka się z końcem polilinii.</translation>
     </message>
     <message>
         <source>Nothing stands in the stock: Stock Contours has nothing to clear round.</source>
@@ -19938,12 +24260,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Nie ma czego wypchnąć: %1 ma wszystkie wersje</translation>
     </message>
     <message>
+        <source>Nothing to redo.</source>
+        <translation>Nie ma nic do ponowienia.</translation>
+    </message>
+    <message>
         <source>Nothing to release</source>
         <translation>Nie ma czego zwolnić</translation>
     </message>
     <message>
         <source>Nothing to rough within the X limit: it leaves no stock to cut there.</source>
         <translation>Nie ma czego obrabiać zgrubnie w granicach limitu X: nie pozostaje tam materiał do skrawania.</translation>
+    </message>
+    <message>
+        <source>Nothing to undo after the mark.</source>
+        <translation>Nie ma nic do cofnięcia po znaczniku.</translation>
+    </message>
+    <message>
+        <source>Nothing to undo.</source>
+        <translation>Nie ma nic do cofnięcia.</translation>
+    </message>
+    <message>
+        <source>Nothing unused to purge.</source>
+        <translation>Nie ma nieużywanych elementów do usunięcia.</translation>
+    </message>
+    <message>
+        <source>Nothing was edited in this command to undo.</source>
+        <translation>Nic nie zostało edytowane w tym poleceniu, co można by cofnąć.</translation>
     </message>
     <message>
         <source>Nothing was sent: a version to be sent holds a chat conversation that was saved in a design file, and versions are never changed afterwards to take it out. The project&apos;s files and versions stay as they are on this computer.</source>
@@ -19962,8 +24304,68 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Temperatura dyszy</translation>
     </message>
     <message>
+        <source>Number of columns</source>
+        <translation>Liczba kolumn</translation>
+    </message>
+    <message>
+        <source>Number of commands to undo</source>
+        <translation>Liczba poleceń do cofnięcia</translation>
+    </message>
+    <message>
+        <source>Number of items</source>
+        <translation>Liczba elementów</translation>
+    </message>
+    <message>
+        <source>Number of rows</source>
+        <translation>Liczba wierszy</translation>
+    </message>
+    <message>
+        <source>Number of sides</source>
+        <translation>Liczba boków</translation>
+    </message>
+    <message>
+        <source>OFFSETDIST is a distance greater than zero, or -1 for Through.</source>
+        <translation>OFFSETDIST to odległość większa od zera lub -1 dla Przez punkt.</translation>
+    </message>
+    <message>
+        <source>Object Scale</source>
+        <translation>Skala obiektu</translation>
+    </message>
+    <message>
+        <source>Object Style</source>
+        <translation>Styl obiektu</translation>
+    </message>
+    <message>
         <source>Object flow ratio</source>
         <translation>Współczynnik przepływu obiektu</translation>
+    </message>
+    <message>
+        <source>Object to break</source>
+        <translation>Obiekt do przerwania</translation>
+    </message>
+    <message>
+        <source>Object to change</source>
+        <translation>Obiekt do zmiany</translation>
+    </message>
+    <message>
+        <source>Object to dimension</source>
+        <translation>Obiekt do wymiarowania</translation>
+    </message>
+    <message>
+        <source>Object to extend</source>
+        <translation>Obiekt do wydłużenia</translation>
+    </message>
+    <message>
+        <source>Object to offset</source>
+        <translation>Obiekt do odsunięcia</translation>
+    </message>
+    <message>
+        <source>Object to trim</source>
+        <translation>Obiekt do przycięcia</translation>
+    </message>
+    <message>
+        <source>Object type</source>
+        <translation>Typ obiektu</translation>
     </message>
     <message>
         <source>ObjectDBX Classes</source>
@@ -19974,6 +24376,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
 </source>
         <translation>Pobrane obiekty: %1
 </translation>
+    </message>
+    <message>
+        <source>Objects to explode</source>
+        <translation>Obiekty do rozbicia</translation>
+    </message>
+    <message>
+        <source>Objects to join</source>
+        <translation>Obiekty do połączenia</translation>
+    </message>
+    <message>
+        <source>Oblique angle</source>
+        <translation>Kąt pochylenia</translation>
     </message>
     <message>
         <source>Octagram spiral</source>
@@ -20000,8 +24414,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Odsunięcie o %1 mm wywraca 1 trójkąt tam, gdzie siatka zakrzywia się mocniej; zadziała mniejsza odległość</translation>
     </message>
     <message>
+        <source>Offset distance</source>
+        <translation>Odległość odsunięcia</translation>
+    </message>
+    <message>
+        <source>Offset from the base point</source>
+        <translation>Odsunięcie od punktu bazowego</translation>
+    </message>
+    <message>
         <source>Offset in %1</source>
         <translation>Odsunięcie w %1</translation>
+    </message>
+    <message>
+        <source>Offset takes lines, arcs, circles, ellipses, splines and polylines.</source>
+        <translation>Odsunięcie obsługuje linie, łuki, okręgi, elipsy, splajny i polilinie.</translation>
     </message>
     <message>
         <source>Offset works on mesh bodies (triangles from an STL, OBJ or 3MF file); the body picked is not one</source>
@@ -20056,6 +24482,30 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Tylko Zarządzający miejsca, w którym się znajdował, może go odebrać.</translation>
     </message>
     <message>
+        <source>Only a block reference has attributes.</source>
+        <translation>Atrybuty ma tylko odwołanie do bloku.</translation>
+    </message>
+    <message>
+        <source>Only a dimension converts into a dimensional constraint.</source>
+        <translation>Tylko wymiar można zamienić na wiązanie wymiarowe.</translation>
+    </message>
+    <message>
+        <source>Only a dimension tied to the objects it measures converts into a dimensional constraint.</source>
+        <translation>Tylko wymiar związany z mierzonymi obiektami można zamienić na wiązanie wymiarowe.</translation>
+    </message>
+    <message>
+        <source>Only a dimensional constraint has a name.</source>
+        <translation>Nazwę ma tylko wiązanie wymiarowe.</translation>
+    </message>
+    <message>
+        <source>Only a dimensional constraint is shown with a value.</source>
+        <translation>Z wartością jest pokazywane tylko wiązanie wymiarowe.</translation>
+    </message>
+    <message>
+        <source>Only a dynamic block&apos;s reference has dynamic properties.</source>
+        <translation>Właściwości dynamiczne ma tylko odwołanie do bloku dynamicznego.</translation>
+    </message>
+    <message>
         <source>Only a project has a description.</source>
         <translation>Tylko projekt ma opis.</translation>
     </message>
@@ -20076,6 +24526,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Tylko Edytujący może zmieniać tagi modelu.</translation>
     </message>
     <message>
+        <source>Only block references can be exploded: the selection has other entities.</source>
+        <translation>Rozbić można tylko odwołania do bloków: zaznaczenie zawiera inne obiekty.</translation>
+    </message>
+    <message>
+        <source>Only dimensions convert</source>
+        <translation>Konwertowane są tylko wymiary</translation>
+    </message>
+    <message>
+        <source>Only images and PDF underlays are clipped here.</source>
+        <translation>Tutaj przycinane są tylko obrazy i podkłady PDF.</translation>
+    </message>
+    <message>
         <source>Only in MitCad %1 mm3, only in STEP %2 mm3, relative difference %3</source>
         <translation>Tylko w MitCad %1 mm3, tylko w STEP %2 mm3, różnica względna %3</translation>
     </message>
@@ -20086,6 +24548,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Only projects and designs have tags.</source>
         <translation>Tagi mają tylko projekty i modele.</translation>
+    </message>
+    <message>
+        <source>Only regions can be combined</source>
+        <translation>Łączyć można tylko obszary</translation>
     </message>
     <message>
         <source>Only the 3D operations take bodies as inputs.</source>
@@ -20100,12 +24566,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zapobieganie wyciekom</translation>
     </message>
     <message>
+        <source>Open Reference</source>
+        <translation>Otwórz odwołanie</translation>
+    </message>
+    <message>
         <source>Opened %1 into %2: branch %3, latest version %4</source>
         <translation>Otwarto %1 w %2: gałąź %3, najnowsza wersja %4</translation>
     </message>
     <message>
         <source>Opened last: %1</source>
         <translation>Ostatnio otwarte: %1</translation>
+    </message>
+    <message>
+        <source>Opposite corner</source>
+        <translation>Przeciwległy narożnik</translation>
+    </message>
+    <message>
+        <source>Opposite corner point</source>
+        <translation>Punkt przeciwległego narożnika</translation>
     </message>
     <message>
         <source>Optimize Design</source>
@@ -20138,6 +24616,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Origin Level Offset</source>
         <translation>Odsunięcie poziomu początkowego</translation>
+    </message>
+    <message>
+        <source>Origin of the new UCS</source>
+        <translation>Początek nowego układu współrzędnych użytkownika</translation>
+    </message>
+    <message>
+        <source>Other corner point</source>
+        <translation>Punkt drugiego narożnika</translation>
+    </message>
+    <message>
+        <source>Other endpoint of axis</source>
+        <translation>Drugi punkt końcowy osi</translation>
     </message>
     <message>
         <source>Other layers</source>
@@ -20204,6 +24694,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Kompensacja obrysu</translation>
     </message>
     <message>
+        <source>Outside diameter</source>
+        <translation>Średnica zewnętrzna</translation>
+    </message>
+    <message>
+        <source>Overall Scale</source>
+        <translation>Skala ogólna</translation>
+    </message>
+    <message>
         <source>Overhang fan speed</source>
         <translation>Prędkość wentylatora na nawisach</translation>
     </message>
@@ -20252,8 +24750,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Nawisy spowolnione dla chłodzenia</translation>
     </message>
     <message>
+        <source>Overkill in %1 of %2</source>
+        <translation>Usuń duplikaty w %1 z %2</translation>
+    </message>
+    <message>
         <source>Overlap carving independent of order</source>
         <translation>Wycinanie nakładań niezależne od kolejności</translation>
+    </message>
+    <message>
+        <source>Overlaps combined</source>
+        <translation>Połączone nakładające się obiekty</translation>
     </message>
     <message>
         <source>Own component %1 for %2</source>
@@ -20266,6 +24772,42 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>PART NUMBER</source>
         <translation>NUMER CZĘŚCI</translation>
+    </message>
+    <message>
+        <source>PDF Adjust</source>
+        <translation>Dopasowanie PDF</translation>
+    </message>
+    <message>
+        <source>PDF Clip</source>
+        <translation>Przycięcie PDF</translation>
+    </message>
+    <message>
+        <source>PDF Object Snap</source>
+        <translation>Przyciąganie do obiektów PDF</translation>
+    </message>
+    <message>
+        <source>PDF Underlay</source>
+        <translation>Podkład PDF</translation>
+    </message>
+    <message>
+        <source>PDF file to attach</source>
+        <translation>Plik PDF do dołączenia</translation>
+    </message>
+    <message>
+        <source>PDF underlay</source>
+        <translation>Podkład PDF</translation>
+    </message>
+    <message>
+        <source>PDF underlay option</source>
+        <translation>Opcja podkładu PDF</translation>
+    </message>
+    <message>
+        <source>PDFUNDERLAY seen from below</source>
+        <translation>PODKŁAD PDF widoczny od spodu</translation>
+    </message>
+    <message>
+        <source>PDMODE is 0 to 4, with 32 for a circle, 64 for a square or 96 for both added.</source>
+        <translation>PDMODE to 0 do 4, z dodaną wartością 32 dla okręgu, 64 dla kwadratu lub 96 dla obu.</translation>
     </message>
     <message>
         <source>PLA Plastic</source>
@@ -20282,6 +24824,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>POLYLINE mesh</source>
         <translation>Siatka POLYLINE</translation>
+    </message>
+    <message>
+        <source>Page Setup of %1</source>
+        <translation>Ustawienia strony %1</translation>
+    </message>
+    <message>
+        <source>Page number</source>
+        <translation>Numer strony</translation>
     </message>
     <message>
         <source>Painted region interlocking depth</source>
@@ -20344,8 +24894,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zaimportowano częściowo: %1</translation>
     </message>
     <message>
+        <source>Parts list</source>
+        <translation>Lista części</translation>
+    </message>
+    <message>
         <source>Past an end of the Bend Line, the material on its moving side runs on around the end into its fixed side, so the two sides cannot fold apart. Cut a relief from the end of the line to the outline, or draw the line to where the sides part.</source>
         <translation>Za końcem linii gięcia materiał po jej ruchomej stronie biegnie dalej wokół końca na jej stronę stałą, więc obie strony nie mogą się od siebie odgiąć. Wytnij nacięcie odciążające od końca linii do obrysu albo poprowadź linię tam, gdzie strony się rozdzielają.</translation>
+    </message>
+    <message>
+        <source>Paste %1 entities into %2 of %3</source>
+        <translation>Wklej obiekty (liczba: %1) do %2 z %3</translation>
     </message>
     <message>
         <source>Paste %1 items into %2</source>
@@ -20360,12 +24918,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wklej jako nowe: %1</translation>
     </message>
     <message>
+        <source>Paste an entity into %1 of %2</source>
+        <translation>Wklej obiekt do %1 z %2</translation>
+    </message>
+    <message>
         <source>Paste into %1</source>
         <translation>Wklej do %1</translation>
     </message>
     <message>
+        <source>Pattern Name</source>
+        <translation>Nazwa wzorca</translation>
+    </message>
+    <message>
+        <source>Pattern angle</source>
+        <translation>Kąt wzorca</translation>
+    </message>
+    <message>
         <source>Pattern at Points refers to %1; moving its occurrences is not supported</source>
         <translation>Szyk w punktach odwołuje się do %1; przesuwanie jego wystąpień nie jest obsługiwane</translation>
+    </message>
+    <message>
+        <source>Pattern name, SOLID, USER or a gradient</source>
+        <translation>Nazwa wzorca, SOLID, USER lub gradient</translation>
+    </message>
+    <message>
+        <source>Pattern scale</source>
+        <translation>Skala wzorca</translation>
+    </message>
+    <message>
+        <source>Percent of the length</source>
+        <translation>Procent długości</translation>
     </message>
     <message>
         <source>Physical Properties Precision</source>
@@ -20384,20 +24966,132 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Płaszczyzna górna</translation>
     </message>
     <message>
+        <source>Pick a PDF underlay.</source>
+        <translation>Wskaż podkład PDF.</translation>
+    </message>
+    <message>
+        <source>Pick a control point.</source>
+        <translation>Wskaż punkt kontrolny.</translation>
+    </message>
+    <message>
+        <source>Pick a fit point.</source>
+        <translation>Wskaż punkt dopasowania.</translation>
+    </message>
+    <message>
+        <source>Pick a grip of the selected entities.</source>
+        <translation>Wskaż uchwyt zaznaczonych obiektów.</translation>
+    </message>
+    <message>
+        <source>Pick a line or a polyline&apos;s straight segment.</source>
+        <translation>Wskaż linię lub prosty odcinek polilinii.</translation>
+    </message>
+    <message>
+        <source>Pick a line, a circle, an arc, an ellipse or a polyline&apos;s segment.</source>
+        <translation>Wskaż linię, okrąg, łuk, elipsę lub odcinek polilinii.</translation>
+    </message>
+    <message>
+        <source>Pick a line, an arc or a circle.</source>
+        <translation>Wskaż linię, łuk lub okrąg.</translation>
+    </message>
+    <message>
+        <source>Pick a line, an arc or a polyline&apos;s segment.</source>
+        <translation>Wskaż linię, łuk lub odcinek polilinii.</translation>
+    </message>
+    <message>
+        <source>Pick a line, an arc, a polyline or another curve.</source>
+        <translation>Wskaż linię, łuk, polilinię lub inną krzywą.</translation>
+    </message>
+    <message>
+        <source>Pick a linear, aligned or ordinate dimension.</source>
+        <translation>Wskaż wymiar liniowy, równoległy lub rzędnych.</translation>
+    </message>
+    <message>
+        <source>Pick an arc or a polyline&apos;s arc segment.</source>
+        <translation>Wskaż łuk lub łukowy odcinek polilinii.</translation>
+    </message>
+    <message>
+        <source>Pick an arc, a circle or a polyline&apos;s arc segment.</source>
+        <translation>Wskaż łuk, okrąg lub łukowy odcinek polilinii.</translation>
+    </message>
+    <message>
+        <source>Pick an arc, a circle, a line or a polyline&apos;s straight segment.</source>
+        <translation>Wskaż łuk, okrąg, linię lub prosty odcinek polilinii.</translation>
+    </message>
+    <message>
+        <source>Pick an entity on a locked layer.</source>
+        <translation>Wskaż obiekt na zablokowanej warstwie.</translation>
+    </message>
+    <message>
+        <source>Pick an entity on the layer to unlock</source>
+        <translation>Wskaż obiekt na warstwie do odblokowania</translation>
+    </message>
+    <message>
+        <source>Pick an entity on the target layer</source>
+        <translation>Wskaż obiekt na warstwie docelowej</translation>
+    </message>
+    <message>
+        <source>Pick an entity on the target layer.</source>
+        <translation>Wskaż obiekt na warstwie docelowej.</translation>
+    </message>
+    <message>
+        <source>Pick an image.</source>
+        <translation>Wskaż obraz.</translation>
+    </message>
+    <message>
+        <source>Pick an internal point</source>
+        <translation>Wskaż punkt wewnętrzny</translation>
+    </message>
+    <message>
+        <source>Pick an object.</source>
+        <translation>Wskaż obiekt.</translation>
+    </message>
+    <message>
         <source>Pick an origin plane, associative construction plane or stable face so placement follows the model.</source>
         <translation>Wskaż płaszczyznę początku układu, skojarzoną płaszczyznę konstrukcyjną lub stabilną ścianę, aby położenie podążało za modelem.</translation>
+    </message>
+    <message>
+        <source>Pick internal point</source>
+        <translation>Wskaż punkt wewnętrzny</translation>
+    </message>
+    <message>
+        <source>Pick the entity in the view.</source>
+        <translation>Wskaż obiekt w widoku.</translation>
     </message>
     <message>
         <source>Pick the face the operation cuts.</source>
         <translation>Wskaż ścianę, którą obrabia zabieg.</translation>
     </message>
     <message>
+        <source>Pick the first object again.</source>
+        <translation>Wskaż ponownie pierwszy obiekt.</translation>
+    </message>
+    <message>
         <source>Pick the groove&apos;s bottom face, or give the groove&apos;s Z from and to.</source>
         <translation>Wskaż dolną ścianę rowka lub podaj zakres Z rowka (od i do).</translation>
     </message>
     <message>
+        <source>Pick the image to clip.</source>
+        <translation>Wskaż obraz do przycięcia.</translation>
+    </message>
+    <message>
+        <source>Pick the path in the view.</source>
+        <translation>Wskaż ścieżkę w widoku.</translation>
+    </message>
+    <message>
+        <source>Pick the point to go on with.</source>
+        <translation>Wskaż punkt, od którego kontynuować.</translation>
+    </message>
+    <message>
         <source>Pick the threaded face, or give the thread&apos;s diameter, start and end.</source>
         <translation>Wskaż gwintowaną ścianę lub podaj średnicę, początek i koniec gwintu.</translation>
+    </message>
+    <message>
+        <source>Pick two different objects.</source>
+        <translation>Wskaż dwa różne obiekty.</translation>
+    </message>
+    <message>
+        <source>Pick two segments of the polyline that meet at a corner.</source>
+        <translation>Wskaż dwa odcinki polilinii, które spotykają się w narożniku.</translation>
     </message>
     <message>
         <source>Pieces %1 are alike: a print plate prints %2 copies of piece %3.</source>
@@ -20428,6 +25122,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Umieszczony więcej niż raz, więc jest pominięty; zaznacz go, aby obrabiać tylko to wystąpienie. Pozostałe wystąpienia pozostają bez zmian.</translation>
     </message>
     <message>
+        <source>Planar Sketches</source>
+        <translation>Szkice płaskie</translation>
+    </message>
+    <message>
         <source>Plane Cut works on mesh bodies (triangles from an STL, OBJ or 3MF file); the body picked is not one</source>
         <translation>Polecenie Przetnij płaszczyzną działa na bryłach siatkowych (trójkątach z pliku STL, OBJ lub 3MF); wskazana bryła nią nie jest</translation>
     </message>
@@ -20438,6 +25136,22 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Planetary gears</source>
         <translation>Koła planetarne</translation>
+    </message>
+    <message>
+        <source>Plot Style</source>
+        <translation>Styl wydruku</translation>
+    </message>
+    <message>
+        <source>Plot Style Mode of %1</source>
+        <translation>Tryb stylu wydruku w %1</translation>
+    </message>
+    <message>
+        <source>Plot Style Tables of %1</source>
+        <translation>Tabele stylów wydruku w %1</translation>
+    </message>
+    <message>
+        <source>Plot the layers or not</source>
+        <translation>Czy drukować warstwy, czy nie</translation>
     </message>
     <message>
         <source>Plunge Feed (mm/min)</source>
@@ -20488,6 +25202,46 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Kąt wierzchołkowy (°)</translation>
     </message>
     <message>
+        <source>Point in the cell</source>
+        <translation>Punkt w komórce</translation>
+    </message>
+    <message>
+        <source>Point of the new vertex</source>
+        <translation>Punkt nowego wierzchołka</translation>
+    </message>
+    <message>
+        <source>Point on object for first tangent</source>
+        <translation>Punkt na obiekcie dla pierwszej stycznej</translation>
+    </message>
+    <message>
+        <source>Point on object for second tangent</source>
+        <translation>Punkt na obiekcie dla drugiej stycznej</translation>
+    </message>
+    <message>
+        <source>Point on the entity to align with</source>
+        <translation>Punkt na obiekcie, do którego wyrównać</translation>
+    </message>
+    <message>
+        <source>Point on the spline</source>
+        <translation>Punkt na splajnie</translation>
+    </message>
+    <message>
+        <source>Point on the x axis</source>
+        <translation>Punkt na osi x</translation>
+    </message>
+    <message>
+        <source>Point the arc runs through</source>
+        <translation>Punkt, przez który przechodzi łuk</translation>
+    </message>
+    <message>
+        <source>Point to go on with</source>
+        <translation>Punkt, od którego kontynuować</translation>
+    </message>
+    <message>
+        <source>Point to pass through</source>
+        <translation>Punkt, przez który przejść</translation>
+    </message>
+    <message>
         <source>Points a profile: %1</source>
         <translation>Profil punktowy: %1</translation>
     </message>
@@ -20534,6 +25288,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Preheat temperature drop</source>
         <translation>Spadek temperatury podgrzewania wstępnego</translation>
+    </message>
+    <message>
+        <source>Press Enter to remove the duplicates, or change a setting</source>
+        <translation>Naciśnij Enter, aby usunąć duplikaty, lub zmień ustawienie</translation>
     </message>
     <message>
         <source>Pressure advance</source>
@@ -20852,12 +25610,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Powiązanie rzutowania jest wyłączone dla zrzutowanego szkicu: włącz je, aby zrzutować szkic ponownie</translation>
     </message>
     <message>
+        <source>Properties ignored: %1. Pick one to switch, or press Enter</source>
+        <translation>Pominięte właściwości: %1. Wskaż jedną, aby przełączyć, lub naciśnij Enter</translation>
+    </message>
+    <message>
+        <source>Property to turn on or off (Enter when done)</source>
+        <translation>Właściwość do włączenia lub wyłączenia (Enter po zakończeniu)</translation>
+    </message>
+    <message>
         <source>Prototype jig</source>
         <translation>Przyrząd prototypowy</translation>
     </message>
     <message>
         <source>Publish %1 as its Group</source>
         <translation>Opublikuj %1 jako jego grupę</translation>
+    </message>
+    <message>
+        <source>Purge fit data</source>
+        <translation>Usuń dane dopasowania</translation>
     </message>
     <message>
         <source>Purge into infill</source>
@@ -20886,6 +25656,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Purge volumes</source>
         <translation>Objętości płukania</translation>
+    </message>
+    <message>
+        <source>Purged %1 unused items.</source>
+        <translation>Usunięto nieużywane elementy: %1.</translation>
+    </message>
+    <message>
+        <source>Purged 1 unused item.</source>
+        <translation>Usunięto 1 nieużywany element.</translation>
     </message>
     <message>
         <source>Pushed to %1</source>
@@ -20928,6 +25706,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Ćwierć sześcienne</translation>
     </message>
     <message>
+        <source>Quick Select</source>
+        <translation>Szybki wybór</translation>
+    </message>
+    <message>
         <source>R12 spline cannot meet tolerance within the subdivision limit</source>
         <translation>Splajn R12 nie może osiągnąć tolerancji w granicy podziału</translation>
     </message>
@@ -20948,8 +25730,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Splajn R12 ma tylko zerowe wagi</translation>
     </message>
     <message>
+        <source>R2000 drawings have no fields</source>
+        <translation>Rysunki R2000 nie mają pól</translation>
+    </message>
+    <message>
         <source>RSe Meta Stream</source>
         <translation>RSe Meta Stream</translation>
+    </message>
+    <message>
+        <source>Radius Ratio</source>
+        <translation>Stosunek promieni</translation>
+    </message>
+    <message>
+        <source>Radius of circle</source>
+        <translation>Promień okręgu</translation>
     </message>
     <message>
         <source>Raft contact distance</source>
@@ -21046,6 +25840,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Recorded version %1: %2 (%3)</source>
         <translation>Zapisano wersję %1: %2 (%3)</translation>
+    </message>
+    <message>
+        <source>Recover reads a drawing file, which this command line cannot open here.</source>
+        <translation>Odzyskiwanie odczytuje plik rysunku, którego ten wiersz poleceń nie może tu otworzyć.</translation>
     </message>
     <message>
         <source>Rectangular Pattern</source>
@@ -21188,12 +25986,40 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Nadmiarowy wymiar: odległość pionowa wynika z pozostałych</translation>
     </message>
     <message>
+        <source>Reference angle</source>
+        <translation>Kąt odniesienia</translation>
+    </message>
+    <message>
         <source>Reference distance</source>
         <translation>Odległość odniesienia</translation>
     </message>
     <message>
+        <source>Reference length</source>
+        <translation>Długość odniesienia</translation>
+    </message>
+    <message>
+        <source>Reference name</source>
+        <translation>Nazwa odwołania</translation>
+    </message>
+    <message>
+        <source>Reference type</source>
+        <translation>Typ odwołania</translation>
+    </message>
+    <message>
         <source>Reference%1 is in another document</source>
         <translation>Odniesienie%1 jest w innym dokumencie</translation>
+    </message>
+    <message>
+        <source>Reference: the picked one or one nested in it</source>
+        <translation>Odwołanie: wskazane lub zagnieżdżone w nim</translation>
+    </message>
+    <message>
+        <source>References to a missing block</source>
+        <translation>Odwołania do brakującego bloku</translation>
+    </message>
+    <message>
+        <source>References to missing entities</source>
+        <translation>Odwołania do brakujących obiektów</translation>
     </message>
     <message>
         <source>Refers to nothing in this design: %1; shown as written</source>
@@ -21216,6 +26042,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Region %1: oznaczany przez niego profil szkicu nie przecina bryły tam, gdzie płaszczyzna szkicu widzi przez niego bryłę</translation>
     </message>
     <message>
+        <source>Region in %1</source>
+        <translation>Obszar w %1</translation>
+    </message>
+    <message>
         <source>Registering this computer</source>
         <translation>Rejestrowanie tego komputera</translation>
     </message>
@@ -21236,6 +26066,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wydania %1, bieżące na końcu:</translation>
     </message>
     <message>
+        <source>Reload the external reference %1</source>
+        <translation>Załaduj ponownie odwołanie zewnętrzne %1</translation>
+    </message>
+    <message>
         <source>Remainder with the divisor&apos;s sign</source>
         <translation>Reszta ze znakiem dzielnika</translation>
     </message>
@@ -21250,6 +26084,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Remotes %1: none is followed; choose one with mitcad-cli remote follow &lt;folder&gt; &lt;name&gt;</source>
         <translation>Zdalne repozytoria %1: żadne nie jest śledzone; wybierz jedno poleceniem mitcad-cli remote follow &lt;folder&gt; &lt;name&gt;</translation>
+    </message>
+    <message>
+        <source>Remove Current Scale</source>
+        <translation>Usuń bieżącą skalę</translation>
     </message>
     <message>
         <source>Remove Image</source>
@@ -21282,6 +26120,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Remove Region works on mesh bodies (triangles from an STL, OBJ or 3MF file); the body picked is not one</source>
         <translation>Polecenie Usuń obszar działa na bryłach siatkowych (trójkątach z pliku STL, OBJ lub 3MF); wskazana bryła nią nie jest</translation>
+    </message>
+    <message>
+        <source>Remove Vertex</source>
+        <translation>Usuń wierzchołek</translation>
+    </message>
+    <message>
+        <source>Remove a column of</source>
+        <translation>Usuń kolumnę z</translation>
+    </message>
+    <message>
+        <source>Remove a row of</source>
+        <translation>Usuń wiersz z</translation>
     </message>
     <message>
         <source>Remove the MitCad project</source>
@@ -21360,6 +26210,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zmień nazwę kolumny %1.%2 na %3</translation>
     </message>
     <message>
+        <source>Rename Display State %1</source>
+        <translation>Zmień nazwę stanu wyświetlania %1</translation>
+    </message>
+    <message>
         <source>Rename Named View %1</source>
         <translation>Zmień nazwę nazwanego widoku %1</translation>
     </message>
@@ -21376,12 +26230,28 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zmień nazwę listy gwintów %1</translation>
     </message>
     <message>
+        <source>Rename layer state %1 of %2</source>
+        <translation>Zmień nazwę stanu warstw %1 w %2</translation>
+    </message>
+    <message>
+        <source>Rename view %1 to %2</source>
+        <translation>Zmień nazwę widoku %1 na %2</translation>
+    </message>
+    <message>
         <source>Renamed from %1</source>
         <translation>Poprzednia nazwa: %1</translation>
     </message>
     <message>
         <source>Renamed from %1: its display state moved along</source>
         <translation>Zmieniono nazwę z %1: stan wyświetlania przeniesiono razem z nią</translation>
+    </message>
+    <message>
+        <source>Renamed layer state “%1” to “%2”.</source>
+        <translation>Zmieniono nazwę stanu warstw „%1” na „%2”.</translation>
+    </message>
+    <message>
+        <source>Renamed the layer to “%1”.</source>
+        <translation>Zmieniono nazwę warstwy na „%1”.</translation>
     </message>
     <message>
         <source>Renumber Sheets of %1</source>
@@ -21500,6 +26370,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Przywróć %1 do jego formuły</translation>
     </message>
     <message>
+        <source>Reset Annotation Positions</source>
+        <translation>Zresetuj położenia adnotacji</translation>
+    </message>
+    <message>
         <source>Reset Color of %1</source>
         <translation>Resetuj kolor komponentu %1</translation>
     </message>
@@ -21526,6 +26400,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Rest machining from earlier operations works on a milling machine: on a lathe, follow a bigger tool.</source>
         <translation>Obróbka resztek po wcześniejszych zabiegach działa na frezarce: na tokarce wybierz obróbkę po większym narzędziu.</translation>
+    </message>
+    <message>
+        <source>Restore layer state %1 of %2</source>
+        <translation>Przywróć stan warstw %1 w %2</translation>
+    </message>
+    <message>
+        <source>Restored layer state “%1” on %2.</source>
+        <translation>Przywrócono stan warstw „%1” w %2.</translation>
     </message>
     <message>
         <source>Retract before wipe</source>
@@ -21560,6 +26442,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Prędkość retrakcji</translation>
     </message>
     <message>
+        <source>Revision Cloud</source>
+        <translation>Chmura rewizji</translation>
+    </message>
+    <message>
         <source>Rib length</source>
         <translation>Długość żebra</translation>
     </message>
@@ -21588,6 +26474,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Prawy bok</translation>
     </message>
     <message>
+        <source>Right end of the baseline</source>
+        <translation>Prawy koniec linii bazowej</translation>
+    </message>
+    <message>
         <source>Roof trusses</source>
         <translation>Wiązary dachowe</translation>
     </message>
@@ -21604,8 +26494,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Kąt obrotu</translation>
     </message>
     <message>
+        <source>Rotate the items as they are copied?</source>
+        <translation>Obracać elementy podczas kopiowania?</translation>
+    </message>
+    <message>
         <source>Rotation Angle</source>
         <translation>Kąt obrotu</translation>
+    </message>
+    <message>
+        <source>Rotation angle</source>
+        <translation>Kąt obrotu</translation>
+    </message>
+    <message>
+        <source>Rotation around the first axis</source>
+        <translation>Obrót wokół pierwszej osi</translation>
     </message>
     <message>
         <source>Roughing needs a depth of cut, a retract, a clearance and a feed above zero.</source>
@@ -21704,8 +26606,20 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Frezowanie krawędzi wymaga krawędzi ściany lub ścieżki</translation>
     </message>
     <message>
+        <source>Row spacing</source>
+        <translation>Odstęp wierszy</translation>
+    </message>
+    <message>
         <source>Rust panic: %1</source>
         <translation>Panika Rust: %1</translation>
+    </message>
+    <message>
+        <source>SPLINESEGS is the points a spline fit puts on a frame segment: a whole number from -32768 to 32767, not 0.</source>
+        <translation>SPLINESEGS to liczba punktów, które dopasowanie splajnu umieszcza na odcinku ramki: liczba całkowita od -32768 do 32767, różna od 0.</translation>
+    </message>
+    <message>
+        <source>SPLINETYPE is 5 (quadratic) or 6 (cubic).</source>
+        <translation>SPLINETYPE to 5 (kwadratowy) lub 6 (sześcienny).</translation>
     </message>
     <message>
         <source>SSH host keys of %1 (port %2):</source>
@@ -21756,8 +26670,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zapisz formularz właściwości %1</translation>
     </message>
     <message>
+        <source>Save a view on the Model tab or on the sheet, not in a viewport.</source>
+        <translation>Zapisz widok na karcie Model lub na arkuszu, nie w oknie rzutu.</translation>
+    </message>
+    <message>
+        <source>Save layer state %1 of %2</source>
+        <translation>Zapisz stan warstw %1 w %2</translation>
+    </message>
+    <message>
         <source>Save or discard the pending source edits before finishing.</source>
         <translation>Przed zakończeniem zapisz lub odrzuć oczekujące zmiany w źródle.</translation>
+    </message>
+    <message>
+        <source>Save table format to template of %1 of %2</source>
+        <translation>Zapisz format tabeli w szablonie: %1 w %2</translation>
+    </message>
+    <message>
+        <source>Save the block %1</source>
+        <translation>Zapisz blok %1</translation>
+    </message>
+    <message>
+        <source>Save the external reference %1</source>
+        <translation>Zapisz odwołanie zewnętrzne %1</translation>
+    </message>
+    <message>
+        <source>Save view %1</source>
+        <translation>Zapisz widok %1</translation>
+    </message>
+    <message>
+        <source>Saved %1 into %2: %3 changed, %4 added, %5 erased; %6 loaded again. Its previous content is kept as %7.</source>
+        <translation>Zapisano %1 do %2: zmienionych %3, dodanych %4, usuniętych %5; ponownie załadowanych %6. Jego poprzednia zawartość jest zachowana jako %7.</translation>
     </message>
     <message>
         <source>Saved by a newer SolidCraft (format %1 with changes this import does not know: %2)</source>
@@ -21768,16 +26710,44 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zapisano w nowszej wersji SolidCraft (format %1; ten import odczytuje modele SolidCraft do formatu %2)</translation>
     </message>
     <message>
+        <source>Saved layer state “%1”.</source>
+        <translation>Zapisano stan warstw „%1”.</translation>
+    </message>
+    <message>
         <source>Saved mine as a copy: %1 (theirs: %2)</source>
         <translation>Zapisano moją wersję jako kopię: %1 (ich wersja: %2)</translation>
+    </message>
+    <message>
+        <source>Saving a reference back writes its drawing file, which this command line cannot do here.</source>
+        <translation>Zapisanie odwołania z powrotem zapisuje jego plik rysunku, czego ten wiersz poleceń nie może tu zrobić.</translation>
     </message>
     <message>
         <source>Saving needs the edit lock.</source>
         <translation>Zapis wymaga blokady edycji.</translation>
     </message>
     <message>
+        <source>Scale List</source>
+        <translation>Lista skal</translation>
+    </message>
+    <message>
         <source>Scale factor</source>
         <translation>Współczynnik skali</translation>
+    </message>
+    <message>
+        <source>Scale the entities to the alignment points?</source>
+        <translation>Przeskalować obiekty do punktów wyrównania?</translation>
+    </message>
+    <message>
+        <source>Scale to add</source>
+        <translation>Skala do dodania</translation>
+    </message>
+    <message>
+        <source>Scale to add, as 1:25</source>
+        <translation>Skala do dodania, np. 1:25</translation>
+    </message>
+    <message>
+        <source>Scale to delete</source>
+        <translation>Skala do usunięcia</translation>
     </message>
     <message>
         <source>Scarf angle threshold</source>
@@ -21840,6 +26810,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Szew skośny na całej pętli</translation>
     </message>
     <message>
+        <source>Screening is 0 to 100 percent.</source>
+        <translation>Rastrowanie to 0 do 100 procent.</translation>
+    </message>
+    <message>
         <source>Seam gap</source>
         <translation>Szczelina szwu</translation>
     </message>
@@ -21850,6 +26824,82 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Seams away from overhangs</source>
         <translation>Szwy z dala od nawisów</translation>
+    </message>
+    <message>
+        <source>Second angle endpoint</source>
+        <translation>Drugi punkt końcowy kąta</translation>
+    </message>
+    <message>
+        <source>Second break point</source>
+        <translation>Drugi punkt przerwania</translation>
+    </message>
+    <message>
+        <source>Second chamfer distance</source>
+        <translation>Druga odległość fazki</translation>
+    </message>
+    <message>
+        <source>Second destination point</source>
+        <translation>Drugi punkt docelowy</translation>
+    </message>
+    <message>
+        <source>Second end of diameter</source>
+        <translation>Drugi koniec średnicy</translation>
+    </message>
+    <message>
+        <source>Second end of the angle</source>
+        <translation>Drugi koniec kąta</translation>
+    </message>
+    <message>
+        <source>Second end of the baseline</source>
+        <translation>Drugi koniec linii bazowej</translation>
+    </message>
+    <message>
+        <source>Second endpoint of edge</source>
+        <translation>Drugi punkt końcowy krawędzi</translation>
+    </message>
+    <message>
+        <source>Second extension line origin</source>
+        <translation>Początek drugiej linii pomocniczej</translation>
+    </message>
+    <message>
+        <source>Second line</source>
+        <translation>Druga linia</translation>
+    </message>
+    <message>
+        <source>Second object</source>
+        <translation>Drugi obiekt</translation>
+    </message>
+    <message>
+        <source>Second point</source>
+        <translation>Drugi punkt</translation>
+    </message>
+    <message>
+        <source>Second point of the middle</source>
+        <translation>Drugi punkt środka</translation>
+    </message>
+    <message>
+        <source>Second point of the mirror line</source>
+        <translation>Drugi punkt linii odbicia</translation>
+    </message>
+    <message>
+        <source>Second point of the next copy</source>
+        <translation>Drugi punkt następnej kopii</translation>
+    </message>
+    <message>
+        <source>Second point of the reference</source>
+        <translation>Drugi punkt odniesienia</translation>
+    </message>
+    <message>
+        <source>Second point on arc</source>
+        <translation>Drugi punkt na łuku</translation>
+    </message>
+    <message>
+        <source>Second point on circle</source>
+        <translation>Drugi punkt na okręgu</translation>
+    </message>
+    <message>
+        <source>Second source point</source>
+        <translation>Drugi punkt źródłowy</translation>
     </message>
     <message>
         <source>Section Curves to %1</source>
@@ -21908,8 +26958,392 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Polecenie Segmentuj siatkę działa na bryłach siatkowych (trójkątach z pliku STL, OBJ lub 3MF); wskazana bryła nią nie jest</translation>
     </message>
     <message>
+        <source>Select All</source>
+        <translation>Zaznacz wszystko</translation>
+    </message>
+    <message>
+        <source>Select PDF underlays to adjust</source>
+        <translation>Wybierz podkłady PDF do dopasowania</translation>
+    </message>
+    <message>
+        <source>Select Polyline</source>
+        <translation>Wybierz polilinię</translation>
+    </message>
+    <message>
+        <source>Select Similar</source>
+        <translation>Zaznacz podobne</translation>
+    </message>
+    <message>
+        <source>Select a PDF underlay</source>
+        <translation>Wybierz podkład PDF</translation>
+    </message>
+    <message>
+        <source>Select a PDF underlay to clip</source>
+        <translation>Wybierz podkład PDF do przycięcia</translation>
+    </message>
+    <message>
+        <source>Select a block reference</source>
+        <translation>Wybierz odwołanie do bloku</translation>
+    </message>
+    <message>
+        <source>Select a block reference or an external reference.</source>
+        <translation>Wybierz odwołanie do bloku lub odwołanie zewnętrzne.</translation>
+    </message>
+    <message>
+        <source>Select a block reference.</source>
+        <translation>Wybierz odwołanie do bloku.</translation>
+    </message>
+    <message>
+        <source>Select a circle or an arc</source>
+        <translation>Wybierz okrąg lub łuk</translation>
+    </message>
+    <message>
+        <source>Select a circle, an ellipse, a polyline, a spline, a hatch or a region</source>
+        <translation>Wybierz okrąg, elipsę, polilinię, splajn, kreskowanie lub obszar</translation>
+    </message>
+    <message>
+        <source>Select a closed polyline</source>
+        <translation>Wybierz zamkniętą polilinię</translation>
+    </message>
+    <message>
+        <source>Select a closed polyline.</source>
+        <translation>Wybierz zamkniętą polilinię.</translation>
+    </message>
+    <message>
+        <source>Select a dynamic block reference</source>
+        <translation>Wybierz odwołanie do bloku dynamicznego</translation>
+    </message>
+    <message>
+        <source>Select a text, a multiline text, a multileader or a table.</source>
+        <translation>Wybierz tekst, tekst wielowierszowy, linię wiodącą wielokrotną lub tabelę.</translation>
+    </message>
+    <message>
+        <source>Select an arc or a circle</source>
+        <translation>Wybierz łuk lub okrąg</translation>
+    </message>
+    <message>
+        <source>Select an arc or a circle.</source>
+        <translation>Wybierz łuk lub okrąg.</translation>
+    </message>
+    <message>
+        <source>Select an arc or a line, or Enter to give a vertex</source>
+        <translation>Wybierz łuk lub linię albo Enter, aby podać wierzchołek</translation>
+    </message>
+    <message>
+        <source>Select an arc or a line.</source>
+        <translation>Wybierz łuk lub linię.</translation>
+    </message>
+    <message>
+        <source>Select an entity at least, then press Enter.</source>
+        <translation>Wybierz co najmniej jeden obiekt, a następnie naciśnij Enter.</translation>
+    </message>
+    <message>
+        <source>Select an entity at least.</source>
+        <translation>Wybierz co najmniej jeden obiekt.</translation>
+    </message>
+    <message>
+        <source>Select an entity on a layer at least.</source>
+        <translation>Wybierz co najmniej jeden obiekt na warstwie.</translation>
+    </message>
+    <message>
+        <source>Select an entity that encloses an area.</source>
+        <translation>Wybierz obiekt, który zamyka obszar.</translation>
+    </message>
+    <message>
+        <source>Select an external reference</source>
+        <translation>Wybierz odwołanie zewnętrzne</translation>
+    </message>
+    <message>
+        <source>Select an external reference to edit</source>
+        <translation>Wybierz odwołanie zewnętrzne do edycji</translation>
+    </message>
+    <message>
+        <source>Select an external reference.</source>
+        <translation>Wybierz odwołanie zewnętrzne.</translation>
+    </message>
+    <message>
+        <source>Select an image to clip</source>
+        <translation>Wybierz obraz do przycięcia</translation>
+    </message>
+    <message>
+        <source>Select annotative objects</source>
+        <translation>Wybierz obiekty adnotacyjne</translation>
+    </message>
+    <message>
+        <source>Select at least one object in the view.</source>
+        <translation>Wybierz co najmniej jeden obiekt w widoku.</translation>
+    </message>
+    <message>
+        <source>Select block references or external references.</source>
+        <translation>Wybierz odwołania do bloków lub odwołania zewnętrzne.</translation>
+    </message>
+    <message>
+        <source>Select block references to clip</source>
+        <translation>Wybierz odwołania do bloków do przycięcia</translation>
+    </message>
+    <message>
+        <source>Select dimensions</source>
+        <translation>Wybierz wymiary</translation>
+    </message>
+    <message>
+        <source>Select dimensions.</source>
+        <translation>Wybierz wymiary.</translation>
+    </message>
+    <message>
+        <source>Select entities</source>
+        <translation>Wybierz obiekty</translation>
+    </message>
+    <message>
+        <source>Select entities on the layers to delete</source>
+        <translation>Wybierz obiekty na warstwach do usunięcia</translation>
+    </message>
+    <message>
+        <source>Select entities on the layers to freeze</source>
+        <translation>Wybierz obiekty na warstwach do zamrożenia</translation>
+    </message>
+    <message>
+        <source>Select entities on the layers to lock</source>
+        <translation>Wybierz obiekty na warstwach do zablokowania</translation>
+    </message>
+    <message>
+        <source>Select entities on the layers to merge</source>
+        <translation>Wybierz obiekty na warstwach do scalenia</translation>
+    </message>
+    <message>
+        <source>Select entities on the layers to turn off</source>
+        <translation>Wybierz obiekty na warstwach do wyłączenia</translation>
+    </message>
+    <message>
+        <source>Select entities that are shown and not on a locked layer.</source>
+        <translation>Wybierz obiekty, które są pokazane i nie leżą na zablokowanej warstwie.</translation>
+    </message>
+    <message>
+        <source>Select entities to align</source>
+        <translation>Wybierz obiekty do wyrównania</translation>
+    </message>
+    <message>
+        <source>Select entities to array</source>
+        <translation>Wybierz obiekty do utworzenia szyku</translation>
+    </message>
+    <message>
+        <source>Select entities to change to the current layer</source>
+        <translation>Wybierz obiekty do przeniesienia na bieżącą warstwę</translation>
+    </message>
+    <message>
+        <source>Select entities to copy</source>
+        <translation>Wybierz obiekty do skopiowania</translation>
+    </message>
+    <message>
+        <source>Select entities to erase</source>
+        <translation>Wybierz obiekty do usunięcia</translation>
+    </message>
+    <message>
+        <source>Select entities to mirror</source>
+        <translation>Wybierz obiekty do odbicia</translation>
+    </message>
+    <message>
+        <source>Select entities to move</source>
+        <translation>Wybierz obiekty do przesunięcia</translation>
+    </message>
+    <message>
+        <source>Select entities to order</source>
+        <translation>Wybierz obiekty do uporządkowania</translation>
+    </message>
+    <message>
+        <source>Select entities to remove duplicates from</source>
+        <translation>Wybierz obiekty do usunięcia duplikatów</translation>
+    </message>
+    <message>
+        <source>Select entities to rotate</source>
+        <translation>Wybierz obiekty do obrotu</translation>
+    </message>
+    <message>
+        <source>Select entities to scale</source>
+        <translation>Wybierz obiekty do skalowania</translation>
+    </message>
+    <message>
+        <source>Select images</source>
+        <translation>Wybierz obrazy</translation>
+    </message>
+    <message>
+        <source>Select images to adjust</source>
+        <translation>Wybierz obrazy do dopasowania</translation>
+    </message>
+    <message>
+        <source>Select objects</source>
+        <translation>Wybierz obiekty</translation>
+    </message>
+    <message>
+        <source>Select one spline.</source>
+        <translation>Wybierz jeden splajn.</translation>
+    </message>
+    <message>
+        <source>Select one text.</source>
+        <translation>Wybierz jeden tekst.</translation>
+    </message>
+    <message>
+        <source>Select point</source>
+        <translation>Wybierz punkt</translation>
+    </message>
+    <message>
+        <source>Select regions</source>
+        <translation>Wybierz obszary</translation>
+    </message>
+    <message>
+        <source>Select regions to subtract</source>
+        <translation>Wybierz obszary do odjęcia</translation>
+    </message>
+    <message>
+        <source>Select regions to subtract from</source>
+        <translation>Wybierz obszary, od których odjąć</translation>
+    </message>
+    <message>
+        <source>Select the associative dimensions to convert</source>
+        <translation>Wybierz wymiary asocjatywne do konwersji</translation>
+    </message>
+    <message>
+        <source>Select the block references in the view.</source>
+        <translation>Wybierz odwołania do bloków w widoku.</translation>
+    </message>
+    <message>
+        <source>Select the block references to explode.</source>
+        <translation>Wybierz odwołania do bloków do rozbicia.</translation>
+    </message>
+    <message>
+        <source>Select the block&apos;s entities</source>
+        <translation>Wybierz obiekty bloku</translation>
+    </message>
+    <message>
+        <source>Select the destination objects.</source>
+        <translation>Wybierz obiekty docelowe.</translation>
+    </message>
+    <message>
+        <source>Select the edges in the view, or press Enter for all.</source>
+        <translation>Wybierz krawędzie w widoku lub naciśnij Enter, aby wybrać wszystkie.</translation>
+    </message>
+    <message>
+        <source>Select the entities in the view, then press Enter.</source>
+        <translation>Wybierz obiekty w widoku, a następnie naciśnij Enter.</translation>
+    </message>
+    <message>
+        <source>Select the entities in the view.</source>
+        <translation>Wybierz obiekty w widoku.</translation>
+    </message>
+    <message>
+        <source>Select the entities of the block.</source>
+        <translation>Wybierz obiekty bloku.</translation>
+    </message>
+    <message>
+        <source>Select the entities to copy</source>
+        <translation>Wybierz obiekty do skopiowania</translation>
+    </message>
+    <message>
+        <source>Select the entities to copy.</source>
+        <translation>Wybierz obiekty do skopiowania.</translation>
+    </message>
+    <message>
+        <source>Select the entities to list</source>
+        <translation>Wybierz obiekty do wyświetlenia</translation>
+    </message>
+    <message>
+        <source>Select the entities whose grips to edit.</source>
+        <translation>Wybierz obiekty, których uchwyty edytować.</translation>
+    </message>
+    <message>
+        <source>Select the first line or an arc</source>
+        <translation>Wybierz pierwszą linię lub łuk</translation>
+    </message>
+    <message>
+        <source>Select the first object</source>
+        <translation>Wybierz pierwszy obiekt</translation>
+    </message>
+    <message>
+        <source>Select the first point</source>
+        <translation>Wybierz pierwszy punkt</translation>
+    </message>
+    <message>
+        <source>Select the line</source>
+        <translation>Wybierz linię</translation>
+    </message>
+    <message>
+        <source>Select the object</source>
+        <translation>Wybierz obiekt</translation>
+    </message>
+    <message>
+        <source>Select the objects in the view.</source>
+        <translation>Wybierz obiekty w widoku.</translation>
+    </message>
+    <message>
+        <source>Select the objects that bound the area.</source>
+        <translation>Wybierz obiekty ograniczające obszar.</translation>
+    </message>
+    <message>
+        <source>Select the objects to free</source>
+        <translation>Wybierz obiekty do uwolnienia</translation>
+    </message>
+    <message>
+        <source>Select the objects to join to the spline</source>
+        <translation>Wybierz obiekty do dołączenia do splajnu</translation>
+    </message>
+    <message>
+        <source>Select the objects to join to the spline.</source>
+        <translation>Wybierz obiekty do dołączenia do splajnu.</translation>
+    </message>
+    <message>
+        <source>Select the objects to write.</source>
+        <translation>Wybierz obiekty do zapisania.</translation>
+    </message>
+    <message>
+        <source>Select the path curve</source>
+        <translation>Wybierz krzywą ścieżki</translation>
+    </message>
+    <message>
+        <source>Select the point</source>
+        <translation>Wybierz punkt</translation>
+    </message>
+    <message>
+        <source>Select the regions to subtract from.</source>
+        <translation>Wybierz obszary, od których odjąć.</translation>
+    </message>
+    <message>
+        <source>Select the regions to subtract.</source>
+        <translation>Wybierz obszary do odjęcia.</translation>
+    </message>
+    <message>
+        <source>Select the second line</source>
+        <translation>Wybierz drugą linię</translation>
+    </message>
+    <message>
+        <source>Select the second object</source>
+        <translation>Wybierz drugi obiekt</translation>
+    </message>
+    <message>
+        <source>Select the second point</source>
+        <translation>Wybierz drugi punkt</translation>
+    </message>
+    <message>
+        <source>Select the sketch curves to copy.</source>
+        <translation>Wybierz krzywe szkicu do skopiowania.</translation>
+    </message>
+    <message>
+        <source>Select the symmetry line</source>
+        <translation>Wybierz linię symetrii</translation>
+    </message>
+    <message>
+        <source>Select two or more objects to join.</source>
+        <translation>Wybierz co najmniej dwa obiekty do połączenia.</translation>
+    </message>
+    <message>
+        <source>Send to back</source>
+        <translation>Przenieś na spód</translation>
+    </message>
+    <message>
         <source>Sent to %1</source>
         <translation>Wysłano do %1</translation>
+    </message>
+    <message>
+        <source>Separate Joint in %1</source>
+        <translation>Rozdziel połączenie w %1</translation>
     </message>
     <message>
         <source>Separated %1 vertices where surfaces touched</source>
@@ -21988,6 +27422,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Ustaw Optymalne obciążenie albo Maksymalny kąt opasania, nie oba naraz.</translation>
     </message>
     <message>
+        <source>Set the clip frame</source>
+        <translation>Ustaw ramkę przycięcia</translation>
+    </message>
+    <message>
         <source>Set the operation&apos;s feed: its tool has none.</source>
         <translation>Ustaw posuw zabiegu: jego narzędzie go nie ma.</translation>
     </message>
@@ -21998,6 +27436,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Set the operation&apos;s spindle speed: its tool has none.</source>
         <translation>Ustaw obroty wrzeciona zabiegu: jego narzędzie ich nie ma.</translation>
+    </message>
+    <message>
+        <source>Set the variables of %1</source>
+        <translation>Ustaw zmienne %1</translation>
+    </message>
+    <message>
+        <source>Set the visibility state %1</source>
+        <translation>Ustaw stan widoczności %1</translation>
     </message>
     <message>
         <source>Setting the upstream of %1</source>
@@ -22026,6 +27472,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Sheet rules %1</source>
         <translation>Reguły arkusza %1</translation>
+    </message>
+    <message>
+        <source>Sheets to plot</source>
+        <translation>Arkusze do wydrukowania</translation>
     </message>
     <message>
         <source>Shell by %1 mm is more than the mesh can take: where its sides come closer than that allows (places: %2), the shell would split apart, close a hole or vanish; a smaller thickness works</source>
@@ -22088,6 +27538,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Pokaż %1 w całości</translation>
     </message>
     <message>
+        <source>Show All %1</source>
+        <translation>Pokaż wszystko: %1</translation>
+    </message>
+    <message>
         <source>Show Annotations</source>
         <translation>Pokaż adnotacje</translation>
     </message>
@@ -22098,6 +27552,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Show Center of Mass</source>
         <translation>Pokaż środek masy</translation>
+    </message>
+    <message>
+        <source>Show Clipped</source>
+        <translation>Pokaż przycięte</translation>
     </message>
     <message>
         <source>Show Construction</source>
@@ -22132,6 +27590,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Pokaż szkice</translation>
     </message>
     <message>
+        <source>Show all</source>
+        <translation>Pokaż wszystko</translation>
+    </message>
+    <message>
+        <source>Show the PDF layer %1</source>
+        <translation>Pokaż warstwę PDF %1</translation>
+    </message>
+    <message>
         <source>Show view %1 of %2</source>
         <translation>Pokaż widok %1 z %2</translation>
     </message>
@@ -22144,6 +27610,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Skurcz w XY</translation>
     </message>
     <message>
+        <source>Side to offset to</source>
+        <translation>Strona, na którą odsunąć</translation>
+    </message>
+    <message>
         <source>Sign: minus one, zero or one</source>
         <translation>Znak: minus jeden, zero lub jeden</translation>
     </message>
@@ -22154,6 +27624,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Silkscreen top</source>
         <translation>Sitodruk górny</translation>
+    </message>
+    <message>
+        <source>Simplify Spline in %1</source>
+        <translation>Uprość splajn w %1</translation>
+    </message>
+    <message>
+        <source>Simplify Spline takes a spline</source>
+        <translation>Uprość splajn wymaga splajnu</translation>
     </message>
     <message>
         <source>Sine of an angle</source>
@@ -22344,6 +27822,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wygładzono 1 wierzchołek (przebiegi: %1); przesunięcie do %2 mm</translation>
     </message>
     <message>
+        <source>Snap to the PDF underlays&apos; geometry (0 off, 1 on)</source>
+        <translation>Przyciągaj do geometrii podkładów PDF (0 wyłączone, 1 włączone)</translation>
+    </message>
+    <message>
         <source>Softening temperature</source>
         <translation>Temperatura mięknienia</translation>
     </message>
@@ -22392,6 +27874,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Niektóre ustawienia procesu nie mają w Cura odpowiednika dla pojedynczego modelu i nie są wysyłane.</translation>
     </message>
     <message>
+        <source>Something given is not in this space.</source>
+        <translation>Coś z podanego nie leży w tej przestrzeni.</translation>
+    </message>
+    <message>
+        <source>Something selected is hidden or on a locked layer: select the others.</source>
+        <translation>Coś z zaznaczonego jest ukryte lub leży na zablokowanej warstwie: wybierz pozostałe.</translation>
+    </message>
+    <message>
+        <source>Something selected is not in this space: select again.</source>
+        <translation>Coś z zaznaczonego nie leży w tej przestrzeni: wybierz ponownie.</translation>
+    </message>
+    <message>
         <source>Sort CAM Operations by Tool</source>
         <translation>Sort CAM Operacje według narzędzia</translation>
     </message>
@@ -22402,6 +27896,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Sort by Tool sorts a mill setup&apos;s operations: a lathe setup keeps its order.</source>
         <translation>Sortowanie narzędzi powoduje zmianę kolejności operacji frezowania. Operacje tokarki zachowują pierwotną kolejność.</translation>
+    </message>
+    <message>
+        <source>Source object</source>
+        <translation>Obiekt źródłowy</translation>
     </message>
     <message>
         <source>Sparse infill</source>
@@ -22440,6 +27938,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Tryby specjalne</translation>
     </message>
     <message>
+        <source>Specific heat capacity</source>
+        <translation>Ciepło właściwe</translation>
+    </message>
+    <message>
         <source>Speed adaptation factor</source>
         <translation>Współczynnik adaptacji prędkości</translation>
     </message>
@@ -22466,6 +27968,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Spiral vase</source>
         <translation>Tryb wazy (spirala)</translation>
+    </message>
+    <message>
+        <source>Spline creation method</source>
+        <translation>Metoda tworzenia splajnu</translation>
+    </message>
+    <message>
+        <source>Spline method</source>
+        <translation>Metoda splajnu</translation>
+    </message>
+    <message>
+        <source>Spline option</source>
+        <translation>Opcja splajnu</translation>
     </message>
     <message>
         <source>Split Line</source>
@@ -22532,12 +28046,36 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Zastępuje %1</translation>
     </message>
     <message>
+        <source>Start Angle</source>
+        <translation>Kąt początkowy</translation>
+    </message>
+    <message>
         <source>Start angle</source>
         <translation>Kąt początkowy</translation>
     </message>
     <message>
         <source>Start offset</source>
         <translation>Odsunięcie początkowe</translation>
+    </message>
+    <message>
+        <source>Start point</source>
+        <translation>Punkt początkowy</translation>
+    </message>
+    <message>
+        <source>Start tangent</source>
+        <translation>Styczna początkowa</translation>
+    </message>
+    <message>
+        <source>Starting half-width</source>
+        <translation>Początkowa półszerokość</translation>
+    </message>
+    <message>
+        <source>Starting width</source>
+        <translation>Szerokość początkowa</translation>
+    </message>
+    <message>
+        <source>Starting width for the next segment</source>
+        <translation>Szerokość początkowa następnego odcinka</translation>
     </message>
     <message>
         <source>Stickiness to metal</source>
@@ -22574,6 +28112,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Stress–strain curve</source>
         <translation>Krzywa naprężenie–odkształcenie</translation>
+    </message>
+    <message>
+        <source>Stretch to point</source>
+        <translation>Rozciągnij do punktu</translation>
     </message>
     <message>
         <source>Sum of values, also of a table column</source>
@@ -22720,6 +28262,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wygaszone wśród nich (%1): ta praca zostanie utracona.</translation>
     </message>
     <message>
+        <source>Surface Bodies</source>
+        <translation>Bryły powierzchniowe</translation>
+    </message>
+    <message>
         <source>Swap %1 fasteners for %2</source>
         <translation>Zamień łączniki (%1) na %2</translation>
     </message>
@@ -22748,6 +28294,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Synchronizacja pobierze nowsze (%1) z %2</translation>
     </message>
     <message>
+        <source>System default</source>
+        <translation>Domyślne systemowe</translation>
+    </message>
+    <message>
         <source>Sólido importado</source>
         <translation>Sólido importado</translation>
     </message>
@@ -22756,8 +28306,24 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Rowki teowe</translation>
     </message>
     <message>
+        <source>TEXTSIZE is a height greater than zero.</source>
+        <translation>TEXTSIZE to wysokość większa od zera.</translation>
+    </message>
+    <message>
         <source>THIRD ANGLE</source>
         <translation>RZUTOWANIE AMERYKAŃSKIE</translation>
+    </message>
+    <message>
+        <source>TOLERANCE seen from below</source>
+        <translation>TOLERANCJA widoczna od spodu</translation>
+    </message>
+    <message>
+        <source>Table Style</source>
+        <translation>Styl tabeli</translation>
+    </message>
+    <message>
+        <source>Table Styles</source>
+        <translation>Style tabel</translation>
     </message>
     <message>
         <source>Take %1 items off the plates</source>
@@ -22770,6 +28336,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>Tangent Near and Tangent Far are taken against another pick: pick a straight edge or a point first</source>
         <translation>Bliskie i dalekie styczności są względne do innego zaznaczenia. Zaznacz najpierw prostą krawędź lub punkt</translation>
+    </message>
+    <message>
+        <source>Tangent direction at the start point</source>
+        <translation>Kierunek stycznej w punkcie początkowym</translation>
     </message>
     <message>
         <source>Tangent of an angle</source>
@@ -22804,6 +28374,38 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Wytrzymałość na rozciąganie</translation>
     </message>
     <message>
+        <source>Text Height</source>
+        <translation>Wysokość tekstu</translation>
+    </message>
+    <message>
+        <source>Text Override</source>
+        <translation>Nadpisanie tekstu</translation>
+    </message>
+    <message>
+        <source>Text Style</source>
+        <translation>Styl tekstu</translation>
+    </message>
+    <message>
+        <source>Text Styles</source>
+        <translation>Style tekstu</translation>
+    </message>
+    <message>
+        <source>Text of row %1, column %2</source>
+        <translation>Tekst wiersza %1, kolumny %2</translation>
+    </message>
+    <message>
+        <source>Text style name</source>
+        <translation>Nazwa stylu tekstu</translation>
+    </message>
+    <message>
+        <source>Text style name or a new name</source>
+        <translation>Nazwa stylu tekstu lub nowa nazwa</translation>
+    </message>
+    <message>
+        <source>Texts with a missing text style</source>
+        <translation>Teksty z brakującym stylem tekstu</translation>
+    </message>
+    <message>
         <source>Textured plate first layer temperature</source>
         <translation>Temperatura pierwszej warstwy na płycie Textured Plate</translation>
     </message>
@@ -22816,16 +28418,60 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Ta kopia operacji nie znajduje się w programie instalacyjnym: jego wzorzec pomija ją lub jest tłumiony.</translation>
     </message>
     <message>
+        <source>That entity is not in this space: pick another.</source>
+        <translation>Ten obiekt nie leży w tej przestrzeni: wskaż inny.</translation>
+    </message>
+    <message>
+        <source>That is no dimension variable MitCad draws with (DIMTXT, DIMDEC, …).</source>
+        <translation>To nie jest zmienna wymiarowania, którą MitCad stosuje przy rysowaniu (DIMTXT, DIMDEC, …).</translation>
+    </message>
+    <message>
         <source>That operation is not in the setup&apos;s program: it is suppressed or in another setup.</source>
         <translation>Tego zabiegu nie ma w programie zamocowania: jest wygaszony lub należy do innego zamocowania.</translation>
+    </message>
+    <message>
+        <source>That would leave nothing of the end segment.</source>
+        <translation>Z odcinka końcowego nic by nie zostało.</translation>
+    </message>
+    <message>
+        <source>That would leave nothing of the object.</source>
+        <translation>Z obiektu nic by nie zostało.</translation>
+    </message>
+    <message>
+        <source>Thaw All Layers</source>
+        <translation>Odmroź wszystkie warstwy</translation>
+    </message>
+    <message>
+        <source>Thaw all layers</source>
+        <translation>Odmroź wszystkie warstwy</translation>
+    </message>
+    <message>
+        <source>Thaw every layer</source>
+        <translation>Odmroź każdą warstwę</translation>
+    </message>
+    <message>
+        <source>The %1 %2 %3: move them to another layer or erase them with it.</source>
+        <translation>%1 %2 %3: przenieś je na inną warstwę lub usuń razem z nią.</translation>
     </message>
     <message>
         <source>The %1 %2 is in use: nothing was removed.</source>
         <translation>W użyciu jest: %1 %2; nic nie usunięto.</translation>
     </message>
     <message>
+        <source>The %1 are a whole number from 1.</source>
+        <translation>%1: liczba całkowita od 1.</translation>
+    </message>
+    <message>
         <source>The %1 elements of %2 not built as features: %3 meshes (of the geometry the file keeps, the reference&apos;s bodies or saved meshes) and %4 boxes (a family type&apos;s box at its instance&apos;s transform, or the element&apos;s box; %5 hidden); the import report&apos;s element lines say why</source>
         <translation>Elementy %2 niezbudowane jako operacje (%1): siatki: %3 (geometrii zapisanej w pliku, brył odniesienia lub zapisanych siatek) i prostopadłościany: %4 (prostopadłościan typu rodziny w transformacji jego wystąpienia lub prostopadłościan elementu; ukryte: %5); przyczyny podają wiersze elementów w raporcie importu</translation>
+    </message>
+    <message>
+        <source>The %1 is a number from %2 to %3.</source>
+        <translation>%1: liczba od %2 do %3.</translation>
+    </message>
+    <message>
+        <source>The %1 is a whole number.</source>
+        <translation>%1: liczba całkowita.</translation>
     </message>
     <message>
         <source>The %1 materials list is empty: keep at least one material.</source>
@@ -22920,6 +28566,30 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Optymalne obciążenie musi wynosić więcej niż 0 i mniej niż średnica narzędzia.</translation>
     </message>
     <message>
+        <source>The PDF file has %1 %2: there is no page %3.</source>
+        <translation>Liczba stron w pliku PDF (%2): %1; nie ma strony %3.</translation>
+    </message>
+    <message>
+        <source>The PDF file has no pages MitCad can read.</source>
+        <translation>Plik PDF nie ma stron, które MitCad może odczytać.</translation>
+    </message>
+    <message>
+        <source>The PDF file is encrypted: MitCad reads only open PDF files.</source>
+        <translation>Plik PDF jest zaszyfrowany: MitCad odczytuje tylko otwarte pliki PDF.</translation>
+    </message>
+    <message>
+        <source>The PDF file&apos;s pages could not be found: it is damaged.</source>
+        <translation>Nie znaleziono stron pliku PDF: plik jest uszkodzony.</translation>
+    </message>
+    <message>
+        <source>The PDF page has no layer “%1”.</source>
+        <translation>Strona PDF nie ma warstwy „%1”.</translation>
+    </message>
+    <message>
+        <source>The PDF page has no size.</source>
+        <translation>Strona PDF nie ma rozmiaru.</translation>
+    </message>
+    <message>
         <source>The Ramp Clearance Height must be zero or more.</source>
         <translation>Wysokość rozpoczęcia rampy musi wynosić co najmniej zero.</translation>
     </message>
@@ -22938,6 +28608,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The Spot is left out: T%1 has %2 mm of flute, the spot needs %3 mm from the stock top. Choose a spot tool with longer flutes.</source>
         <translation>Nawiercenie zostało pominięte: T%1 ma %2 mm części roboczej, nawiercenie wymaga %3 mm od góry materiału. Wybierz narzędzie do nawiercania z dłuższą częścią roboczą.</translation>
+    </message>
+    <message>
+        <source>The Standard text style keeps its name.</source>
+        <translation>Styl tekstu Standard zachowuje swoją nazwę.</translation>
     </message>
     <message>
         <source>The Stock Offset must be zero or more.</source>
@@ -22980,6 +28654,18 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Tolerancja łuku musi być większa od zera.</translation>
     </message>
     <message>
+        <source>The arc&apos;s point is on the segment&apos;s line.</source>
+        <translation>Punkt łuku leży na prostej odcinka.</translation>
+    </message>
+    <message>
+        <source>The arc&apos;s three points are on one line: drag the grip off it.</source>
+        <translation>Trzy punkty łuku leżą na jednej prostej: odciągnij uchwyt od niej.</translation>
+    </message>
+    <message>
+        <source>The arcs are about one center: they do not meet.</source>
+        <translation>Łuki mają prawie wspólny środek: nie spotykają się.</translation>
+    </message>
+    <message>
         <source>The area is outside the stock or too narrow for the tool: Stock Contours has nothing to clear.</source>
         <translation>Obszar leży poza półfabrykatem lub jest zbyt wąski dla narzędzia: Kontury półfabrykatu nie mają czego obrabiać.</translation>
     </message>
@@ -22996,12 +28682,124 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Obszar do planowania jest pusty.</translation>
     </message>
     <message>
+        <source>The axis needs two different points.</source>
+        <translation>Oś wymaga dwóch różnych punktów.</translation>
+    </message>
+    <message>
         <source>The bar must be longer than the stock in front of its face: make Bar Length longer than Top Margin.</source>
         <translation>Pręt musi być dłuższy niż półfabrykat przed jego czołem: ustaw Długość pręta większą niż Margines górny.</translation>
     </message>
     <message>
+        <source>The base dimension is gone.</source>
+        <translation>Wymiar bazowy już nie istnieje.</translation>
+    </message>
+    <message>
+        <source>The base point is not a point.</source>
+        <translation>Punkt bazowy nie jest punktem.</translation>
+    </message>
+    <message>
+        <source>The baseline needs two different points.</source>
+        <translation>Linia bazowa wymaga dwóch różnych punktów.</translation>
+    </message>
+    <message>
         <source>The bigger tool is not in the machine&apos;s tool library.</source>
         <translation>Większego narzędzia nie ma w bibliotece narzędzi maszyny.</translation>
+    </message>
+    <message>
+        <source>The block has actions MitCad does not read: only its visibility state is set.</source>
+        <translation>Blok ma akcje, których MitCad nie odczytuje: ustawiony jest tylko jego stan widoczności.</translation>
+    </message>
+    <message>
+        <source>The block has no attribute of a tag given.</source>
+        <translation>Blok nie ma atrybutu o podanym znaczniku.</translation>
+    </message>
+    <message>
+        <source>The block has no parameter “%1”.</source>
+        <translation>Blok nie ma parametru „%1”.</translation>
+    </message>
+    <message>
+        <source>The block has no visibility state “%1”.</source>
+        <translation>Blok nie ma stanu widoczności „%1”.</translation>
+    </message>
+    <message>
+        <source>The block has no visibility states MitCad can read.</source>
+        <translation>Blok nie ma stanów widoczności, które MitCad może odczytać.</translation>
+    </message>
+    <message>
+        <source>The block is an external reference: its drawing is a file already.</source>
+        <translation>Blok jest odwołaniem zewnętrznym: jego rysunek jest już plikiem.</translation>
+    </message>
+    <message>
+        <source>The block is an external reference: write the drawing it names.</source>
+        <translation>Blok jest odwołaniem zewnętrznym: zapisz rysunek, który wskazuje.</translation>
+    </message>
+    <message>
+        <source>The block is not an external reference.</source>
+        <translation>Blok nie jest odwołaniem zewnętrznym.</translation>
+    </message>
+    <message>
+        <source>The block made is named after the file: %1</source>
+        <translation>Utworzony blok nosi nazwę pliku: %1</translation>
+    </message>
+    <message>
+        <source>The block reference has no attribute of a tag given.</source>
+        <translation>Odwołanie do bloku nie ma atrybutu o podanym znaczniku.</translation>
+    </message>
+    <message>
+        <source>The block reference has no attribute of that tag.</source>
+        <translation>Odwołanie do bloku nie ma atrybutu o tym znaczniku.</translation>
+    </message>
+    <message>
+        <source>The block reference has no attributes.</source>
+        <translation>Odwołanie do bloku nie ma atrybutów.</translation>
+    </message>
+    <message>
+        <source>The block reference has no values MitCad can set.</source>
+        <translation>Odwołanie do bloku nie ma wartości, które MitCad może ustawić.</translation>
+    </message>
+    <message>
+        <source>The block reference has no visibility states MitCad can read.</source>
+        <translation>Odwołanie do bloku nie ma stanów widoczności, które MitCad może odczytać.</translation>
+    </message>
+    <message>
+        <source>The block reference is no longer in the drawing.</source>
+        <translation>Odwołania do bloku nie ma już w rysunku.</translation>
+    </message>
+    <message>
+        <source>The block reference is not in this space.</source>
+        <translation>Odwołanie do bloku nie leży w tej przestrzeni.</translation>
+    </message>
+    <message>
+        <source>The block reference is on a locked layer.</source>
+        <translation>Odwołanie do bloku leży na zablokowanej warstwie.</translation>
+    </message>
+    <message>
+        <source>The block&apos;s changes</source>
+        <translation>Zmiany bloku</translation>
+    </message>
+    <message>
+        <source>The block&apos;s constraints cannot be solved for this value.</source>
+        <translation>Wiązań bloku nie można rozwiązać dla tej wartości.</translation>
+    </message>
+    <message>
+        <source>The block&apos;s constraints cannot give “%1” this value.</source>
+        <translation>Wiązania bloku nie mogą nadać „%1” tej wartości.</translation>
+    </message>
+    <message>
+        <source>The block&apos;s constraints drive “%1” in a form MitCad does not read: it is not set.</source>
+        <translation>Wiązania bloku sterują „%1” w postaci, której MitCad nie odczytuje: nie jest ustawiony.</translation>
+    </message>
+    <message>
+        <source>The block&apos;s constraints drive “%1”: MitCad does not set it.</source>
+        <translation>Wiązania bloku sterują „%1”: MitCad go nie ustawia.</translation>
+    </message>
+    <message>
+        <source>The block&apos;s entities could not be copied.</source>
+        <translation>Nie udało się skopiować obiektów bloku.</translation>
+    </message>
+    <message>
+        <source>The block&apos;s lookup table could not be read.</source>
+        <translation>Nie udało się odczytać tabeli wyszukiwania bloku.</translation>
     </message>
     <message>
         <source>The bodies cannot be cut through the spindle axis.</source>
@@ -23068,6 +28866,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Granica jest zbyt szeroka dla przesunięcia bocznego.</translation>
     </message>
     <message>
+        <source>The box is too narrow for its columns and their gutters.</source>
+        <translation>Ramka jest za wąska dla swoich kolumn i ich odstępów.</translation>
+    </message>
+    <message>
+        <source>The box needs a width: give a corner to the side.</source>
+        <translation>Ramka wymaga szerokości: podaj narożnik z boku.</translation>
+    </message>
+    <message>
         <source>The break-through depth</source>
         <translation>Głębokość przebicia</translation>
     </message>
@@ -23090,6 +28896,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The cell of a table column in a row, counting from one</source>
         <translation>Komórka kolumny tabeli w wierszu, licząc od jedynki</translation>
+    </message>
+    <message>
+        <source>The center and the start point must differ.</source>
+        <translation>Środek i punkt początkowy muszą się różnić.</translation>
     </message>
     <message>
         <source>The chamfer bit&apos;s tip must be narrower than its cutting diameter.</source>
@@ -23116,6 +28926,10 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Kąt fazy jest za duży dla tego naroża: razem z własnym kątem naroża musi pozostać poniżej 180 stopni.</translation>
     </message>
     <message>
+        <source>The chamfers do not fit the rectangle: give a corner farther away.</source>
+        <translation>Fazki nie mieszczą się w prostokącie: podaj dalszy narożnik.</translation>
+    </message>
+    <message>
         <source>The chosen operations are suppressed: unsuppress one to post it, or post the setup.</source>
         <translation>Wybrane zabiegi są wygaszone: cofnij wygaszenie jednego z nich, aby wykonać jego przetwarzanie końcowe, lub wykonaj przetwarzanie końcowe zamocowania.</translation>
     </message>
@@ -23134,6 +28948,42 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The clearance height must not be below the retract height.</source>
         <translation>Wysokość bezpieczna nie może być poniżej wysokości wycofania.</translation>
+    </message>
+    <message>
+        <source>The clip boundary encloses nothing.</source>
+        <translation>Granica przycięcia nie obejmuje niczego.</translation>
+    </message>
+    <message>
+        <source>The clip boundary has no area.</source>
+        <translation>Granica przycięcia nie ma pola.</translation>
+    </message>
+    <message>
+        <source>The clip boundary&apos;s points are not numbers.</source>
+        <translation>Punkty granicy przycięcia nie są liczbami.</translation>
+    </message>
+    <message>
+        <source>The clip boundary&apos;s sides cross each other.</source>
+        <translation>Boki granicy przycięcia przecinają się.</translation>
+    </message>
+    <message>
+        <source>The clip frame is 0, 1 or 2.</source>
+        <translation>Ramka przycięcia to 0, 1 lub 2.</translation>
+    </message>
+    <message>
+        <source>The clipboard holds no drafting entities.</source>
+        <translation>Schowek nie zawiera obiektów rysunkowych.</translation>
+    </message>
+    <message>
+        <source>The clipboard holds no drafting entities: %1.</source>
+        <translation>Schowek nie zawiera obiektów rysunkowych: %1.</translation>
+    </message>
+    <message>
+        <source>The clipboard holds no drafting entities: copy some first, or press Esc.</source>
+        <translation>Schowek nie zawiera obiektów rysunkowych: najpierw skopiuj jakieś lub naciśnij Esc.</translation>
+    </message>
+    <message>
+        <source>The clipboard&apos;s entities come from a newer MitCad: update to paste them.</source>
+        <translation>Obiekty ze schowka pochodzą z nowszej wersji MitCad: zaktualizuj program, aby je wkleić.</translation>
     </message>
     <message>
         <source>The code that clamps the B head must be one block of printable characters.</source>
@@ -23304,6 +29154,58 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Kod, który synchronizuje wrzeciona, zawiera coś, czego MitCad nie wypełnia: w kodach wrzeciona narzędzi napędzanych wypełniane jest tylko %1.</translation>
     </message>
     <message>
+        <source>The command could not take its values again and was ended.</source>
+        <translation>Polecenie nie mogło ponownie przyjąć swoich wartości i zostało zakończone.</translation>
+    </message>
+    <message>
+        <source>The constrained objects joined to what changed cannot follow the edit: their constraints are marked as conflicting.</source>
+        <translation>Obiekty z wiązaniami połączone z tym, co się zmieniło, nie mogą nadążyć za edycją: ich wiązania są oznaczone jako konfliktujące.</translation>
+    </message>
+    <message>
+        <source>The constraint cannot be met: the objects cannot reach it from where they are.</source>
+        <translation>Wiązania nie można spełnić: obiekty nie mogą go osiągnąć z miejsca, w którym są.</translation>
+    </message>
+    <message>
+        <source>The constraint cannot hold on these objects.</source>
+        <translation>Wiązanie nie może obowiązywać na tych obiektach.</translation>
+    </message>
+    <message>
+        <source>The constraint cannot hold with %1 constraints there.</source>
+        <translation>Wiązanie nie może obowiązywać przy wiązaniach (liczba: %1) w tym miejscu.</translation>
+    </message>
+    <message>
+        <source>The constraint cannot hold with another constraint there.</source>
+        <translation>Wiązanie nie może obowiązywać przy innym wiązaniu w tym miejscu.</translation>
+    </message>
+    <message>
+        <source>The constraint holds a curve the object does not have.</source>
+        <translation>Wiązanie dotyczy krzywej, której obiekt nie ma.</translation>
+    </message>
+    <message>
+        <source>The constraint holds a line the object does not have.</source>
+        <translation>Wiązanie dotyczy linii, której obiekt nie ma.</translation>
+    </message>
+    <message>
+        <source>The constraint holds a point the object does not have.</source>
+        <translation>Wiązanie dotyczy punktu, którego obiekt nie ma.</translation>
+    </message>
+    <message>
+        <source>The constraint holds nothing.</source>
+        <translation>Wiązanie niczego nie utrzymuje.</translation>
+    </message>
+    <message>
+        <source>The constraint is held already by the constraints there are.</source>
+        <translation>Wiązanie jest już utrzymywane przez istniejące wiązania.</translation>
+    </message>
+    <message>
+        <source>The constraint would shrink an object to nothing.</source>
+        <translation>Wiązanie zredukowałoby obiekt do zera.</translation>
+    </message>
+    <message>
+        <source>The construction line has no direction.</source>
+        <translation>Linia konstrukcyjna nie ma kierunku.</translation>
+    </message>
+    <message>
         <source>The contour flange&apos;s bend radius must be above zero.</source>
         <translation>Promień gięcia kołnierza konturowego musi być większy od zera.</translation>
     </message>
@@ -23348,12 +29250,32 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Sterownik to własny postprocesor, którego ten model nie przechowuje: ponownie umieść postprocesor w modelu (poleceniem Zapisz jako mój postprocesor lub z biblioteki) albo wybierz inny sterownik.</translation>
     </message>
     <message>
+        <source>The copied block holds an entity twice.</source>
+        <translation>Skopiowany blok zawiera obiekt dwukrotnie.</translation>
+    </message>
+    <message>
         <source>The copies are closer than the stock is wide: their stock overlaps. Make the spacing at least the stock&apos;s size.</source>
         <translation>Puste miejsca pokrywają się ze sobą, ponieważ odstęp między kopiami jest mniejszy niż szerokość pustego miejsca.</translation>
     </message>
     <message>
+        <source>The corner at the bend&apos;s end cannot be rounded or chamfered: the added material would not meet the face&apos;s side along the bend line.</source>
+        <translation>Narożnika na końcu gięcia nie można zaokrąglić ani sfazować: dodany materiał nie spotkałby się z bokiem ściany wzdłuż linii gięcia.</translation>
+    </message>
+    <message>
+        <source>The corner at the bend&apos;s end is larger than the side of the face beside it allows; make it smaller.</source>
+        <translation>Narożnik na końcu gięcia jest większy, niż pozwala bok sąsiedniej ściany; zmniejsz go.</translation>
+    </message>
+    <message>
+        <source>The corner at the bend&apos;s end is too small for the slit beside the bend&apos;s end; make it larger.</source>
+        <translation>Narożnik na końcu gięcia jest za mały dla nacięcia obok końca gięcia; zwiększ go.</translation>
+    </message>
+    <message>
         <source>The corner beside the bend cannot be rounded or chamfered: the bend&apos;s side there is not straight.</source>
         <translation>Narożnika obok gięcia nie można zaokrąglić ani sfazować: bok gięcia nie jest tam prosty.</translation>
+    </message>
+    <message>
+        <source>The corner beside the bend cannot be rounded or chamfered: the side there runs on straight into the bend&apos;s side, so the flat pattern has no corner there.</source>
+        <translation>Narożnika obok gięcia nie można zaokrąglić ani sfazować: bok przechodzi tam prosto w bok gięcia, więc rozwinięcie nie ma tam narożnika.</translation>
     </message>
     <message>
         <source>The corner beside the bend is larger than the bend&apos;s straight side allows; make it smaller.</source>
@@ -23364,8 +29286,16 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Narożnik obok gięcia usunąłby całą ściankę lub całe gięcie blachy; zmniejsz go.</translation>
     </message>
     <message>
+        <source>The corner is at an end of the polyline.</source>
+        <translation>Narożnik leży na końcu polilinii.</translation>
+    </message>
+    <message>
         <source>The corner lies between two bends; use Corner Relief there.</source>
         <translation>Narożnik leży między dwoma gięciami; użyj tam podcięcia narożnika.</translation>
+    </message>
+    <message>
+        <source>The corners must differ in both directions: give another corner.</source>
+        <translation>Narożniki muszą się różnić w obu kierunkach: podaj inny narożnik.</translation>
     </message>
     <message>
         <source>The counterbores are deeper than the plate is thick.</source>
@@ -23406,6 +29336,14 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
     <message>
         <source>The cross-section&apos;s sketch is not at right angles to the edge: draw the section on a plane at right angles to the edge, through a point of it.</source>
         <translation>Szkic przekroju nie jest prostopadły do krawędzi: narysuj przekrój na płaszczyźnie prostopadłej do krawędzi, przechodzącej przez jeden z jej punktów.</translation>
+    </message>
+    <message>
+        <source>The current layer cannot be frozen: make another layer current first.</source>
+        <translation>Bieżącej warstwy nie można zamrozić: najpierw ustaw inną warstwę jako bieżącą.</translation>
+    </message>
+    <message>
+        <source>The current layer cannot merge into a frozen layer: thaw the target first.</source>
+        <translation>Bieżącej warstwy nie można scalić z zamrożoną warstwą: najpierw odmroź warstwę docelową.</translation>
     </message>
     <message>
         <source>The cut is deeper than the router bit&apos;s cutting length.</source>
@@ -23496,6 +29434,30 @@ Biblioteka komponentów Mitcad (%2). Pobierz ją w Mitcad poleceniem Biblioteki 
         <translation>Model zamodelowano z osią %1 skierowaną w górę, a import przerwano, zanim został obrócony tak, aby górę wskazywała oś Z, więc leży tak, jak go zamodelowano; obraca go polecenie Zmień orientację modelu</translation>
     </message>
     <message>
+        <source>The design&apos;s drafting chunks are not with it</source>
+        <translation>Brak elementów rysunkowych modelu</translation>
+    </message>
+    <message>
+        <source>The design&apos;s drafting chunks could not be reached</source>
+        <translation>Nie udało się uzyskać dostępu do elementów rysunkowych modelu</translation>
+    </message>
+    <message>
+        <source>The design&apos;s drafting has a block twice</source>
+        <translation>Rysunek modelu zawiera blok dwukrotnie</translation>
+    </message>
+    <message>
+        <source>The design&apos;s drafting has an entity twice</source>
+        <translation>Rysunek modelu zawiera obiekt dwukrotnie</translation>
+    </message>
+    <message>
+        <source>The design&apos;s drafting uses a handle twice</source>
+        <translation>Rysunek modelu używa jednego uchwytu dwukrotnie</translation>
+    </message>
+    <message>
+        <source>The design&apos;s drafting was saved by a newer MitCad</source>
+        <translation>Rysunek modelu został zapisany w nowszej wersji MitCad</translation>
+    </message>
+    <message>
         <source>The design&apos;s policy keeps no moves of its components: they can only be posed for the session. Its Movement setting in Design Policy… allows more.</source>
         <translation>Zasady modelu nie zachowują żadnych przesunięć jego komponentów: można im tylko ustawić pozycję na czas sesji. Ustawienie Ruch w Zasady modelu… pozwala na więcej.</translation>
     </message>
@@ -23512,6 +29474,18 @@ Tekst licencji: https://spdx.org/licenses/%2.html
 </translation>
     </message>
     <message>
+        <source>The direction points along the chord: give another.</source>
+        <translation>Kierunek biegnie wzdłuż cięciwy: podaj inny.</translation>
+    </message>
+    <message>
+        <source>The distances are too large for these lines.</source>
+        <translation>Odległości są za duże dla tych linii.</translation>
+    </message>
+    <message>
+        <source>The distances are too large for these segments.</source>
+        <translation>Odległości są za duże dla tych odcinków.</translation>
+    </message>
+    <message>
         <source>The dovetail bit&apos;s sides meet below its cutting length: make it shorter or its angle smaller.</source>
         <translation>Boki frezu do jaskółczych ogonów spotykają się poniżej jego długości ostrzy: skróć go lub zmniejsz jego kąt.</translation>
     </message>
@@ -23520,16 +29494,204 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Przeciągnięcie przesunęłoby komponent, którego nie trzyma żadne połączenie. %1</translation>
     </message>
     <message>
+        <source>The drawing and the line type library have no line type “%1”.</source>
+        <translation>Rysunek i biblioteka typów linii nie mają typu linii „%1”.</translation>
+    </message>
+    <message>
         <source>The drawing does not show the sheet&apos;s edge: the frame is placed in the middle of a sheet of size %1.</source>
         <translation>Rysunek nie pokazuje krawędzi arkusza: ramka jest umieszczona pośrodku arkusza o rozmiarze %1.</translation>
+    </message>
+    <message>
+        <source>The drawing file %1 could not be written.</source>
+        <translation>Nie udało się zapisać pliku rysunku %1.</translation>
+    </message>
+    <message>
+        <source>The drawing file has no layer state “%1”.</source>
+        <translation>Plik rysunku nie ma stanu warstw „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing file has no layer states.</source>
+        <translation>Plik rysunku nie ma stanów warstw.</translation>
+    </message>
+    <message>
+        <source>The drawing file of %1, %2, changed while it was edited: discard the edit and reload the reference.</source>
+        <translation>Plik rysunku %1, %2, zmienił się podczas edycji: odrzuć edycję i załaduj odwołanie ponownie.</translation>
+    </message>
+    <message>
+        <source>The drawing file of %1, %2, is not found.</source>
+        <translation>Nie znaleziono pliku rysunku %1, %2.</translation>
+    </message>
+    <message>
+        <source>The drawing has a 3D view of that name: choose another name.</source>
+        <translation>Rysunek ma widok 3D o tej nazwie: wybierz inną nazwę.</translation>
+    </message>
+    <message>
+        <source>The drawing has a block of that name already.</source>
+        <translation>Rysunek ma już blok o tej nazwie.</translation>
+    </message>
+    <message>
+        <source>The drawing has a layer state “%1” already.</source>
+        <translation>Rysunek ma już stan warstw „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has a layer “%1” already.</source>
+        <translation>Rysunek ma już warstwę „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has a plot style table “%1” already.</source>
+        <translation>Rysunek ma już tabelę stylów wydruku „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has a text style “%1” already.</source>
+        <translation>Rysunek ma już styl tekstu „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has no block of that name.</source>
+        <translation>Rysunek nie ma bloku o tej nazwie.</translation>
+    </message>
+    <message>
+        <source>The drawing has no block “%1” for an arrowhead.</source>
+        <translation>Rysunek nie ma bloku „%1” dla grotu.</translation>
     </message>
     <message>
         <source>The drawing has no closed frame: the template draws none, and its title block is what the drawing shows.</source>
         <translation>Rysunek nie ma zamkniętej ramki: szablon jej nie rysuje, a pokazuje tylko tabliczkę rysunkową tego rysunku.</translation>
     </message>
     <message>
+        <source>The drawing has no current dimension style.</source>
+        <translation>Rysunek nie ma bieżącego stylu wymiarowania.</translation>
+    </message>
+    <message>
+        <source>The drawing has no dimension style of that name.</source>
+        <translation>Rysunek nie ma stylu wymiarowania o tej nazwie.</translation>
+    </message>
+    <message>
+        <source>The drawing has no dimension style “%1”.</source>
+        <translation>Rysunek nie ma stylu wymiarowania „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has no external reference “%1”.</source>
+        <translation>Rysunek nie ma odwołania zewnętrznego „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has no layer state “%1”.</source>
+        <translation>Rysunek nie ma stanu warstw „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has no layer states.</source>
+        <translation>Rysunek nie ma stanów warstw.</translation>
+    </message>
+    <message>
+        <source>The drawing has no layer “%1”.</source>
+        <translation>Rysunek nie ma warstwy „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has no line type “%1”: load it first.</source>
+        <translation>Rysunek nie ma typu linii „%1”: najpierw go załaduj.</translation>
+    </message>
+    <message>
+        <source>The drawing has no multileader style “%1”.</source>
+        <translation>Rysunek nie ma stylu linii wiodącej wielokrotnej „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has no plot style table “%1” of its own.</source>
+        <translation>Rysunek nie ma własnej tabeli stylów wydruku „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has no plot style table “%1”.</source>
+        <translation>Rysunek nie ma tabeli stylów wydruku „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has no plot style table “%1”: load it first.</source>
+        <translation>Rysunek nie ma tabeli stylów wydruku „%1”: najpierw ją załaduj.</translation>
+    </message>
+    <message>
+        <source>The drawing has no plot style “%1”.</source>
+        <translation>Rysunek nie ma stylu wydruku „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such PDF page attached.</source>
+        <translation>Rysunek nie ma dołączonej takiej strony PDF.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such block.</source>
+        <translation>Rysunek nie ma takiego bloku.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such dimension style.</source>
+        <translation>Rysunek nie ma takiego stylu wymiarowania.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such image file attached.</source>
+        <translation>Rysunek nie ma dołączonego takiego pliku obrazu.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such layer to merge into.</source>
+        <translation>Rysunek nie ma takiej warstwy, do której można scalić.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such layer to move the entities to.</source>
+        <translation>Rysunek nie ma takiej warstwy, na którą można przenieść obiekty.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such layer.</source>
+        <translation>Rysunek nie ma takiej warstwy.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such line type.</source>
+        <translation>Rysunek nie ma takiego typu linii.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such plot style table: load it first.</source>
+        <translation>Rysunek nie ma takiej tabeli stylów wydruku: najpierw ją załaduj.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such space.</source>
+        <translation>Rysunek nie ma takiej przestrzeni.</translation>
+    </message>
+    <message>
+        <source>The drawing has no such text style.</source>
+        <translation>Rysunek nie ma takiego stylu tekstu.</translation>
+    </message>
+    <message>
+        <source>The drawing has no table style “%1”.</source>
+        <translation>Rysunek nie ma stylu tabeli „%1”.</translation>
+    </message>
+    <message>
+        <source>The drawing has no text style “%1”.</source>
+        <translation>Rysunek nie ma stylu tekstu „%1”.</translation>
+    </message>
+    <message>
         <source>The drawing has no title block in the frame&apos;s lower right corner: the template draws none.</source>
         <translation>Rysunek nie ma tabliczki rysunkowej w prawym dolnym rogu ramki: szablon jej nie rysuje.</translation>
+    </message>
+    <message>
+        <source>The drawing has nothing on the layer %1, so no sketch was made for it or any other layer.</source>
+        <translation>Rysunek nie ma nic na warstwie %1, więc nie utworzono szkicu ani dla niej, ani dla żadnej innej warstwy.</translation>
+    </message>
+    <message>
+        <source>The drawing is locked while an external reference is edited in place: only the reference&apos;s entities can be selected and changed until Close Reference.</source>
+        <translation>Rysunek jest zablokowany, gdy odwołanie zewnętrzne jest edytowane w miejscu: do Zamknij odwołanie można wybierać i zmieniać tylko obiekty odwołania.</translation>
+    </message>
+    <message>
+        <source>The drawing uses color-dependent plot styles already.</source>
+        <translation>Rysunek używa już stylów wydruku zależnych od koloru.</translation>
+    </message>
+    <message>
+        <source>The drawing uses color-dependent plot styles: a layer plots by its color. Convert the drawing to named plot styles first.</source>
+        <translation>Rysunek używa stylów wydruku zależnych od koloru: warstwa drukuje się według swojego koloru. Najpierw przekonwertuj rysunek na nazwane style wydruku.</translation>
+    </message>
+    <message>
+        <source>The drawing uses color-dependent plot styles: objects plot by their color. Convert the drawing to named plot styles first.</source>
+        <translation>Rysunek używa stylów wydruku zależnych od koloru: obiekty drukują się według swojego koloru. Najpierw przekonwertuj rysunek na nazwane style wydruku.</translation>
+    </message>
+    <message>
+        <source>The drawing uses named plot styles already.</source>
+        <translation>Rysunek używa już nazwanych stylów wydruku.</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s file has no page setup “%1”.</source>
+        <translation>Plik rysunku nie ma ustawień strony „%1”.</translation>
     </message>
     <message>
         <source>The drawing&apos;s revision table becomes MitCad&apos;s own, above the title block.</source>
@@ -23592,6 +29754,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Bryły krawędzi już nie ma.</translation>
     </message>
     <message>
+        <source>The edit %1 needs %2.</source>
+        <translation>Edycja %1 wymaga: %2.</translation>
+    </message>
+    <message>
         <source>The edit lock of %1 changed meanwhile: look again (lock status)</source>
         <translation>Blokada edycji %1 zmieniła się w międzyczasie: sprawdź ponownie (lock status)</translation>
     </message>
@@ -23604,12 +29770,64 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Blokada edycji %1 nie należy do tej sesji</translation>
     </message>
     <message>
+        <source>The end point gives no direction from the center.</source>
+        <translation>Punkt końcowy nie wyznacza kierunku od środka.</translation>
+    </message>
+    <message>
+        <source>The entities cannot move to a layer being deleted.</source>
+        <translation>Obiektów nie można przenieść na usuwaną warstwę.</translation>
+    </message>
+    <message>
+        <source>The entities hold one handle twice.</source>
+        <translation>Obiekty zawierają jeden uchwyt dwukrotnie.</translation>
+    </message>
+    <message>
+        <source>The entity has no length to align with.</source>
+        <translation>Obiekt nie ma długości, do której można wyrównać.</translation>
+    </message>
+    <message>
+        <source>The entity has no such grip.</source>
+        <translation>Obiekt nie ma takiego uchwytu.</translation>
+    </message>
+    <message>
+        <source>The entity is no PDF underlay.</source>
+        <translation>Obiekt nie jest podkładem PDF.</translation>
+    </message>
+    <message>
+        <source>The entity is no dynamic block&apos;s reference.</source>
+        <translation>Obiekt nie jest odwołaniem do bloku dynamicznego.</translation>
+    </message>
+    <message>
+        <source>The entity is no longer in the drawing.</source>
+        <translation>Obiektu nie ma już w rysunku.</translation>
+    </message>
+    <message>
+        <source>The entity is not in this space.</source>
+        <translation>Obiekt nie leży w tej przestrzeni.</translation>
+    </message>
+    <message>
+        <source>The entity the command draws is gone.</source>
+        <translation>Obiekt rysowany przez polecenie nie istnieje.</translation>
+    </message>
+    <message>
+        <source>The entity to go above or under is among those selected: pick another.</source>
+        <translation>Obiekt, który ma znaleźć się wyżej lub niżej, jest wśród zaznaczonych: wskaż inny.</translation>
+    </message>
+    <message>
         <source>The extended face would run into other material of the sheet.</source>
         <translation>Wydłużona ściana natrafiłaby na inny materiał blachy.</translation>
     </message>
     <message>
         <source>The extended face&apos;s edge along the bend is not one straight line.</source>
         <translation>Krawędź wydłużonej ściany wzdłuż gięcia nie jest jedną prostą linią.</translation>
+    </message>
+    <message>
+        <source>The external reference&apos;s file is not there.</source>
+        <translation>Pliku odwołania zewnętrznego nie ma.</translation>
+    </message>
+    <message>
+        <source>The external references make a loop: a drawing refers back to a drawing that holds it.</source>
+        <translation>Odwołania zewnętrzne tworzą pętlę: rysunek odwołuje się z powrotem do rysunku, który go zawiera.</translation>
     </message>
     <message>
         <source>The face cannot be cleared within the maximum engagement; allow more engagement.</source>
@@ -23708,6 +29926,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Nie można odczytać pliku.</translation>
     </message>
     <message>
+        <source>The file could not be written: %1.</source>
+        <translation>Nie udało się zapisać pliku: %1.</translation>
+    </message>
+    <message>
         <source>The file does not tell which way is up in the design (%1), so it lies as it was modelled; where its top shows in the Front view, Reorient Design turns it</source>
         <translation>Plik nie określa, który kierunek jest w modelu górą (%1), więc model leży tak, jak go zamodelowano; polecenie Zmień orientację modelu obraca go według tego, gdzie w widoku z przodu widać jego górę</translation>
     </message>
@@ -23720,6 +29942,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Plik nie jest ani plikiem narzędzi, ani plikiem maszyny, ani biblioteką narzędzi.</translation>
     </message>
     <message>
+        <source>The file is no PDF file.</source>
+        <translation>Plik nie jest plikiem PDF.</translation>
+    </message>
+    <message>
+        <source>The file is no image MitCad attaches: it takes PNG, JPEG, BMP, TIFF and GIF images.</source>
+        <translation>Plik nie jest obrazem, który MitCad dołącza: obsługuje obrazy PNG, JPEG, BMP, TIFF i GIF.</translation>
+    </message>
+    <message>
         <source>The file is not a MitCad holder file.</source>
         <translation>Plik nie jest plikiem oprawki MitCad.</translation>
     </message>
@@ -23728,8 +29958,24 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Plik nie jest plikiem maszyny.</translation>
     </message>
     <message>
+        <source>The file of %1, %2, is no .dxf or .dwg drawing.</source>
+        <translation>Plik %1, %2, nie jest rysunkiem .dxf ani .dwg.</translation>
+    </message>
+    <message>
+        <source>The file&apos;s folder is not there.</source>
+        <translation>Folderu pliku nie ma.</translation>
+    </message>
+    <message>
         <source>The file&apos;s history was not used: it did not choose the profiles, edges and bodies the decoded definitions leave open, so the replay may differ from the file.</source>
         <translation>Historia pliku nie została użyta: nie wybrała profili, krawędzi i brył, które zdekodowane definicje zostawiają otwarte, więc odtworzenie może się różnić od pliku.</translation>
+    </message>
+    <message>
+        <source>The file&apos;s name cannot be a block&apos;s name.</source>
+        <translation>Nazwa pliku nie może być nazwą bloku.</translation>
+    </message>
+    <message>
+        <source>The fillets do not fit the rectangle: give a corner farther away.</source>
+        <translation>Zaokrąglenia nie mieszczą się w prostokącie: podaj dalszy narożnik.</translation>
     </message>
     <message>
         <source>The finish feedrate must be more than zero.</source>
@@ -23828,6 +30074,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Szkic profilu kołnierza nie leży już na swojej ściance; Edytuj profil w panelu Kołnierz przywraca go na miejsce.</translation>
     </message>
     <message>
+        <source>The flange&apos;s wall is shorter than the relief cut back beside its bend, so its overhangs past the edge cannot be drawn.</source>
+        <translation>Ścianka kołnierza jest krótsza niż podcięcie wykonane obok jej gięcia, więc jej nawisów poza krawędzią nie można narysować.</translation>
+    </message>
+    <message>
         <source>The frame and title block of this drawing do not make a template that fits its sheet: the title block is wider or higher than the frame.</source>
         <translation>Ramka i tabliczka rysunkowa tego rysunku nie tworzą szablonu pasującego do jego arkusza: tabliczka rysunkowa jest szersza lub wyższa niż ramka.</translation>
     </message>
@@ -23836,12 +30086,24 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Przód lub tył części oraz przód półfabrykatu to punkty zerowe przedmiotu na tokarce: wskaż punkt półfabrykatu lub punkt.</translation>
     </message>
     <message>
+        <source>The fuzz distance is zero or more.</source>
+        <translation>Odległość rozmycia wynosi zero lub więcej.</translation>
+    </message>
+    <message>
         <source>The geometry the flange&apos;s length runs to lies at the bend or behind it; pick geometry beyond the bend, on the side the wall goes to.</source>
         <translation>Geometria, do której sięga długość kołnierza, leży na gięciu lub za nim; wskaż geometrię dalej niż gięcie, po stronie, w którą biegnie ścianka.</translation>
     </message>
     <message>
         <source>The glTF file has no folder.</source>
         <translation>Plik glTF nie ma folderu.</translation>
+    </message>
+    <message>
+        <source>The gradient has no such color.</source>
+        <translation>Gradient nie ma takiego koloru.</translation>
+    </message>
+    <message>
+        <source>The grid spacing is a length above 0.</source>
+        <translation>Odstęp siatki to długość większa niż 0.</translation>
     </message>
     <message>
         <source>The groove is deeper than the grooving insert reaches.</source>
@@ -23854,6 +30116,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>The groove is not on the part&apos;s profile.</source>
         <translation>Rowek nie leży na profilu części.</translation>
+    </message>
+    <message>
+        <source>The hatch has no gradient.</source>
+        <translation>Kreskowanie nie ma gradientu.</translation>
+    </message>
+    <message>
+        <source>The height is a length above 0.</source>
+        <translation>Wysokość to długość większa niż 0.</translation>
     </message>
     <message>
         <source>The heights along a sloped edge do not match its outline.</source>
@@ -23940,12 +30210,56 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Rozstaw i średnica otworów muszą być większe od zera.</translation>
     </message>
     <message>
+        <source>The image file is damaged: its size could not be read.</source>
+        <translation>Plik obrazu jest uszkodzony: nie udało się odczytać jego rozmiaru.</translation>
+    </message>
+    <message>
+        <source>The image has no area.</source>
+        <translation>Obraz nie ma pola.</translation>
+    </message>
+    <message>
+        <source>The image has no clip boundary to turn on.</source>
+        <translation>Obraz nie ma granicy przycięcia do włączenia.</translation>
+    </message>
+    <message>
+        <source>The image has no clip boundary: clip it first.</source>
+        <translation>Obraz nie ma granicy przycięcia: najpierw go przytnij.</translation>
+    </message>
+    <message>
+        <source>The image has no pixels.</source>
+        <translation>Obraz nie ma pikseli.</translation>
+    </message>
+    <message>
+        <source>The image has no size to scale.</source>
+        <translation>Obraz nie ma rozmiaru do przeskalowania.</translation>
+    </message>
+    <message>
+        <source>The image is not clipped.</source>
+        <translation>Obraz nie jest przycięty.</translation>
+    </message>
+    <message>
+        <source>The image is not in the space.</source>
+        <translation>Obrazu nie ma w tej przestrzeni.</translation>
+    </message>
+    <message>
         <source>The import&apos;s test question (MITCAD_TEST_IMPORT_QUESTION): keep the imported bodies or replace them with the stored bodies?</source>
         <translation>Pytanie testowe importu (MITCAD_TEST_IMPORT_QUESTION): zachować zaimportowane bryły czy zastąpić je zapisanymi bryłami?</translation>
     </message>
     <message>
+        <source>The insertion point is not a point.</source>
+        <translation>Punkt wstawienia nie jest punktem.</translation>
+    </message>
+    <message>
+        <source>The insertion point or the rotation is no number.</source>
+        <translation>Punkt wstawienia lub obrót nie jest liczbą.</translation>
+    </message>
+    <message>
         <source>The job&apos;s thickness must be more than zero.</source>
         <translation>Grubość zadania musi być większa od zera.</translation>
+    </message>
+    <message>
+        <source>The join type is extend, add or both.</source>
+        <translation>Typ złączenia to wydłużenie, dodanie lub oba.</translation>
     </message>
     <message>
         <source>The key is in %1 already</source>
@@ -23954,6 +30268,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>The last characters of a text</source>
         <translation>Ostatnie znaki tekstu</translation>
+    </message>
+    <message>
+        <source>The last vertex has no segment after it.</source>
+        <translation>Ostatni wierzchołek nie ma po sobie odcinka.</translation>
     </message>
     <message>
         <source>The lathe %1 has no table.</source>
@@ -23966,6 +30284,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>The lathe %1 takes lathe tools only.</source>
         <translation>Tokarka %1 przyjmuje tylko narzędzia tokarskie.</translation>
+    </message>
+    <message>
+        <source>The layer %1 could not be inserted, so no sketch of the drawing was made: %2</source>
+        <translation>Nie można wstawić warstwy %1, więc nie utworzono żadnego szkicu rysunku: %2</translation>
     </message>
     <message>
         <source>The lead length must be zero or more.</source>
@@ -24014,6 +30336,26 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>The lift height must be 0 or more.</source>
         <translation>Wysokość podniesienia musi wynosić co najmniej 0.</translation>
+    </message>
+    <message>
+        <source>The line and the circle</source>
+        <translation>Linia i okrąg</translation>
+    </message>
+    <message>
+        <source>The line type library has no line type “%1”.</source>
+        <translation>Biblioteka typów linii nie ma typu linii „%1”.</translation>
+    </message>
+    <message>
+        <source>The lines are parallel: they do not meet.</source>
+        <translation>Linie są równoległe: nie spotykają się.</translation>
+    </message>
+    <message>
+        <source>The lines are parallel: they make no angle.</source>
+        <translation>Linie są równoległe: nie tworzą kąta.</translation>
+    </message>
+    <message>
+        <source>The lines lie on one line: they meet at no corner.</source>
+        <translation>Linie leżą na jednej prostej: nie spotykają się w żadnym narożniku.</translation>
     </message>
     <message>
         <source>The machine %1</source>
@@ -24088,6 +30430,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Najwyższa prędkość wrzeciona maszyny musi być większa od zera.</translation>
     </message>
     <message>
+        <source>The major axis cannot be shorter than the minor one: drag the grip further out.</source>
+        <translation>Oś większa nie może być krótsza od mniejszej: odciągnij uchwyt dalej.</translation>
+    </message>
+    <message>
         <source>The manual G-code %1 is after the program&apos;s end.</source>
         <translation>Instrukcja G-code %1 znajduje się po zakończeniu programu.</translation>
     </message>
@@ -24132,6 +30478,22 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Minimalna średnica rampy musi być większa od 0.</translation>
     </message>
     <message>
+        <source>The minor axis cannot be longer than the major one or of no length.</source>
+        <translation>Oś mniejsza nie może być dłuższa od osi większej ani mieć zerowej długości.</translation>
+    </message>
+    <message>
+        <source>The mirror line needs a second point apart from the grip.</source>
+        <translation>Linia lustra wymaga drugiego punktu poza uchwytem.</translation>
+    </message>
+    <message>
+        <source>The mirror line needs two different points.</source>
+        <translation>Linia lustra wymaga dwóch różnych punktów.</translation>
+    </message>
+    <message>
+        <source>The mirror line needs two different points: give another point.</source>
+        <translation>Linia lustra wymaga dwóch różnych punktów: podaj inny punkt.</translation>
+    </message>
+    <message>
         <source>The moved surface was trimmed where it turned over</source>
         <translation>Przesuniętą powierzchnię przycięto tam, gdzie się wywinęła</translation>
     </message>
@@ -24148,12 +30510,88 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Arkusz rozmieszczenia obrabiany w zamocowaniu już nie istnieje: rozmieść części ponownie.</translation>
     </message>
     <message>
+        <source>The nested reference is not in its reference.</source>
+        <translation>Zagnieżdżonego odwołania nie ma w jego odwołaniu.</translation>
+    </message>
+    <message>
+        <source>The new order is above the spline&apos;s order (%1) and %2 at most.</source>
+        <translation>Nowy rząd jest wyższy niż rząd splajnu (%1) i wynosi co najwyżej %2.</translation>
+    </message>
+    <message>
         <source>The no-engagement feedrate must be more than 0.</source>
         <translation>Posuw bez skrawania musi wynosić więcej niż 0.</translation>
     </message>
     <message>
+        <source>The number of %1 is a whole number from %2 on: give another.</source>
+        <translation>Liczba %1 jest liczbą całkowitą od %2 wzwyż: podaj inną.</translation>
+    </message>
+    <message>
         <source>The number of characters in a text</source>
         <translation>Liczba znaków w tekście</translation>
+    </message>
+    <message>
+        <source>The object cannot be broken.</source>
+        <translation>Obiektu nie można przerwać.</translation>
+    </message>
+    <message>
+        <source>The object cannot be offset.</source>
+        <translation>Obiektu nie można odsunąć.</translation>
+    </message>
+    <message>
+        <source>The object has no extent to extend.</source>
+        <translation>Obiekt nie ma zasięgu, który można wydłużyć.</translation>
+    </message>
+    <message>
+        <source>The object has no extent to trim.</source>
+        <translation>Obiekt nie ma zasięgu, który można przyciąć.</translation>
+    </message>
+    <message>
+        <source>The object is gone.</source>
+        <translation>Obiektu już nie ma.</translation>
+    </message>
+    <message>
+        <source>The object is no spline.</source>
+        <translation>Obiekt nie jest splajnem.</translation>
+    </message>
+    <message>
+        <source>The object is not a polyline. Turn it into one?</source>
+        <translation>Obiekt nie jest polilinią. Zamienić go na polilinię?</translation>
+    </message>
+    <message>
+        <source>The object is not in this space.</source>
+        <translation>Obiektu nie ma w tej przestrzeni.</translation>
+    </message>
+    <message>
+        <source>The objects cannot be made one spline.</source>
+        <translation>Z tych obiektów nie można utworzyć jednego splajnu.</translation>
+    </message>
+    <message>
+        <source>The objects cannot reach the value with the other constraints.</source>
+        <translation>Obiekty nie mogą osiągnąć tej wartości przy pozostałych wiązaniach.</translation>
+    </message>
+    <message>
+        <source>The objects do not meet end to end.</source>
+        <translation>Obiekty nie stykają się końcami.</translation>
+    </message>
+    <message>
+        <source>The objects do not meet the spline&apos;s ends.</source>
+        <translation>Obiekty nie stykają się z końcami splajnu.</translation>
+    </message>
+    <message>
+        <source>The objects do not meet, however far they are extended.</source>
+        <translation>Obiekty nie przecinają się, choćby były dowolnie wydłużone.</translation>
+    </message>
+    <message>
+        <source>The objects must be lines or arcs.</source>
+        <translation>Obiekty muszą być liniami lub łukami.</translation>
+    </message>
+    <message>
+        <source>The offset distance must be greater than zero.</source>
+        <translation>Odległość odsunięcia musi być większa od zera.</translation>
+    </message>
+    <message>
+        <source>The offset of a polyline is lines and arcs.</source>
+        <translation>Odsunięcie polilinii składa się z linii i łuków.</translation>
     </message>
     <message>
         <source>The open pocket&apos;s extended outline turns the wrong way: try another Extension Method.</source>
@@ -24182,6 +30620,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>The operation is not a 2D Chamfer.</source>
         <translation>Ten zabieg nie jest Fazą 2D.</translation>
+    </message>
+    <message>
+        <source>The operation needs %1.</source>
+        <translation>Operacja wymaga: %1.</translation>
     </message>
     <message>
         <source>The operation needs a flat or bull nose end mill; this tool&apos;s end is not flat.</source>
@@ -24232,6 +30674,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Nie można odczytać wartości zabiegu.</translation>
     </message>
     <message>
+        <source>The order cannot be raised: the spline&apos;s knots do not allow it.</source>
+        <translation>Rzędu nie można podwyższyć: węzły splajnu na to nie pozwalają.</translation>
+    </message>
+    <message>
+        <source>The other axis must be longer than 0.</source>
+        <translation>Druga oś musi być dłuższa niż 0.</translation>
+    </message>
+    <message>
         <source>The outline round the edge does not close: pick its edges one by one.</source>
         <translation>Kontur wokół krawędzi nie jest zamknięty: wskaż jego krawędzie pojedynczo.</translation>
     </message>
@@ -24242,6 +30692,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>The outline round the edge meets another outline at a corner: pick its edges one by one.</source>
         <translation>Kontur wokół krawędzi styka się w narożniku z innym konturem: wskaż jego krawędzie pojedynczo.</translation>
+    </message>
+    <message>
+        <source>The outside diameter must be larger than the inside one.</source>
+        <translation>Średnica zewnętrzna musi być większa od wewnętrznej.</translation>
+    </message>
+    <message>
+        <source>The pages are numbered from 1.</source>
+        <translation>Strony są numerowane od 1.</translation>
     </message>
     <message>
         <source>The parameter it refers to is %1; shown as written</source>
@@ -24360,8 +30818,24 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Nóż przecinak nie sięga środka półfabrykatu.</translation>
     </message>
     <message>
+        <source>The path has no length: pick another curve.</source>
+        <translation>Ścieżka nie ma długości: wskaż inną krzywą.</translation>
+    </message>
+    <message>
+        <source>The path is not in this space: pick another.</source>
+        <translation>Ścieżki nie ma w tej przestrzeni: wskaż inną.</translation>
+    </message>
+    <message>
+        <source>The pattern %1 of the pattern file has no lines.</source>
+        <translation>Wzór %1 z pliku wzorów nie ma linii.</translation>
+    </message>
+    <message>
         <source>The pattern has no copy %1 to skip: its copies are 1 to %2.</source>
         <translation>Wzór nie ma kopii %1 do pominięcia: jego kopie są od 1 do %2.</translation>
+    </message>
+    <message>
+        <source>The pattern of the pattern file has no lines.</source>
+        <translation>Wzór z pliku wzorów nie ma linii.</translation>
     </message>
     <message>
         <source>The pattern&apos;s two directions must not be along each other.</source>
@@ -24388,6 +30862,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Wskazana ściana nie leży na toczonym profilu.</translation>
     </message>
     <message>
+        <source>The picked object is hidden or on a locked layer.</source>
+        <translation>Wskazany obiekt jest ukryty lub leży na zablokowanej warstwie.</translation>
+    </message>
+    <message>
+        <source>The picked object is not in this space.</source>
+        <translation>Wskazanego obiektu nie ma w tej przestrzeni.</translation>
+    </message>
+    <message>
         <source>The plane cuts no body: %1 kept whole, %2 removed whole</source>
         <translation>Płaszczyzna nie przecina żadnej bryły: zachowane w całości: %1, usunięte w całości: %2</translation>
     </message>
@@ -24398,6 +30880,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>The player takes turning in X and Z for now; the sub-spindle comes with mill-turn.</source>
         <translation>Odtwarzacz na razie obsługuje toczenie w X i Z; przeciwwrzeciono pojawi się wraz z frezowaniem-toczeniem.</translation>
+    </message>
+    <message>
+        <source>The plot style table “%1” is not in the drawing: the sheet is plotted in its objects&apos; own colors and line weights.</source>
+        <translation>Tabeli stylów wydruku „%1” nie ma w rysunku: arkusz jest drukowany w kolorach i grubościach linii własnych obiektów.</translation>
     </message>
     <message>
         <source>The plunge feed must be more than zero.</source>
@@ -24412,6 +30898,38 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Kieszeń jest zbyt duża do obróbki adaptacyjnej tym narzędziem.</translation>
     </message>
     <message>
+        <source>The pocket&apos;s passes would cut into a wall or a raised island here, so no toolpath is made. Check the picked faces or profiles round this place: their outlines may cross or overlap.</source>
+        <translation>Przejścia kieszeni wcięłyby się tutaj w ściankę lub podniesioną wyspę, więc ścieżka narzędzia nie powstaje. Sprawdź wskazane ściany lub profile wokół tego miejsca: ich obrysy mogą się przecinać lub nakładać.</translation>
+    </message>
+    <message>
+        <source>The point is already inside the hatch.</source>
+        <translation>Punkt leży już wewnątrz kreskowania.</translation>
+    </message>
+    <message>
+        <source>The point is at an end of the object: nothing to split.</source>
+        <translation>Punkt leży na końcu obiektu: nie ma czego podzielić.</translation>
+    </message>
+    <message>
+        <source>The point is in no cell of the table.</source>
+        <translation>Punkt nie leży w żadnej komórce tabeli.</translation>
+    </message>
+    <message>
+        <source>The point is not inside an area closed by lines, arcs, circles, polylines, ellipses or splines.</source>
+        <translation>Punkt nie leży wewnątrz obszaru zamkniętego liniami, łukami, okręgami, poliliniami, elipsami lub splajnami.</translation>
+    </message>
+    <message>
+        <source>The point is on the object: give a point beside it.</source>
+        <translation>Punkt leży na obiekcie: podaj punkt obok niego.</translation>
+    </message>
+    <message>
+        <source>The point is the base point: it gives no angle.</source>
+        <translation>Punkt jest punktem bazowym: nie określa kąta.</translation>
+    </message>
+    <message>
+        <source>The point is the origin: give a point along the new x axis.</source>
+        <translation>Punkt jest początkiem układu: podaj punkt na nowej osi x.</translation>
+    </message>
+    <message>
         <source>The points a profile has more than %1 points.</source>
         <translation>Profil punktowy ma za dużo punktów (maksymalnie %1).</translation>
     </message>
@@ -24420,12 +30938,32 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Profil punktowy %1 ma za dużo punktów (maksymalnie %2).</translation>
     </message>
     <message>
+        <source>The polar angle is above 0° and at most 360°.</source>
+        <translation>Kąt biegunowy jest większy niż 0° i wynosi co najwyżej 360°.</translation>
+    </message>
+    <message>
         <source>The policy of the component that holds it keeps no moves of its components: they can only be posed for the session. Its Movement setting in Design Policy… allows more.</source>
         <translation>Zasady komponentu nadrzędnego nie zachowują żadnych przesunięć jego komponentów: można im tylko ustawić pozycję na czas sesji. Ustawienie Ruch w Zasady modelu… pozwala na więcej.</translation>
     </message>
     <message>
         <source>The policy of the component that holds it lets its components move only along their joints, assembly constraints and rigid groups. Its Movement setting in Design Policy… allows more.</source>
         <translation>Zasady komponentu nadrzędnego pozwalają jego komponentom przesuwać się tylko wzdłuż ich połączeń, wiązań złożenia i grup sztywnych. Ustawienie Ruch w Zasady modelu… pozwala na więcej.</translation>
+    </message>
+    <message>
+        <source>The polyline has no length to align with.</source>
+        <translation>Polilinia nie ma długości, do której można wyrównać.</translation>
+    </message>
+    <message>
+        <source>The polyline has no such segment.</source>
+        <translation>Polilinia nie ma takiego segmentu.</translation>
+    </message>
+    <message>
+        <source>The polyline has no such vertex.</source>
+        <translation>Polilinia nie ma takiego wierzchołka.</translation>
+    </message>
+    <message>
+        <source>The polyline has no vertices.</source>
+        <translation>Polilinia nie ma wierzchołków.</translation>
     </message>
     <message>
         <source>The post file cannot be written: %1</source>
@@ -24500,6 +31038,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Wygenerowany program nie jest programem, który jest sprawdzany.</translation>
     </message>
     <message>
+        <source>The previous content of %1 could not be kept beside it: nothing was written.</source>
+        <translation>Poprzedniej zawartości %1 nie można było zachować obok: nic nie zapisano.</translation>
+    </message>
+    <message>
         <source>The printer chosen is not sent: Cura prints with the printer chosen in Cura.</source>
         <translation>Wybrana drukarka nie jest wysyłana: Cura drukuje na drukarce wybranej w Cura.</translation>
     </message>
@@ -24544,6 +31086,26 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Usunięto własnego autora projektu</translation>
     </message>
     <message>
+        <source>The properties were copied onto %1 objects.</source>
+        <translation>Właściwości skopiowano na obiekty: %1.</translation>
+    </message>
+    <message>
+        <source>The properties were copied onto 1 object.</source>
+        <translation>Właściwości skopiowano na 1 obiekt.</translation>
+    </message>
+    <message>
+        <source>The radius is too large for these objects.</source>
+        <translation>Promień jest za duży dla tych obiektów.</translation>
+    </message>
+    <message>
+        <source>The radius is too large for these segments.</source>
+        <translation>Promień jest za duży dla tych segmentów.</translation>
+    </message>
+    <message>
+        <source>The radius must be at least half the distance between the points.</source>
+        <translation>Promień musi wynosić co najmniej połowę odległości między punktami.</translation>
+    </message>
+    <message>
         <source>The ramp angle must be more than 0 and less than 90 degrees.</source>
         <translation>Kąt rampy musi być większy od 0 i mniejszy od 90 stopni.</translation>
     </message>
@@ -24566,6 +31128,34 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>The raster finishing has nothing to cut within its boundary.</source>
         <translation>Wykańczanie rastrowe nie ma czego obrabiać w swojej granicy.</translation>
+    </message>
+    <message>
+        <source>The reference has no clip boundary.</source>
+        <translation>Odwołanie nie ma granicy przycięcia.</translation>
+    </message>
+    <message>
+        <source>The reference is not in this space.</source>
+        <translation>Odwołania nie ma w tej przestrzeni.</translation>
+    </message>
+    <message>
+        <source>The reference names a block the drawing does not have.</source>
+        <translation>Odwołanie wskazuje blok, którego rysunek nie ma.</translation>
+    </message>
+    <message>
+        <source>The reference needs two different points: give another point.</source>
+        <translation>Odwołanie wymaga dwóch różnych punktów: podaj inny punkt.</translation>
+    </message>
+    <message>
+        <source>The reference&apos;s changes</source>
+        <translation>Zmiany odwołania</translation>
+    </message>
+    <message>
+        <source>The regions have no area in common: nothing is left.</source>
+        <translation>Obszary nie mają wspólnej powierzchni: nic nie zostaje.</translation>
+    </message>
+    <message>
+        <source>The regions have no area: nothing is left.</source>
+        <translation>Obszary nie mają powierzchni: nic nie zostaje.</translation>
     </message>
     <message>
         <source>The remote %1 is not changed</source>
@@ -24610,6 +31200,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>The retract height must not be below the top.</source>
         <translation>Wysokość wycofania nie może być poniżej góry.</translation>
+    </message>
+    <message>
+        <source>The rotation and the spacings are numbers.</source>
+        <translation>Obrót i rozstawy są liczbami.</translation>
+    </message>
+    <message>
+        <source>The rotation must be less than 89.9°.</source>
+        <translation>Obrót musi być mniejszy niż 89,9°.</translation>
     </message>
     <message>
         <source>The router bit&apos;s bearing diameter must be zero or more.</source>
@@ -24660,8 +31258,68 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Wycięcie Rozdarcie z zapisanych modeli nie jest już dostępne dla nowych podcięć gięcia. Wybierz Prostokątny, Okrągły lub Rozdarcie (typ nacięcie), które nie zabiera materiału.</translation>
     </message>
     <message>
+        <source>The scale is a number above 0.</source>
+        <translation>Skala jest liczbą większą od 0.</translation>
+    </message>
+    <message>
+        <source>The scale is a number other than 0.</source>
+        <translation>Skala jest liczbą różną od 0.</translation>
+    </message>
+    <message>
+        <source>The scale list has “%1” already.</source>
+        <translation>Lista skal zawiera już „%1”.</translation>
+    </message>
+    <message>
+        <source>The scale list keeps at least one scale.</source>
+        <translation>Lista skal zachowuje co najmniej jedną skalę.</translation>
+    </message>
+    <message>
+        <source>The scale must be a number greater than 0.</source>
+        <translation>Skala musi być liczbą większą od 0.</translation>
+    </message>
+    <message>
+        <source>The scale must be more than 0.</source>
+        <translation>Skala musi być większa niż 0.</translation>
+    </message>
+    <message>
+        <source>The second destination point is the first: give another point.</source>
+        <translation>Drugi punkt docelowy jest pierwszym: podaj inny punkt.</translation>
+    </message>
+    <message>
+        <source>The second source point is the first: give another point.</source>
+        <translation>Drugi punkt źródłowy jest pierwszym: podaj inny punkt.</translation>
+    </message>
+    <message>
+        <source>The segments meet there without a corner.</source>
+        <translation>Segmenty stykają się tam bez naroża.</translation>
+    </message>
+    <message>
+        <source>The selected entities</source>
+        <translation>Zaznaczone elementy</translation>
+    </message>
+    <message>
         <source>The selected files and their resources exceed 512 MiB when unpacked.</source>
         <translation>Wybrane pliki wraz z zasobami przekraczają po rozpakowaniu 512 MiB.</translation>
+    </message>
+    <message>
+        <source>The selected objects close no area.</source>
+        <translation>Zaznaczone obiekty nie zamykają żadnego obszaru.</translation>
+    </message>
+    <message>
+        <source>The selected objects form no closed loop.</source>
+        <translation>Zaznaczone obiekty nie tworzą zamkniętej pętli.</translation>
+    </message>
+    <message>
+        <source>The selected objects have no constraints.</source>
+        <translation>Zaznaczone obiekty nie mają wiązań.</translation>
+    </message>
+    <message>
+        <source>The selection has no PDF underlay.</source>
+        <translation>Zaznaczenie nie zawiera podkładu PDF.</translation>
+    </message>
+    <message>
+        <source>The selection has no image.</source>
+        <translation>Zaznaczenie nie zawiera obrazu.</translation>
     </message>
     <message>
         <source>The setup %1 has no operation %2.</source>
@@ -24732,6 +31390,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Wałek wchodzi o %1 mm głębiej, niż sięga otwór, który ma głębokość %2 mm.</translation>
     </message>
     <message>
+        <source>The sheet is not in the drawing.</source>
+        <translation>Arkusza nie ma w rysunku.</translation>
+    </message>
+    <message>
         <source>The sheet&apos;s rules are not available where the flange is made.</source>
         <translation>Reguły arkusza nie są dostępne w miejscu, w którym powstaje kołnierz.</translation>
     </message>
@@ -24744,8 +31406,24 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Nachylenie musi wynosić od 0 do 90 stopni.</translation>
     </message>
     <message>
+        <source>The source object is gone.</source>
+        <translation>Obiektu źródłowego już nie ma.</translation>
+    </message>
+    <message>
+        <source>The space is not there.</source>
+        <translation>Tej przestrzeni nie ma.</translation>
+    </message>
+    <message>
+        <source>The space of the command is gone.</source>
+        <translation>Przestrzeni polecenia już nie ma.</translation>
+    </message>
+    <message>
         <source>The spacing between parts must not be negative.</source>
         <translation>Odstęp między częściami nie może być ujemny.</translation>
+    </message>
+    <message>
+        <source>The spacing must be more than 0.</source>
+        <translation>Rozstaw musi być większy niż 0.</translation>
     </message>
     <message>
         <source>The spacing of the tabs must be more than zero.</source>
@@ -24770,6 +31448,74 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>The spindle&apos;s mesh deviation must be zero or more.</source>
         <translation>Odchyłka siatki wrzeciona musi wynosić zero lub więcej.</translation>
+    </message>
+    <message>
+        <source>The spline has fit points already.</source>
+        <translation>Splajn ma już punkty dopasowania.</translation>
+    </message>
+    <message>
+        <source>The spline has no control points.</source>
+        <translation>Splajn nie ma punktów kontrolnych.</translation>
+    </message>
+    <message>
+        <source>The spline has no fit data to purge.</source>
+        <translation>Splajn nie ma danych dopasowania do usunięcia.</translation>
+    </message>
+    <message>
+        <source>The spline has no fit points.</source>
+        <translation>Splajn nie ma punktów dopasowania.</translation>
+    </message>
+    <message>
+        <source>The spline has no fit points: edit its control points.</source>
+        <translation>Splajn nie ma punktów dopasowania: edytuj jego punkty kontrolne.</translation>
+    </message>
+    <message>
+        <source>The spline has no such control point.</source>
+        <translation>Splajn nie ma takiego punktu kontrolnego.</translation>
+    </message>
+    <message>
+        <source>The spline has no such fit point.</source>
+        <translation>Splajn nie ma takiego punktu dopasowania.</translation>
+    </message>
+    <message>
+        <source>The spline has no such points.</source>
+        <translation>Splajn nie ma takich punktów.</translation>
+    </message>
+    <message>
+        <source>The spline has one span only: it cannot be opened.</source>
+        <translation>Splajn ma tylko jeden przedział: nie można go otworzyć.</translation>
+    </message>
+    <message>
+        <source>The spline has too few control points to close.</source>
+        <translation>Splajn ma za mało punktów kontrolnych, aby go zamknąć.</translation>
+    </message>
+    <message>
+        <source>The spline has too few knots to take fit points.</source>
+        <translation>Splajn ma za mało węzłów, aby przyjąć punkty dopasowania.</translation>
+    </message>
+    <message>
+        <source>The spline is closed already.</source>
+        <translation>Splajn jest już zamknięty.</translation>
+    </message>
+    <message>
+        <source>The spline is no longer in the drawing.</source>
+        <translation>Splajnu nie ma już w rysunku.</translation>
+    </message>
+    <message>
+        <source>The spline is open already.</source>
+        <translation>Splajn jest już otwarty.</translation>
+    </message>
+    <message>
+        <source>The spline type is quadratic or cubic.</source>
+        <translation>Typ splajnu to kwadratowy lub sześcienny.</translation>
+    </message>
+    <message>
+        <source>The spline&apos;s knots do not fit its control points.</source>
+        <translation>Węzły splajnu nie pasują do jego punktów kontrolnych.</translation>
+    </message>
+    <message>
+        <source>The start and end angles are the same: give another.</source>
+        <translation>Kąt początkowy i końcowy są takie same: podaj inny.</translation>
     </message>
     <message>
         <source>The step down is deeper than the tool&apos;s flutes are long.</source>
@@ -24900,6 +31646,22 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Powierzchnia leży od %1 do %2 mm od siatki</translation>
     </message>
     <message>
+        <source>The table has a style “%1” already.</source>
+        <translation>Tabela ma już styl „%1”.</translation>
+    </message>
+    <message>
+        <source>The table has no style %1.</source>
+        <translation>Tabela nie ma stylu %1.</translation>
+    </message>
+    <message>
+        <source>The table has no style “%1”.</source>
+        <translation>Tabela nie ma stylu „%1”.</translation>
+    </message>
+    <message>
+        <source>The table has no such cell.</source>
+        <translation>Tabela nie ma takiej komórki.</translation>
+    </message>
+    <message>
         <source>The table is too thin for its T-slots.</source>
         <translation>Stół jest zbyt cienki jak na swoje rowki teowe.</translation>
     </message>
@@ -24932,6 +31694,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Mostki muszą mieć szerokość większą od zera.</translation>
     </message>
     <message>
+        <source>The tangent is not a direction.</source>
+        <translation>Styczna nie jest kierunkiem.</translation>
+    </message>
+    <message>
         <source>The tangential extension must be zero or more.</source>
         <translation>Wydłużenie styczne musi wynosić zero lub więcej.</translation>
     </message>
@@ -24952,12 +31718,28 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Bryła docelowa leży w całości wewnątrz narzędzi, więc pozostaje niezmieniona; bryły narzędzi są usuwane, ponieważ opcja Zachowaj narzędzia jest wyłączona.</translation>
     </message>
     <message>
+        <source>The target is one of the layers to merge: pick another.</source>
+        <translation>Cel jest jedną ze scalanych warstw: wskaż inną.</translation>
+    </message>
+    <message>
         <source>The template file could not be opened.</source>
         <translation>Nie można otworzyć pliku szablonu.</translation>
     </message>
     <message>
         <source>The template file could not be read.</source>
         <translation>Nie można odczytać pliku szablonu.</translation>
+    </message>
+    <message>
+        <source>The text has no columns: set its columns first.</source>
+        <translation>Tekst nie ma kolumn: najpierw ustaw jego kolumny.</translation>
+    </message>
+    <message>
+        <source>The text has no mask: set its mask first.</source>
+        <translation>Tekst nie ma maski: najpierw ustaw jego maskę.</translation>
+    </message>
+    <message>
+        <source>The text is no longer in the drawing.</source>
+        <translation>Tekstu nie ma już w rysunku.</translation>
     </message>
     <message>
         <source>The thread has more than one start: Threading cuts single-start threads.</source>
@@ -24988,8 +31770,20 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Rozmiaru gwintu nie ma w tabeli gwintów.</translation>
     </message>
     <message>
+        <source>The three points lie on a line: give another end point.</source>
+        <translation>Trzy punkty leżą na jednej linii: podaj inny punkt końcowy.</translation>
+    </message>
+    <message>
+        <source>The three points lie on a line: give another point.</source>
+        <translation>Trzy punkty leżą na jednej linii: podaj inny punkt.</translation>
+    </message>
+    <message>
         <source>The tip of the chamfer mill would go into the part below the chamfer. Make the tip offset smaller or the chamfer narrower.</source>
         <translation>Czubek freza do fazowania wszedłby w część poniżej fazy. Zmniejsz odsunięcie czubka lub zwęź fazę.</translation>
+    </message>
+    <message>
+        <source>The tolerance is a length of 0 or more.</source>
+        <translation>Tolerancja jest długością równą 0 lub większą.</translation>
     </message>
     <message>
         <source>The tolerance must be more than zero.</source>
@@ -25104,8 +31898,68 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Dwa wskazane elementy, między którymi biegnie szerokość kołnierza, przecinają jego krawędź w jednym miejscu; wskaż dwa elementy oddalone od siebie wzdłuż krawędzi.</translation>
     </message>
     <message>
+        <source>The underlay has a scale of 0.</source>
+        <translation>Podkład ma skalę 0.</translation>
+    </message>
+    <message>
+        <source>The underlay has no clip boundary to turn on.</source>
+        <translation>Podkład nie ma granicy przycięcia do włączenia.</translation>
+    </message>
+    <message>
+        <source>The underlay is not clipped.</source>
+        <translation>Podkład nie jest przycięty.</translation>
+    </message>
+    <message>
+        <source>The underlay&apos;s PDF page has no layers.</source>
+        <translation>Strona PDF podkładu nie ma warstw.</translation>
+    </message>
+    <message>
+        <source>The underlay’s PDF page is not in the drawing.</source>
+        <translation>Strony PDF podkładu nie ma w rysunku.</translation>
+    </message>
+    <message>
+        <source>The value is not a finite number.</source>
+        <translation>Wartość nie jest liczbą skończoną.</translation>
+    </message>
+    <message>
+        <source>The value is not one of those “%1” takes.</source>
+        <translation>Wartość nie jest jedną z tych, które przyjmuje „%1”.</translation>
+    </message>
+    <message>
+        <source>The value must be more than zero.</source>
+        <translation>Wartość musi być większa od zera.</translation>
+    </message>
+    <message>
+        <source>The value must not be less than zero.</source>
+        <translation>Wartość nie może być mniejsza od zera.</translation>
+    </message>
+    <message>
+        <source>The value must not be negative.</source>
+        <translation>Wartość nie może być ujemna.</translation>
+    </message>
+    <message>
+        <source>The value of “%1” is a horizontal and a vertical distance.</source>
+        <translation>Wartość „%1” to odległość pozioma i pionowa.</translation>
+    </message>
+    <message>
+        <source>The value of “%1” must be a number.</source>
+        <translation>Wartość „%1” musi być liczbą.</translation>
+    </message>
+    <message>
+        <source>The value of “%1” must be more than zero.</source>
+        <translation>Wartość „%1” musi być większa od zera.</translation>
+    </message>
+    <message>
         <source>The version is recorded but was not sent: %1</source>
         <translation>Wersja jest zapisana, ale nie została wysłana: %1</translation>
+    </message>
+    <message>
+        <source>The viewport&apos;s display is locked: unlock it first (Display Locked in its Properties).</source>
+        <translation>Wyświetlanie rzutni jest zablokowane: najpierw je odblokuj (Wyświetlanie zablokowane we właściwościach rzutni).</translation>
+    </message>
+    <message>
+        <source>The viewport&apos;s display is locked: unlock it first.</source>
+        <translation>Wyświetlanie rzutni jest zablokowane: najpierw je odblokuj.</translation>
     </message>
     <message>
         <source>The volume difference could not be computed</source>
@@ -25140,6 +31994,22 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Wykańczanie warstwicowe nie ma czego obrabiać między górą a dołem.</translation>
     </message>
     <message>
+        <source>The window crosses no entity: give another corner.</source>
+        <translation>Okno nie przecina żadnego obiektu: podaj inny narożnik.</translation>
+    </message>
+    <message>
+        <source>The window shown is not known here: use Window and give its corners.</source>
+        <translation>Wyświetlone okno nie jest tu znane: użyj opcji Okno i podaj jego narożniki.</translation>
+    </message>
+    <message>
+        <source>The window shown is not known here: use Window.</source>
+        <translation>Wyświetlone okno nie jest tu znane: użyj opcji Okno.</translation>
+    </message>
+    <message>
+        <source>The wipeout has no size to scale.</source>
+        <translation>Wipeout nie ma rozmiaru, który można przeskalować.</translation>
+    </message>
+    <message>
         <source>The work X cannot be found: pick a straight edge or an axis.</source>
         <translation>Nie można znaleźć osi X przedmiotu: wskaż prostą krawędź lub oś.</translation>
     </message>
@@ -25172,8 +32042,32 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Zapisany program po odczytaniu nie odpowiada zamierzonemu: %1</translation>
     </message>
     <message>
+        <source>There is no UCS named “%1”.</source>
+        <translation>Nie ma UCS o nazwie „%1”.</translation>
+    </message>
+    <message>
         <source>There is no copy %1: the pattern has %2 copies.</source>
         <translation>Nie ma kopii %1: szyk ma kopii: %2.</translation>
+    </message>
+    <message>
+        <source>There is no earlier UCS to go back to.</source>
+        <translation>Nie ma wcześniejszego UCS, do którego można wrócić.</translation>
+    </message>
+    <message>
+        <source>There is no earlier layer state to go back to.</source>
+        <translation>Nie ma wcześniejszego stanu warstw, do którego można wrócić.</translation>
+    </message>
+    <message>
+        <source>There is no entity here to align the UCS with.</source>
+        <translation>Nie ma tu obiektu, z którym można wyrównać UCS.</translation>
+    </message>
+    <message>
+        <source>There is no gradient “%1”.</source>
+        <translation>Nie ma gradientu „%1”.</translation>
+    </message>
+    <message>
+        <source>There is no hatch pattern “%1”.</source>
+        <translation>Nie ma wzoru kreskowania „%1”.</translation>
     </message>
     <message>
         <source>There is no kind of unused item called %1: the kinds are %2.</source>
@@ -25188,6 +32082,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Brak bryły pełnej do zapisania jako przyrząd mocujący.</translation>
     </message>
     <message>
+        <source>There is no spline edit %1: close, open, join, add_fit, delete_fit, kink, move_fit, purge_fit, tangents, tolerance, to_fit, add_control, delete_control, elevate_order, move_control, weight, reverse or to_polyline.</source>
+        <translation>Nie ma edycji splajnu %1: close, open, join, add_fit, delete_fit, kink, move_fit, purge_fit, tangents, tolerance, to_fit, add_control, delete_control, elevate_order, move_control, weight, reverse lub to_polyline.</translation>
+    </message>
+    <message>
         <source>There is no such CAM operation.</source>
         <translation>Nie ma takiego zabiegu CAM.</translation>
     </message>
@@ -25200,8 +32098,24 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Nie ma takiej bryły, z której można zrobić oprawkę.</translation>
     </message>
     <message>
+        <source>There is no such constraint.</source>
+        <translation>Nie ma takiego wiązania.</translation>
+    </message>
+    <message>
+        <source>There is no such dimension in the space.</source>
+        <translation>W przestrzeni nie ma takiego wymiaru.</translation>
+    </message>
+    <message>
+        <source>There is no such dimension style.</source>
+        <translation>Nie ma takiego stylu wymiarowania.</translation>
+    </message>
+    <message>
         <source>There is no such nest.</source>
         <translation>Nie ma takiego rozmieszczenia.</translation>
+    </message>
+    <message>
+        <source>There is no such space in the drawing.</source>
+        <translation>W rysunku nie ma takiej przestrzeni.</translation>
     </message>
     <message>
         <source>There is no such tool library.</source>
@@ -25216,12 +32130,28 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Nie ma folderu biblioteki użytkownika.</translation>
     </message>
     <message>
+        <source>There is no view of that name.</source>
+        <translation>Nie ma widoku o tej nazwie.</translation>
+    </message>
+    <message>
         <source>Thermal conductivity</source>
         <translation>Przewodność cieplna</translation>
     </message>
     <message>
+        <source>These drafting entities have nothing a sketch can hold: hatches, dimensions, leaders and the like stay in the drawing</source>
+        <translation>Te obiekty rysunkowe nie zawierają niczego, co może przechować szkic: kreskowania, wymiary, linie odniesienia i podobne elementy zostają w rysunku</translation>
+    </message>
+    <message>
+        <source>These entities cannot be copied.</source>
+        <translation>Tych obiektów nie można skopiować.</translation>
+    </message>
+    <message>
         <source>These fields show the component&apos;s property of the same name: %1.</source>
         <translation>Te pola pokazują właściwość komponentu o tej samej nazwie: %1.</translation>
+    </message>
+    <message>
+        <source>These sketch curves cannot be copied into a drawing.</source>
+        <translation>Tych krzywych szkicu nie można skopiować do rysunku.</translation>
     </message>
     <message>
         <source>These two walls of the flange run side by side at their corner, so neither can run past the other; choose Bisect for that corner.</source>
@@ -25242,6 +32172,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>Thin walls</source>
         <translation>Cienkie ścianki</translation>
+    </message>
+    <message>
+        <source>Third point on circle</source>
+        <translation>Trzeci punkt okręgu</translation>
+    </message>
+    <message>
+        <source>This %1 cannot take constraints.</source>
+        <translation>Ten element (%1) nie może przyjąć wiązań.</translation>
     </message>
     <message>
         <source>This DWG drawing is damaged or of a kind MitCad does not read.</source>
@@ -25304,6 +32242,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>To polecenie</translation>
     </message>
     <message>
+        <source>This command line reads no drawing files.</source>
+        <translation>Ten wiersz poleceń nie odczytuje plików rysunków.</translation>
+    </message>
+    <message>
         <source>This component is made for another grid system than the grid it is placed on.</source>
         <translation>Ten komponent jest zrobiony dla innego systemu siatki niż siatka, na której jest umieszczony.</translation>
     </message>
@@ -25324,6 +32266,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Arkusz tego rysunku jest za mały lub za duży na arkusz MitCad (od 10 mm do 10 m na bok).</translation>
     </message>
     <message>
+        <source>This entity encloses no area: select a circle, an ellipse, a polyline, a spline, a hatch or a region.</source>
+        <translation>Ten obiekt nie zamyka żadnego obszaru: zaznacz okrąg, elipsę, polilinię, splajn, kreskowanie lub region.</translation>
+    </message>
+    <message>
         <source>This face cannot be written alone: %1.</source>
         <translation>Tej ściany nie można zapisać osobno: %1.</translation>
     </message>
@@ -25340,6 +32286,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Ten plik jest zbyt duży, aby być szablonem rysunku.</translation>
     </message>
     <message>
+        <source>This file was last saved by MitCad.</source>
+        <translation>Ten plik został ostatnio zapisany w MitCad.</translation>
+    </message>
+    <message>
         <source>This fold would also have to bend %1, whose bend joins both sides of the fold line. Fold here before %2, or %3.</source>
         <translation>To zagięcie musiałoby zginać także %1, którego gięcie łączy obie strony linii zagięcia. Zagnij tutaj przed %2 lub %3.</translation>
     </message>
@@ -25348,8 +32298,32 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>To zagięcie musiałoby zginać także %1, których gięcia łączą obie strony linii zagięcia. Zagnij tutaj przed nimi lub %2.</translation>
     </message>
     <message>
+        <source>This hatch has no boundary to measure.</source>
+        <translation>To kreskowanie nie ma granicy do zmierzenia.</translation>
+    </message>
+    <message>
         <source>This is not a post of your own.</source>
         <translation>To nie jest własny postprocesor.</translation>
+    </message>
+    <message>
+        <source>This object cannot take constraints: pick another.</source>
+        <translation>Ten obiekt nie może przyjąć wiązań: wskaż inny.</translation>
+    </message>
+    <message>
+        <source>This object has no point to constrain: pick another.</source>
+        <translation>Ten obiekt nie ma punktu do związania: wskaż inny.</translation>
+    </message>
+    <message>
+        <source>This polyline encloses no area.</source>
+        <translation>Ta polilinia nie zamyka żadnego obszaru.</translation>
+    </message>
+    <message>
+        <source>This polyline has no arc: select an arc or a circle.</source>
+        <translation>Ta polilinia nie ma łuku: zaznacz łuk lub okrąg.</translation>
+    </message>
+    <message>
+        <source>This polyline&apos;s arcs have different radii: select an arc or a circle.</source>
+        <translation>Łuki tej polilinii mają różne promienie: zaznacz łuk lub okrąg.</translation>
     </message>
     <message>
         <source>This post</source>
@@ -25396,6 +32370,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Ten projekt</translation>
     </message>
     <message>
+        <source>This region&apos;s shape cannot be read to measure it.</source>
+        <translation>Kształtu tego regionu nie można odczytać, aby go zmierzyć.</translation>
+    </message>
+    <message>
         <source>This remote does not accept MitCad&apos;s lock references</source>
         <translation>To zdalne repozytorium nie akceptuje referencji blokad MitCad</translation>
     </message>
@@ -25418,6 +32396,30 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>This session holds the edit lock of %1</source>
         <translation>Ta sesja ma blokadę edycji %1</translation>
+    </message>
+    <message>
+        <source>This spline cannot be measured.</source>
+        <translation>Tego splajnu nie można zmierzyć.</translation>
+    </message>
+    <message>
+        <source>This step does not take that value.</source>
+        <translation>Ten krok nie przyjmuje takiej wartości.</translation>
+    </message>
+    <message>
+        <source>This step has no such option.</source>
+        <translation>Ten krok nie ma takiej opcji.</translation>
+    </message>
+    <message>
+        <source>This step takes no point: type the value.</source>
+        <translation>Ten krok nie przyjmuje punktu: wpisz wartość.</translation>
+    </message>
+    <message>
+        <source>This step takes no selection.</source>
+        <translation>Ten krok nie przyjmuje zaznaczenia.</translation>
+    </message>
+    <message>
+        <source>This step takes no such value.</source>
+        <translation>Ten krok nie przyjmuje takiej wartości.</translation>
     </message>
     <message>
         <source>This takes %1 kW, more than %2 % of the spindle&apos;s %3 kW: drill a smaller hole first.</source>
@@ -25464,6 +32466,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Trzy odległości wymagają jednej odległości dla każdej z trzech krawędzi wierzchołka</translation>
     </message>
     <message>
+        <source>Through point</source>
+        <translation>Punkt przejścia</translation>
+    </message>
+    <message>
         <source>Thru Hole Depth</source>
         <translation>Thru Hole Depth</translation>
     </message>
@@ -25478,6 +32484,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>Thru Tap Drill Dia.</source>
         <translation>Thru Tap Drill Dia.</translation>
+    </message>
+    <message>
+        <source>Thu Jan 01 00:00:00 1970</source>
+        <translation>czw sty 01 00:00:00 1970</translation>
     </message>
     <message>
         <source>Tidying the repository</source>
@@ -25512,6 +32522,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>Too many designs opened today without an account.</source>
         <translation>Dziś otwarto zbyt wiele modeli bez konta.</translation>
+    </message>
+    <message>
+        <source>Too many objects lie around the point to find its boundary: select the objects that bound the area instead.</source>
+        <translation>Wokół punktu leży zbyt wiele obiektów, aby znaleźć jego granicę: zamiast tego zaznacz obiekty ograniczające obszar.</translation>
     </message>
     <message>
         <source>Took theirs: %1</source>
@@ -25758,8 +32772,16 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Wzory ścieżek narzędzi są dla ustawień frezu: konfiguracja tokarki nie ma żadnego.</translation>
     </message>
     <message>
+        <source>Top Center</source>
+        <translation>Górny środek</translation>
+    </message>
+    <message>
         <source>Top Constraint</source>
         <translation>Wiązanie górne</translation>
+    </message>
+    <message>
+        <source>Top Left</source>
+        <translation>Górny lewy</translation>
     </message>
     <message>
         <source>Top Level</source>
@@ -25774,8 +32796,16 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Top Plane@</translation>
     </message>
     <message>
+        <source>Top Right</source>
+        <translation>Górny prawy</translation>
+    </message>
+    <message>
         <source>Top and bottom shells</source>
         <translation>Powłoki górne i dolne</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>Górny środek</translation>
     </message>
     <message>
         <source>Top color depth</source>
@@ -25794,8 +32824,20 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Górne warstwy łączące</translation>
     </message>
     <message>
+        <source>Top left</source>
+        <translation>Górny lewy</translation>
+    </message>
+    <message>
+        <source>Top left corner</source>
+        <translation>Lewy górny narożnik</translation>
+    </message>
+    <message>
         <source>Top radius</source>
         <translation>Promień górny</translation>
+    </message>
+    <message>
+        <source>Top right</source>
+        <translation>Górny prawy</translation>
     </message>
     <message>
         <source>Top shell thickness</source>
@@ -25842,8 +32884,16 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Najwyższa powierzchnia</translation>
     </message>
     <message>
+        <source>Total Angle</source>
+        <translation>Kąt całkowity</translation>
+    </message>
+    <message>
         <source>Total angle</source>
         <translation>Kąt całkowity</translation>
+    </message>
+    <message>
+        <source>Total length</source>
+        <translation>Długość całkowita</translation>
     </message>
     <message>
         <source>Total: mass %1 kg, volume %2 mm3, center of mass %3</source>
@@ -25860,6 +32910,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>Transform body</source>
         <translation>Przekształć bryłę</translation>
+    </message>
+    <message>
+        <source>Transparency in percent (0 to %1)</source>
+        <translation>Przezroczystość w procentach (0 do %1)</translation>
+    </message>
+    <message>
+        <source>Transparency mode</source>
+        <translation>Tryb przezroczystości</translation>
     </message>
     <message>
         <source>Travel acceleration</source>
@@ -25922,6 +32980,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Przytnij w %1</translation>
     </message>
     <message>
+        <source>Trim takes lines, arcs, circles, ellipses, splines and polylines.</source>
+        <translation>Przycinanie obsługuje linie, łuki, okręgi, elipsy, splajny i polilinie.</translation>
+    </message>
+    <message>
         <source>Trim to Bend needs a corner of two edges of one flat face whose bends leave the face on either side of the corner; choose another shape for that corner.</source>
         <translation>Przytnij do gięcia wymaga naroża z dwóch krawędzi jednej płaskiej ściany, których gięcia wychodzą ze ściany po obu stronach naroża; wybierz inny kształt tego naroża.</translation>
     </message>
@@ -25950,6 +33012,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Zaufany: klucz dodano do %1</translation>
     </message>
     <message>
+        <source>Turn All Layers On</source>
+        <translation>Włącz wszystkie warstwy</translation>
+    </message>
+    <message>
         <source>Turn Facing</source>
         <translation>Toczenie czołowe</translation>
     </message>
@@ -25962,8 +33028,20 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Toczenie zgrubne</translation>
     </message>
     <message>
+        <source>Turn all layers on</source>
+        <translation>Włącz wszystkie warstwy</translation>
+    </message>
+    <message>
+        <source>Turn every layer on</source>
+        <translation>Włącz każdą warstwę</translation>
+    </message>
+    <message>
         <source>Turn part %1 of %2</source>
         <translation>Obróć część %1 w %2</translation>
+    </message>
+    <message>
+        <source>Turn the lines and arcs into polylines?</source>
+        <translation>Zamienić linie i łuki na polilinie?</translation>
     </message>
     <message>
         <source>Turned %1 triangles to face the same way as their neighbors</source>
@@ -25972,6 +33050,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>Turned 1 triangle to face the same way as its neighbors</source>
         <translation>Obrócono 1 trójkąt, aby był skierowany tak samo jak sąsiednie</translation>
+    </message>
+    <message>
+        <source>Turned on</source>
+        <translation>Włączona</translation>
     </message>
     <message>
         <source>Turning operations need a lathe as the setup&apos;s machine.</source>
@@ -25988,6 +33070,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>Two entry positions are nearest one outline; keep one.</source>
         <translation>Dwie pozycje wejścia są najbliżej jednego obrysu; zostaw jedną.</translation>
+    </message>
+    <message>
+        <source>Two fit points one after the other are at the same place: move or delete one.</source>
+        <translation>Dwa kolejne punkty dopasowania leżą w tym samym miejscu: przesuń lub usuń jeden z nich.</translation>
     </message>
     <message>
         <source>Two lines of the cross-section run on in one line: there is no bend between them; join them into one line.</source>
@@ -26026,8 +33112,224 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Parametry typu</translation>
     </message>
     <message>
+        <source>Type a color: 1 to 255, a standard color&apos;s name such as red, or #rrggbb.</source>
+        <translation>Wpisz kolor: 1 do 255, nazwę koloru standardowego, np. red, lub #rrggbb.</translation>
+    </message>
+    <message>
+        <source>Type a description, or press Enter for none.</source>
+        <translation>Wpisz opis lub naciśnij Enter, aby go nie podawać.</translation>
+    </message>
+    <message>
+        <source>Type a dimension style&apos;s name.</source>
+        <translation>Wpisz nazwę stylu wymiarowania.</translation>
+    </message>
+    <message>
+        <source>Type a dimension variable&apos;s name.</source>
+        <translation>Wpisz nazwę zmiennej wymiarowania.</translation>
+    </message>
+    <message>
+        <source>Type a layer&apos;s name at least.</source>
+        <translation>Wpisz co najmniej nazwę warstwy.</translation>
+    </message>
+    <message>
+        <source>Type a line weight in millimeters, or Default.</source>
+        <translation>Wpisz grubość linii w milimetrach lub Domyślna.</translation>
+    </message>
+    <message>
+        <source>Type a name ending in .dxf.</source>
+        <translation>Wpisz nazwę kończącą się na .dxf.</translation>
+    </message>
+    <message>
+        <source>Type a name for the UCS.</source>
+        <translation>Wpisz nazwę UCS.</translation>
+    </message>
+    <message>
+        <source>Type a name for the view.</source>
+        <translation>Wpisz nazwę widoku.</translation>
+    </message>
+    <message>
+        <source>Type a number of commands, or choose Mark or Back.</source>
+        <translation>Wpisz liczbę poleceń lub wybierz Znacznik albo Wstecz.</translation>
+    </message>
+    <message>
+        <source>Type a number of decimal places.</source>
+        <translation>Wpisz liczbę miejsc dziesiętnych.</translation>
+    </message>
+    <message>
+        <source>Type a precision from 0 to 99.</source>
+        <translation>Wpisz dokładność od 0 do 99.</translation>
+    </message>
+    <message>
+        <source>Type a scale of the scale list, as 1:50.</source>
+        <translation>Wpisz skalę z listy skal, np. 1:50.</translation>
+    </message>
+    <message>
+        <source>Type a text style&apos;s name.</source>
+        <translation>Wpisz nazwę stylu tekstu.</translation>
+    </message>
+    <message>
+        <source>Type a transparency of 0 to %1 percent.</source>
+        <translation>Wpisz przezroczystość od 0 do %1 procent.</translation>
+    </message>
+    <message>
+        <source>Type a value greater than zero.</source>
+        <translation>Wpisz wartość większą od zera.</translation>
+    </message>
+    <message>
+        <source>Type a value or an expression.</source>
+        <translation>Wpisz wartość lub wyrażenie.</translation>
+    </message>
+    <message>
+        <source>Type a whole number from 0 to 255.</source>
+        <translation>Wpisz liczbę całkowitą od 0 do 255.</translation>
+    </message>
+    <message>
+        <source>Type a whole number from 1.</source>
+        <translation>Wpisz liczbę całkowitą od 1.</translation>
+    </message>
+    <message>
+        <source>Type a whole number of 1 or more.</source>
+        <translation>Wpisz liczbę całkowitą równą 1 lub większą.</translation>
+    </message>
+    <message>
+        <source>Type a whole number.</source>
+        <translation>Wpisz liczbę całkowitą.</translation>
+    </message>
+    <message>
+        <source>Type an angle, or click its direction.</source>
+        <translation>Wpisz kąt lub kliknij jego kierunek.</translation>
+    </message>
+    <message>
+        <source>Type at least or exactly.</source>
+        <translation>Wpisz co najmniej lub dokładnie.</translation>
+    </message>
+    <message>
+        <source>Type line type names.</source>
+        <translation>Wpisz nazwy typów linii.</translation>
+    </message>
+    <message>
+        <source>Type none, static or dynamic.</source>
+        <translation>Wpisz none, static lub dynamic.</translation>
+    </message>
+    <message>
+        <source>Type the %1, %2 to %3.</source>
+        <translation>Wpisz %1, %2 do %3.</translation>
+    </message>
+    <message>
+        <source>Type the angle to turn the axes by.</source>
+        <translation>Wpisz kąt, o który obrócić osie.</translation>
+    </message>
+    <message>
+        <source>Type the attribute&apos;s value.</source>
+        <translation>Wpisz wartość atrybutu.</translation>
+    </message>
+    <message>
+        <source>Type the block&apos;s name.</source>
+        <translation>Wpisz nazwę bloku.</translation>
+    </message>
+    <message>
+        <source>Type the cell&apos;s text.</source>
+        <translation>Wpisz tekst komórki.</translation>
+    </message>
+    <message>
+        <source>Type the damaged drawing file&apos;s path.</source>
+        <translation>Wpisz ścieżkę uszkodzonego pliku rysunku.</translation>
+    </message>
+    <message>
+        <source>Type the decimal separator as one character.</source>
+        <translation>Wpisz separator dziesiętny jako jeden znak.</translation>
+    </message>
+    <message>
+        <source>Type the drawing file&apos;s path.</source>
+        <translation>Wpisz ścieżkę pliku rysunku.</translation>
+    </message>
+    <message>
+        <source>Type the external reference&apos;s name.</source>
+        <translation>Wpisz nazwę odwołania zewnętrznego.</translation>
+    </message>
+    <message>
+        <source>Type the file&apos;s name.</source>
+        <translation>Wpisz nazwę pliku.</translation>
+    </message>
+    <message>
+        <source>Type the file&apos;s path.</source>
+        <translation>Wpisz ścieżkę pliku.</translation>
+    </message>
+    <message>
+        <source>Type the fit tolerance.</source>
+        <translation>Wpisz tolerancję dopasowania.</translation>
+    </message>
+    <message>
+        <source>Type the layer state&apos;s name.</source>
+        <translation>Wpisz nazwę stanu warstw.</translation>
+    </message>
+    <message>
+        <source>Type the length to add (negative to shorten).</source>
+        <translation>Wpisz długość do dodania (ujemną, aby skrócić).</translation>
+    </message>
+    <message>
+        <source>Type the names to purge, or * for all.</source>
+        <translation>Wpisz nazwy do wyczyszczenia lub * dla wszystkich.</translation>
+    </message>
+    <message>
+        <source>Type the new layers&apos; names.</source>
+        <translation>Wpisz nazwy nowych warstw.</translation>
+    </message>
+    <message>
+        <source>Type the new order.</source>
+        <translation>Wpisz nowy rząd.</translation>
+    </message>
+    <message>
+        <source>Type the new weight, or choose an option.</source>
+        <translation>Wpisz nową grubość lub wybierz opcję.</translation>
+    </message>
+    <message>
+        <source>Type the offset distance, or choose Through.</source>
+        <translation>Wpisz odległość odsunięcia lub wybierz Przez punkt.</translation>
+    </message>
+    <message>
+        <source>Type the page&apos;s number.</source>
+        <translation>Wpisz numer strony.</translation>
+    </message>
+    <message>
+        <source>Type the scale.</source>
+        <translation>Wpisz skalę.</translation>
+    </message>
+    <message>
+        <source>Type the text.</source>
+        <translation>Wpisz tekst.</translation>
+    </message>
+    <message>
+        <source>Type the tolerance, a length.</source>
+        <translation>Wpisz tolerancję, czyli długość.</translation>
+    </message>
+    <message>
+        <source>Type the value to compare with.</source>
+        <translation>Wpisz wartość do porównania.</translation>
+    </message>
+    <message>
+        <source>Type the value: this step has no point to measure from.</source>
+        <translation>Wpisz wartość: ten krok nie ma punktu, od którego można mierzyć.</translation>
+    </message>
+    <message>
+        <source>Type the variable&apos;s value.</source>
+        <translation>Wpisz wartość zmiennej.</translation>
+    </message>
+    <message>
+        <source>Type the view&apos;s name.</source>
+        <translation>Wpisz nazwę widoku.</translation>
+    </message>
+    <message>
         <source>Typical values: check them against the supplier&apos;s data.</source>
         <translation>Wartości typowe: porównaj je z danymi dostawcy.</translation>
+    </message>
+    <message>
+        <source>UCS Icon</source>
+        <translation>Ikona UCS</translation>
+    </message>
+    <message>
+        <source>UCS icon</source>
+        <translation>Ikona UCS</translation>
     </message>
     <message>
         <source>USDZ files</source>
@@ -26040,6 +33342,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>Unconnected Height</source>
         <translation>Wysokość niepołączona</translation>
+    </message>
+    <message>
+        <source>Under an entity</source>
+        <translation>Pod obiektem</translation>
+    </message>
+    <message>
+        <source>Underlay Layers</source>
+        <translation>Warstwy podkładu</translation>
     </message>
     <message>
         <source>Unfold lays a curved face flat only when it is the sheet&apos;s one face, with no bends or flanges</source>
@@ -26062,6 +33372,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Równomierne chłodzenie</translation>
     </message>
     <message>
+        <source>Unisolate layers of %1</source>
+        <translation>Cofnij izolację warstw w %1</translation>
+    </message>
+    <message>
         <source>Units: %1 (%2 mm per drawing unit%3)
 </source>
         <translation>Jednostki: %1 (%2 mm na jednostkę rysunku%3)
@@ -26074,12 +33388,28 @@ Tekst licencji: https://spdx.org/licenses/%2.html
 </translation>
     </message>
     <message>
+        <source>Unknown Entity</source>
+        <translation>Nieznany obiekt</translation>
+    </message>
+    <message>
         <source>Unloading speed</source>
         <translation>Prędkość rozładowania</translation>
     </message>
     <message>
         <source>Unloading speed at the start</source>
         <translation>Prędkość rozładowania na początku</translation>
+    </message>
+    <message>
+        <source>Unlock all layers</source>
+        <translation>Odblokuj wszystkie warstwy</translation>
+    </message>
+    <message>
+        <source>Unlock every layer</source>
+        <translation>Odblokuj każdą warstwę</translation>
+    </message>
+    <message>
+        <source>Unused entries to purge</source>
+        <translation>Nieużywane wpisy do wyczyszczenia</translation>
     </message>
     <message>
         <source>Up to date with %1</source>
@@ -26166,8 +33496,24 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Parametr użytkownika %1 nie jest nigdzie używany</translation>
     </message>
     <message>
+        <source>VP Freeze</source>
+        <translation>Zamrożenie w rzutni</translation>
+    </message>
+    <message>
         <source>Value of the first true condition</source>
         <translation>Wartość pierwszego prawdziwego warunku</translation>
+    </message>
+    <message>
+        <source>Value or expression</source>
+        <translation>Wartość lub wyrażenie</translation>
+    </message>
+    <message>
+        <source>Variable name</source>
+        <translation>Nazwa zmiennej</translation>
+    </message>
+    <message>
+        <source>Variables to list</source>
+        <translation>Zmienne do wyświetlenia</translation>
     </message>
     <message>
         <source>Verified: the keys %1 publishes</source>
@@ -26198,7 +33544,23 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Wersje %1 (%2), od najnowszej:</translation>
     </message>
     <message>
+        <source>Vertex of the angle</source>
+        <translation>Wierzchołek kąta</translation>
+    </message>
+    <message>
+        <source>Vertex option</source>
+        <translation>Opcja wierzchołka</translation>
+    </message>
+    <message>
+        <source>Vertex width</source>
+        <translation>Szerokość wierzchołka</translation>
+    </message>
+    <message>
         <source>Vertical Distance</source>
+        <translation>Odległość pionowa</translation>
+    </message>
+    <message>
+        <source>Vertical distance</source>
         <translation>Odległość pionowa</translation>
     </message>
     <message>
@@ -26208,6 +33570,22 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>Vertical travel speed</source>
         <translation>Prędkość pionowego ruchu jałowego</translation>
+    </message>
+    <message>
+        <source>View has no such option.</source>
+        <translation>Widok nie ma takiej opcji.</translation>
+    </message>
+    <message>
+        <source>View option</source>
+        <translation>Opcja widoku</translation>
+    </message>
+    <message>
+        <source>Visibility State</source>
+        <translation>Stan widoczności</translation>
+    </message>
+    <message>
+        <source>Visibility state</source>
+        <translation>Stan widoczności</translation>
     </message>
     <message>
         <source>Vista lateral</source>
@@ -26230,6 +33608,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>WARNING: written although these safety checks failed.</source>
         <translation>OSTRZEŻENIE: zapisano mimo niepowodzenia tych kontroli bezpieczeństwa.</translation>
+    </message>
+    <message>
+        <source>WIPEOUT outside the drawing&apos;s plane</source>
+        <translation>WIPEOUT poza płaszczyzną rysunku</translation>
     </message>
     <message>
         <source>Wall Sweep</source>
@@ -26312,6 +33694,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Połączenie ślimacznicy</translation>
     </message>
     <message>
+        <source>Where in the draw order</source>
+        <translation>Gdzie w kolejności rysowania</translation>
+    </message>
+    <message>
+        <source>Where they meet, an object would shrink to nothing.</source>
+        <translation>Tam, gdzie się stykają, obiekt skurczyłby się do zera.</translation>
+    </message>
+    <message>
         <source>Which side of an open outline the part is on cannot be told: pick edges of the part, or cut it on the line.</source>
         <translation>Nie można ustalić, po której stronie otwartego konturu leży część: wskaż krawędzie części lub skrawaj na linii.</translation>
     </message>
@@ -26328,12 +33718,28 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Poszerz szczelinę między bryłami lub drukuj je osobno; sprawdź w podglądzie slicera, czy szczelina się nie zamknęła.</translation>
     </message>
     <message>
+        <source>Width Factor</source>
+        <translation>Współczynnik szerokości</translation>
+    </message>
+    <message>
+        <source>Width factor</source>
+        <translation>Współczynnik szerokości</translation>
+    </message>
+    <message>
+        <source>Width of the rectangle</source>
+        <translation>Szerokość prostokąta</translation>
+    </message>
+    <message>
         <source>Width on Side 1</source>
         <translation>Szerokość po stronie 1</translation>
     </message>
     <message>
         <source>Width on Side 2</source>
         <translation>Szerokość po stronie 2</translation>
+    </message>
+    <message>
+        <source>Wildcard Match</source>
+        <translation>Dopasowanie ze znakami wieloznacznymi</translation>
     </message>
     <message>
         <source>Wipe distance</source>
@@ -26398,6 +33804,18 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Wykrywanie zawijania</translation>
     </message>
     <message>
+        <source>Write Block</source>
+        <translation>Zapisz blok</translation>
+    </message>
+    <message>
+        <source>Write Block writes .dxf files; type a name ending in .dxf.</source>
+        <translation>Zapisz blok zapisuje pliki .dxf; wpisz nazwę kończącą się na .dxf.</translation>
+    </message>
+    <message>
+        <source>Write Block writes a drawing file, which this command line cannot do here.</source>
+        <translation>Zapisz blok zapisuje plik rysunku, czego ten wiersz poleceń nie może tu zrobić.</translation>
+    </message>
+    <message>
         <source>Write a number as text, optionally in a format</source>
         <translation>Zapisz liczbę jako tekst, opcjonalnie w podanym formacie</translation>
     </message>
@@ -26422,6 +33840,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>X wynika z Z i Y: zamiast tego odwróć Z lub Y.</translation>
     </message>
     <message>
+        <source>X follows from the Z and Y axes: flip Z or Y instead</source>
+        <translation>X wynika z osi Z i Y: odwróć zamiast tego Z lub Y</translation>
+    </message>
+    <message>
         <source>X, Y FROM THE LOWER LEFT</source>
         <translation>X, Y OD LEWEGO DOLNEGO NAROŻNIKA</translation>
     </message>
@@ -26432,6 +33854,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>Y follows from Z and X: flip Z or X instead.</source>
         <translation>Y wynika z Z i X: zamiast tego odwróć Z lub X.</translation>
+    </message>
+    <message>
+        <source>Y follows from the Z and X axes: flip Z or X instead, or give a Y axis</source>
+        <translation>Y wynika z osi Z i X: odwróć zamiast tego Z lub X albo podaj oś Y</translation>
     </message>
     <message>
         <source>Yield strength</source>
@@ -26458,6 +33884,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Z wynika z X i Y: zamiast tego odwróć X lub Y.</translation>
     </message>
     <message>
+        <source>Z follows from the X and Y axes: flip X or Y instead</source>
+        <translation>Z wynika z osi X i Y: odwróć zamiast tego X lub Y</translation>
+    </message>
+    <message>
         <source>Z hop only above</source>
         <translation>Podniesienie Z tylko powyżej</translation>
     </message>
@@ -26482,6 +33912,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>Sygnatura lokalizatora ZIP64</translation>
     </message>
     <message>
+        <source>Zero-Length Geometry</source>
+        <translation>Geometria o zerowej długości</translation>
+    </message>
+    <message>
+        <source>Zoom has no such option.</source>
+        <translation>Powiększenie nie ma takiej opcji.</translation>
+    </message>
+    <message>
         <source>[%1] is %2 mm; it must be above 0</source>
         <translation>[%1] wynosi %2 mm; musi być większe od 0</translation>
     </message>
@@ -26492,6 +33930,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>[remote rejected]</source>
         <translation>[remote rejected]</translation>
+    </message>
+    <message>
+        <source>\AcVar Title</source>
+        <translation>\AcVar Title</translation>
     </message>
     <message>
         <source>`%1` and `expression` are both given: give the value, or the expression it follows</source>
@@ -26690,6 +34132,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>zawinięcie %1: zawinięcie %2 kołnierza o danej szczelinie, promieniu i długości, z gięciem powyżej 180 stopni</translation>
     </message>
     <message>
+        <source>a %1 image of %2 x %3 pixels</source>
+        <translation>obraz %1 o rozmiarze %2 x %3 pikseli</translation>
+    </message>
+    <message>
+        <source>a %1 is drawn from its picks: it has no points or pen</source>
+        <translation>obiekt typu %1 jest rysowany ze swoich wskazań: nie ma punktów ani pióra</translation>
+    </message>
+    <message>
         <source>a %1 is drawn from its picks: it takes no points or pen</source>
         <translation>element %1 jest rysowany na podstawie wskazań: nie przyjmuje punktów ani pióra</translation>
     </message>
@@ -26798,6 +34248,22 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>element %1 wymaga położenia na arkuszu, `at`</translation>
     </message>
     <message>
+        <source>a %1 of what is drawn on the sheet has a value&apos;s format, a tolerance and a height only</source>
+        <translation>obiekt typu %1 dla tego, co narysowano na arkuszu, ma tylko format wartości, tolerancję i wysokość</translation>
+    </message>
+    <message>
+        <source>a %1 of what is drawn on the sheet has a value&apos;s format, a tolerance, a height, a color and a place only</source>
+        <translation>obiekt typu %1 dla tego, co narysowano na arkuszu, ma tylko format wartości, tolerancję, wysokość, kolor i położenie</translation>
+    </message>
+    <message>
+        <source>a %1 of what is drawn on the sheet has its text, a height and a place only</source>
+        <translation>obiekt typu %1 dla tego, co narysowano na arkuszu, ma tylko swój tekst, wysokość i położenie</translation>
+    </message>
+    <message>
+        <source>a %1 of what is drawn on the sheet has its text, a height, a place and its arrow&apos;s place only</source>
+        <translation>obiekt typu %1 dla tego, co narysowano na arkuszu, ma tylko swój tekst, wysokość, położenie i położenie swojej strzałki</translation>
+    </message>
+    <message>
         <source>a %1 on a shaft is not placed by a mesh too (seat the first gear of the mesh)</source>
         <translation>element %1 na wałku nie jest dodatkowo umieszczany przez zazębienie (osadź pierwsze koło zazębienia)</translation>
     </message>
@@ -26874,6 +34340,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>wielowypust %1 nie przyjmuje: %2</translation>
     </message>
     <message>
+        <source>a %1 table entry could not be read (%2): left out</source>
+        <translation>nie można było odczytać wpisu tabeli %1 (%2): pominięto</translation>
+    </message>
+    <message>
         <source>a %1 takes its size from its teeth: it has no diameter</source>
         <translation>element %1 przejmuje rozmiar od zębów: nie ma średnicy</translation>
     </message>
@@ -26896,6 +34366,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 x %2 mesh of %3 vertices</source>
         <translation>siatka %1 x %2, wierzchołki: %3</translation>
+    </message>
+    <message>
+        <source>a %1&apos;s arrow points at one line, circle or point drawn on the sheet</source>
+        <translation>strzałka obiektu typu %1 wskazuje jedną linię, okrąg lub punkt narysowany na arkuszu</translation>
     </message>
     <message>
         <source>a %1&apos;s helix angle must be greater than zero (left_handed turns it), got %2</source>
@@ -26998,6 +34472,18 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>własne reguły operacji Ściana muszą być sheet_rules</translation>
     </message>
     <message>
+        <source>a Flat Pattern boundary length</source>
+        <translation>długość konturu rozwinięcia</translation>
+    </message>
+    <message>
+        <source>a Flat Pattern inner boundary length</source>
+        <translation>długość konturu wewnętrznego rozwinięcia</translation>
+    </message>
+    <message>
+        <source>a Flat Pattern outer boundary length</source>
+        <translation>długość konturu zewnętrznego rozwinięcia</translation>
+    </message>
+    <message>
         <source>a Flat Pattern part lies flat: it takes no face</source>
         <translation>część rozwinięcia leży płasko: nie przyjmuje ściany</translation>
     </message>
@@ -27008,6 +34494,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a Form starts from a planar face: %1</source>
         <translation>forma zaczyna się od płaskiej ściany: %1</translation>
+    </message>
+    <message>
+        <source>a GIF image of LZW code size %1</source>
+        <translation>obraz GIF o rozmiarze kodu LZW %1</translation>
     </message>
     <message>
         <source>a Git project</source>
@@ -27022,12 +34512,60 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>plik JPEG o liczbie składowych koloru: %1</translation>
     </message>
     <message>
+        <source>a JPEG image is damaged</source>
+        <translation>obraz JPEG jest uszkodzony</translation>
+    </message>
+    <message>
         <source>a JPEG image of more than 8 bits a sample cannot be traced</source>
         <translation>obrazu JPEG o więcej niż 8 bitach na próbkę nie można wektoryzować</translation>
     </message>
     <message>
         <source>a JPEG image of this coding cannot be traced</source>
         <translation>obrazu JPEG z tym kodowaniem nie można wektoryzować</translation>
+    </message>
+    <message>
+        <source>a JPEG image with a mask or a color space of its own</source>
+        <translation>obraz JPEG z własną maską lub własną przestrzenią barw</translation>
+    </message>
+    <message>
+        <source>a JPEG-coded TIFF image in several strips that is not sequential</source>
+        <translation>obraz TIFF kodowany JPEG w kilku pasmach, który nie jest sekwencyjny</translation>
+    </message>
+    <message>
+        <source>a JPEG-coded TIFF image of more than 65535 rows</source>
+        <translation>obraz TIFF kodowany JPEG o więcej niż 65535 wierszach</translation>
+    </message>
+    <message>
+        <source>a JPEG-coded TIFF image of other samples than its colours&apos; 8 bits</source>
+        <translation>obraz TIFF kodowany JPEG z próbkami innymi niż 8 bitów na kolor</translation>
+    </message>
+    <message>
+        <source>a JPEG-coded TIFF image of photometric interpretation %1</source>
+        <translation>obraz TIFF kodowany JPEG o interpretacji fotometrycznej %1</translation>
+    </message>
+    <message>
+        <source>a JPEG-coded TIFF image of separate planes</source>
+        <translation>obraz TIFF kodowany JPEG z osobnymi płaszczyznami</translation>
+    </message>
+    <message>
+        <source>a JPEG-coded TIFF image of too wide strips</source>
+        <translation>obraz TIFF kodowany JPEG ze zbyt szerokimi pasmami</translation>
+    </message>
+    <message>
+        <source>a JPEG-coded TIFF image whose JPEG data is of another size than its strips or tiles</source>
+        <translation>obraz TIFF kodowany JPEG, którego dane JPEG mają inny rozmiar niż jego pasma lub kafelki</translation>
+    </message>
+    <message>
+        <source>a JPEG-coded TIFF image whose strips are coded differently</source>
+        <translation>obraz TIFF kodowany JPEG, którego pasma są kodowane inaczej</translation>
+    </message>
+    <message>
+        <source>a JPEG-coded TIFF image whose strips are not whole rows of blocks</source>
+        <translation>obraz TIFF kodowany JPEG, którego pasma nie są całymi wierszami bloków</translation>
+    </message>
+    <message>
+        <source>a JPEG-coded TIFF image whose strips&apos; restarts do not divide them</source>
+        <translation>obraz TIFF kodowany JPEG, w którym restarty pasm nie dzielą ich bez reszty</translation>
     </message>
     <message>
         <source>a Local project</source>
@@ -27122,6 +34660,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>powierzchnia NURBS o nieprawidłowych węzłach</translation>
     </message>
     <message>
+        <source>a PDF underlay’s page could not be read (%1): it is drawn as a frame</source>
+        <translation>nie można było odczytać strony podkładu PDF (%1): jest rysowana jako ramka</translation>
+    </message>
+    <message>
         <source>a PNG file of colour type %1</source>
         <translation>plik PNG o typie koloru %1</translation>
     </message>
@@ -27202,6 +34744,34 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>brak siatki kontrolnej SubD</translation>
     </message>
     <message>
+        <source>a TIFF file of the old LZW coding</source>
+        <translation>plik TIFF ze starym kodowaniem LZW</translation>
+    </message>
+    <message>
+        <source>a TIFF image of %1 samples a pixel</source>
+        <translation>obraz TIFF z %1 próbkami na piksel</translation>
+    </message>
+    <message>
+        <source>a TIFF image of compression %1</source>
+        <translation>obraz TIFF z kompresją %1</translation>
+    </message>
+    <message>
+        <source>a TIFF image of photometric interpretation %1</source>
+        <translation>obraz TIFF o interpretacji fotometrycznej %1</translation>
+    </message>
+    <message>
+        <source>a TIFF image of predictor %1</source>
+        <translation>obraz TIFF z predyktorem %1</translation>
+    </message>
+    <message>
+        <source>a TIFF image of samples of other sizes than 1, 2, 4, 8 or 16 bits</source>
+        <translation>obraz TIFF z próbkami o rozmiarach innych niż 1, 2, 4, 8 lub 16 bitów</translation>
+    </message>
+    <message>
+        <source>a TIFF image of the old JPEG coding</source>
+        <translation>obraz TIFF ze starym kodowaniem JPEG</translation>
+    </message>
+    <message>
         <source>a Tangent constraint at an end of the path ties it to other geometry: make that end Tangent or delete the constraint, then convert</source>
         <translation>wiązanie Styczność na końcu ścieżki łączy ją z inną geometrią: ustaw na tym końcu Styczność lub usuń wiązanie, a następnie przekonwertuj</translation>
     </message>
@@ -27246,6 +34816,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>błędny wymiar</translation>
     </message>
     <message>
+        <source>a balloon&apos;s number is not blank: give it one, or none for the sheet&apos;s next</source>
+        <translation>numer odnośnika nie może być pusty: podaj go albo nie podawaj żadnego, aby dostał następny numer arkusza</translation>
+    </message>
+    <message>
         <source>a base feature after other solids of the Body</source>
         <translation>operacja bazowa po innych bryłach obiektu Body</translation>
     </message>
@@ -27272,6 +34846,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a base view takes either a direction or the camera&apos;s, not both</source>
         <translation>widok bazowy przyjmuje albo kierunek, albo kierunek kamery, nie oba</translation>
+    </message>
+    <message>
+        <source>a baseline or chain is of a view&apos;s edges</source>
+        <translation>wymiarowanie od bazy lub łańcuchowe dotyczy krawędzi widoku</translation>
     </message>
     <message>
         <source>a baseline or chain is of linear dimensions</source>
@@ -27474,6 +35052,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>koło stożkowe z zębami o zarysie ewolwenty sferycznej nie ma przesunięcia zarysu</translation>
     </message>
     <message>
+        <source>a big font&apos;s line has a first and a last byte for each of its ranges</source>
+        <translation>wiersz dużej czcionki ma pierwszy i ostatni bajt dla każdego ze swoich zakresów</translation>
+    </message>
+    <message>
+        <source>a big font&apos;s line is *BIGFONT count,ranges,first,last,…</source>
+        <translation>wiersz dużej czcionki ma postać *BIGFONT count,ranges,first,last,…</translation>
+    </message>
+    <message>
         <source>a binder nothing uses for its geometry (a sketch attached to it takes only its plane; no link to its edges or faces is left in the file): reference geometry, nothing to carry</source>
         <translation>łącznik kształtu, którego geometrii nic nie używa (dołączony do niego szkic przejmuje tylko płaszczyznę; w pliku nie zostało żadne łącze do jego krawędzi ani ścian): geometria odniesienia, nie ma czego przenosić</translation>
     </message>
@@ -27610,8 +35196,16 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>blok o nazwie %1 już istnieje</translation>
     </message>
     <message>
+        <source>a block of the table is not closed</source>
+        <translation>blok tabeli nie jest zamknięty</translation>
+    </message>
+    <message>
         <source>a block placed inside itself</source>
         <translation>blok umieszczony w samym sobie</translation>
+    </message>
+    <message>
+        <source>a block without its block record</source>
+        <translation>blok bez swojego rekordu bloku</translation>
     </message>
     <message>
         <source>a block&apos;s shape is not text</source>
@@ -27846,6 +35440,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>bryła nie jest bryłą blaszaną w miejscu znacznika osi czasu</translation>
     </message>
     <message>
+        <source>a body is not a sheet-metal body at this point of the timeline</source>
+        <translation>bryła nie jest bryłą z blachy w tym miejscu osi czasu</translation>
+    </message>
+    <message>
         <source>a body is not a solid: the symmetry check checks solid bodies</source>
         <translation>jedna z brył nie jest bryłą pełną: sprawdzanie symetrii dotyczy brył pełnych</translation>
     </message>
@@ -28058,6 +35656,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>krzywa brzegowa pętli nie jest jedną ciągłą krzywą: jej fragmenty nie łączą się końcami</translation>
     </message>
     <message>
+        <source>a boundary edge of type %1</source>
+        <translation>krawędź graniczna typu %1</translation>
+    </message>
+    <message>
+        <source>a boundary length</source>
+        <translation>długość konturu</translation>
+    </message>
+    <message>
         <source>a boundary loop is made of curves, not points</source>
         <translation>pętla brzegowa składa się z krzywych, nie z punktów</translation>
     </message>
@@ -28068,6 +35674,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a boundary needs at least three points, got %1</source>
         <translation>granica wymaga co najmniej trzech punktów, podano %1</translation>
+    </message>
+    <message>
+        <source>a boundary of fewer than three points</source>
+        <translation>granica z mniej niż trzech punktów</translation>
     </message>
     <message>
         <source>a boundary patch through %1 curves</source>
@@ -28242,6 +35852,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>popychacz krzywki przesuwa się na połączeniu suwliwym albo wychyla na połączeniu obrotowym (%1 nie jest żadnym z nich)</translation>
     </message>
     <message>
+        <source>a captured move&apos;s turn that is not a placement</source>
+        <translation>obrót zapisanego ruchu, który nie jest umieszczeniem</translation>
+    </message>
+    <message>
         <source>a cavity does not lie inside its solid</source>
         <translation>wnęka nie leży wewnątrz swojej bryły</translation>
     </message>
@@ -28252,6 +35866,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a cavity refers to a missing shell or to its own</source>
         <translation>wnęka odwołuje się do brakującej powłoki lub do własnej</translation>
+    </message>
+    <message>
+        <source>a cell&apos;s text is %1 characters at most</source>
+        <translation>tekst komórki ma co najwyżej %1 znaków</translation>
     </message>
     <message>
         <source>a center between two faces takes two planar faces</source>
@@ -28286,6 +35904,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>linię znacznika środka wybiera się w całości lub za jej zewnętrzny koniec</translation>
     </message>
     <message>
+        <source>a center mark, a centerline or an edge extension writes no text: it has no text color of its own</source>
+        <translation>znacznik środka, linia środkowa ani przedłużenie krawędzi nie zawiera tekstu: nie ma własnego koloru tekstu</translation>
+    </message>
+    <message>
         <source>a center pattern is of circles seen end on</source>
         <translation>szyk znaczników środka dotyczy okręgów widzianych wzdłuż osi</translation>
     </message>
@@ -28308,6 +35930,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a centerline of one pick is a round face&apos;s axis, not a %1</source>
         <translation>oś z jednego wskazania to oś okrągłej ściany, a nie %1</translation>
+    </message>
+    <message>
+        <source>a centerline runs through the centers of two circles or between two parallel lines</source>
+        <translation>oś przebiega przez środki dwóch okręgów lub między dwiema liniami równoległymi</translation>
     </message>
     <message>
         <source>a centerline takes one or two picks</source>
@@ -28360,6 +35986,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a change names its component</source>
         <translation>zmiana wskazuje swój komponent</translation>
+    </message>
+    <message>
+        <source>a change of its sketch split the region in pieces: a section is one closed region</source>
+        <translation>zmiana jego szkicu podzieliła obszar na części: przekrój jest jednym zamkniętym obszarem</translation>
+    </message>
+    <message>
+        <source>a change of the sketch of its section renamed the section&apos;s region</source>
+        <translation>zmiana szkicu jego przekroju zmieniła nazwę obszaru przekroju</translation>
     </message>
     <message>
         <source>a character %1 it does not read</source>
@@ -28420,6 +36054,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a circle does not lie in the sketch plane (its normal is not the plane&apos;s)</source>
         <translation>okrąg nie leży w płaszczyźnie szkicu (jego normalna nie jest normalną płaszczyzny)</translation>
+    </message>
+    <message>
+        <source>a circle has no ends: it is picked whole or by its center</source>
+        <translation>okrąg nie ma końców: wskazuje się go w całości lub przez jego środek</translation>
     </message>
     <message>
         <source>a circle is held tangent to an offset of a spline or an ellipse, whose curves a 3D sketch only computes: remove that Tangent before the conversion</source>
@@ -28502,8 +36140,20 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>otwór przejściowy nie ma gwintu: pomiń `clearance` lub `thread`</translation>
     </message>
     <message>
+        <source>a click needs `at`, a point</source>
+        <translation>kliknięcie wymaga `at`, czyli punktu</translation>
+    </message>
+    <message>
         <source>a cliff-edge blend without its edge</source>
         <translation>powierzchnia przejściowa typu cliff-edge bez krawędzi</translation>
+    </message>
+    <message>
+        <source>a clip boundary of %1 points</source>
+        <translation>granica przycięcia z %1 punktów</translation>
+    </message>
+    <message>
+        <source>a clip boundary without its points</source>
+        <translation>granica przycięcia bez swoich punktów</translation>
     </message>
     <message>
         <source>a closed curve can only be a composite curve by itself: remove it or the other curves</source>
@@ -28636,6 +36286,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a colour is not in the palette</source>
         <translation>koloru nie ma w palecie</translation>
+    </message>
+    <message>
+        <source>a column is added before one of the table&apos;s %1 columns or after the last</source>
+        <translation>kolumna jest dodawana przed jedną z %1 kolumn tabeli lub za ostatnią</translation>
     </message>
     <message>
         <source>a column is too narrow for its text and padding: it takes %1 mm at least</source>
@@ -28818,6 +36472,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>skompresowany fragment bez rozmiaru</translation>
     </message>
     <message>
+        <source>a compressed stream of the file is damaged</source>
+        <translation>skompresowany strumień pliku jest uszkodzony</translation>
+    </message>
+    <message>
         <source>a concentric circle dimension needs two circles</source>
         <translation>wymiar okręgów współśrodkowych wymaga dwóch okręgów</translation>
     </message>
@@ -28912,6 +36570,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a constraint of a later format</source>
         <translation>wiązanie w nowszym formacie</translation>
+    </message>
+    <message>
+        <source>a constraint or dimension</source>
+        <translation>wiązanie lub wymiar</translation>
     </message>
     <message>
         <source>a constraint or dimension holds a control polygon segment of a spline, which the conversion does not carry over: delete it before the conversion and add it again in the 3D sketch</source>
@@ -29018,6 +36680,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>kołnierz konturowy przyjmuje najwyżej tysiąc łańcuchów po najwyżej 999 linii każdy</translation>
     </message>
     <message>
+        <source>a contour flange&apos;s chain is made of lines and arcs</source>
+        <translation>łańcuch kołnierza konturowego składa się z linii i łuków</translation>
+    </message>
+    <message>
         <source>a contour interval of %1 mm makes %2 levels, more than the %3 made at once: choose a larger interval</source>
         <translation>cięcie warstwic %1 mm daje %2 poziomów, więcej niż %3 tworzonych naraz: wybierz większe cięcie</translation>
     </message>
@@ -29070,6 +36736,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>zwinięcie konturu dołączone do blachy obraca się o mniej niż pełny obrót: pełny obrót zamknąłby się na blasze, od której się zaczyna</translation>
     </message>
     <message>
+        <source>a contour roll joined to a sheet&apos;s edge is changed by editing the contour roll: other features do not take it as sheet metal yet</source>
+        <translation>zwinięcie konturu dołączone do krawędzi blachy zmienia się przez edycję zwinięcia konturu: inne operacje nie przyjmują go jeszcze jako blachy</translation>
+    </message>
+    <message>
         <source>a contour roll needs a profile of at least one sketch line or arc</source>
         <translation>zwinięcie konturu wymaga profilu z co najmniej jednej linii lub łuku szkicu</translation>
     </message>
@@ -29084,10 +36754,6 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a contour roll&apos;s material lies on one side of its profile, right or left</source>
         <translation>materiał zwinięcia konturu leży po jednej stronie profilu, prawej lub lewej</translation>
-    </message>
-    <message>
-        <source>a contour roll&apos;s sheet is changed by editing the contour roll: other features do not take it as sheet metal yet</source>
-        <translation>blachę zwinięcia konturu zmienia się, edytując zwinięcie konturu: inne operacje nie traktują jej jeszcze jako blachy</translation>
     </message>
     <message>
         <source>a contour that is no glyph&apos;s</source>
@@ -29290,12 +36956,24 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>liczba większa niż jej dane</translation>
     </message>
     <message>
+        <source>a count of %1</source>
+        <translation>liczba %1</translation>
+    </message>
+    <message>
         <source>a count of %1 in a layer of %2 bytes</source>
         <translation>liczba %1 w warstwie o rozmiarze %2 bajtów</translation>
     </message>
     <message>
+        <source>a count of %1 in group %2</source>
+        <translation>liczba %1 w grupie %2</translation>
+    </message>
+    <message>
         <source>a count of %1 items of %2 bytes, %3 bytes left</source>
         <translation>liczba elementów: %1, rozmiar elementu: %2 B, pozostało bajtów: %3</translation>
+    </message>
+    <message>
+        <source>a count of %1 past the data</source>
+        <translation>liczba %1 poza danymi</translation>
     </message>
     <message>
         <source>a count was not read</source>
@@ -29332,6 +37010,26 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a crease&apos;s sharpness must not be less than zero</source>
         <translation>ostrość zagniecenia nie może być mniejsza od zera</translation>
+    </message>
+    <message>
+        <source>a cross-reference entry does not read</source>
+        <translation>wpis tablicy odwołań nie daje się odczytać</translation>
+    </message>
+    <message>
+        <source>a cross-reference stream does not read</source>
+        <translation>strumień tablicy odwołań nie daje się odczytać</translation>
+    </message>
+    <message>
+        <source>a cross-reference stream has no widths</source>
+        <translation>strumień tablicy odwołań nie ma szerokości</translation>
+    </message>
+    <message>
+        <source>a cross-reference table does not read</source>
+        <translation>tablica odwołań nie daje się odczytać</translation>
+    </message>
+    <message>
+        <source>a cross-reference table has no trailer</source>
+        <translation>tablica odwołań nie ma zakończenia (trailer)</translation>
     </message>
     <message>
         <source>a crown gear and its pinion have involute teeth: leave out the tooth form</source>
@@ -29662,6 +37360,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>zakrzywiona ściana rozwija się na warstwie neutralnej według współczynnika K z reguł; te reguły podają naddatki zagięć z tabeli gięć lub z równania, które nie dotyczą materiału walcowanego: użyj współczynnika K</translation>
     </message>
     <message>
+        <source>a curved face would shrink to nothing: the distance is as large as its radius or larger</source>
+        <translation>zakrzywiona ściana skurczyłaby się do zera: odległość jest równa jej promieniowi lub większa</translation>
+    </message>
+    <message>
         <source>a custom mullion without its profile</source>
         <translation>niestandardowy słupek bez profilu</translation>
     </message>
@@ -29672,6 +37374,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a custom profile needs two points or more</source>
         <translation>profil niestandardowy wymaga co najmniej dwóch punktów</translation>
+    </message>
+    <message>
+        <source>a custom table is on the sheet: give its `sheet` and `at`, no view, picks, points or pen</source>
+        <translation>tabela niestandardowa jest na arkuszu: podaj jej `sheet` i `at`, bez widoku, wskazań, punktów ani pióra</translation>
+    </message>
+    <message>
+        <source>a custom table needs the place of its upper left corner, `at`</source>
+        <translation>tabela niestandardowa wymaga miejsca lewego górnego rogu, `at`</translation>
     </message>
     <message>
         <source>a custom thread has no designation: its major diameter and pitch are given (`custom`)</source>
@@ -29752,6 +37462,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a cut face picked whole spans its gaps: pick one piece of its cut line, or a second edge or point to dimension it from</source>
         <translation>ściana cięcia wskazana w całości obejmuje swoje przerwy: wskaż jeden fragment jej linii cięcia albo drugą krawędź lub punkt, od którego ją zwymiarować</translation>
+    </message>
+    <message>
+        <source>a cut in a contour roll&apos;s sheet runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
+        <translation>wycięcie w blasze zwinięcia konturu przechodzi przez jej grubość pod kątem prostym: to wycięcie jest skośne lub nie przechodzi na wylot</translation>
     </message>
     <message>
         <source>a cut line&apos;s piece is picked by a point on it</source>
@@ -29910,6 +37624,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>zdegenerowany klin</translation>
     </message>
     <message>
+        <source>a degree outside 1 to 25</source>
+        <translation>stopień poza zakresem od 1 do 25</translation>
+    </message>
+    <message>
         <source>a derived body could not be hidden: %1</source>
         <translation>nie udało się ukryć bryły pochodnej: %1</translation>
     </message>
@@ -30042,12 +37760,32 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>wymiar jest użyty więcej niż raz lub jest k0</translation>
     </message>
     <message>
+        <source>a dimension of an unknown kind</source>
+        <translation>wymiar nieznanego rodzaju</translation>
+    </message>
+    <message>
+        <source>a dimension of lines or circles drawn on the sheet needs them: copy them together</source>
+        <translation>wymiar linii lub okręgów narysowanych na arkuszu ich wymaga: skopiuj je razem</translation>
+    </message>
+    <message>
         <source>a dimension of the copied geometry has no value</source>
         <translation>wymiar skopiowanej geometrii nie ma wartości</translation>
     </message>
     <message>
         <source>a dimension of the selection takes its value from a parameter: keep the dimensions&apos; values, or change the parameter instead</source>
         <translation>wymiar w zaznaczeniu pobiera wartość z parametru: zachowaj wartości wymiarów albo zamiast tego zmień parametr</translation>
+    </message>
+    <message>
+        <source>a dimension of type %1</source>
+        <translation>wymiar typu %1</translation>
+    </message>
+    <message>
+        <source>a dimension of what is drawn on the sheet measures along the sheet&apos;s x or y or aligned</source>
+        <translation>wymiar tego, co narysowano na arkuszu, mierzy wzdłuż osi x lub y arkusza albo równolegle</translation>
+    </message>
+    <message>
+        <source>a dimension of what is drawn on the sheet takes one pick (a line, an arc or a circle) or two</source>
+        <translation>wymiar tego, co narysowano na arkuszu, przyjmuje jedno wskazanie (linię, łuk lub okrąg) albo dwa</translation>
     </message>
     <message>
         <source>a dimension or relation holds the handle&apos;s direction here: drag its tip along the handle, away from the point</source>
@@ -30184,6 +37922,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a direction, one side only or a flip is taken only when sketch curves are projected onto faces or bodies</source>
         <translation>kierunek, jedna strona lub odwrócenie jest brane pod uwagę tylko wtedy, gdy krzywe szkicu są rzutowane na ściany lub bryły</translation>
+    </message>
+    <message>
+        <source>a display state %1 exists</source>
+        <translation>stan wyświetlania %1 już istnieje</translation>
     </message>
     <message>
         <source>a distance between lines that are not parallel: it holds the middle of one line, not the lines&apos; distance (the Dimension tool gives an angle for such lines)</source>
@@ -30498,6 +38240,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>ściana nie ma krawędzi brzegowych, wzdłuż których można biec</translation>
     </message>
     <message>
+        <source>a face has no middle on a plane (%1)</source>
+        <translation>ściana nie ma środka na płaszczyźnie (%1)</translation>
+    </message>
+    <message>
         <source>a face has no normal</source>
         <translation>ściana nie ma normalnej</translation>
     </message>
@@ -30774,6 +38520,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>ściana wyniku nie ma użytecznej nazwy</translation>
     </message>
     <message>
+        <source>a face of the set has no index</source>
+        <translation>ściana zestawu nie ma indeksu</translation>
+    </message>
+    <message>
         <source>a face or a body is picked more than once</source>
         <translation>ściana lub bryła jest wskazana więcej niż raz</translation>
     </message>
@@ -30962,6 +38712,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>łącznik wskazuje swoją bibliotekę i komponent</translation>
     </message>
     <message>
+        <source>a fax-coded TIFF image of more than one bit a pixel</source>
+        <translation>obraz TIFF kodowany faksowo z więcej niż jednym bitem na piksel</translation>
+    </message>
+    <message>
+        <source>a fax-coded image</source>
+        <translation>obraz kodowany faksowo</translation>
+    </message>
+    <message>
         <source>a feature cannot refer to itself</source>
         <translation>operacja nie może odwoływać się do siebie samej</translation>
     </message>
@@ -31042,6 +38800,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>posuw przed przełączeniem posuwu na obrót (G99)</translation>
     </message>
     <message>
+        <source>a field list with its flag set</source>
+        <translation>lista pól z ustawioną flagą</translation>
+    </message>
+    <message>
         <source>a field longer than 65535 bytes</source>
         <translation>pole dłuższe niż 65535 bajtów</translation>
     </message>
@@ -31052,6 +38814,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a field out of range</source>
         <translation>pole poza zakresem</translation>
+    </message>
+    <message>
+        <source>a field&apos;s value of a type the writer has no layout for</source>
+        <translation>wartość pola typu, dla którego zapis nie ma układu</translation>
+    </message>
+    <message>
+        <source>a field&apos;s value of the type %1</source>
+        <translation>wartość pola typu %1</translation>
     </message>
     <message>
         <source>a filament change</source>
@@ -31100,6 +38870,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a file list entry at %1 is no path</source>
         <translation>pozycja listy plików w miejscu %1 nie jest ścieżką</translation>
+    </message>
+    <message>
+        <source>a file of R2000 has no tables, table styles or multileader styles</source>
+        <translation>plik R2000 nie ma tabel, stylów tabel ani stylów wielolinii odniesienia</translation>
+    </message>
+    <message>
+        <source>a file of R2000 or R2004 has no multileaders</source>
+        <translation>plik R2000 lub R2004 nie ma wielolinii odniesienia</translation>
     </message>
     <message>
         <source>a file of the library arrived damaged</source>
@@ -31154,6 +38932,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>promień zaokrąglenia musi być większy niż %1 mm</translation>
     </message>
     <message>
+        <source>a filter needs `filter`, its choices</source>
+        <translation>filtr wymaga `filter`, czyli swoich wyborów</translation>
+    </message>
+    <message>
         <source>a finger joint needs at least two plates</source>
         <translation>połączenie na wczepy wymaga co najmniej dwóch płyt</translation>
     </message>
@@ -31180,6 +38962,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a fitted spline</source>
         <translation>splajn dopasowany</translation>
+    </message>
+    <message>
+        <source>a fitted view is placed in the middle of its frame: leave place out</source>
+        <translation>dopasowany widok jest umieszczany pośrodku swojej ramki: pomiń place</translation>
     </message>
     <message>
         <source>a fix needs &quot;point&quot;</source>
@@ -31312,6 +39098,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a flange&apos;s cross-section has no bend</source>
         <translation>przekrój kołnierza nie ma gięcia</translation>
+    </message>
+    <message>
+        <source>a flange&apos;s edge has no boundary</source>
+        <translation>krawędź kołnierza nie ma obwiedni</translation>
     </message>
     <message>
         <source>a flange&apos;s wall is not planar</source>
@@ -31502,6 +39292,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>ramka tolerancji pozostaje ramką tolerancji, a wymiar wymiarem</translation>
     </message>
     <message>
+        <source>a frame takes two of its Z, X and Y axes: leave one of them out</source>
+        <translation>układ przyjmuje dwie ze swoich osi Z, X i Y: pomiń jedną z nich</translation>
+    </message>
+    <message>
         <source>a frame the bodies move onto, found again</source>
         <translation>układ, na który przesuwają się bryły, odnaleziony ponownie</translation>
     </message>
@@ -31552,6 +39346,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a gable roof stands on walls of one height: %1 is %2 mm high, %3 %4 mm</source>
         <translation>dach dwuspadowy stoi na ścianach jednej wysokości: %1 ma %2 mm wysokości, %3 %4 mm</translation>
+    </message>
+    <message>
+        <source>a gap between a table&apos;s blocks is up to %1 mm on the sheet</source>
+        <translation>odstęp między blokami tabeli wynosi na arkuszu do %1 mm</translation>
     </message>
     <message>
         <source>a gear meshed with another takes its plane from it</source>
@@ -31782,6 +39580,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>wybór kreskowania wskazuje bryłę lub wystąpienie</translation>
     </message>
     <message>
+        <source>a hatch edge of the type %1</source>
+        <translation>krawędź kreskowania typu %1</translation>
+    </message>
+    <message>
         <source>a hatch has its place, `at`, not points</source>
         <translation>kreskowanie ma swoje miejsce, `at`, a nie punkty</translation>
     </message>
@@ -31804,6 +39606,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a hatch&apos;s angle is 45 or 135 degrees, not %1</source>
         <translation>kąt kreskowania wynosi 45 lub 135 stopni, a nie %1</translation>
+    </message>
+    <message>
+        <source>a hatch&apos;s context data of a layout not known</source>
+        <translation>dane kontekstowe kreskowania w nieznanym układzie</translation>
     </message>
     <message>
         <source>a heat-set insert&apos;s hole has no thread, clearance size or press fit: leave out `insert` or those</source>
@@ -32106,6 +39912,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>połączone odbicie lustrzane</translation>
     </message>
     <message>
+        <source>a joint axis without a direction</source>
+        <translation>oś połączenia bez kierunku</translation>
+    </message>
+    <message>
         <source>a joint cannot hold at the value the saved position gives it: capture the position again where the joints hold</source>
         <translation>połączenie nie utrzyma wartości, którą daje mu zapisane położenie: zapisz położenie ponownie tam, gdzie połączenia się utrzymują</translation>
     </message>
@@ -32302,6 +40112,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>późniejsza operacja używa tego szkicu 3D: odwołanie do niego utworzyłoby cykl powiązań</translation>
     </message>
     <message>
+        <source>a lattice shading has fewer than two vertices a row</source>
+        <translation>cieniowanie kratowe ma mniej niż dwa wierzchołki w wierszu</translation>
+    </message>
+    <message>
         <source>a layer cannot be read</source>
         <translation>nie można odczytać warstwy</translation>
     </message>
@@ -32312,6 +40126,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a layer record of another class</source>
         <translation>rekord warstwy innej klasy</translation>
+    </message>
+    <message>
+        <source>a layer&apos;s transparency is 0 to %1 percent</source>
+        <translation>przezroczystość warstwy wynosi od 0 do %1 procent</translation>
     </message>
     <message>
         <source>a layout is export_drawing&apos;s options</source>
@@ -32378,6 +40196,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>linia, od której mierzy się otwór, nie została zrzutowana</translation>
     </message>
     <message>
+        <source>a line closes a block that was not opened</source>
+        <translation>linia zamyka blok, który nie został otwarty</translation>
+    </message>
+    <message>
         <source>a line curve of a version MitCad does not read</source>
         <translation>krzywa liniowa w wersji, której MitCad nie odczytuje</translation>
     </message>
@@ -32420,6 +40242,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a line is given by `at` or by `body`, `occurrence` and `edge`, not both</source>
         <translation>linię podaje się przez `at` albo przez `body`, `occurrence` i `edge`, nie oba sposoby naraz</translation>
+    </message>
+    <message>
+        <source>a line is no “key=value” line</source>
+        <translation>linia nie jest linią „klucz=wartość”</translation>
+    </message>
+    <message>
+        <source>a line is painted with a pattern</source>
+        <translation>linia jest malowana wzorem</translation>
     </message>
     <message>
         <source>a line needs two different points</source>
@@ -32478,8 +40308,16 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>linia o zerowej długości</translation>
     </message>
     <message>
+        <source>a line or a circle drawn on the sheet is picked on the sheet: give the annotation no view</source>
+        <translation>linię lub okrąg narysowane na arkuszu wskazuje się na arkuszu: nie podawaj widoku adnotacji</translation>
+    </message>
+    <message>
         <source>a line or an arc</source>
         <translation>linia lub łuk</translation>
+    </message>
+    <message>
+        <source>a line or an arc drawn on the sheet is picked whole or by its start, its end or its center</source>
+        <translation>linię lub łuk narysowane na arkuszu wskazuje się w całości albo przez jego początek, koniec lub środek</translation>
     </message>
     <message>
         <source>a line or arc drawn in the view bounds a local section: remove the local section first</source>
@@ -32500,6 +40338,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a line through the circle&apos;s center</source>
         <translation>linia przechodząca przez środek okręgu</translation>
+    </message>
+    <message>
+        <source>a line type scale is a number more than 0</source>
+        <translation>skala typu linii jest liczbą większą niż 0</translation>
     </message>
     <message>
         <source>a line vanishes at this distance</source>
@@ -32558,6 +40400,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>linia, łuk lub tekst narysowany poza modelem ma tylko punkty (tekst: położenie), pióro, tekst i wysokość</translation>
     </message>
     <message>
+        <source>a line: %1 outside any section left out</source>
+        <translation>wiersz: %1 poza jakąkolwiek sekcją pominięto</translation>
+    </message>
+    <message>
         <source>a line: %1 perpendicular to the XY plane skipped</source>
         <translation>wiersz: pominięto %1 prostopadły do płaszczyzny XY</translation>
     </message>
@@ -32578,8 +40424,28 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>wiersz: pominięto POLYLINE prostopadłą do płaszczyzny XY</translation>
     </message>
     <message>
+        <source>a line: a block broke off: closed</source>
+        <translation>wiersz: blok urwał się: zamknięto</translation>
+    </message>
+    <message>
         <source>a line: a quoted field is not closed</source>
         <translation>wiersz: pole w cudzysłowie nie jest zamknięte</translation>
+    </message>
+    <message>
+        <source>a line: a section without a name left out</source>
+        <translation>wiersz: sekcję bez nazwy pominięto</translation>
+    </message>
+    <message>
+        <source>a line: a table broke off: closed</source>
+        <translation>wiersz: tabela urwała się: zamknięto</translation>
+    </message>
+    <message>
+        <source>a line: an ENDBLK with no block left out</source>
+        <translation>wiersz: ENDBLK bez bloku pominięto</translation>
+    </message>
+    <message>
+        <source>a line: an ENDTAB with no table left out</source>
+        <translation>wiersz: ENDTAB bez tabeli pominięto</translation>
     </message>
     <message>
         <source>a line: block %1 is missing or refers to itself</source>
@@ -32588,6 +40454,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a line: block %1 nested too deeply (reference cycle?)</source>
         <translation>wiersz: blok %1 jest zagnieżdżony zbyt głęboko (cykl odwołań?)</translation>
+    </message>
+    <message>
+        <source>a line: the last entry of %1 is cut short: left out</source>
+        <translation>wiersz: ostatni wpis %1 jest ucięty: pominięto</translation>
+    </message>
+    <message>
+        <source>a line: the section %1 broke off: closed</source>
+        <translation>wiersz: sekcja %1 urwała się: zamknięto</translation>
     </message>
     <message>
         <source>a linear diameter of unexpected entities</source>
@@ -32600,6 +40474,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a linear dimension of unexpected entities</source>
         <translation>wymiar liniowy nieoczekiwanych elementów</translation>
+    </message>
+    <message>
+        <source>a linear dimension takes two picks, or one line for its length</source>
+        <translation>wymiar liniowy przyjmuje dwa wskazania lub jedną linię dla jej długości</translation>
     </message>
     <message>
         <source>a link is on the way; MitCad does not follow links</source>
@@ -32854,6 +40732,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>identyfikator materiału nie może się zmienić</translation>
     </message>
     <message>
+        <source>a maximum distance</source>
+        <translation>największa odległość</translation>
+    </message>
+    <message>
         <source>a member along a body&apos;s edge is flush with it: `align` is for sketch lines</source>
         <translation>element konstrukcyjny wzdłuż krawędzi bryły jest z nią zlicowany: `align` dotyczy linii szkicu</translation>
     </message>
@@ -32920,6 +40802,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a member of the set is not placed in the BUILD host</source>
         <translation>element zestawu nie jest umieszczony w obiekcie nadrzędnym BUILD</translation>
+    </message>
+    <message>
+        <source>a merged range before the table</source>
+        <translation>scalony zakres przed tabelą</translation>
+    </message>
+    <message>
+        <source>a merged range of rows %1 to %2 and columns %3 to %4</source>
+        <translation>scalony zakres wierszy od %1 do %2 i kolumn od %3 do %4</translation>
     </message>
     <message>
         <source>a mesh body not brought in: %1</source>
@@ -33026,6 +40916,18 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>siatka w formie %1, której ten moduł odczytu nie zna</translation>
     </message>
     <message>
+        <source>a mesh shading has no data</source>
+        <translation>cieniowanie siatkowe nie ma danych</translation>
+    </message>
+    <message>
+        <source>a mesh shading has no decode ranges</source>
+        <translation>cieniowanie siatkowe nie ma zakresów dekodowania</translation>
+    </message>
+    <message>
+        <source>a mesh shading&apos;s depths are not ones MitCad reads</source>
+        <translation>głębie cieniowania siatkowego nie są takimi, które MitCad odczytuje</translation>
+    </message>
+    <message>
         <source>a mesh that is not in the file is left out</source>
         <translation>siatka, której nie ma w pliku, jest pomijana</translation>
     </message>
@@ -33106,6 +41008,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>lustro przyjmuje płaszczyznę, szyk prostokątny kierunki, a szyk kołowy osie</translation>
     </message>
     <message>
+        <source>a mirrored component reflects across the X, Y or Z axis</source>
+        <translation>komponent odbity lustrzanie odbija się względem osi X, Y lub Z</translation>
+    </message>
+    <message>
         <source>a mirrored sweep</source>
         <translation>odbite lustrzanie przeciągnięcie</translation>
     </message>
@@ -33144,6 +41050,22 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a model annotation is named without spaces around</source>
         <translation>nazwa adnotacji modelu nie ma spacji na początku ani na końcu</translation>
+    </message>
+    <message>
+        <source>a model space viewport freezes layers by their handles</source>
+        <translation>rzutnia przestrzeni modelu zamraża warstwy według ich uchwytów</translation>
+    </message>
+    <message>
+        <source>a model space viewport is drawn at its subject&apos;s `scale`: give no other</source>
+        <translation>rzutnia przestrzeni modelu jest rysowana w `scale` swojego obiektu: nie podawaj innej</translation>
+    </message>
+    <message>
+        <source>a model space viewport&apos;s scale is a positive number</source>
+        <translation>skala rzutni przestrzeni modelu jest liczbą dodatnią</translation>
+    </message>
+    <message>
+        <source>a model space viewport&apos;s window has a width and a height</source>
+        <translation>okno rzutni przestrzeni modelu ma szerokość i wysokość</translation>
     </message>
     <message>
         <source>a modeled or tapering thread is cut round: leave out `print_shape` or make the thread cosmetic</source>
@@ -33250,8 +41172,20 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>ruch, zanim program określi swoje jednostki</translation>
     </message>
     <message>
+        <source>a move from point to point needs its origin point</source>
+        <translation>przesunięcie od punktu do punktu wymaga punktu początkowego</translation>
+    </message>
+    <message>
+        <source>a move from the middle of what moves has no origin point</source>
+        <translation>przesunięcie od środka przesuwanego elementu nie ma punktu początkowego</translation>
+    </message>
+    <message>
         <source>a move from where the tool is not known</source>
         <translation>ruch z miejsca, w którym położenie narzędzia nie jest znane</translation>
+    </message>
+    <message>
+        <source>a move of an occurrence the file does not have is left out</source>
+        <translation>ruch wystąpienia, którego plik nie ma, został pominięty</translation>
     </message>
     <message>
         <source>a move without a motion (G0 to G3)</source>
@@ -33280,6 +41214,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a mullion profile of class %1 (rectangular, corner and custom ones are built)</source>
         <translation>profil słupka klasy %1 (budowane są profile prostokątne, narożne i niestandardowe)</translation>
+    </message>
+    <message>
+        <source>a multileader&apos;s context data not in the file</source>
+        <translation>danych kontekstowych wielolinii odniesienia nie ma w pliku</translation>
+    </message>
+    <message>
+        <source>a multiline attribute</source>
+        <translation>atrybut wielowierszowy</translation>
     </message>
     <message>
         <source>a mutual trim of two surfaces</source>
@@ -33404,6 +41346,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a new direction or axis of a pattern needs its value</source>
         <translation>nowy kierunek lub nowa oś szyku wymaga swojej wartości</translation>
+    </message>
+    <message>
+        <source>a new frame gives the view&apos;s window and place: give it without window and place</source>
+        <translation>nowa ramka określa okno i położenie widoku: podaj ją bez okna i położenia</translation>
     </message>
     <message>
         <source>a new material needs its density</source>
@@ -33550,6 +41496,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>notatka wymaga tekstu</translation>
     </message>
     <message>
+        <source>a note needs its text</source>
+        <translation>notatka wymaga swojego tekstu</translation>
+    </message>
+    <message>
         <source>a note stays a note, a dimension a dimension</source>
         <translation>notatka pozostaje notatką, a wymiar wymiarem</translation>
     </message>
@@ -33572,6 +41522,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a number or a percentage</source>
         <translation>liczba lub procent</translation>
+    </message>
+    <message>
+        <source>a number or a value with its unit</source>
+        <translation>liczba lub wartość z jednostką</translation>
     </message>
     <message>
         <source>a number or an expression</source>
@@ -34122,10 +42076,6 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>perforacja wymaga dodatniej średnicy, większego od niej rozstawu i nieujemnego marginesu (średnica %1, rozstaw %2, margines %3)</translation>
     </message>
     <message>
-        <source>a pick asked of is answered alone: no list and no tangent side</source>
-        <translation>wybór żądany przez &quot;of&quot; jest zwracany osobno: bez listy i bez strony stycznej</translation>
-    </message>
-    <message>
         <source>a pick is a body with an optional face, edge or vertex, or a datum</source>
         <translation>wskazanie to bryła z opcjonalną ścianą, krawędzią lub wierzchołkiem albo geometria odniesienia</translation>
     </message>
@@ -34288,6 +42238,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a pipe&apos;s sections without the Multisection transformation</source>
         <translation>przekroje rury bez transformacji Multisection</translation>
+    </message>
+    <message>
+        <source>a pixel of no size</source>
+        <translation>piksel bez rozmiaru</translation>
     </message>
     <message>
         <source>a place along an edge is a fraction from 0 to 1</source>
@@ -34472,6 +42426,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a point alone measures nothing: pick a second edge, circle or point</source>
         <translation>sam punkt niczego nie mierzy: wskaż drugą krawędź, okrąg lub punkt</translation>
+    </message>
+    <message>
+        <source>a point alone measures nothing: pick a second line, circle or point</source>
+        <translation>sam punkt niczego nie mierzy: wskaż drugą linię, okrąg lub punkt</translation>
     </message>
     <message>
         <source>a point along a center line is picked by the line alone: a round face&apos;s axis, a center mark&apos;s line or a centerline</source>
@@ -34850,6 +42808,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>położenie lub wektor</translation>
     </message>
     <message>
+        <source>a precision is 0 to 8 decimal places, not %1</source>
+        <translation>dokładność to od 0 do 8 miejsc dziesiętnych, a nie %1</translation>
+    </message>
+    <message>
         <source>a preset needs a name</source>
         <translation>ustawienie wstępne wymaga nazwy</translation>
     </message>
@@ -35106,6 +43068,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>typ właściwości wymaga nazwy</translation>
     </message>
     <message>
+        <source>a proxy object without its stored bytes</source>
+        <translation>obiekt proxy bez zapisanych bajtów</translation>
+    </message>
+    <message>
         <source>a public project needs a licence</source>
         <translation>projekt publiczny wymaga licencji</translation>
     </message>
@@ -35238,6 +43204,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>zębatka wymaga co najmniej jednego zęba</translation>
     </message>
     <message>
+        <source>a radial shading has no circles</source>
+        <translation>cieniowanie promieniste nie ma okręgów</translation>
+    </message>
+    <message>
         <source>a radius and an angle together are not offered for End to End: the board&apos;s length is the arc</source>
         <translation>promień i kąt razem nie są dostępne dla Od końca do końca: długość deski jest łukiem</translation>
     </message>
@@ -35274,8 +43244,16 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>krok promienia wymaga dwóch okręgów</translation>
     </message>
     <message>
+        <source>a rail crosses or touches itself, so the loft through it would cross itself there: Chain Selection also took the curves joined to the picked ones; turn it off to follow the picked curves alone</source>
+        <translation>prowadnica przecina lub dotyka samej siebie, więc wyciągnięcie złożone przez nią przecinałoby tam samo siebie: Zaznaczanie łańcucha objęło też krzywe połączone ze wskazanymi; wyłącz je, aby prowadzić tylko przez wskazane krzywe</translation>
+    </message>
+    <message>
         <source>a rail crosses or touches itself, so the loft through it would cross itself there; change the curve&apos;s formulas or range so that it does not</source>
         <translation>prowadnica przecina lub dotyka samej siebie, więc wyciągnięcie złożone przez nią przecinałoby tam samo siebie; zmień formuły lub zakres krzywej, aby tak nie było</translation>
+    </message>
+    <message>
+        <source>a rail crosses or touches itself, so the loft through it would cross itself there; change the rail so that it does not</source>
+        <translation>prowadnica przecina lub dotyka samej siebie, więc wyciągnięcie złożone przez nią przecinałoby tam samo siebie; zmień prowadnicę tak, aby tak nie było</translation>
     </message>
     <message>
         <source>a rail point is only taken with a guide rail</source>
@@ -35446,6 +43424,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>po zmianie obiektu %1 obszar został podzielony na kilka obszarów; zaznacz profile ponownie</translation>
     </message>
     <message>
+        <source>a region it lists by a point inside it is none of the sketch&apos;s regions</source>
+        <translation>obszar wskazany przez punkt wewnątrz niego nie jest żadnym z obszarów szkicu</translation>
+    </message>
+    <message>
         <source>a region key like &quot;r%1&quot;</source>
         <translation>klucz obszaru, np. &quot;r%1&quot;</translation>
     </message>
@@ -35460,6 +43442,30 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a region needs a lasso, a brush stroke or triangles</source>
         <translation>obszar wymaga lassa, pociągnięcia pędzlem lub trójkątów</translation>
+    </message>
+    <message>
+        <source>a region of %1 mm2 it does not list holds new material in the stored bodies at %2 of its %3 points</source>
+        <translation>niewymieniony obszar o polu %1 mm² zawiera nowy materiał w zapisanych bryłach w %2 z jego %3 punktów</translation>
+    </message>
+    <message>
+        <source>a region of %1 mm2 it does not list is emptied in the stored bodies at %2 of its %3 points with material before it, and nothing after it empties material there</source>
+        <translation>niewymieniony obszar o polu %1 mm² jest opróżniony w zapisanych bryłach w %2 z jego %3 punktów, w których przed elementem był materiał, i nic po nim nie usuwa tam materiału</translation>
+    </message>
+    <message>
+        <source>a region of %1 mm2 it lists holds new material in the stored bodies at %2 of its %3 points only, and nothing after it empties material there</source>
+        <translation>wymieniony obszar o polu %1 mm² zawiera nowy materiał w zapisanych bryłach tylko w %2 z jego %3 punktów i nic po elemencie nie usuwa tam materiału</translation>
+    </message>
+    <message>
+        <source>a region of %1 mm2 it lists keeps its material in the stored bodies at %2 of its %3 points with material before it</source>
+        <translation>wymieniony obszar o polu %1 mm² zachowuje swój materiał w zapisanych bryłach w %2 z jego %3 punktów, w których przed elementem był materiał</translation>
+    </message>
+    <message>
+        <source>a region without its modeler data&apos;s lines</source>
+        <translation>region bez linii danych modelera</translation>
+    </message>
+    <message>
+        <source>a region without its modeler data&apos;s lines (its record in the binary form)</source>
+        <translation>region bez linii danych modelera (jego rekord w postaci binarnej)</translation>
     </message>
     <message>
         <source>a region: a brush stroke&apos;s points must be numbers</source>
@@ -35636,10 +43642,6 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a revolution of a body face has no surface or curves</source>
         <translation>obrót ściany bryły nie ma powierzchni ani krzywych</translation>
-    </message>
-    <message>
-        <source>a revolution of a body face turns by angles (one side, full, symmetric or two sides)</source>
-        <translation>obrót ściany bryły obraca o kąty (jedna strona, pełny, symetryczny lub dwie strony)</translation>
     </message>
     <message>
         <source>a revolution of a body face turns from the face: the second angle must not be negative</source>
@@ -35854,6 +43856,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>profil frezu narysowany w szkicu wymaga linii</translation>
     </message>
     <message>
+        <source>a row is added before one of the table&apos;s %1 rows or after the last</source>
+        <translation>wiersz jest dodawany przed jednym z %1 wierszy tabeli lub za ostatnim</translation>
+    </message>
+    <message>
         <source>a row is too low for its text and padding: it takes %1 mm at least</source>
         <translation>wiersz jest za niski na swój tekst i margines: potrzebuje co najmniej %1 mm</translation>
     </message>
@@ -35872,6 +43878,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a row of the bend table has an angle of %1°: angles are more than 0° and less than 360°</source>
         <translation>wiersz tabeli gięć ma kąt %1°: kąty muszą być większe niż 0° i mniejsze niż 360°</translation>
+    </message>
+    <message>
+        <source>a row&apos;s height is a length on the sheet up to %1 mm</source>
+        <translation>wysokość wiersza to długość na arkuszu do %1 mm</translation>
     </message>
     <message>
         <source>a ruled loft along guide rails, which MitCad lofts only smooth</source>
@@ -35922,6 +43932,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>zapisane położenie %1 już istnieje</translation>
     </message>
     <message>
+        <source>a scale center cannot be used with scaling about where the features start</source>
+        <translation>środka skalowania nie można używać ze skalowaniem względem punktu początkowego elementów</translation>
+    </message>
+    <message>
         <source>a scale center needs a scale</source>
         <translation>środek skalowania wymaga skali</translation>
     </message>
@@ -35938,6 +43952,18 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>nie zdekodowano współczynnika skali</translation>
     </message>
     <message>
+        <source>a scale of %1 to %2</source>
+        <translation>skala %1 do %2</translation>
+    </message>
+    <message>
+        <source>a scale of 0</source>
+        <translation>skala 0</translation>
+    </message>
+    <message>
+        <source>a scale of no size</source>
+        <translation>skala bez rozmiaru</translation>
+    </message>
+    <message>
         <source>a scale takes either factor or factors</source>
         <translation>skalowanie przyjmuje albo factor, albo factors</translation>
     </message>
@@ -35948,6 +43974,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a scaled body was not found (scales of sketches are not supported)</source>
         <translation>nie znaleziono skalowanej bryły (skalowanie szkiców nie jest obsługiwane)</translation>
+    </message>
+    <message>
+        <source>a scaled copy of %1 lies wholly inside the body and opens none of its faces: it is left out</source>
+        <translation>przeskalowana kopia %1 leży całkowicie wewnątrz bryły i nie otwiera żadnej z jej ścian: zostaje pominięta</translation>
     </message>
     <message>
         <source>a scaled link: a scaled copy of the body (MitCad&apos;s placements are rigid)</source>
@@ -36016,6 +44046,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a section K-factor is for the Section K-Factor unroll method</source>
         <translation>współczynnik K przekroju dotyczy metody rozwinięcia „Współczynnik K przekroju”</translation>
+    </message>
+    <message>
+        <source>a section is a closed region of a sketch</source>
+        <translation>przekrój jest zamkniętym obszarem szkicu</translation>
+    </message>
+    <message>
+        <source>a section is a region of a sketch on a plane, not of a 3D sketch</source>
+        <translation>przekrój jest obszarem szkicu na płaszczyźnie, a nie szkicu 3D</translation>
     </message>
     <message>
         <source>a section letter&apos;s gap from its arrow is 0 to %1 mm</source>
@@ -36206,6 +44244,26 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>zestaw, który nie leży na boku, wymaga rozpiętości (length)</translation>
     </message>
     <message>
+        <source>a shading has more parts than an underlay keeps</source>
+        <translation>cieniowanie ma więcej części, niż podkład przechowuje</translation>
+    </message>
+    <message>
+        <source>a shading is not one</source>
+        <translation>cieniowanie nie jest cieniowaniem</translation>
+    </message>
+    <message>
+        <source>a shading of a kind MitCad does not read</source>
+        <translation>cieniowanie rodzaju, którego MitCad nie odczytuje</translation>
+    </message>
+    <message>
+        <source>a shading&apos;s color space is not one MitCad reads</source>
+        <translation>przestrzeń barw cieniowania nie jest taką, którą MitCad odczytuje</translation>
+    </message>
+    <message>
+        <source>a shading&apos;s space is flat</source>
+        <translation>przestrzeń cieniowania jest płaska</translation>
+    </message>
+    <message>
         <source>a shaft goes into a hole: click the hole&apos;s round face or its rim</source>
         <translation>wałek wchodzi w otwór: kliknij okrągłą ścianę otworu lub jego krawędź</translation>
     </message>
@@ -36228,6 +44286,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a shaft mount is changed by its shaft, hole, depth, joint, angle, flip and clearance: %1</source>
         <translation>montaż wałka zmieniają wałek, otwór, głębokość, połączenie, kąt, odwrócenie i luz: %1</translation>
+    </message>
+    <message>
+        <source>a shape&apos;s byte count is a number</source>
+        <translation>liczba bajtów kształtu jest liczbą</translation>
+    </message>
+    <message>
+        <source>a shape&apos;s first line is *number,bytes,name</source>
+        <translation>pierwszy wiersz kształtu ma postać *number,bytes,name</translation>
     </message>
     <message>
         <source>a shape&apos;s plane lists each of its points once, at least two</source>
@@ -36256,6 +44322,18 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a sheet body without an id</source>
         <translation>bryła blaszana bez identyfikatora</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll&apos;s sheet cuts one face: a second face is not taken</source>
+        <translation>wycięcie w blasze na blasze zwinięcia konturu wycina jedną ścianę: druga ściana nie jest przyjmowana</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll&apos;s sheet cuts the roll: pick a face of the roll</source>
+        <translation>wycięcie w blasze na blasze zwinięcia konturu wycina zwinięcie: wybierz ścianę zwinięcia</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a contour roll&apos;s sheet opens no bends yet: draw the cut on a flat region of the roll, where a line of its profile lies at right angles to its axis</source>
+        <translation>wycięcie w blasze na blasze zwinięcia konturu nie otwiera jeszcze gięć: narysuj wycięcie na płaskim obszarze zwinięcia, gdzie linia jego profilu leży pod kątem prostym do jego osi</translation>
     </message>
     <message>
         <source>a sheet cut on a lofted flange&apos;s sheet cuts one face: a second face is not taken</source>
@@ -36316,6 +44394,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a sheet size is A4, A3, A2, A1, A0, ANSI_A to ANSI_E, or {&quot;width&quot;, &quot;height&quot;} in mm</source>
         <translation>rozmiar arkusza to A4, A3, A2, A1, A0, od ANSI_A do ANSI_E lub {&quot;width&quot;, &quot;height&quot;} w mm</translation>
+    </message>
+    <message>
+        <source>a sheet takes a plot style table loaded (path) or made (create)</source>
+        <translation>arkusz przyjmuje tabelę stylów wydruku wczytaną (path) lub utworzoną (create)</translation>
     </message>
     <message>
         <source>a sheet-metal %1: not translated yet</source>
@@ -36444,6 +44526,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
         <translation>rozmiaru gwintu wielokrotnego nie można zduplikować do biblioteki gwintów</translation>
+    </message>
+    <message>
+        <source>a sketch curve as a point is one circle or arc, its center</source>
+        <translation>krzywa szkicu jako punkt to jeden okrąg lub łuk, jego środek</translation>
+    </message>
+    <message>
+        <source>a sketch curve as a point is one circle or arc, its center, not %1</source>
+        <translation>krzywa szkicu jako punkt to jeden okrąg lub łuk, jego środek, a nie %1</translation>
     </message>
     <message>
         <source>a sketch curve is unavailable</source>
@@ -36710,6 +44800,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>splajn nie leży na płaszczyźnie szkicu</translation>
     </message>
     <message>
+        <source>a spline edge&apos;s degree outside 1 to 25</source>
+        <translation>stopień krawędzi splajnu poza zakresem od 1 do 25</translation>
+    </message>
+    <message>
         <source>a spline has no corners: corner radii belong to a straight curve</source>
         <translation>splajn nie ma narożników: promienie narożników dotyczą prostej krzywej</translation>
     </message>
@@ -36748,6 +44842,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a spline of the conversion is gone</source>
         <translation>splajn konwersji zniknął</translation>
+    </message>
+    <message>
+        <source>a spline of the scenario %1</source>
+        <translation>splajn ze scenariusza %1</translation>
     </message>
     <message>
         <source>a spline of the sketch cannot be built by the geometry kernel, so it is not shown and bounds no profile: %1</source>
@@ -36858,6 +44956,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>rozmiar standardowy określa średnicę otworu, średnicę zewnętrzną i szerokość: podaj jedno albo drugie</translation>
     </message>
     <message>
+        <source>a start width</source>
+        <translation>szerokość początkowa</translation>
+    </message>
+    <message>
         <source>a state a sync does not handle</source>
         <translation>stan, którego synchronizacja nie obsługuje</translation>
     </message>
@@ -36916,6 +45018,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a straight, dovetail or chamfer bit needs its diameter</source>
         <translation>frez prosty, do jaskółczych ogonów lub do fazowania wymaga średnicy</translation>
+    </message>
+    <message>
+        <source>a stream is compressed as %1</source>
+        <translation>strumień jest skompresowany metodą %1</translation>
     </message>
     <message>
         <source>a string of %1 characters, %2 bytes left</source>
@@ -37012,10 +45118,6 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a surface finish symbol has no text of its own: its requirement is its finish&apos;s text</source>
         <translation>symbol chropowatości nie ma własnego tekstu: jego wymaganiem jest tekst jego chropowatości</translation>
-    </message>
-    <message>
-        <source>a surface finish symbol on the sheet has its finish, a place and a height only</source>
-        <translation>symbol chropowatości na arkuszu ma tylko swoją chropowatość, położenie i wysokość</translation>
     </message>
     <message>
         <source>a surface finish symbol on the sheet needs its place, `at`</source>
@@ -37282,12 +45384,76 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>patka z otwartego profilu nie jest jeszcze przenoszona</translation>
     </message>
     <message>
+        <source>a table cell&apos;s content of the type %1</source>
+        <translation>zawartość komórki tabeli typu %1</translation>
+    </message>
+    <message>
+        <source>a table docks to the title block&apos;s top, its left side or their corners</source>
+        <translation>tabela dokuje się do górnej krawędzi tabliczki rysunkowej, jej lewej strony lub ich narożników</translation>
+    </message>
+    <message>
+        <source>a table format&apos;s letters&apos; height is a number of mm</source>
+        <translation>wysokość liter formatu tabeli jest liczbą w mm</translation>
+    </message>
+    <message>
+        <source>a table has %1 columns at most</source>
+        <translation>tabela ma co najwyżej %1 kolumn</translation>
+    </message>
+    <message>
+        <source>a table has %1 rows and %2 columns at most</source>
+        <translation>tabela ma co najwyżej %1 wierszy i %2 kolumn</translation>
+    </message>
+    <message>
+        <source>a table has %1 rows at most</source>
+        <translation>tabela ma co najwyżej %1 wierszy</translation>
+    </message>
+    <message>
+        <source>a table has its cells&apos; texts and styles, no text or style of its own</source>
+        <translation>tabela ma teksty i style swoich komórek, nie ma własnego tekstu ani stylu</translation>
+    </message>
+    <message>
+        <source>a table has one row and one column at least</source>
+        <translation>tabela ma co najmniej jeden wiersz i jedną kolumnę</translation>
+    </message>
+    <message>
         <source>a table is laid out with its rows (tables::lay_out_table)</source>
         <translation>tabela jest rozmieszczana wraz z wierszami (tables::lay_out_table)</translation>
     </message>
     <message>
+        <source>a table is split after one row at least</source>
+        <translation>tabelę dzieli się po co najmniej jednym wierszu</translation>
+    </message>
+    <message>
+        <source>a table keeps one column at least</source>
+        <translation>tabela zachowuje co najmniej jedną kolumnę</translation>
+    </message>
+    <message>
+        <source>a table keeps one row at least</source>
+        <translation>tabela zachowuje co najmniej jeden wiersz</translation>
+    </message>
+    <message>
         <source>a table lists what its own view shows: it stays on its view</source>
         <translation>tabela wylicza to, co pokazuje jej własny widok: pozostaje na swoim widoku</translation>
+    </message>
+    <message>
+        <source>a table of %1 rows and %2 columns</source>
+        <translation>tabela o %1 wierszach i %2 kolumnach</translation>
+    </message>
+    <message>
+        <source>a table row of %1 cells in %2 columns</source>
+        <translation>wiersz tabeli z %1 komórkami w %2 kolumnach</translation>
+    </message>
+    <message>
+        <source>a table with attributes of its own</source>
+        <translation>tabela z własnymi atrybutami</translation>
+    </message>
+    <message>
+        <source>a table&apos;s edit adds or removes one row or one column at a time</source>
+        <translation>edycja tabeli dodaje lub usuwa naraz jeden wiersz albo jedną kolumnę</translation>
+    </message>
+    <message>
+        <source>a table&apos;s overrides of its cells&apos; fills and borders and of its whole style have no place in R2010 and later: its style shows them</source>
+        <translation>nadpisania wypełnień i obramowań komórek tabeli oraz jej całego stylu nie mają miejsca w R2010 i nowszych: pokazuje je jej styl</translation>
     </message>
     <message>
         <source>a table&apos;s place is a point</source>
@@ -37296,6 +45462,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a table&apos;s row height is a length on the sheet up to %1 mm</source>
         <translation>wysokość wiersza tabeli to długość na arkuszu do %1 mm</translation>
+    </message>
+    <message>
+        <source>a table&apos;s settings are an object</source>
+        <translation>ustawienia tabeli są obiektem</translation>
     </message>
     <message>
         <source>a tangency at a point of each arc or circle and at an end of each open spline</source>
@@ -37442,6 +45612,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>cel to {&quot;feature&quot;}, {&quot;body&quot;} z opcjonalnymi &quot;face&quot;, &quot;edge&quot; lub &quot;vertex&quot; oraz &quot;occurrence&quot;, {&quot;sketch&quot;} z jednym &quot;curve&quot;, &quot;point&quot;, &quot;constraint&quot; lub &quot;dimension&quot;, {&quot;parameter&quot;}, {&quot;at&quot;: [x, y, z]} z opcjonalnymi &quot;component&quot; i &quot;occurrence&quot; albo {&quot;design&quot;: true}</translation>
     </message>
     <message>
+        <source>a target layer (to) is given with entities: move</source>
+        <translation>warstwa docelowa (to) jest podawana z obiektami: move</translation>
+    </message>
+    <message>
         <source>a target of an unsupported kind</source>
         <translation>cel nieobsługiwanego rodzaju</translation>
     </message>
@@ -37478,8 +45652,20 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>szablon jest zapisywany w bibliotece „user” lub „project”</translation>
     </message>
     <message>
+        <source>a template keeps the format of a Bill of Materials, a Hole Table or a Bend Table only</source>
+        <translation>szablon zachowuje tylko format zestawienia materiałów, tabeli otworów lub tabeli gięć</translation>
+    </message>
+    <message>
         <source>a template needs a name</source>
         <translation>szablon wymaga nazwy</translation>
+    </message>
+    <message>
+        <source>a template&apos;s table format has no place: a new table goes where it is placed</source>
+        <translation>format tabeli w szablonie nie ma położenia: nowa tabela trafia tam, gdzie zostanie umieszczona</translation>
+    </message>
+    <message>
+        <source>a template&apos;s table format: %1</source>
+        <translation>format tabeli w szablonie: %1</translation>
     </message>
     <message>
         <source>a tenon that is not through needs a length</source>
@@ -37500,6 +45686,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a text cannot go into a block: delete it, or finish the block without it</source>
         <translation>tekst nie może trafić do bloku: usuń go lub zakończ blok bez niego</translation>
+    </message>
+    <message>
+        <source>a text drawn on the sheet is no line, arc or circle</source>
+        <translation>tekst narysowany na arkuszu nie jest linią, łukiem ani okręgiem</translation>
     </message>
     <message>
         <source>a text has its place, `at`, not points</source>
@@ -37582,8 +45772,16 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>tekst bez położenia</translation>
     </message>
     <message>
+        <source>a text&apos;s characters are not named by its font</source>
+        <translation>znaki tekstu nie są nazwane przez jego czcionkę</translation>
+    </message>
+    <message>
         <source>a text&apos;s elevation is not finite</source>
         <translation>wzniesienie tekstu nie jest skończone</translation>
+    </message>
+    <message>
+        <source>a text&apos;s font is not one MitCad reads</source>
+        <translation>czcionka tekstu nie jest taką, którą MitCad odczytuje</translation>
     </message>
     <message>
         <source>a texture coordinate is not a number</source>
@@ -37826,6 +46024,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>narzędzie z innego komponentu niż komponent celu, a %1 nie jest umieszczony jednokrotnie</translation>
     </message>
     <message>
+        <source>a tool of it is a body of another component, linked there so it is taken where that component stands</source>
+        <translation>jego narzędzie jest bryłą innego komponentu, powiązaną tam, więc jest brane tam, gdzie ten komponent stoi</translation>
+    </message>
+    <message>
         <source>a toothed pulley needs a profile and teeth</source>
         <translation>koło pasowe zębate wymaga profilu i zębów</translation>
     </message>
@@ -37876,6 +46078,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a track needs at least one pose</source>
         <translation>ścieżka wymaga co najmniej jednej pozy</translation>
+    </message>
+    <message>
+        <source>a trailer does not read</source>
+        <translation>zakończenie (trailer) nie daje się odczytać</translation>
     </message>
     <message>
         <source>a transform is three or four rows of four numbers</source>
@@ -37950,12 +46156,20 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>samouczek ma najwyżej %1 plików i %2 MB</translation>
     </message>
     <message>
+        <source>a twist is saved with the view&apos;s window: give the window</source>
+        <translation>skręcenie jest zapisywane z oknem widoku: podaj okno</translation>
+    </message>
+    <message>
         <source>a two-sided pattern has no third direction</source>
         <translation>szyk dwustronny nie ma trzeciego kierunku</translation>
     </message>
     <message>
         <source>a two-sided pattern needs a second direction</source>
         <translation>szyk dwustronny wymaga drugiego kierunku</translation>
+    </message>
+    <message>
+        <source>a typed value of the type %1</source>
+        <translation>wartość typowana typu %1</translation>
     </message>
     <message>
         <source>a union with a half space</source>
@@ -37984,6 +46198,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a value expected</source>
         <translation>oczekiwano wartości</translation>
+    </message>
+    <message>
+        <source>a value is a text or a number</source>
+        <translation>wartość jest tekstem lub liczbą</translation>
     </message>
     <message>
         <source>a value is not finite</source>
@@ -38088,6 +46306,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a vertex, a construction point or the origin needs a plane or a planar face for its axis</source>
         <translation>wierzchołek, punkt konstrukcyjny lub początek układu wymaga płaszczyzny lub płaskiej ściany dla swojej osi</translation>
+    </message>
+    <message>
+        <source>a view by its middle needs center and height</source>
+        <translation>widok określony środkiem wymaga center i height</translation>
+    </message>
+    <message>
+        <source>a view is on a sheet: give its sheet</source>
+        <translation>widok leży na arkuszu: podaj jego arkusz</translation>
     </message>
     <message>
         <source>a view is oriented in its component only when it shows one occurrence: choose the occurrence to show, or orient it in the assembly</source>
@@ -38196,6 +46422,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>a will topic that is empty or has wildcards</source>
         <translation>temat komunikatu will, który jest pusty lub zawiera symbole wieloznaczne</translation>
+    </message>
+    <message>
+        <source>a window needs `corners`, two points</source>
+        <translation>okno wymaga `corners`, czyli dwóch punktów</translation>
     </message>
     <message>
         <source>a word that is not text</source>
@@ -38670,6 +46900,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>kąt jest mierzony między dwiema prostymi krawędziami: zakrzywiona krawędź nie ma prostej, na której można go zmierzyć</translation>
     </message>
     <message>
+        <source>an angle is between two straight lines that are not parallel</source>
+        <translation>kąt mierzy się między dwiema prostymi, które nie są równoległe</translation>
+    </message>
+    <message>
         <source>an angle lies in the plane of its sides</source>
         <translation>kąt leży w płaszczyźnie swoich ramion</translation>
     </message>
@@ -38740,6 +46974,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>an annotation is re-attached to a view of its own sheet: the sheet has no such view</source>
         <translation>adnotacja jest dołączana ponownie do widoku na własnym arkuszu: arkusz nie ma takiego widoku</translation>
+    </message>
+    <message>
+        <source>an annotation of what is drawn on the sheet is re-attached to other lines or circles drawn there: give its picks alone</source>
+        <translation>adnotację tego, co narysowano na arkuszu, dołącza się ponownie do innych linii lub okręgów narysowanych tam: podaj tylko jej wskazania</translation>
+    </message>
+    <message>
+        <source>an annotation of what is drawn on the sheet picks the lines and circles drawn there, not the model&apos;s edges</source>
+        <translation>adnotacja tego, co narysowano na arkuszu, wskazuje narysowane tam linie i okręgi, a nie krawędzie modelu</translation>
     </message>
     <message>
         <source>an annotation or a line drawn in a view needs its view: copy them together to paste it into another drawing</source>
@@ -38826,6 +47068,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>łuk jest opisany wokół punktu i ma pewien rozmiar</translation>
     </message>
     <message>
+        <source>an arc length dimension</source>
+        <translation>wymiar długości łuku</translation>
+    </message>
+    <message>
+        <source>an arc length dimension without its arc&apos;s ends and center</source>
+        <translation>wymiar długości łuku bez końców i środka jego łuku</translation>
+    </message>
+    <message>
         <source>an arc length must be finite and longer than the shortest line</source>
         <translation>długość łuku musi być skończona i większa niż najkrótsza linia</translation>
     </message>
@@ -38852,6 +47102,18 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>an arc needs three points</source>
         <translation>łuk wymaga trzech punktów</translation>
+    </message>
+    <message>
+        <source>an arc of its profile ends its chain of walls</source>
+        <translation>łuk jego profilu kończy jego łańcuch ścianek</translation>
+    </message>
+    <message>
+        <source>an arc of its profile has no points</source>
+        <translation>łuk jego profilu nie ma punktów</translation>
+    </message>
+    <message>
+        <source>an arc of its profile makes a bend of another radius than its bends&apos; cylinders on the stored bodies</source>
+        <translation>łuk jego profilu tworzy gięcie o innym promieniu niż walce jego gięć w zapisanych bryłach</translation>
     </message>
     <message>
         <source>an arc of the profile is tighter than the sheet&apos;s thickness</source>
@@ -38954,12 +47216,20 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>pole powierzchni</translation>
     </message>
     <message>
+        <source>an area is filled with a repeated pattern</source>
+        <translation>obszar jest wypełniony powtarzanym wzorem</translation>
+    </message>
+    <message>
         <source>an area of %1 where the copies make %2</source>
         <translation>pole powierzchni %1 tam, gdzie kopie dają %2</translation>
     </message>
     <message>
         <source>an area without curves</source>
         <translation>obszar bez krzywych</translation>
+    </message>
+    <message>
+        <source>an array at %1 in the answer to %2</source>
+        <translation>tablica w %1 w odpowiedzi na %2</translation>
     </message>
     <message>
         <source>an array too large</source>
@@ -39034,8 +47304,16 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>widok pomocniczy wymaga prostej krawędzi widoku nadrzędnego, prostopadle do której jest wykonywany</translation>
     </message>
     <message>
+        <source>an axial shading has no axis</source>
+        <translation>cieniowanie osiowe nie ma osi</translation>
+    </message>
+    <message>
         <source>an axis</source>
         <translation>oś</translation>
+    </message>
+    <message>
+        <source>an axis distance</source>
+        <translation>odległość od osi</translation>
     </message>
     <message>
         <source>an axis is one line of a sketch, not %1</source>
@@ -39056,6 +47334,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>an axis or a straight edge</source>
         <translation>oś lub prosta krawędź</translation>
+    </message>
+    <message>
+        <source>an axis ratio of %1</source>
+        <translation>stosunek osi %1</translation>
     </message>
     <message>
         <source>an axis without a direction</source>
@@ -39614,6 +47896,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>łuk eliptyczny z liczbą punktów końcowych: %1</translation>
     </message>
     <message>
+        <source>an elliptical edge without its axes</source>
+        <translation>krawędź eliptyczna bez swoich osi</translation>
+    </message>
+    <message>
         <source>an elliptical wall</source>
         <translation>ściana eliptyczna</translation>
     </message>
@@ -39726,6 +48012,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>element</translation>
     </message>
     <message>
+        <source>an entity is a JSON object, not %1</source>
+        <translation>obiekt jest obiektem JSON, a nie %1</translation>
+    </message>
+    <message>
+        <source>an entity kept as stored is written back only in the version it was stored in</source>
+        <translation>obiekt zachowany w postaci zapisanej jest zapisywany z powrotem tylko w wersji, w której go zapisano</translation>
+    </message>
+    <message>
         <source>an entity like &quot;p3&quot; or &quot;c4&quot;</source>
         <translation>element w postaci &quot;p3&quot; lub &quot;c4&quot;</translation>
     </message>
@@ -39736,6 +48030,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>an entity&apos;s object was not decoded</source>
         <translation>nie zdekodowano obiektu elementu</translation>
+    </message>
+    <message>
+        <source>an entry does not decode</source>
+        <translation>wpis nie daje się zdekodować</translation>
+    </message>
+    <message>
+        <source>an entry is negative</source>
+        <translation>wpis jest ujemny</translation>
     </message>
     <message>
         <source>an entry of components needs a component or an occurrence</source>
@@ -39756,6 +48058,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>an equal spacing needs at least three anchors</source>
         <translation>równy odstęp wymaga co najmniej trzech zakotwiczeń</translation>
+    </message>
+    <message>
+        <source>an equation curve follows its formulas: change the formulas instead</source>
+        <translation>krzywa z równania podąża za swoimi formułami: zmień zamiast tego formuły</translation>
     </message>
     <message>
         <source>an equation curve: %1</source>
@@ -39810,6 +48116,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>wyrażenie, a nie %1</translation>
     </message>
     <message>
+        <source>an extended record&apos;s data past its end</source>
+        <translation>dane rekordu rozszerzonego wykraczają poza jego koniec</translation>
+    </message>
+    <message>
+        <source>an extended record&apos;s group code %1</source>
+        <translation>kod grupy %1 rekordu rozszerzonego</translation>
+    </message>
+    <message>
         <source>an extension line&apos;s gap is 0 to %1 mm</source>
         <translation>odstęp linii pomocniczej wynosi od 0 do %1 mm</translation>
     </message>
@@ -39844,6 +48158,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>an extrusion along a direction starts at the sketch plane or offset from it</source>
         <translation>wyciągnięcie w kierunku zaczyna się na płaszczyźnie szkicu lub w odsunięciu od niej</translation>
+    </message>
+    <message>
+        <source>an extrusion direction of length 0</source>
+        <translation>kierunek wyciągnięcia o długości 0</translation>
     </message>
     <message>
         <source>an extrusion of a body face starts at the face or offset from it</source>
@@ -39942,6 +48260,14 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>rolka prowadząca wymaga średnicy roboczej</translation>
     </message>
     <message>
+        <source>an image has more pixels than an underlay keeps</source>
+        <translation>obraz ma więcej pikseli, niż podkład przechowuje</translation>
+    </message>
+    <message>
+        <source>an image has no size</source>
+        <translation>obraz nie ma rozmiaru</translation>
+    </message>
+    <message>
         <source>an image of a comment is damaged</source>
         <translation>obraz komentarza jest uszkodzony</translation>
     </message>
@@ -39962,12 +48288,32 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>obrazu w formacie %1 nie można wektoryzować</translation>
     </message>
     <message>
+        <source>an image of the type %1</source>
+        <translation>obraz typu %1</translation>
+    </message>
+    <message>
         <source>an image reference</source>
         <translation>odwołanie do obrazu</translation>
     </message>
     <message>
         <source>an image reference %1 exists</source>
         <translation>odwołanie do obrazu %1 już istnieje</translation>
+    </message>
+    <message>
+        <source>an image&apos;s color space is not one MitCad reads</source>
+        <translation>przestrzeń barw obrazu nie jest taką, którą MitCad odczytuje</translation>
+    </message>
+    <message>
+        <source>an image&apos;s mask depth is not one MitCad reads</source>
+        <translation>głębia maski obrazu nie jest taką, którą MitCad odczytuje</translation>
+    </message>
+    <message>
+        <source>an image&apos;s mask is coded as an image of its own</source>
+        <translation>maska obrazu jest zakodowana jako osobny obraz</translation>
+    </message>
+    <message>
+        <source>an image&apos;s sample depth is not one MitCad reads</source>
+        <translation>głębia próbek obrazu nie jest taką, którą MitCad odczytuje</translation>
     </message>
     <message>
         <source>an import replaced this body with the body its file stores and the sheet-domain adapter could not re-derive its material</source>
@@ -39988,6 +48334,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>an inline joint takes a plate</source>
         <translation>połączenie wzdłużne przyjmuje nakładkę</translation>
+    </message>
+    <message>
+        <source>an inner boundary length</source>
+        <translation>długość konturu wewnętrznego</translation>
     </message>
     <message>
         <source>an inner curve of a network has no continuity: the surface runs through it on both sides; only the first and the last curve of each way meet a face</source>
@@ -40080,6 +48430,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>an object its wall&apos;s end is on is not in the replay</source>
         <translation>obiektu, na którym leży koniec jego ścianki, nie ma w odtworzeniu</translation>
+    </message>
+    <message>
+        <source>an object kept as stored is written back only in the version it was stored in</source>
+        <translation>obiekt zachowany w postaci zapisanej jest zapisywany z powrotem tylko w wersji, w której go zapisano</translation>
     </message>
     <message>
         <source>an object type without a class</source>
@@ -40378,10 +48732,6 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>początek w narożniku krawędzi leży w środku krawędzi</translation>
     </message>
     <message>
-        <source>an origin datum (xy, xz, yz, x, y, z, origin), a construction feature like &quot;F5&quot;, {&quot;body&quot;: ...} with an optional &quot;face&quot;, &quot;edge&quot; or &quot;vertex&quot;, {&quot;sketch&quot;: ...} with &quot;curve&quot;, &quot;curves&quot; or &quot;point&quot;, or a fixed plane, axis or point, or {&quot;mount&quot;: &quot;F7:mount(end_a)&quot;}</source>
-        <translation>element bazowy początku układu (xy, xz, yz, x, y, z, origin), operacja konstrukcyjna w postaci &quot;F5&quot;, {&quot;body&quot;: ...} z opcjonalnymi &quot;face&quot;, &quot;edge&quot; lub &quot;vertex&quot;, {&quot;sketch&quot;: ...} z &quot;curve&quot;, &quot;curves&quot; lub &quot;point&quot; albo stała płaszczyzna, oś lub punkt, albo {&quot;mount&quot;: &quot;F7:mount(end_a)&quot;}</translation>
-    </message>
-    <message>
         <source>an origin on %1&apos;s own geometry does not move</source>
         <translation>początek na własnej geometrii %1 się nie przesuwa</translation>
     </message>
@@ -40408,6 +48758,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>an original that was not read</source>
         <translation>oryginał, którego nie odczytano</translation>
+    </message>
+    <message>
+        <source>an outer boundary length</source>
+        <translation>długość konturu zewnętrznego</translation>
     </message>
     <message>
         <source>an outline has no curves</source>
@@ -40570,8 +48924,20 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>adnotacji %1 nie ma na arkuszu</translation>
     </message>
     <message>
+        <source>annotation %1 on the sheet: %2</source>
+        <translation>adnotacja %1 na arkuszu: %2</translation>
+    </message>
+    <message>
         <source>annotation %1 on view %2: %3</source>
         <translation>adnotacja %1 w widoku %2: %3</translation>
+    </message>
+    <message>
+        <source>annotation %1 picks item %2, which is not copied</source>
+        <translation>adnotacja %1 wskazuje element %2, który nie jest kopiowany</translation>
+    </message>
+    <message>
+        <source>annotation %1: only an annotation on a view is hidden</source>
+        <translation>adnotacja %1: ukrywa się tylko adnotację na widoku</translation>
     </message>
     <message>
         <source>annotation id</source>
@@ -40580,6 +48946,22 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>annotation ids start from 1</source>
         <translation>identyfikatory adnotacji zaczynają się od 1</translation>
+    </message>
+    <message>
+        <source>annotation scale</source>
+        <translation>skala adnotacji</translation>
+    </message>
+    <message>
+        <source>annotation scale of a multileader</source>
+        <translation>skala adnotacji wielolinii odniesienia</translation>
+    </message>
+    <message>
+        <source>annotation scales</source>
+        <translation>skale adnotacji</translation>
+    </message>
+    <message>
+        <source>annotation scales of multileaders</source>
+        <translation>skale adnotacji wielolinii odniesienia</translation>
     </message>
     <message>
         <source>annotations added: %1</source>
@@ -42378,8 +50760,16 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>blok %1 występuje na liście więcej niż raz</translation>
     </message>
     <message>
+        <source>block definition</source>
+        <translation>definicja bloku</translation>
+    </message>
+    <message>
         <source>block definition %1</source>
         <translation>definicja bloku %1</translation>
+    </message>
+    <message>
+        <source>block definitions</source>
+        <translation>definicje bloków</translation>
     </message>
     <message>
         <source>block instance</source>
@@ -42426,6 +50816,18 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>wystąpienia bloku %1 i %2 mają wspólny element</translation>
     </message>
     <message>
+        <source>block reference</source>
+        <translation>odwołanie do bloku</translation>
+    </message>
+    <message>
+        <source>block references nest too deep: some are found at their base points</source>
+        <translation>odwołania do bloków są zagnieżdżone zbyt głęboko: niektóre znajdują się w swoich punktach bazowych</translation>
+    </message>
+    <message>
+        <source>block without a record</source>
+        <translation>blok bez rekordu</translation>
+    </message>
+    <message>
         <source>blocks nested more than 32 deep</source>
         <translation>bloki zagnieżdżone głębiej niż 32 poziomy</translation>
     </message>
@@ -42448,6 +50850,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
     <message>
         <source>bodies converted</source>
         <translation>przekonwertowane bryły</translation>
+    </message>
+    <message>
+        <source>bodies copied in their component&apos;s own coordinates take no links</source>
+        <translation>bryły skopiowane we współrzędnych własnego komponentu nie mają powiązań</translation>
     </message>
     <message>
         <source>bodies could not be put together: %1</source>
@@ -42754,6 +51160,10 @@ Tekst licencji: https://spdx.org/licenses/%2.html
         <translation>bryła %1 nie jest bryłą blachy w miejscu znacznika osi czasu</translation>
     </message>
     <message>
+        <source>body %1 is not a sheet-metal body at this point of the timeline</source>
+        <translation>bryła %1 nie jest bryłą z blachy w tym miejscu osi czasu</translation>
+    </message>
+    <message>
         <source>body %1 is not a solid: the symmetry check checks solid bodies</source>
         <translation>bryła %1 nie jest bryłą pełną: sprawdzanie symetrii dotyczy brył pełnych</translation>
     </message>
@@ -43010,6 +51420,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wypełnienie granicami</translation>
     </message>
     <message>
+        <source>boundary length</source>
+        <translation>długość konturu</translation>
+    </message>
+    <message>
         <source>boundary length %1 mm</source>
         <translation>długość konturu %1 mm</translation>
     </message>
@@ -43106,6 +51520,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>zbudowano w %1 s, najwyżej %2 s bez postępu%3</translation>
     </message>
     <message>
+        <source>built in %1, not in %2 as the file has it: the bodies it changes are there, and a MitCad feature changes only its own component&apos;s bodies; its sketch stays in %3, its profiles linked from there</source>
+        <translation>zbudowano w %1, a nie w %2, jak ma plik: bryły, które zmienia, są tam, a operacja MitCad zmienia tylko bryły własnego komponentu; jej szkic pozostaje w %3, a jego profile są stamtąd powiązane</translation>
+    </message>
+    <message>
+        <source>built in %1, not in %2 as the file has it: the body it changes is there, and a MitCad feature changes only its own component&apos;s bodies</source>
+        <translation>zbudowano w %1, a nie w %2, jak ma plik: bryła, którą zmienia, jest tam, a operacja MitCad zmienia tylko bryły własnego komponentu</translation>
+    </message>
+    <message>
         <source>built with its pieces&apos; seams shifted by a sixth of a turn, as the first build failed: %1</source>
         <translation>zbudowano z szwami części przesuniętymi o jedną szóstą obrotu, ponieważ pierwsza budowa się nie powiodła: %1</translation>
     </message>
@@ -43158,6 +51580,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>bajty za końcem pakietu</translation>
     </message>
     <message>
+        <source>bytes come after a shape&apos;s first line</source>
+        <translation>po pierwszym wierszu kształtu następują bajty</translation>
+    </message>
+    <message>
         <source>c%1 and c%2 are no corner the chamfer bevels</source>
         <translation>c%1 i c%2 nie tworzą narożnika, który faza mogłaby sfazować</translation>
     </message>
@@ -43190,10 +51616,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>c%1 nie można podzielić</translation>
     </message>
     <message>
-        <source>c%1 ends at the split point</source>
-        <translation>c%1 kończy się w punkcie podziału</translation>
-    </message>
-    <message>
         <source>c%1 has fewer than two fit points</source>
         <translation>c%1 ma mniej niż dwa punkty dopasowania</translation>
     </message>
@@ -43206,8 +51628,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>c%1 to oś szkicu</translation>
     </message>
     <message>
+        <source>c%1 is an equation curve</source>
+        <translation>c%1 jest krzywą z równania</translation>
+    </message>
+    <message>
         <source>c%1 is closed</source>
         <translation>c%1 jest zamknięta</translation>
+    </message>
+    <message>
+        <source>c%1 is fixed</source>
+        <translation>c%1 jest nieruchoma</translation>
     </message>
     <message>
         <source>c%1 is in the sketch already: not projected again</source>
@@ -43246,6 +51676,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>c%1 nie jest linią, łukiem, okręgiem ani elipsą na płaszczyźnie %2 ani splajnem</translation>
     </message>
     <message>
+        <source>c%1 is not a spline</source>
+        <translation>c%1 nie jest splajnem</translation>
+    </message>
+    <message>
         <source>c%1 is not a spline by control points</source>
         <translation>c%1 nie jest splajnem o punktach kontrolnych</translation>
     </message>
@@ -43268,6 +51702,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>c%1 lies on c%2 (the same curve twice): c%3 is offset%4</source>
         <translation>c%1 leży na c%2 (ta sama krzywa dwukrotnie): c%3 jest odsunięta%4</translation>
+    </message>
+    <message>
+        <source>c%1 now ends at p%2</source>
+        <translation>c%1 kończy się teraz w p%2</translation>
+    </message>
+    <message>
+        <source>c%1 solved is %2 mm from the original, tolerance %3 mm</source>
+        <translation>c%1 po rozwiązaniu jest oddalona o %2 mm od oryginału, tolerancja %3 mm</translation>
     </message>
     <message>
         <source>c%1 takes no in-plane relations</source>
@@ -43982,6 +52424,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>kliknij okrągłą ścianę komponentu %1, która wchodzi w otwór: nie ma układu wałka</translation>
     </message>
     <message>
+        <source>clip boundaries</source>
+        <translation>granice przycięcia</translation>
+    </message>
+    <message>
+        <source>clip boundary</source>
+        <translation>granica przycięcia</translation>
+    </message>
+    <message>
         <source>clipping boundary</source>
         <translation>granica przycięcia</translation>
     </message>
@@ -43996,6 +52446,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>closed edge endpoint order is unsupported</source>
         <translation>kolejność punktów końcowych zamkniętej krawędzi nie jest obsługiwana</translation>
+    </message>
+    <message>
+        <source>closed where it broke off</source>
+        <translation>zamknięto w miejscu urwania</translation>
+    </message>
+    <message>
+        <source>closed where they broke off</source>
+        <translation>zamknięto w miejscu urwania</translation>
     </message>
     <message>
         <source>code %1 does not exist</source>
@@ -44414,6 +52872,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wiązanie %1 jest użyte więcej niż raz lub jest k0</translation>
     </message>
     <message>
+        <source>constraint group</source>
+        <translation>grupa wiązań</translation>
+    </message>
+    <message>
+        <source>constraint groups</source>
+        <translation>grupy wiązań</translation>
+    </message>
+    <message>
         <source>constraint id</source>
         <translation>identyfikator wiązania</translation>
     </message>
@@ -44432,6 +52898,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>construction geometry (origin, datum)</source>
         <translation>geometria konstrukcyjna (początek układu, elementy bazowe)</translation>
+    </message>
+    <message>
+        <source>construction line</source>
+        <translation>linia konstrukcyjna</translation>
     </message>
     <message>
         <source>construction plane %1</source>
@@ -44536,6 +53006,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>contour lines turn back onto each other: a wall centred on them has no corner</source>
         <translation>linie konturu zawracają na siebie: ścianka wyśrodkowana na nich nie ma naroża</translation>
+    </message>
+    <message>
+        <source>contrast of a PDF underlay</source>
+        <translation>kontrast podkładu PDF</translation>
     </message>
     <message>
         <source>control radius</source>
@@ -44974,6 +53448,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>przerwano po %1 s: definicja %2 z %3 (%4)%5</translation>
     </message>
     <message>
+        <source>cut short by the file&apos;s end left out</source>
+        <translation>pominięto ucięte przez koniec pliku</translation>
+    </message>
+    <message>
         <source>cut-sheet part id</source>
         <translation>identyfikator części rozkroju</translation>
     </message>
@@ -45034,8 +53512,32 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>uszkodzony model: `format_pending` nie jest listą nazw</translation>
     </message>
     <message>
+        <source>damaged object</source>
+        <translation>uszkodzony obiekt</translation>
+    </message>
+    <message>
+        <source>damaged objects</source>
+        <translation>uszkodzone obiekty</translation>
+    </message>
+    <message>
         <source>damaged or unexpected data: %1</source>
         <translation>uszkodzone lub nieoczekiwane dane: %1</translation>
+    </message>
+    <message>
+        <source>damaged page</source>
+        <translation>uszkodzona strona</translation>
+    </message>
+    <message>
+        <source>damaged pages</source>
+        <translation>uszkodzone strony</translation>
+    </message>
+    <message>
+        <source>damaged part of the object map</source>
+        <translation>uszkodzona część mapy obiektów</translation>
+    </message>
+    <message>
+        <source>damaged parts of the object map</source>
+        <translation>uszkodzone części mapy obiektów</translation>
     </message>
     <message>
         <source>data ends before byte %1</source>
@@ -45160,6 +53662,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>derives a %1 of another document: only bodies are translated</source>
         <translation>wyprowadza %1 z innego dokumentu: przenoszone są tylko bryły</translation>
+    </message>
+    <message>
+        <source>describing a layer state needs description</source>
+        <translation>opis stanu warstw wymaga description</translation>
     </message>
     <message>
         <source>design container: %1</source>
@@ -45358,6 +53864,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>scena wyświetlania: %1</translation>
     </message>
     <message>
+        <source>display_states[%1]: display state %2 is listed more than once</source>
+        <translation>display_states[%1]: stan wyświetlania %2 występuje na liście więcej niż raz</translation>
+    </message>
+    <message>
         <source>displaycolor &quot;%1&quot; is not #RRGGBB or #RRGGBBAA</source>
         <translation>displaycolor &quot;%1&quot; nie ma postaci #RRGGBB ani #RRGGBBAA</translation>
     </message>
@@ -45426,12 +53936,144 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>pobranie kursu wymaga konta MitCad Cloud</translation>
     </message>
     <message>
+        <source>drafting_add needs entities</source>
+        <translation>drafting_add wymaga entities</translation>
+    </message>
+    <message>
+        <source>drafting_boundary needs a point inside an area</source>
+        <translation>drafting_boundary wymaga punktu wewnątrz obszaru</translation>
+    </message>
+    <message>
+        <source>drafting_clip_xref takes a boundary, on, invert, delete or generate_polyline</source>
+        <translation>drafting_clip_xref przyjmuje boundary, on, invert, delete lub generate_polyline</translation>
+    </message>
+    <message>
+        <source>drafting_convert_dimensions converts nothing: give dimensions</source>
+        <translation>drafting_convert_dimensions niczego nie konwertuje: podaj wymiary</translation>
+    </message>
+    <message>
+        <source>drafting_current_layer takes a layer or an entity, one of them</source>
+        <translation>drafting_current_layer przyjmuje warstwę albo obiekt, jedno z nich</translation>
+    </message>
+    <message>
+        <source>drafting_delete_constraints deletes nothing: give constraints or entities</source>
+        <translation>drafting_delete_constraints niczego nie usuwa: podaj wiązania lub obiekty</translation>
+    </message>
+    <message>
+        <source>drafting_delete_layers needs layers</source>
+        <translation>drafting_delete_layers wymaga warstw</translation>
+    </message>
+    <message>
+        <source>drafting_edit_block takes a reference or a block</source>
+        <translation>drafting_edit_block przyjmuje odwołanie lub blok</translation>
+    </message>
+    <message>
+        <source>drafting_edit_constraint changes nothing: give expression, name, form, style or text_at</source>
+        <translation>drafting_edit_constraint niczego nie zmienia: podaj expression, name, form, style lub text_at</translation>
+    </message>
+    <message>
+        <source>drafting_edit_dim_style changes nothing: give set</source>
+        <translation>drafting_edit_dim_style niczego nie zmienia: podaj set</translation>
+    </message>
+    <message>
+        <source>drafting_edit_viewport needs something to change: window, place, scale, frame, pan or zoom</source>
+        <translation>drafting_edit_viewport wymaga czegoś do zmiany: window, place, scale, frame, pan lub zoom</translation>
+    </message>
+    <message>
+        <source>drafting_erase needs handles</source>
+        <translation>drafting_erase wymaga uchwytów</translation>
+    </message>
+    <message>
+        <source>drafting_layer_state needs the state&apos;s name</source>
+        <translation>drafting_layer_state wymaga nazwy stanu</translation>
+    </message>
+    <message>
+        <source>drafting_load_linetype needs names</source>
+        <translation>drafting_load_linetype wymaga nazw</translation>
+    </message>
+    <message>
+        <source>drafting_match_layer needs handles</source>
+        <translation>drafting_match_layer wymaga uchwytów</translation>
+    </message>
+    <message>
+        <source>drafting_match_layer takes a layer or an entity, one of them</source>
+        <translation>drafting_match_layer przyjmuje warstwę albo obiekt, jedno z nich</translation>
+    </message>
+    <message>
+        <source>drafting_match_properties needs handles</source>
+        <translation>drafting_match_properties wymaga uchwytów</translation>
+    </message>
+    <message>
+        <source>drafting_merge_layers needs layers</source>
+        <translation>drafting_merge_layers wymaga warstw</translation>
+    </message>
+    <message>
+        <source>drafting_modify needs each entity&apos;s handle</source>
+        <translation>drafting_modify wymaga uchwytu każdego obiektu</translation>
+    </message>
+    <message>
+        <source>drafting_modify needs entities</source>
+        <translation>drafting_modify wymaga obiektów</translation>
+    </message>
+    <message>
+        <source>drafting_object_scales changes nothing</source>
+        <translation>drafting_object_scales niczego nie zmienia</translation>
+    </message>
+    <message>
+        <source>drafting_object_scales needs handles</source>
+        <translation>drafting_object_scales wymaga uchwytów</translation>
+    </message>
+    <message>
+        <source>drafting_purge needs a kind to purge</source>
+        <translation>drafting_purge wymaga rodzaju do wyczyszczenia</translation>
+    </message>
+    <message>
+        <source>drafting_region_boolean takes regions to subtract only for subtract</source>
+        <translation>drafting_region_boolean przyjmuje regiony do odjęcia tylko dla subtract</translation>
+    </message>
+    <message>
+        <source>drafting_scale_list changes nothing</source>
+        <translation>drafting_scale_list niczego nie zmienia</translation>
+    </message>
+    <message>
+        <source>drafting_set_properties needs handles</source>
+        <translation>drafting_set_properties wymaga uchwytów</translation>
+    </message>
+    <message>
+        <source>drafting_set_properties sets nothing</source>
+        <translation>drafting_set_properties niczego nie ustawia</translation>
+    </message>
+    <message>
+        <source>drafting_set_properties takes handles or the selection, one of them</source>
+        <translation>drafting_set_properties przyjmuje uchwyty albo zaznaczenie, jedno z nich</translation>
+    </message>
+    <message>
+        <source>drafting_set_variables takes a variable at least</source>
+        <translation>drafting_set_variables wymaga co najmniej jednej zmiennej</translation>
+    </message>
+    <message>
+        <source>drafting_view needs a window (or a viewport&apos;s view)</source>
+        <translation>drafting_view wymaga okna (lub widoku rzutni)</translation>
+    </message>
+    <message>
+        <source>drafting_viewport_layers needs layers to freeze or thaw</source>
+        <translation>drafting_viewport_layers wymaga warstw do zamrożenia lub odmrożenia</translation>
+    </message>
+    <message>
+        <source>drafting_xref_file takes a reference or an xref</source>
+        <translation>drafting_xref_file przyjmuje odwołanie lub xref</translation>
+    </message>
+    <message>
         <source>drag &quot;entities&quot; &quot;by&quot; an offset</source>
         <translation>przeciągnij &quot;entities&quot; o odsunięcie &quot;by&quot;</translation>
     </message>
     <message>
         <source>draw sheet %1 of %2</source>
         <translation>rysuj arkusz %1 z %2</translation>
+    </message>
+    <message>
+        <source>drawing %1: its 2D drafting is not read, so it cannot be edited: %2</source>
+        <translation>rysunek %1: jego rysunek 2D nie jest odczytany, więc nie można go edytować: %2</translation>
     </message>
     <message>
         <source>drawing id</source>
@@ -45560,6 +54202,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>each row of a crease table needs an allowance or a deduction, not both</source>
         <translation>każdy wiersz tabeli gięć wymaga naddatku na gięcie lub odliczenia gięcia, nie obu naraz</translation>
+    </message>
+    <message>
+        <source>each row of a table has one cell per column</source>
+        <translation>każdy wiersz tabeli ma jedną komórkę na kolumnę</translation>
     </message>
     <message>
         <source>edge %1 (%2) end %3 is %4 mm from its vertex</source>
@@ -46162,8 +54808,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>element %1 nie jest %2</translation>
     </message>
     <message>
+        <source>entity %1 is on the locked layer %2: unlock it first</source>
+        <translation>obiekt %1 leży na zablokowanej warstwie %2: najpierw ją odblokuj</translation>
+    </message>
+    <message>
         <source>entity %1: invalid geometry on layer %2</source>
         <translation>element %1: nieprawidłowa geometria na warstwie %2</translation>
+    </message>
+    <message>
+        <source>entity of a kind MitCad keeps as the file has it</source>
+        <translation>obiekt rodzaju, który MitCad zachowuje tak, jak ma go plik</translation>
+    </message>
+    <message>
+        <source>entries of the object map</source>
+        <translation>wpisy mapy obiektów</translation>
     </message>
     <message>
         <source>entry %1 declares %2 bytes from %3 compressed bytes, more than %4:1</source>
@@ -46184,6 +54842,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>entry name</source>
         <translation>nazwa pozycji</translation>
+    </message>
+    <message>
+        <source>entry of the object map</source>
+        <translation>wpis mapy obiektów</translation>
     </message>
     <message>
         <source>entry size</source>
@@ -46346,6 +55008,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>każdy fragment ścieżki ma zerową długość</translation>
     </message>
     <message>
+        <source>every point of the spline is kept</source>
+        <translation>każdy punkt splajnu zostaje zachowany</translation>
+    </message>
+    <message>
         <source>every project is public, from its first save</source>
         <translation>każdy projekt jest publiczny od pierwszego zapisu</translation>
     </message>
@@ -46470,6 +55136,26 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>rekord wyrażenia %1: rekord %2 nie jest parametrem</translation>
     </message>
     <message>
+        <source>extended data</source>
+        <translation>dane rozszerzone</translation>
+    </message>
+    <message>
+        <source>extended data of an application the drawing does not name</source>
+        <translation>dane rozszerzone aplikacji, której rysunek nie wymienia</translation>
+    </message>
+    <message>
+        <source>extended data of the code %1</source>
+        <translation>dane rozszerzone o kodzie %1</translation>
+    </message>
+    <message>
+        <source>extended data record</source>
+        <translation>rekord danych rozszerzonych</translation>
+    </message>
+    <message>
+        <source>extended data records</source>
+        <translation>rekordy danych rozszerzonych</translation>
+    </message>
+    <message>
         <source>extended tools</source>
         <translation>narzędzia rozszerzone</translation>
     </message>
@@ -46522,6 +55208,12 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>obrys montażowy</translation>
     </message>
     <message>
+        <source>face $-1 $-1 $%1 $%2 $-1 $%3 forward double out #
+</source>
+        <translation>face $-1 $-1 $%1 $%2 $-1 $%3 forward double out #
+</translation>
+    </message>
+    <message>
         <source>face %1 (%2) has no plane, axis or center for a joint</source>
         <translation>ściana %1 (%2) nie ma płaszczyzny, osi ani środka dla połączenia</translation>
     </message>
@@ -46572,6 +55264,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>face %1 has no boundary edges to follow</source>
         <translation>ściana %1 nie ma krawędzi brzegowych, wzdłuż których można biec</translation>
+    </message>
+    <message>
+        <source>face %1 has no middle on a plane (%2)</source>
+        <translation>ściana %1 nie ma środka na płaszczyźnie (%2)</translation>
     </message>
     <message>
         <source>face %1 has no normal</source>
@@ -46874,6 +55570,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ściany stykają się na krawędzi, która nie jest prosta: nie może być rozcięciem</translation>
     </message>
     <message>
+        <source>faces move from a point, not from the middle of what moves: pick an origin point</source>
+        <translation>ściany przesuwa się od punktu, nie od środka przesuwanego elementu: wybierz punkt początkowy</translation>
+    </message>
+    <message>
         <source>faces narrower than a tolerance taken out</source>
         <translation>usunięto ściany węższe niż tolerancja</translation>
     </message>
@@ -46956,6 +55656,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>faceted brep</source>
         <translation>fasetowany B-rep</translation>
+    </message>
+    <message>
+        <source>fade of a PDF underlay</source>
+        <translation>zanik podkładu PDF</translation>
     </message>
     <message>
         <source>failed in the file: it names the operation of an item before it, so the file&apos;s history holds none of its own (its state is the state before it), which none of its definitions reproduces</source>
@@ -47114,12 +55818,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>mniej niż dwa kształty</translation>
     </message>
     <message>
+        <source>fewer than two vertices</source>
+        <translation>mniej niż dwa wierzchołki</translation>
+    </message>
+    <message>
         <source>field count</source>
         <translation>liczba pól</translation>
     </message>
     <message>
         <source>field count %1 at %2</source>
         <translation>liczba pól %1 na pozycji %2</translation>
+    </message>
+    <message>
+        <source>field list</source>
+        <translation>lista pól</translation>
+    </message>
+    <message>
+        <source>field lists</source>
+        <translation>listy pól</translation>
     </message>
     <message>
         <source>filament diameter</source>
@@ -47482,6 +56198,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wkręt wygniatający</translation>
     </message>
     <message>
+        <source>found again</source>
+        <translation>znaleziono ponownie</translation>
+    </message>
+    <message>
         <source>found and imported</source>
         <translation>znaleziono i zaimportowano</translation>
     </message>
@@ -47524,6 +56244,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>frame %1 of %2 does not take a %3</source>
         <translation>ramka %1 obiektu %2 nie przyjmuje %3</translation>
+    </message>
+    <message>
+        <source>frame to fit</source>
+        <translation>ramka do dopasowania</translation>
     </message>
     <message>
         <source>frame: the axes must be unit vectors at right angles</source>
@@ -47606,6 +56330,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>koła zębate o różnych kątach przyporu nie współpracują</translation>
     </message>
     <message>
+        <source>geometric tolerance</source>
+        <translation>tolerancja geometryczna</translation>
+    </message>
+    <message>
         <source>geometry %1 (%2) was not made</source>
         <translation>nie utworzono geometrii %1 (%2)</translation>
     </message>
@@ -47650,6 +56378,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>podaj „entity” albo „entities”, nie oba naraz</translation>
     </message>
     <message>
+        <source>give a plot style table&apos;s path to load, one to remove, one to create, or a table to edit or save</source>
+        <translation>podaj ścieżkę tabeli stylów wydruku do wczytania, jedną do usunięcia, jedną do utworzenia albo tabelę do edycji lub zapisu</translation>
+    </message>
+    <message>
         <source>give a second distance or an angle, not both</source>
         <translation>podaj drugą odległość albo kąt, nie oba naraz</translation>
     </message>
@@ -47678,12 +56410,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>podaj bryły i operacje albo grupy, nie oba naraz</translation>
     </message>
     <message>
+        <source>give either window or center and height, not both</source>
+        <translation>podaj albo window, albo center i height, nie oba naraz</translation>
+    </message>
+    <message>
+        <source>give hidden or display_state, not both: a display state lists only what it shows</source>
+        <translation>podaj hidden lub display_state, nie oba: stan wyświetlania wymienia tylko to, co pokazuje</translation>
+    </message>
+    <message>
         <source>give hidden or tangent, or reset the choice</source>
         <translation>podaj krawędzie ukryte lub styczne albo zresetuj wybór</translation>
     </message>
     <message>
         <source>give name or names, not both</source>
         <translation>podaj name albo names, nie oba naraz</translation>
+    </message>
+    <message>
+        <source>give one of block, handles and space, not more</source>
+        <translation>podaj jedno z: block, handles i space, nie więcej</translation>
     </message>
     <message>
         <source>give start or times, not both</source>
@@ -47790,6 +56534,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>podaj orientację druku jako ścianę albo jako kierunek w dół</translation>
     </message>
     <message>
+        <source>give the view&apos;s scale (with its place) or fit (a frame on the sheet)</source>
+        <translation>podaj skalę widoku (z jego położeniem) lub fit (ramkę na arkuszu)</translation>
+    </message>
+    <message>
+        <source>give the view&apos;s scale or fit, not both</source>
+        <translation>podaj skalę widoku albo fit, nie oba naraz</translation>
+    </message>
+    <message>
         <source>give tracks (poses per occurrence or body) or study, not both</source>
         <translation>podaj tracks (położenia dla każdego wystąpienia lub bryły) albo study, nie oba naraz</translation>
     </message>
@@ -47830,6 +56582,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>kontur glifu %1: %2</translation>
     </message>
     <message>
+        <source>gradient fill</source>
+        <translation>wypełnienie gradientowe</translation>
+    </message>
+    <message>
+        <source>gradient fills</source>
+        <translation>wypełnienia gradientowe</translation>
+    </message>
+    <message>
         <source>gravity command</source>
         <translation>polecenie grawitacji</translation>
     </message>
@@ -47868,6 +56628,26 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>ground.height must be a finite length</source>
         <translation>ground.height musi być skończoną długością</translation>
+    </message>
+    <message>
+        <source>group %1 before its element&apos;s count</source>
+        <translation>grupa %1 przed liczbą swojego elementu</translation>
+    </message>
+    <message>
+        <source>group %1 before the first vertex</source>
+        <translation>grupa %1 przed pierwszym wierzchołkiem</translation>
+    </message>
+    <message>
+        <source>group %1 is no number: “%2”</source>
+        <translation>grupa %1 nie jest liczbą: „%2”</translation>
+    </message>
+    <message>
+        <source>group %1 is no whole number: “%2”</source>
+        <translation>grupa %1 nie jest liczbą całkowitą: „%2”</translation>
+    </message>
+    <message>
+        <source>group %1 where the hatch&apos;s group %2 belongs</source>
+        <translation>grupa %1 w miejscu, gdzie powinna być grupa %2 kreskowania</translation>
     </message>
     <message>
         <source>group %1: not read</source>
@@ -47980,6 +56760,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>handle length</source>
         <translation>długość uchwytu</translation>
+    </message>
+    <message>
+        <source>handles used more than once in the file: %1; their later owners were given new handles</source>
+        <translation>uchwyty użyte w pliku więcej niż raz: %1; ich późniejsi właściciele otrzymali nowe uchwyty</translation>
     </message>
     <message>
         <source>handshake failure</source>
@@ -48302,6 +57086,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>obraz A%1 występuje na liście więcej niż raz</translation>
     </message>
     <message>
+        <source>image frame setting</source>
+        <translation>ustawienie ramki obrazu</translation>
+    </message>
+    <message>
         <source>image_references[%1]: image reference %2 is listed more than once</source>
         <translation>image_references[%1]: odwołanie do obrazu %2 występuje na liście więcej niż raz</translation>
     </message>
@@ -48316,6 +57104,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>images[%1]: the image&apos;s SHA-256 is %2, not %3</source>
         <translation>images[%1]: SHA-256 obrazu to %2, a nie %3</translation>
+    </message>
+    <message>
+        <source>images’ files were</source>
+        <translation>pliki obrazów były</translation>
+    </message>
+    <message>
+        <source>image’s file was</source>
+        <translation>plik obrazu był</translation>
     </message>
     <message>
         <source>import notes: %1</source>
@@ -48360,6 +57156,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>imported bodies</source>
         <translation>zaimportowane bryły</translation>
+    </message>
+    <message>
+        <source>importing layer states needs the drawing file&apos;s path</source>
+        <translation>import stanów warstw wymaga ścieżki pliku rysunku</translation>
     </message>
     <message>
         <source>in a group&apos;s definition (not placed where it is)</source>
@@ -48488,6 +57288,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>inline tag %1 does not match reference %2 at %3</source>
         <translation>znacznik inline %1 nie zgadza się z odwołaniem %2 na pozycji %3</translation>
+    </message>
+    <message>
+        <source>inner boundary length</source>
+        <translation>długość konturu wewnętrznego</translation>
     </message>
     <message>
         <source>inner diameter %1 mm</source>
@@ -48854,6 +57658,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>dodaje materiał, który nie styka się z żadnym panelem w tej płaszczyźnie</translation>
     </message>
     <message>
+        <source>it adds material to the sheet: a contour roll&apos;s sheet takes holes and cuts through its thickness</source>
+        <translation>dodaje materiał do blachy: blacha zwinięcia konturu przyjmuje otwory i cięcia przez jej grubość</translation>
+    </message>
+    <message>
         <source>it adds material where it crosses a bend</source>
         <translation>dodaje materiał tam, gdzie przecina gięcie</translation>
     </message>
@@ -48926,6 +57734,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie istnieje albo nie możesz go zobaczyć</translation>
     </message>
     <message>
+        <source>it does not follow its kind of entity</source>
+        <translation>nie jest zgodny ze swoim rodzajem obiektu</translation>
+    </message>
+    <message>
         <source>it does not hold where the file places the occurrences: side one is %1 from side two%2</source>
         <translation>nie jest spełnione w miejscu, w którym plik umieszcza wystąpienia: strona pierwsza jest oddalona o %1 od strony drugiej%2</translation>
     </message>
@@ -48958,8 +57770,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie leży tam, gdzie wskazuje plik</translation>
     </message>
     <message>
+        <source>it does not run on tangent to the lines beside it</source>
+        <translation>nie przechodzi stycznie w sąsiednie linie</translation>
+    </message>
+    <message>
         <source>it does not say what kind of tool it is</source>
         <translation>nie określa, jakiego rodzaju jest to narzędzie</translation>
+    </message>
+    <message>
+        <source>it does not turn as the lines beside it do</source>
+        <translation>nie skręca tak jak sąsiednie linie</translation>
     </message>
     <message>
         <source>it fits %1 × %2, the member is %3 × %4</source>
@@ -49102,6 +57922,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>zachodzi tylko wtedy, gdy część jest przesunięta wewnątrz komponentu innego dokumentu</translation>
     </message>
     <message>
+        <source>it is</source>
+        <translation>jest</translation>
+    </message>
+    <message>
         <source>it is %1 mm deep, shallower than the slot&apos;s %2 mm</source>
         <translation>ma %1 mm głębokości, mniej niż %2 mm rowka</translation>
     </message>
@@ -49152,6 +57976,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>it is a point: it has no start</source>
         <translation>to punkt: nie ma początku</translation>
+    </message>
+    <message>
+        <source>it is cut short</source>
+        <translation>jest ucięty</translation>
     </message>
     <message>
         <source>it is for %1, not %2</source>
@@ -49298,12 +58126,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie łączy żadnego wystąpienia swojego komponentu</translation>
     </message>
     <message>
+        <source>it lies on its face where the face is now: the file had kept its plane where the face was when the sketch was drawn</source>
+        <translation>leży na swojej ścianie tam, gdzie ściana jest teraz: plik zachował jego płaszczyznę tam, gdzie była ściana w chwili rysowania szkicu</translation>
+    </message>
+    <message>
         <source>it links %1, which has no geometry to place</source>
         <translation>łączy %1, które nie ma geometrii do umieszczenia</translation>
     </message>
     <message>
         <source>it lists more than %1 requests or answers</source>
         <translation>zawiera więcej niż %1 żądań lub odpowiedzi</translation>
+    </message>
+    <message>
+        <source>it lists none of the sketch&apos;s regions</source>
+        <translation>nie wymienia żadnego z obszarów szkicu</translation>
     </message>
     <message>
         <source>it made a new body</source>
@@ -49346,8 +58182,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>musi zaczynać się od mqtts:// lub mqtt://</translation>
     </message>
     <message>
+        <source>it names the block “%1”, which the file does not define</source>
+        <translation>wskazuje blok „%1”, którego plik nie definiuje</translation>
+    </message>
+    <message>
         <source>it needs %1 mm in the inner corner, which has %2 mm</source>
         <translation>wymaga %1 mm w narożniku wewnętrznym, w którym jest %2 mm</translation>
+    </message>
+    <message>
+        <source>it parts the contour roll&apos;s sheet in pieces: its sheet stays one piece</source>
+        <translation>dzieli blachę zwinięcia konturu na kawałki: jego blacha pozostaje w jednym kawałku</translation>
     </message>
     <message>
         <source>it patches loops of a sketch&apos;s 3D curves, which this import does not bring in</source>
@@ -49366,6 +58210,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie umieszcza żadnego wystąpienia</translation>
     </message>
     <message>
+        <source>it places no occurrence: %1</source>
+        <translation>nie umieszcza żadnego wystąpienia: %1</translation>
+    </message>
+    <message>
         <source>it reached no body</source>
         <translation>nie sięga do żadnej bryły</translation>
     </message>
@@ -49376,6 +58224,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>it refers to %1 in a way the move cannot update</source>
         <translation>odwołuje się do %1 w sposób, którego przesunięcie nie może zaktualizować</translation>
+    </message>
+    <message>
+        <source>it removes all of the contour roll&apos;s sheet</source>
+        <translation>usuwa całą blachę zwinięcia konturu</translation>
     </message>
     <message>
         <source>it rounded</source>
@@ -49396,6 +58248,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>it says nothing of what it fits</source>
         <translation>nie podaje, do czego pasuje</translation>
+    </message>
+    <message>
+        <source>it sets the value of a joint the file does not have: left out</source>
+        <translation>ustawia wartość połączenia, którego plik nie ma: pominięto</translation>
     </message>
     <message>
         <source>it starts with &apos;-&apos;</source>
@@ -49466,6 +58322,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>numer pozycji</translation>
     </message>
     <message>
+        <source>item of another kind</source>
+        <translation>element innego rodzaju</translation>
+    </message>
+    <message>
         <source>items are</source>
         <translation>elementy są</translation>
     </message>
@@ -49476,6 +58336,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>items nested too deeply</source>
         <translation>zbyt głębokie zagnieżdżenie elementów</translation>
+    </message>
+    <message>
+        <source>items of other kinds</source>
+        <translation>elementy innych rodzajów</translation>
     </message>
     <message>
         <source>items of type %1 are not read</source>
@@ -49644,6 +58508,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its BaseFeature names no object of this document</source>
         <translation>BaseFeature nie wskazuje żadnego obiektu tego dokumentu</translation>
+    </message>
+    <message>
+        <source>its CRC fails</source>
+        <translation>jego suma CRC jest niepoprawna</translation>
     </message>
     <message>
         <source>its Front view is not along the model axes</source>
@@ -49914,6 +58782,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>blok budowy: %1</translation>
     </message>
     <message>
+        <source>its bytes are of the handle %1</source>
+        <translation>jego bajty pochodzą z uchwytu %1</translation>
+    </message>
+    <message>
         <source>its cell has no loops</source>
         <translation>komórka nie ma pętli</translation>
     </message>
@@ -50008,6 +58880,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its container was not imported</source>
         <translation>nie zaimportowano kontenera</translation>
+    </message>
+    <message>
+        <source>its contours add no region to those it takes as they are</source>
+        <translation>jego kontury nie dodają żadnego obszaru do tych, które przyjmuje bez zmian</translation>
     </message>
     <message>
         <source>its copies are placed by their sources&apos; placements in another component, which MitCad&apos;s move does not take</source>
@@ -50110,8 +58986,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie udało się odczytać walca</translation>
     </message>
     <message>
+        <source>its data could not be read past its damage</source>
+        <translation>jego danych nie można było odczytać poza uszkodzeniem</translation>
+    </message>
+    <message>
+        <source>its data ends early</source>
+        <translation>jego dane kończą się za wcześnie</translation>
+    </message>
+    <message>
         <source>its data has the SHA-256 %1</source>
         <translation>dane mają skrót SHA-256 %1</translation>
+    </message>
+    <message>
+        <source>its data stops decoding</source>
+        <translation>jego dane przestają się dekodować</translation>
+    </message>
+    <message>
+        <source>its data&apos;s size is past its end</source>
+        <translation>rozmiar jego danych wykracza poza jego koniec</translation>
     </message>
     <message>
         <source>its declared size is %1</source>
@@ -50216,6 +59108,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its direction was on a component inside the replaced one; the direction is lost, and the joint fails until it is given a new one</source>
         <translation>jego kierunek leżał na komponencie wewnątrz zastąpionego; kierunek został utracony, a połączenie nie działa, dopóki nie otrzyma nowego</translation>
+    </message>
+    <message>
+        <source>its display state is gone: the view shows what the 3D view shows</source>
+        <translation>jego stan wyświetlania już nie istnieje: widok pokazuje to, co pokazuje widok 3D</translation>
     </message>
     <message>
         <source>its distance was not decoded</source>
@@ -50398,6 +59294,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie zdekodowano obiektu</translation>
     </message>
     <message>
+        <source>its escape ranges</source>
+        <translation>jego zakresy sekwencji ucieczki</translation>
+    </message>
+    <message>
         <source>its extent was not decoded</source>
         <translation>nie zdekodowano zakresu</translation>
     </message>
@@ -50510,6 +59410,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>operacje odrzucono: %1</translation>
     </message>
     <message>
+        <source>its file header could not be read</source>
+        <translation>nie można było odczytać nagłówka jego pliku</translation>
+    </message>
+    <message>
+        <source>its file was not found</source>
+        <translation>nie znaleziono jego pliku</translation>
+    </message>
+    <message>
+        <source>its files are not in a project&apos;s %1</source>
+        <translation>jego plików nie ma w %1 projektu</translation>
+    </message>
+    <message>
         <source>its fillets and chamfers repeated on the copies</source>
         <translation>zaokrąglenia i fazy powtórzone na kopiach</translation>
     </message>
@@ -50598,6 +59510,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>kierunek `%1` (krzyżujące się rowki prawy i lewy) nie należy do obsługiwanych przez MitCad</translation>
     </message>
     <message>
+        <source>its header</source>
+        <translation>jego nagłówek</translation>
+    </message>
+    <message>
         <source>its height of %1 mm does not cover the %2 mm of the faces</source>
         <translation>wysokość %1 mm nie obejmuje %2 mm ścian</translation>
     </message>
@@ -50628,6 +59544,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its id is also used by the list “%1” (%2): neither list is loaded</source>
         <translation>jego identyfikator jest używany także przez listę „%1” (%2): żadna z list nie jest wczytana</translation>
+    </message>
+    <message>
+        <source>its index</source>
+        <translation>jego indeks</translation>
     </message>
     <message>
         <source>its input (record %1) is not on the timeline</source>
@@ -50704,6 +59624,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its line was not read</source>
         <translation>nie odczytano linii</translation>
+    </message>
+    <message>
+        <source>its links to geometry stay where the file has them: the sketch does not evaluate with them following their faces and edges (%1)</source>
+        <translation>jego powiązania z geometrią pozostają tam, gdzie zapisano je w pliku: szkic nie jest obliczany tak, by podążały za swoimi ścianami i krawędziami (%1)</translation>
+    </message>
+    <message>
+        <source>its links to geometry whose curves no longer match their sources keep the curves the file has: projecting them again failed (%1)</source>
+        <translation>jego powiązania z geometrią, których krzywe nie pasują już do źródeł, zachowują krzywe z pliku: ponowne rzutowanie nie powiodło się (%1)</translation>
     </message>
     <message>
         <source>its lists are nested too deeply</source>
@@ -50798,6 +59726,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie zdekodowano ruchu</translation>
     </message>
     <message>
+        <source>its move of %1 is taken back by the joints that place it, as in the file</source>
+        <translation>jego ruch %1 jest cofany przez połączenia, które go umieszczają, tak jak w pliku</translation>
+    </message>
+    <message>
         <source>its neck is %1 mm wide, narrower than the slot&apos;s %2 mm</source>
         <translation>jego szyjka ma %1 mm szerokości, mniej niż %2 mm rowka</translation>
     </message>
@@ -50866,6 +59798,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wystąpienia należą do różnych komponentów</translation>
     </message>
     <message>
+        <source>its occurrences are nested too deeply</source>
+        <translation>jego wystąpienia są zagnieżdżone zbyt głęboko</translation>
+    </message>
+    <message>
         <source>its occurrences were not decoded</source>
         <translation>nie zdekodowano wystąpień</translation>
     </message>
@@ -50908,6 +59844,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its owner is not a block</source>
         <translation>właściciel nie jest blokiem</translation>
+    </message>
+    <message>
+        <source>its page map could not be read</source>
+        <translation>nie można było odczytać jego mapy stron</translation>
     </message>
     <message>
         <source>its panel has no plane</source>
@@ -51210,6 +60150,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie znaleziono obszaru</translation>
     </message>
     <message>
+        <source>its regions&apos; boxes were not read</source>
+        <translation>nie odczytano prostopadłościanów ograniczających jego obszarów</translation>
+    </message>
+    <message>
+        <source>its regions&apos; points were not read</source>
+        <translation>nie odczytano punktów jego obszarów</translation>
+    </message>
+    <message>
+        <source>its relations %1 stay on the curves the file saved of a link to geometry: they could not be carried over to the curves of its source as it is now</source>
+        <translation>jego relacje %1 pozostają na krzywych, które plik zapisał dla powiązania z geometrią: nie dało się ich przenieść na krzywe jego źródła w obecnym stanie</translation>
+    </message>
+    <message>
         <source>its resolution is empty</source>
         <translation>rozstrzygnięcie jest puste</translation>
     </message>
@@ -51338,6 +60290,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie zdekodowano rozmiaru przekroju</translation>
     </message>
     <message>
+        <source>its section: %1: pick the section again</source>
+        <translation>jego przekrój: %1: wybierz przekrój ponownie</translation>
+    </message>
+    <message>
         <source>its sections were not decoded</source>
         <translation>nie zdekodowano przekrojów</translation>
     </message>
@@ -51430,6 +60386,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>szkic nie ma profili</translation>
     </message>
     <message>
+        <source>its sketch has no regions</source>
+        <translation>jego szkic nie ma obszarów</translation>
+    </message>
+    <message>
         <source>its sketch points were not read</source>
         <translation>nie odczytano punktów szkicu</translation>
     </message>
@@ -51508,6 +60468,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its stored box</source>
         <translation>zapisany prostopadłościan</translation>
+    </message>
+    <message>
+        <source>its stored bytes do not read (%1)</source>
+        <translation>jego zapisane bajty nie dają się odczytać (%1)</translation>
     </message>
     <message>
         <source>its stored path starts towards none of the edges it names</source>
@@ -51600,6 +60564,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>its thread form `%1` is not one of MitCad&apos;s</source>
         <translation>postać gwintu `%1` nie należy do postaci obsługiwanych przez MitCad</translation>
+    </message>
+    <message>
+        <source>its thread has no standard size as small as the scaled copy in the same series</source>
+        <translation>jego gwint nie ma rozmiaru normowego tak małego jak skalowana kopia w tym samym szeregu</translation>
     </message>
     <message>
         <source>its thread is left out</source>
@@ -52706,6 +61674,30 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>przesuwa bryłę siatkową o ruch sztywny zapisany w kroku</translation>
     </message>
     <message>
+        <source>multileader style</source>
+        <translation>styl wielolinii odniesienia</translation>
+    </message>
+    <message>
+        <source>multileader styles</source>
+        <translation>style wielolinii odniesienia</translation>
+    </message>
+    <message>
+        <source>multiline text</source>
+        <translation>tekst wielowierszowy</translation>
+    </message>
+    <message>
+        <source>multiline text context data with columns</source>
+        <translation>dane kontekstowe tekstu wielowierszowego z kolumnami</translation>
+    </message>
+    <message>
+        <source>multiline text context data with columns of type %1</source>
+        <translation>dane kontekstowe tekstu wielowierszowego z kolumnami typu %1</translation>
+    </message>
+    <message>
+        <source>multiline texts</source>
+        <translation>teksty wielowierszowe</translation>
+    </message>
+    <message>
         <source>must be a finite number, got %1</source>
         <translation>musi być liczbą skończoną, otrzymano %1</translation>
     </message>
@@ -52794,6 +61786,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wskaż łączniki do zamiany (fasteners)</translation>
     </message>
     <message>
+        <source>name the part (`part`) or the size (`config`) the members of %1 are made in</source>
+        <translation>podaj część (`part`) lub rozmiar (`config`), w którym wykonane są elementy %1</translation>
+    </message>
+    <message>
+        <source>name the plot style table to edit or save (table)</source>
+        <translation>podaj nazwę tabeli stylów wydruku do edycji lub zapisu (table)</translation>
+    </message>
+    <message>
         <source>name_formulas is not an object</source>
         <translation>name_formulas nie jest obiektem</translation>
     </message>
@@ -52858,8 +61858,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nazwy swobodnych krzywych</translation>
     </message>
     <message>
+        <source>negative boundary loop flags</source>
+        <translation>ujemne flagi pętli granicznej</translation>
+    </message>
+    <message>
         <source>neither a join nor a cut</source>
         <translation>ani dodanie, ani wycięcie</translation>
+    </message>
+    <message>
+        <source>neither control points nor fit points</source>
+        <translation>ani punktów kontrolnych, ani punktów dopasowania</translation>
     </message>
     <message>
         <source>neither its regions nor its boundary were read</source>
@@ -52914,6 +61922,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>brak strumienia %1: to nie jest plik projektu ani rodziny</translation>
     </message>
     <message>
+        <source>no .dxf or .dwg drawing file is at %1</source>
+        <translation>w %1 nie ma pliku rysunku .dxf ani .dwg</translation>
+    </message>
+    <message>
         <source>no ASM history holds state %1</source>
         <translation>żadna historia ASM nie zawiera stanu %1</translation>
     </message>
@@ -52934,6 +61946,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>żadna powierzchnia B-spline nie pasuje do obszaru</translation>
     </message>
     <message>
+        <source>no BMP file</source>
+        <translation>to nie jest plik BMP</translation>
+    </message>
+    <message>
         <source>no Document.xml: not a FreeCAD document</source>
         <translation>brak Document.xml: to nie jest dokument FreeCAD</translation>
     </message>
@@ -52944,6 +61960,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no From selected: an end face or an end edge of the board</source>
         <translation>nie wybrano Od: ściana czołowa lub krawędź czołowa deski</translation>
+    </message>
+    <message>
+        <source>no GIF file</source>
+        <translation>to nie jest plik GIF</translation>
     </message>
     <message>
         <source>no Height</source>
@@ -53012,6 +62032,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no Reference%1</source>
         <translation>brak Reference%1</translation>
+    </message>
+    <message>
+        <source>no TIFF file</source>
+        <translation>to nie jest plik TIFF</translation>
     </message>
     <message>
         <source>no Type</source>
@@ -53262,6 +62286,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wokół jego punktu nie ma zamkniętego obszaru: krawędzie i linie widoku nie zamykają tam żadnego</translation>
     </message>
     <message>
+        <source>no columns</source>
+        <translation>brak kolumn</translation>
+    </message>
+    <message>
         <source>no commands to run the move with</source>
         <translation>brak poleceń do wykonania przesunięcia</translation>
     </message>
@@ -53464,6 +62492,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no document.json member</source>
         <translation>brak elementu document.json</translation>
+    </message>
+    <message>
+        <source>no drafting command has the id “%1”</source>
+        <translation>żadne polecenie rysunkowe nie ma identyfikatora „%1”</translation>
     </message>
     <message>
         <source>no edge at %1 (the nearest is %2 mm away)</source>
@@ -53906,6 +62938,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>brak klucza hosta do zaufania: „keys” jest puste</translation>
     </message>
     <message>
+        <source>no image definition</source>
+        <translation>brak definicji obrazu</translation>
+    </message>
+    <message>
         <source>no image ids are left</source>
         <translation>brak wolnych identyfikatorów obrazów</translation>
     </message>
@@ -54270,6 +63306,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>brak płaszczyzny: %1</translation>
     </message>
     <message>
+        <source>no point can be removed within the tolerance</source>
+        <translation>żaden punkt nie może zostać usunięty w granicach tolerancji</translation>
+    </message>
+    <message>
         <source>no point geometry</source>
         <translation>brak geometrii punktu</translation>
     </message>
@@ -54434,6 +63474,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>żaden wiersz %1 nie jest %2</translation>
     </message>
     <message>
+        <source>no rows or no columns</source>
+        <translation>brak wierszy lub brak kolumn</translation>
+    </message>
+    <message>
         <source>no run at %1: %2</source>
         <translation>brak przebiegu na pozycji %1: %2</translation>
     </message>
@@ -54460,6 +63504,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>no second size</source>
         <translation>brak drugiego rozmiaru</translation>
+    </message>
+    <message>
+        <source>no section of a DXF drawing could be found in it</source>
+        <translation>nie znaleziono w nim żadnej sekcji rysunku DXF</translation>
     </message>
     <message>
         <source>no sections</source>
@@ -54834,6 +63882,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>brak typu</translation>
     </message>
     <message>
+        <source>no type for it</source>
+        <translation>brak typu dla niego</translation>
+    </message>
+    <message>
+        <source>no underlay definition</source>
+        <translation>brak definicji podkładu</translation>
+    </message>
+    <message>
         <source>no undo step from the refused %1</source>
         <translation>brak kroku cofania po odrzuconym %1</translation>
     </message>
@@ -54902,6 +63958,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>żaden wierzchołek nie leży na wszystkich wymienionych ścianach</translation>
     </message>
     <message>
+        <source>no vertices</source>
+        <translation>brak wierzchołków</translation>
+    </message>
+    <message>
         <source>no vertices are given</source>
         <translation>nie podano wierzchołków</translation>
     </message>
@@ -54946,12 +64006,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie udało się przekonwertować żadnej z jego ścian</translation>
     </message>
     <message>
+        <source>none of its lines are DXF groups</source>
+        <translation>żaden z jego wierszy nie jest grupą DXF</translation>
+    </message>
+    <message>
         <source>none of its mesh bodies could be read (the warnings say why)</source>
         <translation>nie udało się odczytać żadnej z jego brył siatkowych (przyczyny podano w ostrzeżeniach)</translation>
     </message>
     <message>
         <source>none of the %1 faces the file&apos;s names fit is on the side&apos;s bodies here</source>
         <translation>żadna ze ścian pasujących do nazw z pliku (%1) nie leży tu na bryłach strony</translation>
+    </message>
+    <message>
+        <source>none of the drawing&apos;s data pages could be found</source>
+        <translation>nie znaleziono żadnej ze stron danych rysunku</translation>
+    </message>
+    <message>
+        <source>none of the drawing&apos;s objects could be found</source>
+        <translation>nie znaleziono żadnego z obiektów rysunku</translation>
+    </message>
+    <message>
+        <source>none of the entities is an image or a PDF underlay</source>
+        <translation>żaden z obiektów nie jest obrazem ani podkładem PDF</translation>
     </message>
     <message>
         <source>none of the face&apos;s loops could be read</source>
@@ -54968,6 +64044,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>none of the presets is for the printers and nozzles chosen</source>
         <translation>żadne z ustawień wstępnych nie jest przeznaczone dla wybranych drukarek i dysz</translation>
+    </message>
+    <message>
+        <source>none of the region boxes it lists fits a region of the sketch (%1)</source>
+        <translation>żaden z wymienionych w nim prostopadłościanów obszarów nie pasuje do obszaru szkicu (%1)</translation>
     </message>
     <message>
         <source>nonreciprocal coedge loop links</source>
@@ -55310,6 +64390,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>to nie jest element rodzaju budowanego jako operacje</translation>
     </message>
     <message>
+        <source>not an entity: %1</source>
+        <translation>to nie jest obiekt: %1</translation>
+    </message>
+    <message>
         <source>not an equal spacing</source>
         <translation>to nie jest wiązanie równych odstępów</translation>
     </message>
@@ -55376,6 +64460,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>not converted</source>
         <translation>nie przekonwertowano</translation>
+    </message>
+    <message>
+        <source>not copied</source>
+        <translation>nie skopiowano</translation>
     </message>
     <message>
         <source>not copied: %1</source>
@@ -55582,6 +64670,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie są równoległe</translation>
     </message>
     <message>
+        <source>not plotted</source>
+        <translation>nie drukowane</translation>
+    </message>
+    <message>
         <source>not positive</source>
         <translation>wartość niedodatnia</translation>
     </message>
@@ -55662,6 +64754,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nic (brak zapisanego prostopadłościanu)</translation>
     </message>
     <message>
+        <source>nothing drawn on the sheet there: click a line, a circle or a corner drawn on the sheet</source>
+        <translation>nic tam nie narysowano na arkuszu: kliknij linię, okrąg lub narożnik narysowane na arkuszu</translation>
+    </message>
+    <message>
+        <source>nothing is joined at this point: no other curve ends there</source>
+        <translation>w tym punkcie nic się nie łączy: żadna inna krzywa się tu nie kończy</translation>
+    </message>
+    <message>
         <source>nothing is left of the bodies on the grid</source>
         <translation>z brył na siatce nic nie pozostało</translation>
     </message>
@@ -55684,6 +64784,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>nothing is selected</source>
         <translation>nic nie zaznaczono</translation>
+    </message>
+    <message>
+        <source>nothing is selected to change</source>
+        <translation>nic nie jest zaznaczone do zmiany</translation>
     </message>
     <message>
         <source>nothing is selected to copy</source>
@@ -55716,6 +64820,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>nothing of the side&apos;s bodies gives its %1 where the file&apos;s frame is (fixed geometry with the frame)</source>
         <translation>żadna z brył strony nie daje tam, gdzie jest układ współrzędnych pliku, wartości dla: %1 (stała geometria z układem współrzędnych)</translation>
+    </message>
+    <message>
+        <source>nothing on it is geometry or text a sketch can take</source>
+        <translation>nic na niej nie jest geometrią ani tekstem, które szkic może przyjąć</translation>
     </message>
     <message>
         <source>nothing replayed: the file&apos;s bodies come in as they are (%1)</source>
@@ -55834,6 +64942,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nic nie skopiowano do wklejenia</translation>
     </message>
     <message>
+        <source>nothing was found damaged</source>
+        <translation>nie znaleziono niczego uszkodzonego</translation>
+    </message>
+    <message>
         <source>now a dimension of %1</source>
         <translation>teraz wymiar elementu %1</translation>
     </message>
@@ -55890,12 +65002,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>obiekt innej klasy</translation>
     </message>
     <message>
+        <source>object that could not be read</source>
+        <translation>obiekt, którego nie można było odczytać</translation>
+    </message>
+    <message>
+        <source>object the object map lost</source>
+        <translation>obiekt zgubiony przez mapę obiektów</translation>
+    </message>
+    <message>
         <source>object, read in part: %1</source>
         <translation>obiekt odczytany częściowo: %1</translation>
     </message>
     <message>
         <source>objects nest too deep</source>
         <translation>zbyt głębokie zagnieżdżenie obiektów</translation>
+    </message>
+    <message>
+        <source>objects that could not be read</source>
+        <translation>obiekty, których nie można było odczytać</translation>
+    </message>
+    <message>
+        <source>objects the object map lost</source>
+        <translation>obiekty zgubione przez mapę obiektów</translation>
     </message>
     <message>
         <source>occurrence %1 did not come in</source>
@@ -56024,6 +65152,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>of no system</source>
         <translation>bez systemu</translation>
+    </message>
+    <message>
+        <source>of the attached drawing</source>
+        <translation>dołączonego rysunku</translation>
+    </message>
+    <message>
+        <source>of the drawing</source>
+        <translation>rysunku</translation>
     </message>
     <message>
         <source>off the stored curve by %1</source>
@@ -56194,6 +65330,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>na tym elemencie połączenie nie utrzymuje części w miejscach, w których umieszcza je plik: %1</translation>
     </message>
     <message>
+        <source>on or off</source>
+        <translation>włączone lub wyłączone</translation>
+    </message>
+    <message>
         <source>on surface</source>
         <translation>na powierzchni</translation>
     </message>
@@ -56216,6 +65356,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>on the stored curve, %1 beyond its ends</source>
         <translation>na zapisanej krzywej, %1 poza jej końcami</translation>
+    </message>
+    <message>
+        <source>once the sketch is solved the simplified spline is further from the original than the tolerance: nothing changes</source>
+        <translation>po rozwiązaniu szkicu uproszczony splajn jest dalej od oryginału niż wynosi tolerancja: nic się nie zmienia</translation>
     </message>
     <message>
         <source>one bend is open and the other folded</source>
@@ -56298,6 +65442,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>można dołączać tylko obrazy PNG i JPEG, a ten to %1</translation>
     </message>
     <message>
+        <source>only a Bill of Materials, a Hole Table or a Bend Table has a format a template keeps</source>
+        <translation>tylko zestawienie materiałów, tabela otworów lub tabela gięć ma format, który zachowuje szablon</translation>
+    </message>
+    <message>
         <source>only a Flat Pattern view can be flipped</source>
         <translation>odwrócić można tylko widok Rozwinięcia</translation>
     </message>
@@ -56354,6 +65502,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>w szkicu rysuje się tylko profil niestandardowy</translation>
     </message>
     <message>
+        <source>only a custom table has rows, columns and cells to edit</source>
+        <translation>tylko tabela niestandardowa ma wiersze, kolumny i komórki do edycji</translation>
+    </message>
+    <message>
+        <source>only a custom table takes its rows, columns and cells</source>
+        <translation>tylko tabela niestandardowa przyjmuje wiersze, kolumny i komórki</translation>
+    </message>
+    <message>
         <source>only a custom thread (standard `custom`) has a `custom` size</source>
         <translation>tylko gwint niestandardowy (standard `custom`) ma rozmiar `custom`</translation>
     </message>
@@ -56384,10 +65540,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only a dimension parallel or perpendicular to an edge keeps a reference edge</source>
         <translation>tylko wymiar równoległy lub prostopadły do krawędzi zachowuje krawędź odniesienia</translation>
-    </message>
-    <message>
-        <source>only a dimension, a hole callout, a center mark or a centerline has a color of its own</source>
-        <translation>własny kolor ma tylko wymiar, opis otworu, znacznik środka lub linia środkowa</translation>
     </message>
     <message>
         <source>only a draft from a parting line drafts the faces on the other side</source>
@@ -56430,6 +65582,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>odwołania przyjmuje tylko linia lub łuk narysowane w widoku, a kąt i rozstaw tylko kreskowanie</translation>
     </message>
     <message>
+        <source>only a linear or a diameter dimension, or a radius seen from the side, hides one of its ends</source>
+        <translation>tylko wymiar liniowy, wymiar średnicy lub wymiar promienia widzianego z boku może ukryć jeden ze swoich końców</translation>
+    </message>
+    <message>
         <source>only a linear, a diameter or an angle dimension has its arrows inside or outside by choice</source>
         <translation>tylko wymiar liniowy, średnicy lub kąta ma strzałki wewnątrz lub na zewnątrz do wyboru</translation>
     </message>
@@ -56440,6 +65596,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only a louver has an open side</source>
         <translation>tylko żaluzja ma stronę otwartą</translation>
+    </message>
+    <message>
+        <source>only a mirror of components makes mirrored components</source>
+        <translation>komponenty odbite lustrzanie tworzy tylko lustro komponentów</translation>
     </message>
     <message>
         <source>only a modeled thread fades out at its end</source>
@@ -56460,6 +65620,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only a note, a datum or a frame has a point it was picked at</source>
         <translation>tylko notatka, oznaczenie bazy lub ramka ma punkt, w którym ją wskazano</translation>
+    </message>
+    <message>
+        <source>only a note, a text, a title block field or a table&apos;s cell has a style of its own</source>
+        <translation>własny styl ma tylko notatka, tekst, pole tabliczki rysunkowej lub komórka tabeli</translation>
     </message>
     <message>
         <source>only a panel has edge banding</source>
@@ -56532,6 +65696,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only a projection of another component&apos;s geometry can be seen in a saved position</source>
         <translation>w zapisanym położeniu widać tylko rzut geometrii innego komponentu</translation>
+    </message>
+    <message>
+        <source>only a radius dimension seen from the side lies on either half of its circle</source>
+        <translation>tylko wymiar promienia widziany z boku leży na którejkolwiek połowie swojego okręgu</translation>
     </message>
     <message>
         <source>only a rectangle drawn with the Rectangle tool takes its corners</source>
@@ -56618,6 +65786,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>tylko adnotacja na widoku narysowanym z jej wyborów jest dołączana ponownie do innego typu lub widoku</translation>
     </message>
     <message>
+        <source>only an annotation, a text on the sheet, a symbol or a table has a color of its own: a line, an arc, a hatch or a text drawn in a view keeps the sheet&apos;s ink</source>
+        <translation>własny kolor ma tylko adnotacja, tekst na arkuszu, symbol lub tabela: linia, łuk, kreskowanie lub tekst narysowany w widoku zachowuje kolor arkusza</translation>
+    </message>
+    <message>
         <source>only an auxiliary view is taken square to an edge</source>
         <translation>tylko widok pomocniczy jest wykonywany prostopadle do krawędzi</translation>
     </message>
@@ -56636,6 +65808,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only an extrusion of two sides has Taper Edges of side 2; a symmetric one leans side 2 as side 1</source>
         <translation>tylko wyciągnięcie dwustronne ma Pochylenie krawędzi strony 2; symetryczne pochyla stronę 2 tak jak stronę 1</translation>
+    </message>
+    <message>
+        <source>only an extrusion that adds or cuts material is checked</source>
+        <translation>sprawdzane jest tylko wyciągnięcie, które dodaje lub wycina materiał</translation>
     </message>
     <message>
         <source>only an extrusion to two sides has a second wall</source>
@@ -56688,10 +65864,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>only new bodies keep their numbers</source>
         <translation>tylko nowe bryły zachowują swoje numery</translation>
-    </message>
-    <message>
-        <source>only numbers and quantities have decimals of their own, not a %1 value</source>
-        <translation>tylko liczby i wielkości mają własne miejsca dziesiętne, nie wartość typu %1</translation>
     </message>
     <message>
         <source>only one of the file&apos;s scenes is imported</source>
@@ -56894,6 +66066,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>inny materiał blachy leży na drodze tłoczonego kształtu: utrzymuj wycięcia, kołnierze i inne części blachy z dala od kształtów</translation>
     </message>
     <message>
+        <source>other programs refuse a file with it as it is written now</source>
+        <translation>inne programy odrzucają plik z tym w postaci, w jakiej jest teraz zapisywany</translation>
+    </message>
+    <message>
         <source>other quantities</source>
         <translation>inne wielkości</translation>
     </message>
@@ -56904,6 +66080,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>out of memory</source>
         <translation>brak pamięci</translation>
+    </message>
+    <message>
+        <source>outer boundary length</source>
+        <translation>długość konturu zewnętrznego</translation>
     </message>
     <message>
         <source>outer boundary length %1 mm</source>
@@ -56936,6 +66116,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>output.time_limit must be between 0 (none) and %1 seconds, got %2</source>
         <translation>output.time_limit musi mieścić się między 0 (brak) a %1 s, podano %2</translation>
+    </message>
+    <message>
+        <source>outside any section left out</source>
+        <translation>poza jakąkolwiek sekcją pominięto</translation>
     </message>
     <message>
         <source>outside diameter</source>
@@ -57058,8 +66242,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>p%1 nie jest narożnikiem dwóch linii (kończy się tam jedna krzywa)</translation>
     </message>
     <message>
+        <source>p%1 is projected, computed by an offset or a point of a pattern or a block</source>
+        <translation>p%1 jest rzutowany, obliczany przez odsunięcie albo jest punktem szyku lub bloku</translation>
+    </message>
+    <message>
         <source>p%1 is projected, computed by an offset or part of a pattern: it cannot be merged into another point</source>
         <translation>p%1 jest rzutowany, obliczony przez odsunięcie lub należy do szyku: nie można go scalić z innym punktem</translation>
+    </message>
+    <message>
+        <source>p%1 is shared by no other curve&apos;s end and no Coincident holds another curve&apos;s end there</source>
+        <translation>p%1 nie jest wspólny z końcem żadnej innej krzywej i żadne wiązanie Zbieżność nie trzyma tam końca innej krzywej</translation>
     </message>
     <message>
         <source>p%1 is twice a control point of c%2 and cannot move to keep its shape</source>
@@ -57072,6 +66264,26 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>p%1: a coordinate is not finite</source>
         <translation>p%1: współrzędna nie jest skończona</translation>
+    </message>
+    <message>
+        <source>page %1 is not in the page map</source>
+        <translation>strony %1 nie ma w mapie stron</translation>
+    </message>
+    <message>
+        <source>page %1 past its code words</source>
+        <translation>strona %1 poza swoimi słowami kodu</translation>
+    </message>
+    <message>
+        <source>page %1 past the end</source>
+        <translation>strona %1 poza końcem</translation>
+    </message>
+    <message>
+        <source>page whose checksum fails</source>
+        <translation>strona, której suma kontrolna jest niepoprawna</translation>
+    </message>
+    <message>
+        <source>pages whose checksums fail</source>
+        <translation>strony, których sumy kontrolne są niepoprawne</translation>
     </message>
     <message>
         <source>panel %1 of a face is not a plate of thickness %2 mm: its volume over the face&apos;s area is %3 mm, or the sheet of the face differs from it</source>
@@ -57386,6 +66598,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>path musi być tekstem</translation>
     </message>
     <message>
+        <source>path piece %1</source>
+        <translation>fragment ścieżki %1</translation>
+    </message>
+    <message>
+        <source>path pieces %1 and %2</source>
+        <translation>fragmenty ścieżki %1 i %2</translation>
+    </message>
+    <message>
         <source>path: %1 names several edges; name one with #k</source>
         <translation>path: %1 wskazuje kilka krawędzi; wskaż jedną za pomocą #k</translation>
     </message>
@@ -57542,6 +66762,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wybór %1: jego ściana nie leży na żadnej bryle pełnej ani powierzchni bryły</translation>
     </message>
     <message>
+        <source>pick a circle or an arc drawn on the sheet</source>
+        <translation>wskaż okrąg lub łuk narysowane na arkuszu</translation>
+    </message>
+    <message>
         <source>pick a circular edge at the end of the existing hole</source>
         <translation>wskaż okrągłą krawędź na końcu istniejącego otworu</translation>
     </message>
@@ -57592,6 +66816,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>pick it again</source>
         <translation>wskaż go ponownie</translation>
+    </message>
+    <message>
+        <source>pick one circle or arc drawn on the sheet</source>
+        <translation>wskaż jeden okrąg lub łuk narysowane na arkuszu</translation>
     </message>
     <message>
         <source>pick one of them again</source>
@@ -57950,6 +67178,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>położenie %1: nie ma parametru %2</translation>
     </message>
     <message>
+        <source>position marker</source>
+        <translation>znacznik położenia</translation>
+    </message>
+    <message>
+        <source>position markers</source>
+        <translation>znaczniki położenia</translation>
+    </message>
+    <message>
         <source>positioned sheet tangent ports do not match the requested radius, angle and material sides</source>
         <translation>umieszczone porty styczne blachy nie odpowiadają żądanemu promieniowi, kątowi i stronom materiału</translation>
     </message>
@@ -58246,6 +67482,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>purge_volumes[%1]: przejście z %2 do %3 występuje na liście więcej niż raz</translation>
     </message>
     <message>
+        <source>quarter_turns is 0, 1, 2 or 3</source>
+        <translation>quarter_turns wynosi 0, 1, 2 lub 3</translation>
+    </message>
+    <message>
         <source>rack and pinion</source>
         <translation>przekładnia zębatkowa</translation>
     </message>
@@ -58290,8 +67530,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>sięga tylko brył własnego komponentu (plik pozwala mu sięgać do każdej bryły)</translation>
     </message>
     <message>
+        <source>read as far as it decodes</source>
+        <translation>odczytano tak daleko, jak daje się zdekodować</translation>
+    </message>
+    <message>
+        <source>read as far as they decode</source>
+        <translation>odczytano tak daleko, jak dają się zdekodować</translation>
+    </message>
+    <message>
         <source>read from the build of a try given up</source>
         <translation>odczytano z budowy porzuconej próby</translation>
+    </message>
+    <message>
+        <source>read only in part</source>
+        <translation>odczytano tylko częściowo</translation>
+    </message>
+    <message>
+        <source>read up to the damage</source>
+        <translation>odczytano do miejsca uszkodzenia</translation>
+    </message>
+    <message>
+        <source>read up to the end of the file</source>
+        <translation>odczytano do końca pliku</translation>
     </message>
     <message>
         <source>read write manage</source>
@@ -58604,8 +67864,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nazwa zmieniona od najnowszej wersji, poprzednia nazwa: %1</translation>
     </message>
     <message>
+        <source>renaming a layer state needs new_name</source>
+        <translation>zmiana nazwy stanu warstw wymaga new_name</translation>
+    </message>
+    <message>
         <source>renaming faces</source>
         <translation>zmiana nazw ścian</translation>
+    </message>
+    <message>
+        <source>render shots or drawing views used the deleted display state: they show what the design shows until another display state is chosen for them</source>
+        <translation>ujęcia renderowania lub widoki rysunku używały usuniętego stanu wyświetlania: pokazują to, co pokazuje model, dopóki nie zostanie dla nich wybrany inny stan wyświetlania</translation>
     </message>
     <message>
         <source>rendering attributes</source>
@@ -58980,6 +68248,22 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>grupy, kopie i środek skalowania wymagają skali</translation>
     </message>
     <message>
+        <source>scaling about where the features start applies to features only</source>
+        <translation>skalowanie względem punktu początkowego elementów dotyczy tylko elementów</translation>
+    </message>
+    <message>
+        <source>scaling about where the features start needs a scale</source>
+        <translation>skalowanie względem punktu początkowego elementów wymaga skali</translation>
+    </message>
+    <message>
+        <source>scaling across the pattern only needs a second direction, the plane of the two is scaled in</source>
+        <translation>skalowanie tylko wzdłuż szyku wymaga drugiego kierunku, w płaszczyźnie obu kierunków odbywa się skalowanie</translation>
+    </message>
+    <message>
+        <source>scaling across the pattern only needs two directions that are not parallel</source>
+        <translation>skalowanie tylko wzdłuż szyku wymaga dwóch kierunków, które nie są równoległe</translation>
+    </message>
+    <message>
         <source>schema %1 is not in the package</source>
         <translation>brak schematu %1 w pakiecie</translation>
     </message>
@@ -59128,12 +68412,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>przekrój %1: otwory nie są wyciągane: powierzchniowe wyciągnięcie złożone przechodzi przez zewnętrzne kontury</translation>
     </message>
     <message>
+        <source>section %1: the page at an offset</source>
+        <translation>sekcja %1: strona pod przesunięciem</translation>
+    </message>
+    <message>
+        <source>section %1: the page at offset %2</source>
+        <translation>sekcja %1: strona pod przesunięciem %2</translation>
+    </message>
+    <message>
         <source>section axis</source>
         <translation>oś przekroju</translation>
     </message>
     <message>
         <source>section curves</source>
         <translation>krzywe przekroju</translation>
+    </message>
+    <message>
+        <source>section cut short</source>
+        <translation>ucięta sekcja</translation>
     </message>
     <message>
         <source>section diameter</source>
@@ -59168,6 +68464,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>płaszczyzna przekroju</translation>
     </message>
     <message>
+        <source>section planes</source>
+        <translation>płaszczyzny przekroju</translation>
+    </message>
+    <message>
         <source>section points</source>
         <translation>punkty przekroju</translation>
     </message>
@@ -59182,6 +68482,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>section&apos;s normal must not be zero</source>
         <translation>normalna przekroju nie może być zerowa</translation>
+    </message>
+    <message>
+        <source>sections cut short</source>
+        <translation>ucięte sekcje</translation>
     </message>
     <message>
         <source>sections in a series need a spacing other than 0</source>
@@ -59462,6 +68766,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>sheet Unfold %1 has no open bends of this sheet to refold</source>
         <translation>rozwinięcie blachy %1 nie ma rozgiętych gięć tej blachy do ponownego zagięcia</translation>
+    </message>
+    <message>
+        <source>sheet and base go with handles</source>
+        <translation>arkusz i baza idą z uchwytami</translation>
     </message>
     <message>
         <source>sheet bend angle must be nonzero and at most 180 degrees</source>
@@ -59758,6 +69066,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>shells whose wall follows a thread</source>
         <translation>powłoki, których ścianka podąża za gwintem</translation>
+    </message>
+    <message>
+        <source>shots.%1.display_state is a display state&apos;s name or null, got %2</source>
+        <translation>shots.%1.display_state to nazwa stanu wyświetlania lub null, otrzymano %2</translation>
     </message>
     <message>
         <source>shots.%1: the id cannot change</source>
@@ -60116,6 +69428,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>szerokość zatrzasku</translation>
     </message>
     <message>
+        <source>snap setting</source>
+        <translation>ustawienie przyciągania</translation>
+    </message>
+    <message>
         <source>solid counts</source>
         <translation>liczby brył</translation>
     </message>
@@ -60182,6 +69498,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>spec %1 has no path</source>
         <translation>specyfikacja %1 nie ma ścieżki</translation>
+    </message>
+    <message>
+        <source>specific heats</source>
+        <translation>ciepła właściwe</translation>
     </message>
     <message>
         <source>sphere diameter</source>
@@ -60684,6 +70004,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>t%1: %2; wybierz ponownie plik czcionki (tekst nie ma zapisanych dla niej konturów)</translation>
     </message>
     <message>
+        <source>t%1: nothing fits the frame</source>
+        <translation>t%1: nic nie mieści się w ramce</translation>
+    </message>
+    <message>
         <source>t%1: the text has no outlines stored for its font file %2; choose the font file again</source>
         <translation>t%1: tekst nie ma zapisanych konturów dla pliku czcionki %2; wybierz ponownie plik czcionki</translation>
     </message>
@@ -60734,6 +70058,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>table %1: %2 is not a valid column name: use letters, digits and &apos;_&apos;, starting with a letter</source>
         <translation>tabela %1: %2 nie jest prawidłową nazwą kolumny: użyj liter, cyfr i &apos;_&apos;, zaczynając od litery</translation>
+    </message>
+    <message>
+        <source>table style</source>
+        <translation>styl tabeli</translation>
+    </message>
+    <message>
+        <source>table styles</source>
+        <translation>style tabel</translation>
     </message>
     <message>
         <source>tables added: %1</source>
@@ -61172,6 +70504,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1 nie dotyka żadnej bryły uczestniczącej elementu %2%3</translation>
     </message>
     <message>
+        <source>the %1 drawing&apos;s objects could not be found</source>
+        <translation>nie znaleziono obiektów rysunku %1</translation>
+    </message>
+    <message>
         <source>the %1 entity has no &quot;owner&quot;</source>
         <translation>element %1 nie ma &quot;owner&quot;</translation>
     </message>
@@ -61200,12 +70536,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>zaokrąglenia rowka %1 nie pasują do koła pasowego %2 mm</translation>
     </message>
     <message>
+        <source>the %1 has no width or no height: give two opposite corners</source>
+        <translation>%1 nie ma szerokości lub wysokości: podaj dwa przeciwległe narożniki</translation>
+    </message>
+    <message>
         <source>the %1 image has no pixels</source>
         <translation>obraz %1 nie ma pikseli</translation>
     </message>
     <message>
         <source>the %1 image is %2 × %3 pixels, more than %4 on a side</source>
         <translation>obraz %1 ma %2 × %3 pikseli, więcej niż %4 na bok</translation>
+    </message>
+    <message>
+        <source>the %1 is a positive number</source>
+        <translation>%1 jest liczbą dodatnią</translation>
     </message>
     <message>
         <source>the %1 is not a finite value</source>
@@ -61396,6 +70740,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>luz elementu %1 nie może być ujemny</translation>
     </message>
     <message>
+        <source>the %1&apos;s corners are points</source>
+        <translation>narożniki %1 są punktami</translation>
+    </message>
+    <message>
         <source>the %1&apos;s draft angle must lie between -90 and 90 degrees, got %2 rad</source>
         <translation>kąt pochylenia elementu %1 musi mieścić się między -90 a 90 stopni, podano %2 rad</translation>
     </message>
@@ -61524,6 +70872,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>zamocowanie CAM %1</translation>
     </message>
     <message>
+        <source>the CRC of the file header&apos;s data</source>
+        <translation>suma CRC danych nagłówka pliku</translation>
+    </message>
+    <message>
         <source>the CSV file has %1 columns; a table has at most %2</source>
         <translation>plik CSV ma %1 kolumn; tabela może mieć co najwyżej %2</translation>
     </message>
@@ -61534,6 +70886,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the CSV file is empty</source>
         <translation>plik CSV jest pusty</translation>
+    </message>
+    <message>
+        <source>the Coincident constraint that held the curve ends together was removed</source>
+        <translation>wiązanie Zbieżność, które trzymało razem końce krzywych, zostało usunięte</translation>
     </message>
     <message>
         <source>the Coincident partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -61600,6 +70956,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>rozwinięcie</translation>
     </message>
     <message>
+        <source>the Flat Pattern of %1 cannot be developed: %2</source>
+        <translation>nie można utworzyć rozwinięcia %1: %2</translation>
+    </message>
+    <message>
         <source>the Flat Pattern of %1 cannot be drawn: %2</source>
         <translation>nie można narysować rozwinięcia elementu %1: %2</translation>
     </message>
@@ -61632,6 +70992,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>rozwinięcie elementu %1: %2</translation>
     </message>
     <message>
+        <source>the Flat Pattern of the body cannot be developed: %1</source>
+        <translation>nie można utworzyć rozwinięcia bryły: %1</translation>
+    </message>
+    <message>
         <source>the Flat Pattern of this sheet is blocked: %1</source>
         <translation>rozwinięcie tej blachy jest zablokowane: %1</translation>
     </message>
@@ -61654,6 +71018,22 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the Form&apos;s cage: %1</source>
         <translation>klatka kontrolna operacji Forma: %1</translation>
+    </message>
+    <message>
+        <source>the GIF file has no image</source>
+        <translation>plik GIF nie ma obrazu</translation>
+    </message>
+    <message>
+        <source>the GIF file is cut short</source>
+        <translation>plik GIF jest ucięty</translation>
+    </message>
+    <message>
+        <source>the GIF file&apos;s blocks are broken</source>
+        <translation>bloki pliku GIF są uszkodzone</translation>
+    </message>
+    <message>
+        <source>the GIF image has no colour table</source>
+        <translation>obraz GIF nie ma tablicy kolorów</translation>
     </message>
     <message>
         <source>the HEIF file ends inside a box</source>
@@ -61852,6 +71232,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>metoda rozwinięcia „Promień neutralny” wymaga promienia neutralnego</translation>
     </message>
     <message>
+        <source>the PDF page’s %1 %2 not drawn</source>
+        <translation>strona PDF: %1 %2 nie jest rysowane</translation>
+    </message>
+    <message>
         <source>the PNG file does not start with its IHDR chunk</source>
         <translation>plik PNG nie zaczyna się od fragmentu IHDR</translation>
     </message>
@@ -61896,6 +71280,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wiązanie Prostopadły częściowo powtarza pozostałe; nadal odbiera jeden stopień swobody</translation>
     </message>
     <message>
+        <source>the R2007 drawing&apos;s objects could not be found</source>
+        <translation>nie znaleziono obiektów rysunku R2007</translation>
+    </message>
+    <message>
         <source>the Rho of %1 follows a parameter</source>
         <translation>Rho krzywej %1 zależy od parametru</translation>
     </message>
@@ -61922,6 +71310,42 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the Symmetry partly repeats the others; it still removes one degree of freedom</source>
         <translation>wiązanie Symetria częściowo powtarza pozostałe; nadal odbiera jeden stopień swobody</translation>
+    </message>
+    <message>
+        <source>the TIFF file is cut short</source>
+        <translation>plik TIFF jest ucięty</translation>
+    </message>
+    <message>
+        <source>the TIFF image has too few samples a pixel</source>
+        <translation>obraz TIFF ma zbyt mało próbek na piksel</translation>
+    </message>
+    <message>
+        <source>the TIFF image&apos;s Deflate data is broken</source>
+        <translation>dane Deflate obrazu TIFF są uszkodzone</translation>
+    </message>
+    <message>
+        <source>the TIFF image&apos;s JPEG data has no frame header</source>
+        <translation>dane JPEG obrazu TIFF nie mają nagłówka ramki</translation>
+    </message>
+    <message>
+        <source>the TIFF image&apos;s JPEG data has other colours than the file names</source>
+        <translation>dane JPEG obrazu TIFF mają inne kolory, niż podaje plik</translation>
+    </message>
+    <message>
+        <source>the TIFF image&apos;s JPEG data is broken</source>
+        <translation>dane JPEG obrazu TIFF są uszkodzone</translation>
+    </message>
+    <message>
+        <source>the TIFF image&apos;s fax-coded data is broken</source>
+        <translation>dane obrazu TIFF kodowane faksowo są uszkodzone</translation>
+    </message>
+    <message>
+        <source>the TIFF image&apos;s palette is not there</source>
+        <translation>obraz TIFF nie ma palety</translation>
+    </message>
+    <message>
+        <source>the TIFF image&apos;s strips are not all there</source>
+        <translation>nie wszystkie pasma obrazu TIFF są obecne</translation>
     </message>
     <message>
         <source>the TLS handshake with %1 failed</source>
@@ -61986,6 +71410,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the X axis is along the Z axis: pick an X axis across it</source>
         <translation>oś X leży wzdłuż osi Z: wskaż oś X poprzeczną do niej</translation>
+    </message>
+    <message>
+        <source>the Y axis is along the X axis: pick a Y axis across it</source>
+        <translation>oś Y biegnie wzdłuż osi X: wskaż oś Y poprzeczną do niej</translation>
+    </message>
+    <message>
+        <source>the Y axis is along the Z axis: pick a Y axis across it</source>
+        <translation>oś Y biegnie wzdłuż osi Z: wskaż oś Y poprzeczną do niej</translation>
     </message>
     <message>
         <source>the account has no personal space for the library&apos;s project</source>
@@ -62160,6 +71592,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>odpowiedź wymaga tekstu o długości co najwyżej 10000 znaków</translation>
     </message>
     <message>
+        <source>the aperture is a length of 0 or more</source>
+        <translation>apertura jest długością równą 0 lub większą</translation>
+    </message>
+    <message>
         <source>the appearance id is empty</source>
         <translation>identyfikator wyglądu jest pusty</translation>
     </message>
@@ -62178,6 +71614,26 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the application&apos;s default</source>
         <translation>domyślne ustawienie aplikacji</translation>
+    </message>
+    <message>
+        <source>the arc %1 ends the contour&apos;s chain: an arc of the chain lies between two lines and is the bend between them</source>
+        <translation>łuk %1 kończy łańcuch konturu: łuk łańcucha leży między dwiema liniami i jest gięciem między nimi</translation>
+    </message>
+    <message>
+        <source>the arc %1: %2</source>
+        <translation>łuk %1: %2</translation>
+    </message>
+    <message>
+        <source>the arc at a corner of the contour (%1 mm on the sheet&apos;s surface) is not larger than the sheet&apos;s thickness on its inside: its bend has no inside radius</source>
+        <translation>łuk w narożniku konturu (%1 mm na powierzchni blachy) nie jest większy niż grubość blachy po jego wewnętrznej stronie: jego gięcie nie ma promienia wewnętrznego</translation>
+    </message>
+    <message>
+        <source>the arc at corner %1 of the contour (%2 mm on the sheet&apos;s surface) is not larger than the sheet&apos;s thickness on its inside: its bend has no inside radius</source>
+        <translation>łuk w narożniku %1 konturu (%2 mm na powierzchni blachy) nie jest większy niż grubość blachy po jego wewnętrznej stronie: jego gięcie nie ma promienia wewnętrznego</translation>
+    </message>
+    <message>
+        <source>the arc ends the contour&apos;s chain: an arc of the chain lies between two lines and is the bend between them</source>
+        <translation>łuk kończy łańcuch konturu: łuk łańcucha leży między dwiema liniami i jest gięciem między nimi</translation>
     </message>
     <message>
         <source>the arc has no radius or no direction</source>
@@ -62200,8 +71656,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>końce łuku się spotykają: jego rozwartość byłaby zerowa lub równa pełnemu obrotowi</translation>
     </message>
     <message>
+        <source>the arc: %1</source>
+        <translation>łuk: %1</translation>
+    </message>
+    <message>
         <source>the archive holds %1 .ifc files: %2 was read</source>
         <translation>archiwum zawiera pliki .ifc (%1): odczytano %2</translation>
+    </message>
+    <message>
+        <source>the arcs %1 and %2 follow each other in the contour&apos;s chain: each arc lies between two lines</source>
+        <translation>łuki %1 i %2 następują po sobie w łańcuchu konturu: każdy łuk leży między dwiema liniami</translation>
+    </message>
+    <message>
+        <source>the arcs follow each other in the contour&apos;s chain: each arc lies between two lines</source>
+        <translation>łuki następują po sobie w łańcuchu konturu: każdy łuk leży między dwiema liniami</translation>
     </message>
     <message>
         <source>the area to analyze has no size</source>
@@ -62416,6 +71884,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>grubość pleców musi być większa od zera</translation>
     </message>
     <message>
+        <source>the background mask of %1 left out: a DXF file of %2 has none</source>
+        <translation>pominięto maskę tła obiektu %1: plik DXF w wersji %2 jej nie ma</translation>
+    </message>
+    <message>
         <source>the backlash must be between 0 and a quarter of the pitch (%1 mm), got %2</source>
         <translation>luz musi mieścić się między 0 a ćwiercią podziałki (%1 mm), podano %2</translation>
     </message>
@@ -62528,6 +72000,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>rozmiar stołu wzdłuż Y musi być większy od zera, podano %1</translation>
     </message>
     <message>
+        <source>the bend beside the corner has no material</source>
+        <translation>gięcie obok narożnika nie ma materiału</translation>
+    </message>
+    <message>
         <source>the bend between them</source>
         <translation>gięcie między nimi</translation>
     </message>
@@ -62550,6 +72026,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the bend radius</source>
         <translation>promień gięcia</translation>
+    </message>
+    <message>
+        <source>the bend radius (the thickness): the sheet has no bend</source>
+        <translation>promień gięcia (grubość): blacha nie ma gięcia</translation>
     </message>
     <message>
         <source>the bend radius (the wall has no sharp edge to bend: the thickness)</source>
@@ -62818,6 +72298,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the block %1 inserts itself: left out there</source>
         <translation>blok %1 wstawia sam siebie: pominięto go w tym miejscu</translation>
+    </message>
+    <message>
+        <source>the block %1 is not an external reference</source>
+        <translation>blok %1 nie jest odwołaniem zewnętrznym</translation>
     </message>
     <message>
         <source>the block %1 is placed nowhere and is left out</source>
@@ -63192,6 +72676,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>bryła nie jest płytą o równej grubości za tą ścianą: blacha tej ściany się od niej różni</translation>
     </message>
     <message>
+        <source>the body is not a sheet-metal body at this point of the timeline: it has no Flat Pattern</source>
+        <translation>bryła nie jest bryłą z blachy w tym miejscu osi czasu: nie ma rozwinięcia</translation>
+    </message>
+    <message>
         <source>the body is not in the history state</source>
         <translation>bryły nie ma w stanie historii</translation>
     </message>
@@ -63442,6 +72930,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the boundary must be a planar face or a sketch profile</source>
         <translation>granica musi być płaską ścianą lub profilem szkicu</translation>
+    </message>
+    <message>
+        <source>the boundary of a set of faces</source>
+        <translation>kontur zestawu ścian</translation>
+    </message>
+    <message>
+        <source>the boundary of the picked faces could not be measured</source>
+        <translation>nie udało się zmierzyć konturu wybranych ścian</translation>
+    </message>
+    <message>
+        <source>the boundary of the picked faces could not be measured: %1</source>
+        <translation>nie udało się zmierzyć konturu wybranych ścian: %1</translation>
     </message>
     <message>
         <source>the boundary profile is no longer in its sketch</source>
@@ -63780,6 +73280,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>rozstaw osiowy %1 mm nie jest większy niż szerokość słupka (%2 mm)</translation>
     </message>
     <message>
+        <source>the center line crosses or touches itself, so the loft along it would cross itself there: Chain Selection also took the curves joined to the picked ones; turn it off to follow the picked curves alone</source>
+        <translation>linia środkowa przecina lub dotyka samej siebie, więc wyciągnięcie złożone wzdłuż niej przecinałoby tam samo siebie: Zaznaczanie łańcucha objęło też krzywe połączone ze wskazanymi; wyłącz je, aby prowadzić tylko wzdłuż wskazanych krzywych</translation>
+    </message>
+    <message>
+        <source>the center line crosses or touches itself, so the loft along it would cross itself there; change the center line so that it does not</source>
+        <translation>linia środkowa przecina lub dotyka samej siebie, więc wyciągnięcie złożone wzdłuż niej przecinałoby tam samo siebie; zmień linię środkową tak, aby tak nie było</translation>
+    </message>
+    <message>
         <source>the center line crosses or touches itself, so the loft along it would cross itself there; change the curve&apos;s formulas or range so that it does not</source>
         <translation>linia środkowa przecina lub dotyka samej siebie, więc wyciągnięcie złożone wzdłuż niej przecinałoby tam samo siebie; zmień formuły lub zakres krzywej, aby tak nie było</translation>
     </message>
@@ -64048,6 +73556,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>fragment przy %1 wychodzi poza koniec</translation>
     </message>
     <message>
+        <source>the chunk store&apos;s lock was poisoned</source>
+        <translation>blokada magazynu fragmentów została zatruta</translation>
+    </message>
+    <message>
         <source>the circle has no center</source>
         <translation>okrąg nie ma środka</translation>
     </message>
@@ -64066,6 +73578,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the clamps are left out: %1</source>
         <translation>pominięto zaciski: %1</translation>
+    </message>
+    <message>
+        <source>the classes could not be read (%1): objects of class types are kept as stored</source>
+        <translation>nie można było odczytać klas (%1): obiekty typów klas są zachowywane w postaci zapisanej</translation>
     </message>
     <message>
         <source>the classes could not be read (%1): objects of class types are not recognized</source>
@@ -64544,12 +74060,12 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>bloki konturu muszą następować po G71</translation>
     </message>
     <message>
-        <source>the contour&apos;s lines are not joined end to end at %1</source>
-        <translation>linie konturu nie łączą się końcami w %1</translation>
-    </message>
-    <message>
         <source>the contours of glyph %1 cross (%2)</source>
         <translation>kontury glifu %1 przecinają się (%2)</translation>
+    </message>
+    <message>
+        <source>the contours the file lists</source>
+        <translation>kontury wymienione w pliku</translation>
     </message>
     <message>
         <source>the contours&apos; base elevation must be a number</source>
@@ -64792,6 +74308,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>narożnik, w którym frez skręca w swoim zasięgu</translation>
     </message>
     <message>
+        <source>the corners are pairs of numbers</source>
+        <translation>narożniki są parami liczb</translation>
+    </message>
+    <message>
         <source>the corners of a curve with %1 are at the same end of it</source>
         <translation>narożniki krzywej z %1 leżą na tym samym jej końcu</translation>
     </message>
@@ -64980,12 +74500,12 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>grzebień krzywizny: %1</translation>
     </message>
     <message>
-        <source>the curve already ends there</source>
-        <translation>krzywa już tam się kończy</translation>
-    </message>
-    <message>
         <source>the curve branches at %1: it must be one curve without forks</source>
         <translation>krzywa rozgałęzia się w %1: musi to być jedna krzywa bez rozgałęzień</translation>
+    </message>
+    <message>
+        <source>the curve does not end at the point to separate</source>
+        <translation>krzywa nie kończy się w punkcie do rozdzielenia</translation>
     </message>
     <message>
         <source>the curve does not exist</source>
@@ -65308,6 +74828,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>krzywe tworzą łańcuchy (%1); przekrój to jeden łańcuch</translation>
     </message>
     <message>
+        <source>the curves meet at a point of projected geometry, of an offset that follows its source, of a pattern or of a block, which cannot be separated</source>
+        <translation>krzywe spotykają się w punkcie geometrii rzutowanej, odsunięcia podążającego za swoim źródłem, szyku lub bloku, którego nie można rozdzielić</translation>
+    </message>
+    <message>
         <source>the curves must be of the profiles&apos; sketch</source>
         <translation>krzywe muszą należeć do szkicu profili</translation>
     </message>
@@ -65408,6 +74932,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wycięcie na jego pierwszej ścianie usuwa w całości jego drugą ścianę</translation>
     </message>
     <message>
+        <source>the cut parts the contour roll&apos;s sheet in pieces: its sheet stays one piece</source>
+        <translation>cięcie dzieli blachę zwinięcia konturu na kawałki: jego blacha pozostaje w jednym kawałku</translation>
+    </message>
+    <message>
         <source>the cut profiles do not reach the material of one of its two faces</source>
         <translation>profile wycięcia nie sięgają materiału jednej z jego dwóch ścian</translation>
     </message>
@@ -65424,6 +74952,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>cięcie przechodzi przez otwór siatki (otwory: %1, otwarte krawędzie: %2, krawędzie więcej niż dwóch trójkątów: %3), więc nie można go zamknąć pokrywą; polecenie Napraw siatkę wypełnia otwory, można też ciąć bez pokrywy</translation>
     </message>
     <message>
+        <source>the cut was not started: %1</source>
+        <translation>cięcie nie zostało rozpoczęte: %1</translation>
+    </message>
+    <message>
+        <source>the cut was not started: the body&apos;s first cut used the trace&apos;s %1 s for a body</source>
+        <translation>cięcie nie zostało rozpoczęte: pierwsze cięcie bryły wykorzystało %1 s śladu na jedną bryłę</translation>
+    </message>
+    <message>
+        <source>the cut was not started: the body&apos;s first cut used what was left of the trace&apos;s %1 s for all bodies</source>
+        <translation>cięcie nie zostało rozpoczęte: pierwsze cięcie bryły wykorzystało to, co zostało z %1 s śladu dla wszystkich brył</translation>
+    </message>
+    <message>
         <source>the cut was stopped after %1 s, the trace&apos;s time for a body</source>
         <translation>cięcie zatrzymano po %1 s, czasie śladu na jedną bryłę</translation>
     </message>
@@ -65438,6 +74978,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the cut&apos;s depth must be greater than zero</source>
         <translation>głębokość cięcia musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s sketch does not lie on the front or the back of a flat region of the contour roll, where a line of its profile lies at right angles to its axis: a cut on its curved regions would not develop exactly</source>
+        <translation>szkic cięcia nie leży na przedniej ani tylnej stronie płaskiego obszaru zwinięcia konturu, gdzie linia jego profilu leży pod kątem prostym do jego osi: cięcie na jego zakrzywionych obszarach nie rozwinęłoby się dokładnie</translation>
     </message>
     <message>
         <source>the cut&apos;s sketch is not parallel to the face it cuts: draw it on that face or on a plane parallel to it</source>
@@ -65924,6 +75468,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wymiar przyrostu wymiaru szyku już nie istnieje: jego kopie mają znów rozmiar oryginału</translation>
     </message>
     <message>
+        <source>the dimension style “%1” is not in the file: its entities take “Standard”</source>
+        <translation>stylu wymiarowania „%1” nie ma w pliku: jego obiekty przyjmują „Standard”</translation>
+    </message>
+    <message>
         <source>the dimension takes an arc or circle, not a line</source>
         <translation>wymiar przyjmuje łuk lub okrąg, a nie linię</translation>
     </message>
@@ -65980,6 +75528,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>kierunek punktu skrajnego to trzy liczby</translation>
     </message>
     <message>
+        <source>the direction of angle 0 is a number</source>
+        <translation>kierunek kąta 0 jest liczbą</translation>
+    </message>
+    <message>
         <source>the direction of gravity cannot be taken from that</source>
         <translation>nie można z tego wyznaczyć kierunku grawitacji</translation>
     </message>
@@ -66028,8 +75580,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>rozmiar wyświetlania elementu %1 musi być większy od 0 i nie większy niż %2 mm, podano %3</translation>
     </message>
     <message>
+        <source>the display state %1 is gone</source>
+        <translation>stan wyświetlania %1 już nie istnieje</translation>
+    </message>
+    <message>
         <source>the display state in %1 is left out: %2</source>
         <translation>pominięto stan wyświetlania w %1: %2</translation>
+    </message>
+    <message>
+        <source>the display state needs a name</source>
+        <translation>stan wyświetlania wymaga nazwy</translation>
     </message>
     <message>
         <source>the distance between curves other than lines, circles and arcs</source>
@@ -66144,6 +75704,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>pochylenie musi mieścić się między -85 a 85 stopni, podano %1 stopni</translation>
     </message>
     <message>
+        <source>the drafting file %1 does not hold the data it is named after</source>
+        <translation>plik rysunku %1 nie zawiera danych, od których wziął nazwę</translation>
+    </message>
+    <message>
+        <source>the drafting file %1 is in neither version, so the replayed version lacks it</source>
+        <translation>pliku rysunku %1 nie ma w żadnej z wersji, więc odtworzonej wersji go brakuje</translation>
+    </message>
+    <message>
+        <source>the drafting file %1 is missing from the project&apos;s store, so the version lacks it</source>
+        <translation>pliku rysunku %1 brakuje w magazynie projektu, więc wersji go brakuje</translation>
+    </message>
+    <message>
         <source>the drawer fronts&apos; gaps are higher than the cabinet</source>
         <translation>szczeliny frontów szuflad są wyższe niż szafka</translation>
     </message>
@@ -66164,6 +75736,46 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>szuflada musi być szersza niż łączna grubość jej dwóch boków</translation>
     </message>
     <message>
+        <source>the drawing has no 2D drafting</source>
+        <translation>rysunek nie ma rysunku 2D</translation>
+    </message>
+    <message>
+        <source>the drawing has no 2D drafting: draw in its Model tab first</source>
+        <translation>rysunek nie ma rysunku 2D: najpierw rysuj na jego karcie Model</translation>
+    </message>
+    <message>
+        <source>the drawing has no block %1</source>
+        <translation>rysunek nie ma bloku %1</translation>
+    </message>
+    <message>
+        <source>the drawing has no block of that name</source>
+        <translation>rysunek nie ma bloku o tej nazwie</translation>
+    </message>
+    <message>
+        <source>the drawing has no dimension style %1</source>
+        <translation>rysunek nie ma stylu wymiarowania %1</translation>
+    </message>
+    <message>
+        <source>the drawing has no external reference %1</source>
+        <translation>rysunek nie ma odwołania zewnętrznego %1</translation>
+    </message>
+    <message>
+        <source>the drawing has no image or PDF page %1</source>
+        <translation>rysunek nie ma obrazu ani strony PDF %1</translation>
+    </message>
+    <message>
+        <source>the drawing has no layer %1</source>
+        <translation>rysunek nie ma warstwy %1</translation>
+    </message>
+    <message>
+        <source>the drawing has no line type %1</source>
+        <translation>rysunek nie ma typu linii %1</translation>
+    </message>
+    <message>
+        <source>the drawing has no line type %1: load it first (drafting_load_linetype)</source>
+        <translation>rysunek nie ma typu linii %1: najpierw go wczytaj (drafting_load_linetype)</translation>
+    </message>
+    <message>
         <source>the drawing has no model space block: its entities are taken as model space</source>
         <translation>rysunek nie ma bloku przestrzeni modelu: jego obiekty są traktowane jako przestrzeń modelu</translation>
     </message>
@@ -66172,8 +75784,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>rysunek nie ma arkusza</translation>
     </message>
     <message>
+        <source>the drawing has no such block</source>
+        <translation>rysunek nie ma takiego bloku</translation>
+    </message>
+    <message>
+        <source>the drawing has no text style %1</source>
+        <translation>rysunek nie ma stylu tekstu %1</translation>
+    </message>
+    <message>
+        <source>the drawing has no view %1</source>
+        <translation>rysunek nie ma widoku %1</translation>
+    </message>
+    <message>
         <source>the drawing has nothing a sketch can hold</source>
         <translation>rysunek nie zawiera niczego, co może przechowywać szkic</translation>
+    </message>
+    <message>
+        <source>the drawing has run out of numbers</source>
+        <translation>w rysunku skończyły się numery</translation>
     </message>
     <message>
         <source>the drawing names no length unit: millimeters assumed</source>
@@ -66188,12 +75816,32 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>rysunek umieszcza więcej niż %1 obiektów i odwołań do bloków (licząc zawartość każdego odwołania): pozostałe nie zostały odczytane</translation>
     </message>
     <message>
+        <source>the drawing plots with color-dependent plot styles: its entities have no plot style of their own</source>
+        <translation>rysunek jest drukowany ze stylami wydruku zależnymi od koloru: jego obiekty nie mają własnego stylu wydruku</translation>
+    </message>
+    <message>
+        <source>the drawing&apos;s 2D drafting could not be read from the project&apos;s store, so it is not changed</source>
+        <translation>nie można było odczytać rysunku 2D z magazynu projektu, więc nie został zmieniony</translation>
+    </message>
+    <message>
+        <source>the drawing&apos;s 2D drafting is not read: its files are missing</source>
+        <translation>rysunek 2D nie jest odczytany: brakuje jego plików</translation>
+    </message>
+    <message>
         <source>the drawing&apos;s extents ($EXTMIN, $EXTMAX) are not set</source>
         <translation>zakres rysunku ($EXTMIN, $EXTMAX) nie jest ustawiony</translation>
     </message>
     <message>
         <source>the drawing&apos;s length unit (%1) is not applied to a document that has features</source>
         <translation>jednostka długości rysunku (%1) nie jest stosowana do dokumentu, który ma operacje</translation>
+    </message>
+    <message>
+        <source>the drawing&apos;s line type library has no %1</source>
+        <translation>biblioteka typów linii rysunku nie ma %1</translation>
+    </message>
+    <message>
+        <source>the drawing&apos;s unit ($INSUNITS %1) is unknown: read as unitless</source>
+        <translation>jednostka rysunku ($INSUNITS %1) jest nieznana: odczytano jako bezjednostkową</translation>
     </message>
     <message>
         <source>the drive made no member to house</source>
@@ -66262,6 +75910,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the driving dimension would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains (it can stay a driven dimension)</source>
         <translation>wymiar sterujący nadmiernie związałby szkic: nie odbiera żadnej swobody, pozostałe już ustalają wszystko, co wiąże (może pozostać wymiarem sterowanym)</translation>
+    </message>
+    <message>
+        <source>the dynamic blocks could not be written: %1</source>
+        <translation>nie można było zapisać bloków dynamicznych: %1</translation>
     </message>
     <message>
         <source>the eccentricity must be greater than zero and less than half the module (%1 mm), where the lobes would come to points; got %2 mm</source>
@@ -66638,6 +76290,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the ends&apos; continuity (%1, %2) is left out: the loft only passes through its sections</source>
         <translation>pominięto ciągłość końców (%1, %2): wyciągnięcie złożone przechodzi tylko przez swoje przekroje</translation>
+    </message>
+    <message>
+        <source>the entity %1</source>
+        <translation>obiekt %1</translation>
     </message>
     <message>
         <source>the entry does not read: %1</source>
@@ -67024,6 +76680,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ściana nie jest płaska: wskaż płaską ścianę, płaszczyznę lub koniec profilu</translation>
     </message>
     <message>
+        <source>the face is not planar: pick a planar face, an edge or a point</source>
+        <translation>ściana nie jest płaska: wybierz płaską ścianę, krawędź lub punkt</translation>
+    </message>
+    <message>
         <source>the face is not round</source>
         <translation>ściana nie jest okrągła</translation>
     </message>
@@ -67244,6 +76904,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ściany należą do kilku brył</translation>
     </message>
     <message>
+        <source>the faces around the moved faces cannot be extended or trimmed along their surfaces to meet their new positions</source>
+        <translation>ścian wokół przesuwanych ścian nie można przedłużyć ani przyciąć wzdłuż ich powierzchni do nowych położeń</translation>
+    </message>
+    <message>
         <source>the faces at a bend edge leave no room for its bend: they do not both reach the bend along the edge, or the rips at its ends take all of it</source>
         <translation>ściany przy krawędzi gięcia nie zostawiają miejsca na gięcie: nie obie sięgają gięcia wzdłuż krawędzi albo rozcięcia na jej końcach zajmują ją całą</translation>
     </message>
@@ -67262,6 +76926,30 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the faces at the vertex are not in the history state</source>
         <translation>ścian przy wierzchołku nie ma w stanie historii</translation>
+    </message>
+    <message>
+        <source>the faces cannot be moved by this distance: a moved face&apos;s normals cannot be computed everywhere</source>
+        <translation>ścian nie można przesunąć o tę odległość: normalnych przesuwanej ściany nie można obliczyć wszędzie</translation>
+    </message>
+    <message>
+        <source>the faces cannot be moved by this distance: a moved face&apos;s surface has a crease</source>
+        <translation>ścian nie można przesunąć o tę odległość: powierzchnia przesuwanej ściany ma załamanie</translation>
+    </message>
+    <message>
+        <source>the faces cannot be moved by this distance: the moved faces meet partly smoothly and partly at an angle along an edge</source>
+        <translation>ścian nie można przesunąć o tę odległość: przesuwane ściany stykają się wzdłuż krawędzi częściowo gładko, a częściowo pod kątem</translation>
+    </message>
+    <message>
+        <source>the faces cannot be moved by this distance: the moved faces&apos; new positions cannot be extended or trimmed to meet each other</source>
+        <translation>ścian nie można przesunąć o tę odległość: nowych położeń przesuwanych ścian nie można przedłużyć ani przyciąć tak, aby się stykały</translation>
+    </message>
+    <message>
+        <source>the faces cannot be moved by this distance: the moved faces&apos; new positions do not close up at this distance (a face narrower than the distance may vanish)</source>
+        <translation>ścian nie można przesunąć o tę odległość: nowe położenia przesuwanych ścian nie zamykają się przy tej odległości (ściana węższa niż ta odległość może zniknąć)</translation>
+    </message>
+    <message>
+        <source>the faces cannot be moved: the body rebuilt around them does not close up (the geometry kernel&apos;s offset leaves gaps between the body&apos;s faces)</source>
+        <translation>ścian nie można przesunąć: bryła odbudowana wokół nich nie jest zamknięta (odsunięcie jądra geometrycznego pozostawia szczeliny między ścianami bryły)</translation>
     </message>
     <message>
         <source>the faces in colours of their own are sent as colours of the geometry only and print in one filament: choose a material for the body to send a print project that prints each colour with a filament of its own</source>
@@ -67536,6 +77224,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>plik</translation>
     </message>
     <message>
+        <source>the file %1 cannot be read</source>
+        <translation>pliku %1 nie można odczytać</translation>
+    </message>
+    <message>
         <source>the file %1 is damaged: %2</source>
         <translation>plik %1 jest uszkodzony: %2</translation>
     </message>
@@ -67580,12 +77272,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>plik kończy się przed bajtem %1</translation>
     </message>
     <message>
+        <source>the file ends before its table</source>
+        <translation>plik kończy się przed swoją tabelą</translation>
+    </message>
+    <message>
         <source>the file ends early</source>
         <translation>plik kończy się przedwcześnie</translation>
     </message>
     <message>
+        <source>the file ends inside %1</source>
+        <translation>plik kończy się wewnątrz %1</translation>
+    </message>
+    <message>
         <source>the file ends inside a record</source>
         <translation>plik kończy się wewnątrz rekordu</translation>
+    </message>
+    <message>
+        <source>the file ends inside it</source>
+        <translation>plik kończy się wewnątrz niego</translation>
+    </message>
+    <message>
+        <source>the file ends inside its file header</source>
+        <translation>plik kończy się wewnątrz nagłówka pliku</translation>
     </message>
     <message>
         <source>the file found and imported</source>
@@ -67598,6 +77306,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file has more than %1 million triangles: more than MitCad imports</source>
         <translation>plik ma ponad %1 mln trójkątów: więcej, niż importuje MitCad</translation>
+    </message>
+    <message>
+        <source>the file has no DXF sections</source>
+        <translation>plik nie ma sekcji DXF</translation>
+    </message>
+    <message>
+        <source>the file has no EOF: it is made</source>
+        <translation>plik nie ma EOF: został utworzony</translation>
     </message>
     <message>
         <source>the file has no IfcProject</source>
@@ -67628,12 +77344,36 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>plik nie ma kontenera %1</translation>
     </message>
     <message>
+        <source>the file has no dimension style “Standard”: it was added</source>
+        <translation>plik nie ma stylu wymiarowania „Standard”: został dodany</translation>
+    </message>
+    <message>
+        <source>the file has no layer “0”: it was added</source>
+        <translation>plik nie ma warstwy „0”: została dodana</translation>
+    </message>
+    <message>
+        <source>the file has no line type “Continuous”: it was added</source>
+        <translation>plik nie ma typu linii „Continuous”: został dodany</translation>
+    </message>
+    <message>
+        <source>the file has no plot styles</source>
+        <translation>plik nie ma stylów wydruku</translation>
+    </message>
+    <message>
         <source>the file has no settings</source>
         <translation>plik nie ma ustawień</translation>
     </message>
     <message>
+        <source>the file has no text style “Standard”: it was added</source>
+        <translation>plik nie ma stylu tekstu „Standard”: został dodany</translation>
+    </message>
+    <message>
         <source>the file has two columns of %1: %2 is one of them</source>
         <translation>plik ma dwie kolumny dla %1: %2 jest jedną z nich</translation>
+    </message>
+    <message>
+        <source>the file header at 0x80 is damaged: its copy at the end of the file was read</source>
+        <translation>nagłówek pliku pod adresem 0x80 jest uszkodzony: odczytano jego kopię na końcu pliku</translation>
     </message>
     <message>
         <source>the file header data has no file id</source>
@@ -67642,6 +77382,42 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file header data runs past its page</source>
         <translation>dane nagłówka pliku wychodzą poza swoją stronę</translation>
+    </message>
+    <message>
+        <source>the file header lists %1 sections</source>
+        <translation>nagłówek pliku wymienia %1 sekcji</translation>
+    </message>
+    <message>
+        <source>the file header&apos;s CRC</source>
+        <translation>suma CRC nagłówka pliku</translation>
+    </message>
+    <message>
+        <source>the file header&apos;s CRC fails: it was read as it is</source>
+        <translation>suma CRC nagłówka pliku jest niepoprawna: odczytano go bez zmian</translation>
+    </message>
+    <message>
+        <source>the file header&apos;s CRC seeds</source>
+        <translation>ziarna CRC nagłówka pliku</translation>
+    </message>
+    <message>
+        <source>the file header&apos;s check data</source>
+        <translation>dane kontrolne nagłówka pliku</translation>
+    </message>
+    <message>
+        <source>the file header&apos;s checking sequence</source>
+        <translation>sekwencja kontrolna nagłówka pliku</translation>
+    </message>
+    <message>
+        <source>the file header&apos;s data is short</source>
+        <translation>dane nagłówka pliku są za krótkie</translation>
+    </message>
+    <message>
+        <source>the file header&apos;s data past its page</source>
+        <translation>dane nagłówka pliku poza jego stroną</translation>
+    </message>
+    <message>
+        <source>the file header&apos;s page ends early</source>
+        <translation>strona nagłówka pliku kończy się za wcześnie</translation>
     </message>
     <message>
         <source>the file holds more than %1 materials</source>
@@ -67680,6 +77456,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>plik jest obrazem AVIF (AV1); MitCad odczytuje obrazy HEIF zakodowane w HEVC</translation>
     </message>
     <message>
+        <source>the file is cut short: read up to its end</source>
+        <translation>plik jest ucięty: odczytano do jego końca</translation>
+    </message>
+    <message>
         <source>the file is damaged</source>
         <translation>plik jest uszkodzony</translation>
     </message>
@@ -67714,6 +77494,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file is no PNG, JPEG, BMP, WebP or HEIF image</source>
         <translation>plik nie jest obrazem PNG, JPEG, BMP, WebP ani HEIF</translation>
+    </message>
+    <message>
+        <source>the file is no compiled shape file: its first line has no end mark</source>
+        <translation>plik nie jest skompilowanym plikiem kształtów: jego pierwszy wiersz nie ma znacznika końca</translation>
+    </message>
+    <message>
+        <source>the file is no compiled shape file: its first line names no kind of shapes</source>
+        <translation>plik nie jest skompilowanym plikiem kształtów: jego pierwszy wiersz nie podaje rodzaju kształtów</translation>
+    </message>
+    <message>
+        <source>the file is no plot style table</source>
+        <translation>plik nie jest tabelą stylów wydruku</translation>
     </message>
     <message>
         <source>the file is no point data file</source>
@@ -67780,6 +77572,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>plik jest zbyt duży</translation>
     </message>
     <message>
+        <source>the file is too large for a shape font</source>
+        <translation>plik jest za duży na czcionkę kształtów</translation>
+    </message>
+    <message>
         <source>the file is version %1 of the document; the design uses version %2</source>
         <translation>plik jest w wersji %1 dokumentu; model używa wersji %2</translation>
     </message>
@@ -67808,6 +77604,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>plik nie zawiera standardowego widoku z przodu</translation>
     </message>
     <message>
+        <source>the file names no compression it can be read with</source>
+        <translation>plik nie podaje kompresji, z którą można go odczytać</translation>
+    </message>
+    <message>
         <source>the file puts %1 occurrences back where they were before the captured position before the item: a captured position of the item places them there</source>
         <translation>plik cofa %1 wystąpień tam, gdzie były przed przechwyconym położeniem przed elementem: przechwycone położenie elementu umieszcza je tam</translation>
     </message>
@@ -67826,6 +77626,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file starts with %1, not a drawing version</source>
         <translation>plik zaczyna się od %1, a nie od wersji rysunku</translation>
+    </message>
+    <message>
+        <source>the file stores no body</source>
+        <translation>plik nie zapisuje żadnej bryły</translation>
     </message>
     <message>
         <source>the file stores no distance</source>
@@ -67908,6 +77712,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>rozszerzenie pliku %1 nie jest odczytywane, choć plik go wymaga</translation>
     </message>
     <message>
+        <source>the file&apos;s first line does not end</source>
+        <translation>pierwszy wiersz pliku się nie kończy</translation>
+    </message>
+    <message>
         <source>the file&apos;s format is `%1`, not a SolidCraft design&apos;s</source>
         <translation>format pliku to `%1`, a nie format modelu SolidCraft</translation>
     </message>
@@ -67924,12 +77732,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>bryły siatkowe pliku w postaci, w jakiej je zapisuje, jako operacja bazowa (siatka nie ma historii)</translation>
     </message>
     <message>
+        <source>the file&apos;s name cannot be a block&apos;s: give a name</source>
+        <translation>nazwa pliku nie może być nazwą bloku: podaj nazwę</translation>
+    </message>
+    <message>
         <source>the file&apos;s outlines about the text cross (%1)</source>
         <translation>kontury pliku wokół tekstu przecinają się (%1)</translation>
     </message>
     <message>
         <source>the file&apos;s own sketch does not follow the projected geometry they tie it to</source>
         <translation>własny szkic pliku nie podąża za geometrią rzutowaną, z którą one go wiążą</translation>
+    </message>
+    <message>
+        <source>the file&apos;s page maps were lost: its pages were found by a search</source>
+        <translation>mapy stron pliku zostały utracone: jego strony znaleziono przez przeszukiwanie</translation>
     </message>
     <message>
         <source>the file&apos;s place could not be found: %1</source>
@@ -67950,6 +77766,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the file&apos;s state keeps every body as it was and the cut&apos;s tool as bodies of their own: a new body</source>
         <translation>stan pliku zachowuje każdą bryłę taką, jaka była, a narzędzie cięcia jako osobne bryły: nowa bryła</translation>
+    </message>
+    <message>
+        <source>the file&apos;s table cannot be inflated: it is damaged</source>
+        <translation>tabeli pliku nie można rozpakować: jest uszkodzona</translation>
+    </message>
+    <message>
+        <source>the file&apos;s table is %1 bytes long where its header says %2</source>
+        <translation>tabela pliku ma %1 bajtów, a jego nagłówek podaje %2</translation>
+    </message>
+    <message>
+        <source>the file&apos;s table is not text</source>
+        <translation>tabela pliku nie jest tekstem</translation>
     </message>
     <message>
         <source>the files were replaced, but temporary backups remain in %1: %2</source>
@@ -68014,6 +77842,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the fillet sets no corner back: listed setbacks need the Setback corner type or a curvature continuous (G2) set</source>
         <translation>zaokrąglenie nie cofa żadnego narożnika: wymienione cofnięcia wymagają typu narożnika Cofnięcie lub zbioru ciągłego krzywizną (G2)</translation>
+    </message>
+    <message>
+        <source>the fillet weld&apos;s section cannot be laid in the corner at the edge</source>
+        <translation>przekroju spoiny pachwinowej nie można ułożyć w narożu przy krawędzi</translation>
     </message>
     <message>
         <source>the fillet would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
@@ -68360,6 +78192,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>plik czcionki %1: %2</translation>
     </message>
     <message>
+        <source>the font&apos;s record</source>
+        <translation>rekord czcionki</translation>
+    </message>
+    <message>
         <source>the fonts %1 its texts ask for are not installed, and a substitute font&apos;s letters stand in for their own</source>
         <translation>czcionki %1, których żądają teksty, nie są zainstalowane, a litery czcionki zastępczej zajmują miejsce ich własnych</translation>
     </message>
@@ -68456,8 +78292,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>układ %1 elementu %2 nie jest tu dostępny</translation>
     </message>
     <message>
+        <source>the frame has no features to group</source>
+        <translation>szkielet nie ma operacji do zgrupowania</translation>
+    </message>
+    <message>
         <source>the frame has no normal</source>
         <translation>układ nie ma normalnej</translation>
+    </message>
+    <message>
+        <source>the frame margin leaves no room for the text in its frame</source>
+        <translation>margines ramki nie zostawia miejsca na tekst w jego ramce</translation>
+    </message>
+    <message>
+        <source>the frame margin of a text cannot be negative</source>
+        <translation>margines ramki tekstu nie może być ujemny</translation>
     </message>
     <message>
         <source>the frame of the plane is MitCad&apos;s</source>
@@ -68488,8 +78336,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>liczba klatek na sekundę musi być dodatnia, a nie %1</translation>
     </message>
     <message>
+        <source>the frame&apos;s component is gone</source>
+        <translation>komponentu szkieletu już nie ma</translation>
+    </message>
+    <message>
         <source>the frame&apos;s definition is gone</source>
         <translation>definicja układu już nie istnieje</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s features were not grouped in the timeline: %1</source>
+        <translation>operacje szkieletu nie zostały zgrupowane na osi czasu: %1</translation>
     </message>
     <message>
         <source>the frame&apos;s lines are missing</source>
@@ -68740,6 +78596,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>grupa musi mieć nazwę</translation>
     </message>
     <message>
+        <source>the groups have no sections</source>
+        <translation>grupy nie mają sekcji</translation>
+    </message>
+    <message>
         <source>the guide a curve is patterned</source>
         <translation>krzywa prowadząca należy do obiektów szyku</translation>
     </message>
@@ -68804,6 +78664,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>elementy mocujące otworu %1 zostały pominięte: %2</translation>
     </message>
     <message>
+        <source>the hatch ends where its group %1 belongs</source>
+        <translation>kreskowanie kończy się tam, gdzie powinna być jego grupa %1</translation>
+    </message>
+    <message>
         <source>the hatch spacing is %1 to %2 mm on the sheet</source>
         <translation>rozstaw kreskowania na arkuszu wynosi od %1 do %2 mm</translation>
     </message>
@@ -68822,6 +78686,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the header is cut short</source>
         <translation>nagłówek jest obcięty</translation>
+    </message>
+    <message>
+        <source>the header variables could not be read (%1): the drawing is unitless</source>
+        <translation>nie można było odczytać zmiennych nagłówka (%1): rysunek jest bezjednostkowy</translation>
     </message>
     <message>
         <source>the header variables could not be read (%1): units and extents unknown</source>
@@ -68962,6 +78830,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the history state it starts from was not read</source>
         <translation>nie wczytano stanu historii, od którego się zaczyna</translation>
+    </message>
+    <message>
+        <source>the history&apos;s states settle its regions</source>
+        <translation>stany historii określają jego obszary</translation>
     </message>
     <message>
         <source>the hole</source>
@@ -69184,6 +79056,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>obraz nie leży na płaszczyźnie szkicu ani na płaszczyźnie do niej równoległej</translation>
     </message>
     <message>
+        <source>the image frame setting is 0, 1 or 2</source>
+        <translation>ustawienie ramki obrazu wynosi 0, 1 lub 2</translation>
+    </message>
+    <message>
         <source>the image has %1 million pixels, more than the %2 million that are traced</source>
         <translation>obraz ma %1 mln pikseli, a wektoryzowanych jest najwyżej %2 mln</translation>
     </message>
@@ -69240,6 +79116,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>odwołanie do obrazu musi mieć nazwę</translation>
     </message>
     <message>
+        <source>the image&apos;s LZW data is broken</source>
+        <translation>dane LZW obrazu są uszkodzone</translation>
+    </message>
+    <message>
         <source>the image&apos;s data is no base64: %1</source>
         <translation>dane obrazu nie są w formacie base64: %1</translation>
     </message>
@@ -69250,6 +79130,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the image&apos;s width must be greater than zero, got %1</source>
         <translation>szerokość obrazu musi być większa od zera, podano %1</translation>
+    </message>
+    <message>
+        <source>the images could not be written: %1</source>
+        <translation>nie można było zapisać obrazów: %1</translation>
     </message>
     <message>
         <source>the import gave no reason</source>
@@ -69484,6 +79368,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>czas elementu upłynął przed obliczeniem jego definicji</translation>
     </message>
     <message>
+        <source>the item&apos;s time was over before the stored bodies were read</source>
+        <translation>czas elementu upłynął przed odczytaniem zapisanych brył</translation>
+    </message>
+    <message>
         <source>the item&apos;s time was over while the items suppressed in the file before it were built again</source>
         <translation>czas elementu minął, gdy wygaszone wcześniej w pliku elementy były budowane ponownie</translation>
     </message>
@@ -69536,6 +79424,22 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>dołączona ściana %1 nie ma szerokości typu</translation>
     </message>
     <message>
+        <source>the joint %1 it sets has its origins on the parts&apos; geometry, where this import cannot read its axis</source>
+        <translation>połączenie %1, które ustawia, ma początki na geometrii części, gdzie ten import nie może odczytać jego osi</translation>
+    </message>
+    <message>
+        <source>the joint %1 it sets is a %2 joint, whose positions this import cannot work out</source>
+        <translation>połączenie %1, które ustawia, jest połączeniem typu %2, którego położeń ten import nie potrafi obliczyć</translation>
+    </message>
+    <message>
+        <source>the joint %1 it sets is not held by a grounded part, or closes a loop of joints</source>
+        <translation>połączenie %1, które ustawia, nie jest trzymane przez unieruchomioną część lub zamyka pętlę połączeń</translation>
+    </message>
+    <message>
+        <source>the joint %1 it sets moves an occurrence inside another component</source>
+        <translation>połączenie %1, które ustawia, przesuwa wystąpienie wewnątrz innego komponentu</translation>
+    </message>
+    <message>
         <source>the joint (%1 mm deep with the clearance) goes through the other part (%2 mm thick)</source>
         <translation>złącze (głębokość z luzem: %1 mm) przechodzi przez drugą część (grubość: %2 mm)</translation>
     </message>
@@ -69558,6 +79462,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the joint is not in effect at the marker</source>
         <translation>połączenie nie obowiązuje przy znaczniku</translation>
+    </message>
+    <message>
+        <source>the joint was separated: %1 curves got ends of their own where the curves met</source>
+        <translation>połączenie rozdzielono; krzywe, które dostały własne końce w miejscu styku: %1</translation>
+    </message>
+    <message>
+        <source>the joint was separated: a curve got an end of its own where the curves met</source>
+        <translation>połączenie rozdzielono: krzywa otrzymała własny koniec w miejscu styku krzywych</translation>
     </message>
     <message>
         <source>the joint would move parts by %1 (mm or radians) from where the file places them</source>
@@ -69734,6 +79646,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the key %1 sent (%2) is not one %3 publishes, so MitCad does not trust it: the network may be redirected. Check the connection (another network, no proxy) and compare with %4&apos;s published fingerprints</source>
         <translation>klucz wysłany przez %1 (%2) nie jest jednym z kluczy publikowanych przez %3, więc MitCad mu nie ufa: sieć może być przekierowana. Sprawdź połączenie (inna sieć, bez proxy) i porównaj z odciskami opublikowanymi przez %4</translation>
+    </message>
+    <message>
+        <source>the kind of list it keeps is not known</source>
+        <translation>rodzaj listy, którą zawiera, jest nieznany</translation>
     </message>
     <message>
         <source>the knockout&apos;s tabs leave no room for its slots: use fewer or narrower tabs</source>
@@ -69984,6 +79900,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>granice lub cel elementu %1 są nieprawidłowe</translation>
     </message>
     <message>
+        <source>the line across a thread&apos;s end is measured by a linear dimension or an angle</source>
+        <translation>linię w poprzek końca gwintu mierzy wymiar liniowy lub kąt</translation>
+    </message>
+    <message>
+        <source>the line across a thread&apos;s end is picked by its threaded face alone</source>
+        <translation>linię w poprzek końca gwintu wskazuje się samą jego gwintowaną ścianą</translation>
+    </message>
+    <message>
         <source>the line drawn in the view is gone</source>
         <translation>linia narysowana w widoku już nie istnieje</translation>
     </message>
@@ -70008,12 +79932,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie udało się zbudować prostej krawędzi</translation>
     </message>
     <message>
+        <source>the line or the circle it was picked on is gone</source>
+        <translation>linii lub okręgu, na których go wskazano, już nie ma</translation>
+    </message>
+    <message>
+        <source>the line spacing of a text cannot be negative</source>
+        <translation>interlinia tekstu nie może być ujemna</translation>
+    </message>
+    <message>
         <source>the line the slider slides along cannot be found or is not straight: pick another direction in the joint&apos;s panel</source>
         <translation>nie można znaleźć linii, wzdłuż której przesuwa się połączenie, lub nie jest ona prosta: wskaż inny kierunek w panelu połączenia</translation>
     </message>
     <message>
         <source>the line the slider slides along is gone: its component was replaced or changed, and nothing there matches it; pick a new direction in the joint&apos;s panel</source>
         <translation>linia, wzdłuż której przesuwa się połączenie, zniknęła: jej komponent został zastąpiony lub zmieniony i nic tam do niej nie pasuje; wskaż nowy kierunek w panelu połączenia</translation>
+    </message>
+    <message>
+        <source>the line type “%1” is not in the file: its entities take their layer&apos;s</source>
+        <translation>typu linii „%1” nie ma w pliku: jego obiekty przyjmują typ linii swojej warstwy</translation>
+    </message>
+    <message>
+        <source>the line type “%1” is not in the file: its layers are continuous</source>
+        <translation>typu linii „%1” nie ma w pliku: jego warstwy mają linię ciągłą</translation>
     </message>
     <message>
         <source>the line was left out</source>
@@ -70060,6 +80000,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>linie są równoległe</translation>
     </message>
     <message>
+        <source>the lines beside it run on in one line: there is no bend</source>
+        <translation>sąsiednie linie biegną dalej jako jedna linia: nie ma gięcia</translation>
+    </message>
+    <message>
+        <source>the lines beside it turn back onto each other: their corner has no virtual sharp</source>
+        <translation>sąsiednie linie zawracają na siebie: ich narożnik nie ma wirtualnego ostrza</translation>
+    </message>
+    <message>
         <source>the lines do not share an end: a fillet rounds the corner where two lines meet</source>
         <translation>linie nie mają wspólnego końca: zaokrąglenie zaokrągla naroże, w którym spotykają się dwie linie</translation>
     </message>
@@ -70074,6 +80022,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the link has no linked object</source>
         <translation>łącze nie ma połączonego obiektu</translation>
+    </message>
+    <message>
+        <source>the link of the origin %1 names nothing the plane uses</source>
+        <translation>odwołanie początku układu %1 nie wskazuje niczego, czego używa płaszczyzna</translation>
     </message>
     <message>
         <source>the link of the selected geometry is not switched here: section curves, a sketch&apos;s face outline and geometry seen in a saved Position keep theirs</source>
@@ -70102,6 +80054,30 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the list of releases is not GitHub&apos;s (%1)</source>
         <translation>lista wydań nie pochodzi z GitHub (%1)</translation>
+    </message>
+    <message>
+        <source>the listed regions beneath later cuts</source>
+        <translation>wymienione obszary pod późniejszymi wycięciami</translation>
+    </message>
+    <message>
+        <source>the listed regions beneath later cuts before it</source>
+        <translation>wymienione obszary pod późniejszymi wycięciami przed nim</translation>
+    </message>
+    <message>
+        <source>the listed regions&apos; bodies crossed</source>
+        <translation>bryły wymienionych obszarów przecięte</translation>
+    </message>
+    <message>
+        <source>the listed regions&apos; face pieces</source>
+        <translation>fragmenty ścian wymienionych obszarów</translation>
+    </message>
+    <message>
+        <source>the listed regions&apos; face pieces before it</source>
+        <translation>fragmenty ścian wymienionych obszarów przed nim</translation>
+    </message>
+    <message>
+        <source>the listed regions&apos; other bodies crossed</source>
+        <translation>pozostałe bryły wymienionych obszarów przecięte</translation>
     </message>
     <message>
         <source>the live events stopped: %1</source>
@@ -70180,6 +80156,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>odwzorowanie spłaszcza profil</translation>
     </message>
     <message>
+        <source>the map&apos;s object has another handle</source>
+        <translation>obiekt mapy ma inny uchwyt</translation>
+    </message>
+    <message>
         <source>the map&apos;s object has the handle %1</source>
         <translation>obiekt mapy ma uchwyt %1</translation>
     </message>
@@ -70222,6 +80202,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the material %1 names the appearance %2, which neither it nor the design has</source>
         <translation>materiał %1 wskazuje wygląd %2, którego nie ma ani on, ani model</translation>
+    </message>
+    <message>
+        <source>the material between the moved faces and their new positions could not be added to the body</source>
+        <translation>materiału między przesuwanymi ścianami a ich nowymi położeniami nie można było dodać do bryły</translation>
+    </message>
+    <message>
+        <source>the material between the moved faces and their new positions could not be removed from the body</source>
+        <translation>materiału między przesuwanymi ścianami a ich nowymi położeniami nie można było usunąć z bryły</translation>
     </message>
     <message>
         <source>the material dataset has no material %1</source>
@@ -70286,6 +80274,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the members its points are in meet: nothing is left between them</source>
         <translation>elementy konstrukcyjne, w których leżą jego punkty, stykają się: nic między nimi nie zostaje</translation>
+    </message>
+    <message>
+        <source>the members of %1 are edited together in their part and size: edit `%2` on one member</source>
+        <translation>elementy %1 edytuje się razem w ich części i rozmiarze: edytuj `%2` na jednym elemencie</translation>
     </message>
     <message>
         <source>the members of %1 run along one axis: no %2 there</source>
@@ -70592,6 +80584,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>odbicie lustrzane nie powiodło się: %1</translation>
     </message>
     <message>
+        <source>the mirror image of %1 could not be made: %2</source>
+        <translation>nie udało się utworzyć odbicia lustrzanego %1: %2</translation>
+    </message>
+    <message>
+        <source>the mirror is no longer in the design</source>
+        <translation>lustra nie ma już w modelu</translation>
+    </message>
+    <message>
         <source>the mirror line c%1 is not a line</source>
         <translation>linia odbicia c%1 nie jest linią</translation>
     </message>
@@ -70632,12 +80632,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>bryły odbijanego komponentu, przeniesione jako pochodne do nowego komponentu, odbite tam lustrzanie względem płaszczyzny elementu, a kopie usunięte</translation>
     </message>
     <message>
+        <source>the missing end of the file made</source>
+        <translation>utworzono brakujący koniec pliku</translation>
+    </message>
+    <message>
         <source>the model has no such annotation</source>
         <translation>model nie zawiera takiej adnotacji</translation>
     </message>
     <message>
         <source>the model space</source>
         <translation>przestrzeń modelu</translation>
+    </message>
+    <message>
+        <source>the model space of %1</source>
+        <translation>przestrzeń modelu %1</translation>
     </message>
     <message>
         <source>the model&apos;s length unit (%1) is not applied to a document that has features</source>
@@ -70752,6 +80760,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>przesunięcia nie da się utrzymać przy geometrii rzutowanej</translation>
     </message>
     <message>
+        <source>the move has no origin point</source>
+        <translation>przesunięcie nie ma punktu początkowego</translation>
+    </message>
+    <message>
         <source>the move is not finite</source>
         <translation>przesunięcie nie jest skończone</translation>
     </message>
@@ -70782,6 +80794,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the moved face found by the file&apos;s history</source>
         <translation>przesunięta ściana znaleziona dzięki historii pliku</translation>
+    </message>
+    <message>
+        <source>the moved faces&apos; new positions could not be cut into the body</source>
+        <translation>nowych położeń przesuwanych ścian nie można było wyciąć w bryle</translation>
+    </message>
+    <message>
+        <source>the moved faces&apos; new positions could not be joined to the body</source>
+        <translation>nowych położeń przesuwanych ścian nie można było połączyć z bryłą</translation>
     </message>
     <message>
         <source>the moving body has a domain that is not planar</source>
@@ -70836,8 +80856,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>zwężający kąt pochylenia zamyka profil lub jego część w odległości %1 mm od profilu wzdłuż ścieżki, przed końcem przeciągnięcia; zbliż kąt pochylenia do zera lub skróć ścieżkę</translation>
     </message>
     <message>
+        <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed</source>
+        <translation>prostopadłościan najbliższego obszaru leży %1 mm od niego w płaszczyźnie szkicu, a przekątne różnią się o %2 mm, więcej niż dozwolone %3 mm</translation>
+    </message>
+    <message>
         <source>the negative offsets leave no box: together they take more than the source&apos;s size across it</source>
         <translation>ujemne odsunięcia nie zostawiają prostopadłościanu: razem zabierają więcej niż wymiar źródła w poprzek</translation>
+    </message>
+    <message>
+        <source>the neighbouring faces cannot follow the moved faces</source>
+        <translation>sąsiednie ściany nie mogą podążać za przesuwanymi ścianami</translation>
+    </message>
+    <message>
+        <source>the neighbouring faces cannot follow the moved faces: a face of the body has a crease inside it (its surface is continuous only in position there), which the geometry kernel&apos;s offset does not take</source>
+        <translation>sąsiednie ściany nie mogą podążać za przesuwanymi ścianami: ściana bryły ma wewnątrz załamanie (jej powierzchnia jest tam ciągła tylko co do położenia), którego odsunięcie jądra geometrycznego nie obsługuje</translation>
     </message>
     <message>
         <source>the new component has %1 already</source>
@@ -71040,8 +81072,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>gniazdo nakrętki wychodzi poza koniec rowka: wydłuż rowek</translation>
     </message>
     <message>
+        <source>the object</source>
+        <translation>obiekt</translation>
+    </message>
+    <message>
         <source>the object &quot;%1&quot;</source>
         <translation>obiekt „%1”</translation>
+    </message>
+    <message>
+        <source>the object %1</source>
+        <translation>obiekt %1</translation>
+    </message>
+    <message>
+        <source>the object %1 at %2: its CRC fails or it is cut short</source>
+        <translation>obiekt %1 pod adresem %2: jego suma CRC jest niepoprawna lub jest ucięty</translation>
     </message>
     <message>
         <source>the object a group of its offsets or target selects was not decoded</source>
@@ -71092,6 +81136,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ciąg mapy obiektów w %1 kończy się poza swoją sekcją</translation>
     </message>
     <message>
+        <source>the object map&apos;s run at %1: %2</source>
+        <translation>ciąg mapy obiektów pod adresem %1: %2</translation>
+    </message>
+    <message>
         <source>the object table ends early</source>
         <translation>tabela obiektów kończy się przedwcześnie</translation>
     </message>
@@ -71130,6 +81178,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the occurrence is gone</source>
         <translation>wystąpienie już nie istnieje</translation>
+    </message>
+    <message>
+        <source>the occurrence is not placed in the design</source>
+        <translation>wystąpienie nie jest umieszczone w modelu</translation>
+    </message>
+    <message>
+        <source>the occurrence is placed in more than one place: give its path from the root</source>
+        <translation>wystąpienie jest umieszczone w więcej niż jednym miejscu: podaj jego ścieżkę od elementu głównego</translation>
     </message>
     <message>
         <source>the occurrence it is projected from, or the one of this sketch, is no longer in the design</source>
@@ -71182,6 +81238,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the occurrences of one captured position are placed in one component</source>
         <translation>wystąpienia jednego przechwyconego położenia są umieszczane w jednym komponencie</translation>
+    </message>
+    <message>
+        <source>the occurrences stand where the file saved them all along the timeline, not where its captured positions place them before the end: %1</source>
+        <translation>wystąpienia stoją tam, gdzie plik je zapisał, przez całą oś czasu, a nie tam, gdzie umieszczają je jego zapisane położenia przed końcem: %1</translation>
     </message>
     <message>
         <source>the occurrences to write are in the design&apos;s coordinates</source>
@@ -71254,6 +81314,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the offset faces found by the file&apos;s history</source>
         <translation>ściany odsunięcia znalezione w historii pliku</translation>
+    </message>
+    <message>
+        <source>the offset failed; moved that far, the face would lie beyond the end of the round face beside it, which cannot be extended to meet it there</source>
+        <translation>odsunięcie nie powiodło się; przesunięta tak daleko ściana leżałaby poza końcem sąsiedniej zaokrąglonej ściany, której nie można tam przedłużyć, aby się z nią spotkała</translation>
     </message>
     <message>
         <source>the offset falls into %1 outlines at this distance</source>
@@ -71484,6 +81548,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>początek układu %1</translation>
     </message>
     <message>
+        <source>the origin %1 of another component: %2</source>
+        <translation>początek układu %1 innego komponentu: %2</translation>
+    </message>
+    <message>
         <source>the original cannot be placed by hand</source>
         <translation>oryginału nie można umieścić ręcznie</translation>
     </message>
@@ -71624,8 +81692,36 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>pakiet danych kończy się przedwcześnie</translation>
     </message>
     <message>
+        <source>the page has more lines than an underlay keeps: the last ones are not drawn</source>
+        <translation>strona ma więcej linii, niż podkład przechowuje: ostatnie nie są rysowane</translation>
+    </message>
+    <message>
+        <source>the page map</source>
+        <translation>mapa stron</translation>
+    </message>
+    <message>
         <source>the page map has no section map page</source>
         <translation>mapa stron nie ma strony mapy sekcji</translation>
+    </message>
+    <message>
+        <source>the page map&apos;s CRCs</source>
+        <translation>sumy CRC mapy stron</translation>
+    </message>
+    <message>
+        <source>the page map&apos;s first copy is damaged: another copy was read</source>
+        <translation>pierwsza kopia mapy stron jest uszkodzona: odczytano inną kopię</translation>
+    </message>
+    <message>
+        <source>the page or section map could not be read (%1): the pages were found by a scan</source>
+        <translation>nie można było odczytać mapy stron lub sekcji (%1): strony znaleziono przez skanowanie</translation>
+    </message>
+    <message>
+        <source>the page&apos;s images are larger than an underlay keeps</source>
+        <translation>obrazy strony są większe, niż podkład przechowuje</translation>
+    </message>
+    <message>
+        <source>the pages end at %1, past the end of the file (%2 bytes)</source>
+        <translation>strony kończą się pod adresem %1, poza końcem pliku (%2 bajtów)</translation>
     </message>
     <message>
         <source>the panel and the other part must meet square</source>
@@ -71702,6 +81798,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the panels&apos; thickness must be greater than zero</source>
         <translation>grubość płyt musi być większa od zera</translation>
+    </message>
+    <message>
+        <source>the paper space of %1</source>
+        <translation>przestrzeń papieru %1</translation>
+    </message>
+    <message>
+        <source>the paper space of %1 of %2</source>
+        <translation>przestrzeń papieru %1 z %2</translation>
     </message>
     <message>
         <source>the parameter %1</source>
@@ -71786,6 +81890,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the part is a library&apos;s component (library, url, rev, component) or a source of the design (source)</source>
         <translation>część jest komponentem biblioteki (library, url, rev, component) lub źródłem modelu (source)</translation>
+    </message>
+    <message>
+        <source>the part is a library&apos;s component, a source of the design or a sketch&apos;s region (section), one of them</source>
+        <translation>część jest jednym z: komponent biblioteki, źródło modelu lub obszar szkicu (section)</translation>
     </message>
     <message>
         <source>the part is after the timeline marker: move the marker past it first</source>
@@ -71908,6 +82016,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>części drukują się z użyciem %1 filamentów (materiały i wyglądy), a drukarka ma %2 gniazd na filament</translation>
     </message>
     <message>
+        <source>the parts&apos; faces at the edge lie nearly flat to each other; a fillet weld needs a corner between the parts</source>
+        <translation>ściany części przy krawędzi leżą prawie w jednej płaszczyźnie; spoina pachwinowa wymaga naroża między częściami</translation>
+    </message>
+    <message>
         <source>the path bends with radius %1 mm at %2, tighter than the %3 mm the pipe reaches; the pipe was built in pieces there, joined into one solid</source>
         <translation>ścieżka zakręca z promieniem %1 mm w %2, ciaśniej niż %3 mm osiągane przez rurę; w tym miejscu rurę zbudowano z kawałków połączonych w jedną bryłę</translation>
     </message>
@@ -71928,20 +82040,52 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>ścieżka rozgałęzia się w punkcie: spotykają się tam krzywe (%1)</translation>
     </message>
     <message>
+        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there: Chain Selection also took the curves joined to the picked ones; turn it off to run the pipe along the picked curves alone</source>
+        <translation>ścieżka zbliża się do samej siebie na %1 mm, bliżej niż wynosi szerokość przekroju rury %2 mm, więc rura przechodziłaby tam przez samą siebie: Zaznaczanie łańcucha objęło też krzywe połączone ze wskazanymi; wyłącz je, aby poprowadzić rurę tylko wzdłuż wskazanych krzywych</translation>
+    </message>
+    <message>
         <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make the section smaller than %3 mm or keep the parts of the curve further apart</source>
         <translation>ścieżka zbliża się do samej siebie na %1 mm, bliżej niż wynosi szerokość przekroju rury %2 mm, więc rura przechodziłaby tam przez samą siebie; zmniejsz przekrój poniżej %3 mm lub oddal od siebie części krzywej</translation>
+    </message>
+    <message>
+        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make the section smaller than %3 mm or keep the parts of the path further apart</source>
+        <translation>ścieżka zbliża się do samej siebie na %1 mm, bliżej niż wynosi szerokość przekroju rury %2 mm, więc rura przechodziłaby tam przez samą siebie; zmniejsz przekrój poniżej %3 mm lub oddal od siebie części ścieżki</translation>
+    </message>
+    <message>
+        <source>the path comes within %1 mm of itself, closer than the profile&apos;s %2 mm width around the path, so the sweep would pass through itself there: Chain Selection also took the curves joined to the picked ones; turn it off to sweep along the picked curves alone</source>
+        <translation>ścieżka zbliża się do samej siebie na %1 mm, bliżej niż wynosi szerokość profilu wokół ścieżki %2 mm, więc przeciągnięcie przechodziłoby tam przez samo siebie: Zaznaczanie łańcucha objęło też krzywe połączone ze wskazanymi; wyłącz je, aby przeciągać tylko wzdłuż wskazanych krzywych</translation>
     </message>
     <message>
         <source>the path comes within %1 mm of itself, closer than the profile&apos;s %2 mm width around the path, so the sweep would pass through itself there; keep the parts of the curve further apart or make the profile narrower around the path</source>
         <translation>ścieżka zbliża się do samej siebie na %1 mm, bliżej niż wynosi szerokość profilu wokół ścieżki %2 mm, więc przeciągnięcie przechodziłoby tam przez samo siebie; oddal od siebie części krzywej lub zwęź profil wokół ścieżki</translation>
     </message>
     <message>
+        <source>the path comes within %1 mm of itself, closer than the profile&apos;s %2 mm width around the path, so the sweep would pass through itself there; keep the parts of the path further apart or make the profile narrower around the path</source>
+        <translation>ścieżka zbliża się do samej siebie na %1 mm, bliżej niż wynosi szerokość profilu wokół ścieżki %2 mm, więc przeciągnięcie przechodziłoby tam przez samo siebie; oddal od siebie części ścieżki lub zwęź profil wokół ścieżki</translation>
+    </message>
+    <message>
+        <source>the path crosses or touches itself, so the pipe along it would cross itself there: Chain Selection also took the curves joined to the picked ones; turn it off to run the pipe along the picked curves alone</source>
+        <translation>ścieżka przecina lub dotyka samej siebie, więc rura wzdłuż niej przecinałaby tam samą siebie: Zaznaczanie łańcucha objęło też krzywe połączone ze wskazanymi; wyłącz je, aby poprowadzić rurę tylko wzdłuż wskazanych krzywych</translation>
+    </message>
+    <message>
         <source>the path crosses or touches itself, so the pipe along it would cross itself there; change the curve&apos;s formulas or range so that it does not</source>
         <translation>ścieżka przecina lub dotyka samej siebie, więc rura wzdłuż niej przecinałaby tam samą siebie; zmień formuły lub zakres krzywej, aby tak nie było</translation>
     </message>
     <message>
+        <source>the path crosses or touches itself, so the pipe along it would cross itself there; change the path so that it does not</source>
+        <translation>ścieżka przecina lub dotyka samej siebie, więc rura wzdłuż niej przecinałaby tam samą siebie; zmień ścieżkę tak, aby tak nie było</translation>
+    </message>
+    <message>
+        <source>the path crosses or touches itself, so the sweep along it would cross itself there: Chain Selection also took the curves joined to the picked ones; turn it off to sweep along the picked curves alone</source>
+        <translation>ścieżka przecina lub dotyka samej siebie, więc przeciągnięcie wzdłuż niej przecinałoby tam samo siebie: Zaznaczanie łańcucha objęło też krzywe połączone ze wskazanymi; wyłącz je, aby przeciągać tylko wzdłuż wskazanych krzywych</translation>
+    </message>
+    <message>
         <source>the path crosses or touches itself, so the sweep along it would cross itself there; change the curve&apos;s formulas or range so that it does not</source>
         <translation>ścieżka przecina lub dotyka samej siebie, więc przeciągnięcie wzdłuż niej przecinałoby tam samo siebie; zmień formuły lub zakres krzywej, aby tak nie było</translation>
+    </message>
+    <message>
+        <source>the path crosses or touches itself, so the sweep along it would cross itself there; change the path so that it does not</source>
+        <translation>ścieżka przecina lub dotyka samej siebie, więc przeciągnięcie wzdłuż niej przecinałoby tam samo siebie; zmień ścieżkę tak, aby tak nie było</translation>
     </message>
     <message>
         <source>the path does not leave the profile&apos;s plane square to it: its first curve runs at right angles to the profile&apos;s sketch</source>
@@ -72292,6 +82436,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wskazanie nie leży na żadnej bryle modelu</translation>
     </message>
     <message>
+        <source>the picked component is the active component or contains it, so it cannot be copied into itself: choose Activate Component on its parent component (or the root), then run the command again</source>
+        <translation>wybrany komponent jest komponentem aktywnym lub go zawiera, więc nie można go skopiować do niego samego: wybierz Aktywuj komponent dla jego komponentu nadrzędnego (lub korzenia), a następnie uruchom polecenie ponownie</translation>
+    </message>
+    <message>
         <source>the picked curve feature has no curve: it was suppressed, removed or failed</source>
         <translation>wskazana operacja krzywej nie ma krzywej: została wygaszona, usunięta lub zakończyła się błędem</translation>
     </message>
@@ -72342,6 +82490,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the picks have no angle between them: pick planes, flat faces, straight edges or axes</source>
         <translation>wskazane elementy nie tworzą kąta: wskaż płaszczyzny, ściany płaskie, proste krawędzie lub osie</translation>
+    </message>
+    <message>
+        <source>the picks have no axis distance: pick a round face, a circular edge or an axis, and an axis, a straight edge, a point or a plane along it</source>
+        <translation>wskazane elementy nie mają odległości od osi: wskaż okrągłą ścianę, krawędź kołową lub oś oraz oś, prostą krawędź, punkt lub płaszczyznę wzdłuż niej</translation>
+    </message>
+    <message>
+        <source>the picks have no maximum distance: pick two round faces or circular edges with parallel axes whose farthest points lie on them</source>
+        <translation>wskazane elementy nie mają największej odległości: wskaż dwie okrągłe ściany lub krawędzie kołowe o równoległych osiach, na których leżą najdalsze punkty</translation>
     </message>
     <message>
         <source>the picks lie on one point</source>
@@ -72472,6 +82628,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>dane pikseli mają nieprawidłowy rozmiar</translation>
     </message>
     <message>
+        <source>the pixel is a length above 0</source>
+        <translation>piksel jest długością większą niż 0</translation>
+    </message>
+    <message>
         <source>the place is at an end of the spline (where a closed one closes): pick a place between its ends</source>
         <translation>miejsce leży na końcu splajnu (tam, gdzie zamyka się zamknięty splajn): wskaż miejsce między jego końcami</translation>
     </message>
@@ -72538,6 +82698,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the placements at its point of the timeline</source>
         <translation>umieszczenia w jego miejscu na osi czasu</translation>
+    </message>
+    <message>
+        <source>the placements it captures cannot be worked out: %1; the occurrences stand where the file saved them all along the timeline</source>
+        <translation>nie można obliczyć umieszczeń, które zapisuje: %1; wystąpienia stoją tam, gdzie plik je zapisał, przez całą oś czasu</translation>
     </message>
     <message>
         <source>the placements mirror or scale the part</source>
@@ -72936,8 +83100,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>odległość punktu od płaszczyzny jest jego własnym odsunięciem, a nie odsunięciem umieszczenia</translation>
     </message>
     <message>
+        <source>the point&apos;s index</source>
+        <translation>indeks punktu</translation>
+    </message>
+    <message>
         <source>the point&apos;s position is missing</source>
         <translation>brak położenia punktu</translation>
+    </message>
+    <message>
+        <source>the pointer is a pair of numbers</source>
+        <translation>wskaźnik jest parą liczb</translation>
+    </message>
+    <message>
+        <source>the points are pairs of numbers</source>
+        <translation>punkty są parami liczb</translation>
     </message>
     <message>
         <source>the points cannot be kept: %1</source>
@@ -74272,6 +84448,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>obszar zachodzi na siebie, patrząc prostopadle do jego płaszczyzny średniej; powierzchnię B-spline dopasowuje się do obszaru zwróconego w jedną stronę (najpierw podziel go na mniejsze obszary)</translation>
     </message>
     <message>
+        <source>the region has no area</source>
+        <translation>obszar nie ma pola powierzchni</translation>
+    </message>
+    <message>
         <source>the region has no extent along the axis</source>
         <translation>obszar nie ma rozciągłości wzdłuż osi</translation>
     </message>
@@ -74294,6 +84474,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the region holds no outlines or lines to trace: all it holds is smaller than the least size</source>
         <translation>obszar nie zawiera konturów ani linii do obrysowania: wszystko, co zawiera, jest mniejsze niż najmniejszy rozmiar</translation>
+    </message>
+    <message>
+        <source>the region is bounded by a face&apos;s edges: a section is a region of the sketch&apos;s own curves</source>
+        <translation>obszar jest ograniczony krawędziami ściany: przekrój jest obszarem z własnych krzywych szkicu</translation>
+    </message>
+    <message>
+        <source>the region is no longer in its sketch</source>
+        <translation>obszaru nie ma już w jego szkicu</translation>
+    </message>
+    <message>
+        <source>the region is not in the sketch: a section is one closed region of a sketch</source>
+        <translation>obszaru nie ma w szkicu: przekrój jest jednym zamkniętym obszarem szkicu</translation>
     </message>
     <message>
         <source>the region is too thin across to bound a sphere&apos;s face</source>
@@ -74322,6 +84514,30 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the region to trace lies outside the image</source>
         <translation>obszar do obrysowania leży poza obrazem</translation>
+    </message>
+    <message>
+        <source>the regions it lists do not map exactly onto the sketch&apos;s regions</source>
+        <translation>obszary, które wymienia, nie odpowiadają dokładnie obszarom szkicu</translation>
+    </message>
+    <message>
+        <source>the regions it lists select none of the sketch&apos;s regions</source>
+        <translation>obszary, które wymienia, nie wybierają żadnego z obszarów szkicu</translation>
+    </message>
+    <message>
+        <source>the regions it takes as they are do not map exactly onto the sketch&apos;s regions</source>
+        <translation>obszary, które przyjmuje bez zmian, nie odpowiadają dokładnie obszarom szkicu</translation>
+    </message>
+    <message>
+        <source>the regions the file lists</source>
+        <translation>obszary wymienione w pliku</translation>
+    </message>
+    <message>
+        <source>the regions the file lists and those the stored bodies show it emptied</source>
+        <translation>obszary wymienione w pliku i te, które według zapisanych brył opróżnił</translation>
+    </message>
+    <message>
+        <source>the regions the file lists are not taken: %1</source>
+        <translation>obszary wymienione w pliku nie są przejmowane: %1</translation>
     </message>
     <message>
         <source>the relation does not exist</source>
@@ -74418,10 +84634,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the repeat&apos;s distance: %1</source>
         <translation>odległość powtórzenia: %1</translation>
-    </message>
-    <message>
-        <source>the repeated component would contain itself</source>
-        <translation>powtórzony komponent zawierałby sam siebie</translation>
     </message>
     <message>
         <source>the replacement has no %1 that matches it by name or by place; the drawing reports it as not found until it is picked again</source>
@@ -74652,6 +84864,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>miejsce na prowadnice nie może być ujemne</translation>
     </message>
     <message>
+        <source>the root component</source>
+        <translation>komponent główny</translation>
+    </message>
+    <message>
         <source>the root component cannot be filled or copied so</source>
         <translation>komponentu głównego nie można w ten sposób wypełnić ani skopiować</translation>
     </message>
@@ -74826,6 +85042,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the row has no name</source>
         <translation>wiersz nie ma nazwy</translation>
+    </message>
+    <message>
+        <source>the rows of a kind are set on entities of one kind at a time</source>
+        <translation>wiersze danego rodzaju ustawia się na obiektach jednego rodzaju naraz</translation>
     </message>
     <message>
         <source>the rows set only options while Only these rows is off (closed), not %1</source>
@@ -75092,6 +85312,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>sekcja %1 deklaruje %2 bajtów w pliku o rozmiarze %3</translation>
     </message>
     <message>
+        <source>the section %1 was not found</source>
+        <translation>nie znaleziono sekcji %1</translation>
+    </message>
+    <message>
         <source>the section K-factor must be from 0 (the roll&apos;s inside) to 1 (its outside), got %1: for a neutral radius outside the section give the neutral radius or the developed length</source>
         <translation>współczynnik K przekroju musi mieścić się od 0 (wnętrze zwinięcia) do 1 (jego zewnętrze), podano %1: dla promienia neutralnego poza przekrojem podaj promień neutralny lub długość rozwinięcia</translation>
     </message>
@@ -75104,8 +85328,32 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>sekcja `%1`, której ten import nie zna</translation>
     </message>
     <message>
+        <source>the section locators end at %1</source>
+        <translation>lokalizatory sekcji kończą się pod adresem %1</translation>
+    </message>
+    <message>
+        <source>the section map</source>
+        <translation>mapa sekcji</translation>
+    </message>
+    <message>
+        <source>the section map could not be read: the pages were told apart by their content</source>
+        <translation>nie można było odczytać mapy sekcji: strony rozróżniono po ich zawartości</translation>
+    </message>
+    <message>
         <source>the section map ends early</source>
         <translation>mapa sekcji kończy się przedwcześnie</translation>
+    </message>
+    <message>
+        <source>the section map has no readable %1</source>
+        <translation>mapa sekcji nie ma czytelnego %1</translation>
+    </message>
+    <message>
+        <source>the section map&apos;s CRCs</source>
+        <translation>sumy CRC mapy sekcji</translation>
+    </message>
+    <message>
+        <source>the section map&apos;s first copy is damaged: another copy was read</source>
+        <translation>pierwsza kopia mapy sekcji jest uszkodzona: odczytano inną kopię</translation>
     </message>
     <message>
         <source>the section of family %1 is none of the known (rectangular, round, I, L, U, hollow)</source>
@@ -75380,8 +85628,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wielowypust wału przecina otwór w miejscu, w którym są złożone: umieść piastę na wale</translation>
     </message>
     <message>
+        <source>the shape says it has %1 bytes but has %2</source>
+        <translation>kształt podaje, że ma %1 bajtów, a ma %2</translation>
+    </message>
+    <message>
         <source>the shape the item hangs in could not be kept; move it a little and keep it again</source>
         <translation>nie udało się zachować kształtu, w którym zawieszony jest element; przesuń go nieco i zachowaj ponownie</translation>
+    </message>
+    <message>
+        <source>the shape&apos;s bytes do not end with 0</source>
+        <translation>bajty kształtu nie kończą się zerem</translation>
     </message>
     <message>
         <source>the shape&apos;s data is empty</source>
@@ -75408,8 +85664,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>obie ściany wycięcia w blasze leżą w jednej płaszczyźnie: jedna z nich wycina obie</translation>
     </message>
     <message>
+        <source>the sheet does not match the body&apos;s geometry</source>
+        <translation>blacha nie pasuje do geometrii bryły</translation>
+    </message>
+    <message>
         <source>the sheet has no bends to unfold</source>
         <translation>arkusz nie ma gięć do rozwinięcia</translation>
+    </message>
+    <message>
+        <source>the sheet has no contour roll&apos;s chart</source>
+        <translation>blacha nie ma mapy zwinięcia konturu</translation>
     </message>
     <message>
         <source>the sheet has no die line: %1</source>
@@ -75420,8 +85684,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>arkusz nie ma rozciągłości</translation>
     </message>
     <message>
+        <source>the sheet has no lofted flange&apos;s or contour roll&apos;s chart</source>
+        <translation>blacha nie ma mapy kołnierza złożonego ani zwinięcia konturu</translation>
+    </message>
+    <message>
         <source>the sheet has no panel</source>
         <translation>arkusz nie ma panelu</translation>
+    </message>
+    <message>
+        <source>the sheet has no paper space</source>
+        <translation>arkusz nie ma przestrzeni papieru</translation>
     </message>
     <message>
         <source>the sheet is %1 mm thick, as the body</source>
@@ -75446,6 +85718,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the sheet rules of its sheet parts failed: %1</source>
         <translation>reguły blachy jego części arkuszowych zakończyły się błędem: %1</translation>
+    </message>
+    <message>
+        <source>the sheet template&apos;s format for a %1 does not fit its text: %2</source>
+        <translation>format szablonu arkusza dla: %1 nie pasuje do jego tekstu: %2</translation>
     </message>
     <message>
         <source>the sheet the contour roll joins is of another thickness than the roll&apos;s rules: a joined roll takes the rules of the sheet it joins</source>
@@ -75474,6 +85750,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the sheet&apos;s rules changed; its domains are stale</source>
         <translation>reguły arkusza się zmieniły; jego domeny są nieaktualne</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s template keeps no format for a %1: use Save Format to Template on a formatted one first</source>
+        <translation>szablon arkusza nie zawiera formatu dla: %1. Najpierw użyj Zapisz format w szablonie na sformatowanej tabeli</translation>
     </message>
     <message>
         <source>the sheet&apos;s thickness must be greater than zero, got %1</source>
@@ -75564,6 +85844,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>w górnej warstwie opisowej płytki brakuje %1 z jej %2 obrysów (pady, ścieżki i narysowane kształty): jądro geometryczne nie mogło ich zbudować</translation>
     </message>
     <message>
+        <source>the simplified spline does not solve with the sketch: </source>
+        <translation>uproszczony splajn nie daje się rozwiązać ze szkicem: </translation>
+    </message>
+    <message>
         <source>the size `%1` is no number of pixels
 %2</source>
         <translation>rozmiar `%1` nie jest liczbą pikseli
@@ -75636,6 +85920,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the sketch display is not JSON: %1</source>
         <translation>wyświetlanie szkicu nie jest w formacie JSON: %1</translation>
+    </message>
+    <message>
+        <source>the sketch does not build at this point of the timeline: a section is a region of a sketch that builds</source>
+        <translation>szkicu nie można zbudować w tym miejscu osi czasu: przekrój jest obszarem szkicu, który daje się zbudować</translation>
     </message>
     <message>
         <source>the sketch does not evaluate</source>
@@ -75754,6 +86042,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>szkic należy do innego komponentu</translation>
     </message>
     <message>
+        <source>the sketch is no longer in the design</source>
+        <translation>szkicu nie ma już w modelu</translation>
+    </message>
+    <message>
         <source>the sketch is not in the design</source>
         <translation>szkic nie znajduje się w projekcie</translation>
     </message>
@@ -75764,6 +86056,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the sketch is the last one before it</source>
         <translation>szkic jest ostatnim przed nim</translation>
+    </message>
+    <message>
+        <source>the sketch lies on a curved face: a section is a region of a sketch on a plane</source>
+        <translation>szkic leży na zakrzywionej ścianie: przekrój jest obszarem szkicu na płaszczyźnie</translation>
     </message>
     <message>
         <source>the sketch line has no length</source>
@@ -75784,6 +86080,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the sketch of its %1 was not imported</source>
         <translation>nie zaimportowano szkicu dla %1</translation>
+    </message>
+    <message>
+        <source>the sketch of its section is gone or does not build here: pick the section again</source>
+        <translation>szkicu jego przekroju już nie ma lub nie można go tu zbudować: wybierz przekrój ponownie</translation>
     </message>
     <message>
         <source>the sketch of the blend&apos;s first end has no result: it was suppressed, removed or failed</source>
@@ -76082,6 +86382,26 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>źródła nie mają użytecznej geometrii zakotwiczenia</translation>
     </message>
     <message>
+        <source>the space has no constraint</source>
+        <translation>przestrzeń nie ma wiązania</translation>
+    </message>
+    <message>
+        <source>the space has no constraint %1</source>
+        <translation>przestrzeń nie ma wiązania %1</translation>
+    </message>
+    <message>
+        <source>the space has no entity %1</source>
+        <translation>przestrzeń nie ma obiektu %1</translation>
+    </message>
+    <message>
+        <source>the space has no such selectable entity (on a shown layer that is not locked)</source>
+        <translation>przestrzeń nie ma takiego obiektu do zaznaczenia (na widocznej warstwie, która nie jest zablokowana)</translation>
+    </message>
+    <message>
+        <source>the space was not made</source>
+        <translation>przestrzeni nie utworzono</translation>
+    </message>
+    <message>
         <source>the spaces between the crown gear&apos;s teeth close above their roots: give the crown gear more teeth</source>
         <translation>wręby między zębami koła koronowego zamykają się nad swoim dnem: nadaj kołu koronowemu więcej zębów</translation>
     </message>
@@ -76132,6 +86452,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the spline has no tangent direction at a fit point</source>
         <translation>splajn nie ma kierunku stycznej w punkcie dopasowania</translation>
+    </message>
+    <message>
+        <source>the spline has the fewest points it can have</source>
+        <translation>splajn ma najmniejszą możliwą liczbę punktów</translation>
+    </message>
+    <message>
+        <source>the spline is fixed: unfix it to simplify it</source>
+        <translation>splajn jest nieruchomy: odblokuj go, aby go uprościć</translation>
     </message>
     <message>
         <source>the spline is no longer linked to its original pieces</source>
@@ -76318,6 +86646,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>zapisane bryły przecięte</translation>
     </message>
     <message>
+        <source>the stored bodies show no material it adds or removes on either side of its sketch</source>
+        <translation>zapisane bryły nie pokazują materiału, który dodaje lub usuwa po którejkolwiek stronie swojego szkicu</translation>
+    </message>
+    <message>
+        <source>the stored bodies were not read</source>
+        <translation>nie odczytano zapisanych brył</translation>
+    </message>
+    <message>
         <source>the stored body could not be read: %1</source>
         <translation>nie można było odczytać zapisanej bryły: %1</translation>
     </message>
@@ -76482,12 +86818,32 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>systemy nie pasują do siebie: %1 pasuje do %2, a %3 jest przeznaczony dla %4</translation>
     </message>
     <message>
+        <source>the table has %1 rows and %2 columns: there is no such cell</source>
+        <translation>tabela ma %1 wierszy i %2 kolumn: nie ma takiej komórki</translation>
+    </message>
+    <message>
+        <source>the table has no column %1 to change</source>
+        <translation>tabela nie ma kolumny %1 do zmiany</translation>
+    </message>
+    <message>
+        <source>the table has no column %1 to remove</source>
+        <translation>tabela nie ma kolumny %1 do usunięcia</translation>
+    </message>
+    <message>
         <source>the table has no column %1 to sort by</source>
         <translation>tabela nie ma kolumny %1, według której można sortować</translation>
     </message>
     <message>
         <source>the table has no column %1.%2 any more</source>
         <translation>tabela nie ma już kolumny %1.%2</translation>
+    </message>
+    <message>
+        <source>the table has no row %1 to change</source>
+        <translation>tabela nie ma wiersza %1 do zmiany</translation>
+    </message>
+    <message>
+        <source>the table has no row %1 to remove</source>
+        <translation>tabela nie ma wiersza %1 do usunięcia</translation>
     </message>
     <message>
         <source>the table has too many rows</source>
@@ -76718,6 +87074,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>tekst nie istnieje</translation>
     </message>
     <message>
+        <source>the text does not fit its frame at any height</source>
+        <translation>tekst nie mieści się w swojej ramce przy żadnej wysokości</translation>
+    </message>
+    <message>
         <source>the text frame has no area</source>
         <translation>ramka tekstu ma zerowe pole</translation>
     </message>
@@ -76754,12 +87114,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>tekst wskazany w %1 nie ma liter</translation>
     </message>
     <message>
+        <source>the text style “%1” is not in the file: its texts take “Standard”</source>
+        <translation>stylu tekstu „%1” nie ma w pliku: jego teksty przyjmują „Standard”</translation>
+    </message>
+    <message>
         <source>the text within [%1, %2]..[%3, %4], reach %5; its contours:</source>
         <translation>tekst w [%1, %2]..[%3, %4], zasięg %5; jego kontury:</translation>
     </message>
     <message>
         <source>the text&apos;s %1 is %2</source>
         <translation>%1 tekstu wynosi %2</translation>
+    </message>
+    <message>
+        <source>the text&apos;s frame margin is %1 mm</source>
+        <translation>margines ramki tekstu wynosi %1 mm</translation>
     </message>
     <message>
         <source>the text&apos;s glyphs make %1 letters&apos; pieces, the file&apos;s %2 outlines within reach of %3 make %4 (%5)</source>
@@ -76770,12 +87138,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>wysokość tekstu wynosi %1 mm</translation>
     </message>
     <message>
+        <source>the text&apos;s line spacing is %1 mm</source>
+        <translation>interlinia tekstu wynosi %1 mm</translation>
+    </message>
+    <message>
         <source>the text&apos;s offset is two numbers</source>
         <translation>odsunięcie tekstu to dwie liczby</translation>
     </message>
     <message>
         <source>the text&apos;s spacing is %1 percent</source>
         <translation>odstęp tekstu wynosi %1 procent</translation>
+    </message>
+    <message>
+        <source>the text&apos;s width scale is %1 percent</source>
+        <translation>skala szerokości tekstu wynosi %1 procent</translation>
     </message>
     <message>
         <source>the texture image %1 cannot be read (%2)</source>
@@ -76840,6 +87216,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the thread reaches the end of the wall where it is to fade out: a fade needs wall past the thread</source>
         <translation>gwint sięga końca ścianki tam, gdzie ma mieć wybieg: wybieg potrzebuje ścianki za gwintem</translation>
+    </message>
+    <message>
+        <source>the thread whose end line the dimension was picked on is gone</source>
+        <translation>gwint, na którego linii końcowej wskazano wymiar, już nie istnieje</translation>
     </message>
     <message>
         <source>the thread whose lines the dimension was picked on is gone</source>
@@ -76954,6 +87334,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>kody czasu muszą rosnąć od każdej próbki do następnej</translation>
     </message>
     <message>
+        <source>the time is a number of seconds</source>
+        <translation>czas jest liczbą sekund</translation>
+    </message>
+    <message>
         <source>the timeline marker could not be moved: %1</source>
         <translation>nie można przesunąć znacznika osi czasu: %1</translation>
     </message>
@@ -76978,12 +87362,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>tolerancja</translation>
     </message>
     <message>
+        <source>the tolerance is a length of 0 or more</source>
+        <translation>tolerancja jest długością równą 0 lub większą</translation>
+    </message>
+    <message>
         <source>the tolerance must be %1 to %2 mm, got %3</source>
         <translation>tolerancja musi wynosić od %1 do %2 mm, podano %3</translation>
     </message>
     <message>
         <source>the tolerance must be a length greater than zero, got %1</source>
         <translation>tolerancja musi być długością większą od zera, otrzymano %1</translation>
+    </message>
+    <message>
+        <source>the tolerance must be a number greater than 0</source>
+        <translation>tolerancja musi być liczbą większą niż 0</translation>
     </message>
     <message>
         <source>the tolerance must be at least %1 mm: finer distances cannot be told apart, got %2</source>
@@ -77102,6 +87494,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>przeniesienie nie znajduje się w swoim komponencie docelowym</translation>
     </message>
     <message>
+        <source>the transparency of %1 left out: a DXF file of %2 has none</source>
+        <translation>pominięto przezroczystość obiektu %1: plik DXF w wersji %2 jej nie ma</translation>
+    </message>
+    <message>
         <source>the triangle count must be a whole number of at least 4, got %1</source>
         <translation>liczba trójkątów musi być liczbą całkowitą równą co najmniej 4, podano %1</translation>
     </message>
@@ -77136,6 +87532,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the trimming tool</source>
         <translation>narzędzie przycinające</translation>
+    </message>
+    <message>
+        <source>the turn and the move must be finite</source>
+        <translation>obrót i przesunięcie muszą być skończone</translation>
     </message>
     <message>
         <source>the turn of the origin&apos;s frame about z is MitCad&apos;s</source>
@@ -77470,6 +87870,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>widok, na którym wskazano głębokość przekroju cząstkowego, nie jest już do niego poprzeczny: tnie na swojej wartości głębokości</translation>
     </message>
     <message>
+        <source>the view does not see the thread from the side, where its end line is drawn</source>
+        <translation>widok nie widzi gwintu z boku, gdzie rysowana jest jego linia końcowa</translation>
+    </message>
+    <message>
         <source>the view does not show %1</source>
         <translation>widok nie pokazuje elementu %1</translation>
     </message>
@@ -77486,6 +87890,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>widok nie pokazuje bryły %1%2</translation>
     </message>
     <message>
+        <source>the view does not show the body of the thread&apos;s end line</source>
+        <translation>widok nie pokazuje bryły linii końcowej gwintu</translation>
+    </message>
+    <message>
         <source>the view does not show the body of the thread&apos;s lines</source>
         <translation>widok nie pokazuje bryły linii gwintu</translation>
     </message>
@@ -77496,6 +87904,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the view does not show the body%1</source>
         <translation>widok nie pokazuje bryły%1</translation>
+    </message>
+    <message>
+        <source>the view draws no line across that end of the thread: a face ends the thread there</source>
+        <translation>widok nie rysuje linii w poprzek tego końca gwintu: kończy go tam ściana</translation>
     </message>
     <message>
         <source>the view has no such break</source>
@@ -77566,6 +87978,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>kąt widzenia (fov) widoku musi wynosić od 1 do 170 stopni, a nie %1</translation>
     </message>
     <message>
+        <source>the view&apos;s frame on the sheet would have no size: choose another scale</source>
+        <translation>ramka widoku na arkuszu nie miałaby rozmiaru: wybierz inną skalę</translation>
+    </message>
+    <message>
         <source>the view&apos;s height must be positive, not %1</source>
         <translation>wysokość widoku musi być dodatnia, a nie %1</translation>
     </message>
@@ -77580,6 +87996,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the view&apos;s up must not be zero or along its line of sight</source>
         <translation>kierunek w górę widoku nie może być zerowy ani leżeć wzdłuż linii wzroku</translation>
+    </message>
+    <message>
+        <source>the view&apos;s window needs a size both ways</source>
+        <translation>okno widoku wymaga rozmiaru w obu kierunkach</translation>
+    </message>
+    <message>
+        <source>the viewport entity headers&apos; table has no DXF records</source>
+        <translation>tabela nagłówków obiektów rzutni nie ma rekordów DXF</translation>
     </message>
     <message>
         <source>the visibility of %1</source>
@@ -77706,6 +88130,22 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>szerokość wychodzi poza koniec krawędzi: od %1 do %2 mm wzdłuż krawędzi o długości %3 mm</translation>
     </message>
     <message>
+        <source>the window does not fit the frame at any scale</source>
+        <translation>okno nie mieści się w ramce przy żadnej skali</translation>
+    </message>
+    <message>
+        <source>the window&apos;s corners are pairs of numbers</source>
+        <translation>narożniki okna są parami liczb</translation>
+    </message>
+    <message>
+        <source>the window&apos;s corners are points</source>
+        <translation>narożniki okna są punktami</translation>
+    </message>
+    <message>
+        <source>the width scale of a text must be more than 0 %</source>
+        <translation>skala szerokości tekstu musi być większa niż 0 %</translation>
+    </message>
+    <message>
         <source>the wood between the kerfs is narrower than a kerf: use a narrower tool, a larger radius or a smaller angle</source>
         <translation>drewno między nacięciami jest węższe niż nacięcie: użyj węższego narzędzia, większego promienia lub mniejszego kąta</translation>
     </message>
@@ -77772,6 +88212,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>the wrapped cells do not settle into a closed surface</source>
         <translation>owinięte komórki nie układają się w zamkniętą powierzchnię</translation>
+    </message>
+    <message>
+        <source>the writer has no layout for it</source>
+        <translation>zapis nie ma dla niego układu</translation>
     </message>
     <message>
         <source>the x and y offsets fixed in side two&apos;s frame</source>
@@ -78118,6 +88562,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie ma widoku %1; dostępne widoki to list, structured i parts</translation>
     </message>
     <message>
+        <source>there is no view of that name</source>
+        <translation>nie ma widoku o tej nazwie</translation>
+    </message>
+    <message>
         <source>there is no wood under the kerf %1 mm from the end</source>
         <translation>pod nacięciem %1 mm od końca nie ma drewna</translation>
     </message>
@@ -78148,6 +88596,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>these materials are not one filament&apos;s presets: two of them are for any printer</source>
         <translation>te materiały nie są ustawieniami jednego filamentu: dwa z nich są przeznaczone dla dowolnej drukarki</translation>
+    </message>
+    <message>
+        <source>they are</source>
+        <translation>są</translation>
     </message>
     <message>
         <source>they stay</source>
@@ -78830,6 +89282,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>słupek obramowania</translation>
     </message>
     <message>
+        <source>true color</source>
+        <translation>kolor RGB</translation>
+    </message>
+    <message>
+        <source>true colors</source>
+        <translation>kolory RGB</translation>
+    </message>
+    <message>
         <source>turn on</source>
         <translation>włącz</translation>
     </message>
@@ -78842,12 +89302,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>obrócony względem podparcia o odsunięcie dołączenia (%1)</translation>
     </message>
     <message>
+        <source>turned off</source>
+        <translation>wyłączone</translation>
+    </message>
+    <message>
         <source>turned off in the project&apos;s settings</source>
         <translation>wyłączone w ustawieniach projektu</translation>
     </message>
     <message>
         <source>turned off the sketch&apos;s axes by a rotation</source>
         <translation>niezgodne z osiami szkicu po obrocie</translation>
+    </message>
+    <message>
+        <source>turned on</source>
+        <translation>włączone</translation>
     </message>
     <message>
         <source>turned on the face</source>
@@ -78864,6 +89332,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>two blocks are named %1</source>
         <translation>dwa bloki noszą nazwę %1</translation>
+    </message>
+    <message>
+        <source>two chains of the contour flange meet: pick the curves of one chain one after another, in the order they run</source>
+        <translation>dwa łańcuchy kołnierza konturowego się stykają: wskaż krzywe jednego łańcucha kolejno, w porządku ich przebiegu</translation>
     </message>
     <message>
         <source>two columns set the parameter %1</source>
@@ -78982,6 +89454,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>dwie bryły jednego elementu</translation>
     </message>
     <message>
+        <source>two table entries have the handle %1 (one of them “%2”)</source>
+        <translation>dwa wpisy tabeli mają uchwyt %1 (jeden z nich „%2”)</translation>
+    </message>
+    <message>
         <source>two vertices of the cage have the same id</source>
         <translation>dwa wierzchołki klatki mają ten sam identyfikator</translation>
     </message>
@@ -78998,12 +89474,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>two_sides wymaga distance2, odległości drugiej strony</translation>
     </message>
     <message>
+        <source>type millimeters, centimeters, meters, inches, feet or another unit&apos;s name.</source>
+        <translation>wpisz milimetry, centymetry, metry, cale, stopy lub nazwę innej jednostki.</translation>
+    </message>
+    <message>
         <source>type word</source>
         <translation>słowo typu</translation>
     </message>
     <message>
         <source>type words with 0x04 in the flags (VarExpr.m_refCt in every release): stored as the kind says; meaning not known</source>
         <translation>słowa typu z 0x04 we flagach (VarExpr.m_refCt w każdym wydaniu): zapisane zgodnie z rodzajem; znaczenie nieznane</translation>
+    </message>
+    <message>
+        <source>type x,y, @dx,dy or @distance&lt;angle</source>
+        <translation>wpisz x,y, @dx,dy lub @odległość&lt;kąt</translation>
     </message>
     <message>
         <source>type: no type %1</source>
@@ -79090,10 +89574,6 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>jednostki, właściwości i materiał</translation>
     </message>
     <message>
-        <source>units: %1 is no quantity: density, stress, temperature or expansion</source>
-        <translation>units: %1 nie jest wielkością: density, stress, temperature ani expansion</translation>
-    </message>
-    <message>
         <source>units: %1 is no text</source>
         <translation>units: %1 nie jest tekstem</translation>
     </message>
@@ -79132,6 +89612,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>unknown DXF version “%1” (expected r2000 or r12)</source>
         <translation>nieznana wersja DXF „%1” (oczekiwano r2000 lub r12)</translation>
+    </message>
+    <message>
+        <source>unknown DXF version “%1” (expected r2000, r2004, r2007, r2010, r2013 or r2018)</source>
+        <translation>nieznana wersja DXF „%1” (oczekiwano r2000, r2004, r2007, r2010, r2013 lub r2018)</translation>
     </message>
     <message>
         <source>unknown appearance %1</source>
@@ -79282,6 +89766,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nieznany początek %1 „%2”</translation>
     </message>
     <message>
+        <source>unknown origin datum %1 (expected xy, xz, yz, x, y, z or origin)</source>
+        <translation>nieznana baza początku układu %1 (oczekiwano: xy, xz, yz, x, y, z lub origin)</translation>
+    </message>
+    <message>
         <source>unknown parameter %1</source>
         <translation>nieznany parametr %1</translation>
     </message>
@@ -79328,6 +89816,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>unknown slot mode “%1” (center_to_center, center_point, arc)</source>
         <translation>nieznany tryb rowka „%1” (center_to_center, center_point, arc)</translation>
+    </message>
+    <message>
+        <source>unknown space “%1” (expected model)</source>
+        <translation>nieznana przestrzeń „%1” (oczekiwano model)</translation>
     </message>
     <message>
         <source>unknown stock point `%1`: a corner, edge middle or face middle of the stock&apos;s box such as `top_front_left`, `top_front`, `middle_front_left` or `top_center`</source>
@@ -79626,6 +90118,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>widok %1 jest widokiem rysunku powiązanego modelu: tutaj się go przesuwa, skaluje, ukrywa lub usuwa, a edytuje we własnym rysunku</translation>
     </message>
     <message>
+        <source>view %1 is hidden: show it first</source>
+        <translation>widok %1 jest ukryty: najpierw go pokaż</translation>
+    </message>
+    <message>
         <source>view %1 is in the drawing copied from</source>
         <translation>widok %1 jest w rysunku, z którego skopiowano</translation>
     </message>
@@ -79634,12 +90130,20 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>widok %1 jest swoim własnym widokiem nadrzędnym</translation>
     </message>
     <message>
+        <source>view %1 is no model space viewport</source>
+        <translation>widok %1 nie jest rzutnią przestrzeni modelu</translation>
+    </message>
+    <message>
         <source>view %1 is not drawn: %2</source>
         <translation>widok %1 nie jest narysowany: %2</translation>
     </message>
     <message>
         <source>view %1 is not on the sheet</source>
         <translation>widoku %1 nie ma na arkuszu</translation>
+    </message>
+    <message>
+        <source>view %1 is on sheet %2, not on sheet %3</source>
+        <translation>widok %1 leży na arkuszu %2, a nie na arkuszu %3</translation>
     </message>
     <message>
         <source>view %1 leaves out everything the 3D view shows: check what it is to show in its Shows</source>
@@ -79814,6 +90318,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nie można odczytać obiektu, do którego jest przypięty</translation>
     </message>
     <message>
+        <source>what moves has no extent, so it has no middle: pick an origin point</source>
+        <translation>przesuwany element nie ma rozmiaru, więc nie ma środka: wybierz punkt początkowy</translation>
+    </message>
+    <message>
         <source>what the added material gives up to stay sheet metal splits the body</source>
         <translation>to, co dodany materiał oddaje, aby pozostać częścią z blachy, dzieli bryłę</translation>
     </message>
@@ -79960,6 +90468,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>organizacja zachowuje raporty jako prywatne</translation>
     </message>
     <message>
+        <source>zoom factor</source>
+        <translation>współczynnik powiększenia</translation>
+    </message>
+    <message>
         <source>{if previous_extruder &gt; -1}{if previous_extruder != next_extruder}M600%1%2</source>
         <translation>{if previous_extruder &gt; -1}{if previous_extruder != next_extruder}M600%1%2</translation>
     </message>
@@ -79968,8 +90480,64 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Wiertło Ø%1 dla Ø%2 %3 (%4): nadwymiar %5 mm. Czy pasuje do otworów przejściowych?</translation>
     </message>
     <message>
+        <source>“%1” already starts %2</source>
+        <translation>„%1” już zaczyna %2</translation>
+    </message>
+    <message>
+        <source>“%1” begins %2: type more of the option&apos;s name.</source>
+        <translation>„%1” zaczyna %2: wpisz więcej z nazwy opcji.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be edited in place: MitCad does not write drawings of the version of %2 back.</source>
+        <translation>„%1” nie można edytować w miejscu: MitCad nie zapisuje z powrotem rysunków w wersji %2.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be edited in place: MitCad writes back .dxf and .dwg drawings only, and %2 is neither.</source>
+        <translation>„%1” nie można edytować w miejscu: MitCad zapisuje z powrotem tylko rysunki .dxf i .dwg, a %2 nie jest żadnym z nich.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be edited in place: its drawing file %2 cannot be read.</source>
+        <translation>„%1” nie można edytować w miejscu: nie można odczytać jego pliku rysunku %2.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be edited in place: its drawing file %2 cannot be written back.</source>
+        <translation>„%1” nie można edytować w miejscu: jego pliku rysunku %2 nie można zapisać z powrotem.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be edited in place: its drawing file %2 changed since the reference was loaded. Reload it first.</source>
+        <translation>„%1” nie można edytować w miejscu: jego plik rysunku %2 zmienił się od wczytania odwołania. Najpierw wczytaj go ponownie.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be edited in place: its drawing file %2 holds %3, which MitCad&apos;s DWG writer leaves out, so saving it back would lose them.</source>
+        <translation>„%1” nie można edytować w miejscu: jego plik rysunku %2 zawiera %3, czego zapisujący DWG w MitCad nie uwzględnia, więc zapis z powrotem by to utracił.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be edited in place: its drawing file %2 is not found.</source>
+        <translation>„%1” nie można edytować w miejscu: nie znaleziono jego pliku rysunku %2.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be edited in place: its drawing file %2 is open in another tab with changes not saved. Save or close it there first.</source>
+        <translation>„%1” nie można edytować w miejscu: jego plik rysunku %2 jest otwarty w innej karcie z niezapisanymi zmianami. Najpierw zapisz go lub zamknij tam.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be edited in place: its drawing file %2 is read-only.</source>
+        <translation>„%1” nie można edytować w miejscu: jego plik rysunku %2 jest tylko do odczytu.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be edited in place: the folder of its drawing file %2 cannot be written.</source>
+        <translation>„%1” nie można edytować w miejscu: do folderu jego pliku rysunku %2 nie można zapisywać.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be flipped.</source>
+        <translation>„%1” nie można odwrócić.</translation>
+    </message>
+    <message>
         <source>“%1” cannot be read: %2</source>
         <translation>“%1” nie można odczytać: %2</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be typed as one word</source>
+        <translation>„%1” nie może być wpisane jako jedno słowo</translation>
     </message>
     <message>
         <source>“%1” cannot be used as a remote: %2</source>
@@ -79980,12 +90548,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>„%1” nie może łączyć tekstu i liczb</translation>
     </message>
     <message>
+        <source>“%1” cannot name a constraint: use letters, digits and underscores, a letter first.</source>
+        <translation>„%1” nie może być nazwą wiązania: użyj liter, cyfr i podkreślników, zaczynając od litery.</translation>
+    </message>
+    <message>
         <source>“%1” gives a number; it must give a text: an id or a name</source>
         <translation>„%1” daje liczbę; musi dawać tekst: identyfikator lub nazwę</translation>
     </message>
     <message>
         <source>“%1” gives a text; a condition gives a number (true when not 0)</source>
         <translation>„%1” daje tekst; warunek daje liczbę (prawda, gdy różna od 0)</translation>
+    </message>
+    <message>
+        <source>“%1” gives no value: %2</source>
+        <translation>„%1” nie podaje wartości: %2</translation>
+    </message>
+    <message>
+        <source>“%1” has a letter a plot style table file cannot hold (Windows Latin)</source>
+        <translation>„%1” zawiera literę, której plik tabeli stylów wydruku nie może przechowywać (Windows Latin)</translation>
     </message>
     <message>
         <source>“%1” has no angle unit</source>
@@ -79996,12 +90576,56 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>„%1” nie ma miejsca w drzewie grup.</translation>
     </message>
     <message>
+        <source>“%1” has no row “%2”.</source>
+        <translation>„%1” nie ma wiersza „%2”.</translation>
+    </message>
+    <message>
+        <source>“%1” has no state “%2”.</source>
+        <translation>„%1” nie ma stanu „%2”.</translation>
+    </message>
+    <message>
         <source>“%1” has no unit; give one</source>
         <translation>„%1” nie ma jednostki; podaj ją</translation>
     </message>
     <message>
         <source>“%1” has no value after its comparison</source>
         <translation>„%1” nie ma wartości po porównaniu</translation>
+    </message>
+    <message>
+        <source>“%1” has no value to set.</source>
+        <translation>„%1” nie ma wartości do ustawienia.</translation>
+    </message>
+    <message>
+        <source>“%1” is a color-dependent plot style table and the drawing uses named plot styles: objects plot by their color&apos;s style.</source>
+        <translation>„%1” jest tabelą stylów wydruku zależnych od koloru, a rysunek używa nazwanych stylów wydruku: obiekty są drukowane według stylu swojego koloru.</translation>
+    </message>
+    <message>
+        <source>“%1” is a named plot style table and the drawing uses color-dependent plot styles: every object plots with the table&apos;s Normal style.</source>
+        <translation>„%1” jest tabelą nazwanych stylów wydruku, a rysunek używa stylów wydruku zależnych od koloru: każdy obiekt jest drukowany ze stylem Normal tabeli.</translation>
+    </message>
+    <message>
+        <source>“%1” is flipped or not.</source>
+        <translation>„%1” jest odwrócone albo nie.</translation>
+    </message>
+    <message>
+        <source>“%1” is neither Yes nor No.</source>
+        <translation>„%1” to ani Tak, ani Nie.</translation>
+    </message>
+    <message>
+        <source>“%1” is no .dxf or .dwg file that is there.</source>
+        <translation>„%1” nie jest istniejącym plikiem .dxf ani .dwg.</translation>
+    </message>
+    <message>
+        <source>“%1” is no PDF file that is there.</source>
+        <translation>„%1” nie jest istniejącym plikiem PDF.</translation>
+    </message>
+    <message>
+        <source>“%1” is no PNG, JPEG, BMP, TIFF or GIF file that is there.</source>
+        <translation>„%1” nie jest istniejącym plikiem PNG, JPEG, BMP, TIFF ani GIF.</translation>
+    </message>
+    <message>
+        <source>“%1” is no angle.</source>
+        <translation>„%1” nie jest kątem.</translation>
     </message>
     <message>
         <source>“%1” is no body</source>
@@ -80012,12 +90636,48 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>„%1” nie jest kolorem #RRGGBB</translation>
     </message>
     <message>
+        <source>“%1” is no color-dependent plot style table (a .ctb file).</source>
+        <translation>„%1” nie jest tabelą stylów wydruku zależnych od koloru (plikiem .ctb).</translation>
+    </message>
+    <message>
+        <source>“%1” is no color-dependent plot style table: colors are converted through one.</source>
+        <translation>„%1” nie jest tabelą stylów wydruku zależnych od koloru: kolory są przez taką tabelę konwertowane.</translation>
+    </message>
+    <message>
+        <source>“%1” is no color: type ByLayer, ByBlock, a color&apos;s name, 1 to 255 or #rrggbb.</source>
+        <translation>„%1” nie jest kolorem: wpisz ByLayer, ByBlock, nazwę koloru, 1 do 255 lub #rrggbb.</translation>
+    </message>
+    <message>
+        <source>“%1” is no color: type a color&apos;s name, 1 to 255 or #rrggbb.</source>
+        <translation>„%1” nie jest kolorem: wpisz nazwę koloru, 1 do 255 lub #rrggbb.</translation>
+    </message>
+    <message>
         <source>“%1” is no component (C2), occurrence (O3) or body (F7.b0)</source>
         <translation>„%1” nie jest komponentem (C2), wystąpieniem (O3) ani bryłą (F7.b0)</translation>
     </message>
     <message>
+        <source>“%1” is no distance: type a length.</source>
+        <translation>„%1” nie jest odległością: wpisz długość.</translation>
+    </message>
+    <message>
+        <source>“%1” is no drafting command.</source>
+        <translation>„%1” nie jest poleceniem rysunkowym.</translation>
+    </message>
+    <message>
         <source>“%1” is no drawing id like &quot;D1&quot;</source>
         <translation>„%1” nie jest identyfikatorem rysunku w rodzaju &quot;D1&quot;</translation>
+    </message>
+    <message>
+        <source>“%1” is no island detection: Normal, Outer or Ignore.</source>
+        <translation>„%1” nie jest wykrywaniem wysp: Normal, Outer lub Ignore.</translation>
+    </message>
+    <message>
+        <source>“%1” is no justification of a multiline text.</source>
+        <translation>„%1” nie jest wyrównaniem tekstu wielowierszowego.</translation>
+    </message>
+    <message>
+        <source>“%1” is no justification of a text.</source>
+        <translation>„%1” nie jest wyrównaniem tekstu.</translation>
     </message>
     <message>
         <source>“%1” is no kind of library item: material, printer or process</source>
@@ -80026,6 +90686,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>“%1” is no kind of profile: printer or process</source>
         <translation>„%1” nie jest rodzajem profilu: printer lub process</translation>
+    </message>
+    <message>
+        <source>“%1” is no leader type: None, Straight or Spline.</source>
+        <translation>„%1” nie jest typem linii odniesienia: None, Straight lub Spline.</translation>
+    </message>
+    <message>
+        <source>“%1” is no leader type: Straight or Spline.</source>
+        <translation>„%1” nie jest typem linii odniesienia: Straight lub Spline.</translation>
+    </message>
+    <message>
+        <source>“%1” is no length.</source>
+        <translation>„%1” nie jest długością.</translation>
     </message>
     <message>
         <source>“%1” is no library of flex types: built_in, user or project</source>
@@ -80040,8 +90712,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>„%1” nie jest biblioteką: user lub project</translation>
     </message>
     <message>
+        <source>“%1” is no line weight: type ByLayer, ByBlock, Default or a standard weight in millimeters.</source>
+        <translation>„%1” nie jest grubością linii: wpisz ByLayer, ByBlock, Default lub standardową grubość w milimetrach.</translation>
+    </message>
+    <message>
         <source>“%1” is no machine library: user or project</source>
         <translation>„%1” nie jest biblioteką maszyn: user lub project</translation>
+    </message>
+    <message>
+        <source>“%1” is no mask: type off, background or a color.</source>
+        <translation>„%1” nie jest maską: wpisz off, background lub kolor.</translation>
     </message>
     <message>
         <source>“%1” is no mount frame name (1 to 64 of letters, digits, _ - + .)</source>
@@ -80052,8 +90732,44 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>„%1” nie jest liczbą</translation>
     </message>
     <message>
+        <source>“%1” is no number.</source>
+        <translation>„%1” nie jest liczbą.</translation>
+    </message>
+    <message>
+        <source>“%1” is no part of an entity (whole, start, end, middle, center, vertex N, segment N)</source>
+        <translation>„%1” nie jest częścią obiektu (whole, start, end, middle, center, vertex N, segment N)</translation>
+    </message>
+    <message>
         <source>“%1” is no point XxY</source>
         <translation>„%1” nie jest punktem XxY</translation>
+    </message>
+    <message>
+        <source>“%1” is no point: %2.</source>
+        <translation>„%1” nie jest punktem: %2.</translation>
+    </message>
+    <message>
+        <source>“%1” is no point: pick the object in the view or %2.</source>
+        <translation>„%1” nie jest punktem: wskaż obiekt w widoku lub %2.</translation>
+    </message>
+    <message>
+        <source>“%1” is no point: type x,y.</source>
+        <translation>„%1” nie jest punktem: wpisz x,y.</translation>
+    </message>
+    <message>
+        <source>“%1” is no property of every type: choose an object type to compare its own values.</source>
+        <translation>„%1” nie jest właściwością każdego typu: wybierz typ obiektu, aby porównać jego własne wartości.</translation>
+    </message>
+    <message>
+        <source>“%1” is no scale.</source>
+        <translation>„%1” nie jest skalą.</translation>
+    </message>
+    <message>
+        <source>“%1” is no scale: type a number other than 0.</source>
+        <translation>„%1” nie jest skalą: wpisz liczbę różną od 0.</translation>
+    </message>
+    <message>
+        <source>“%1” is no scale: type paper to drawing units, as 1:25.</source>
+        <translation>„%1” nie jest skalą: wpisz jednostki papieru do jednostek rysunku, np. 1:25.</translation>
     </message>
     <message>
         <source>“%1” is no set of print settings: printer, process or filament</source>
@@ -80064,8 +90780,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>„%1” nie jest polem narzędzia.</translation>
     </message>
     <message>
+        <source>“%1” is no transparency: type ByLayer, ByBlock or 0 to 90.</source>
+        <translation>„%1” nie jest przezroczystością: wpisz ByLayer, ByBlock lub 0 do 90.</translation>
+    </message>
+    <message>
+        <source>“%1” is no transparency: type ByLayer, ByBlock or a percent from 0 to 90.</source>
+        <translation>„%1” nie jest przezroczystością: wpisz ByLayer, ByBlock lub procent od 0 do 90.</translation>
+    </message>
+    <message>
+        <source>“%1” is no unit: %2</source>
+        <translation>„%1” nie jest jednostką: %2</translation>
+    </message>
+    <message>
         <source>“%1” is no value</source>
         <translation>„%1” nie jest wartością</translation>
+    </message>
+    <message>
+        <source>“%1” is no variable the drawing keeps.</source>
+        <translation>„%1” nie jest zmienną przechowywaną przez rysunek.</translation>
     </message>
     <message>
         <source>“%1” is no yes or no</source>
@@ -80096,6 +90828,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>„%1” nie jest dopuszczalnym wyborem dla pliku zmienionego po obu stronach: mine, theirs lub copy</translation>
     </message>
     <message>
+        <source>“%1” is not a color (#rrggbb)</source>
+        <translation>„%1” nie jest kolorem (#rrggbb)</translation>
+    </message>
+    <message>
+        <source>“%1” is not a command&apos;s id</source>
+        <translation>„%1” nie jest identyfikatorem polecenia</translation>
+    </message>
+    <message>
         <source>“%1” is not a date (YYYY-MM-DD)</source>
         <translation>„%1” nie jest datą (RRRR-MM-DD)</translation>
     </message>
@@ -80104,8 +90844,16 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>„%1” nie jest sposobem wyświetlania długości, dozwolone: %2</translation>
     </message>
     <message>
+        <source>“%1” is not a drawing unit</source>
+        <translation>„%1” nie jest jednostką rysunku</translation>
+    </message>
+    <message>
         <source>“%1” is not a finite angle</source>
         <translation>“%1” nie jest skończonym kątem</translation>
+    </message>
+    <message>
+        <source>“%1” is not a handle (hexadecimal digits)</source>
+        <translation>„%1” nie jest uchwytem (cyfry szesnastkowe)</translation>
     </message>
     <message>
         <source>“%1” is not a length unit</source>
@@ -80192,12 +90940,40 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>„%1” nie jest autorem: potrzebne są imię i nazwisko oraz adres e-mail w postaci &apos;Name &lt;email&gt;&apos;</translation>
     </message>
     <message>
+        <source>“%1” is not in the scale list.</source>
+        <translation>„%1” nie ma na liście skal.</translation>
+    </message>
+    <message>
+        <source>“%1” is not in the scale list: add it to the list first.</source>
+        <translation>„%1” nie ma na liście skal: najpierw dodaj ją do listy.</translation>
+    </message>
+    <message>
+        <source>“%1” is shown only, not set.</source>
+        <translation>„%1” jest tylko wyświetlane, nie ustawiane.</translation>
+    </message>
+    <message>
+        <source>“%1” is the command %2</source>
+        <translation>„%1” to polecenie %2</translation>
+    </message>
+    <message>
+        <source>“%1” is the current annotation scale: make another current first.</source>
+        <translation>„%1” jest bieżącą skalą adnotacji: najpierw ustaw jako bieżącą inną.</translation>
+    </message>
+    <message>
+        <source>“%1” is written as a %2 file.</source>
+        <translation>„%1” jest zapisywany jako plik %2.</translation>
+    </message>
+    <message>
         <source>“%1” names no property (Key = value)</source>
         <translation>„%1” nie wskazuje żadnej właściwości (Key = value)</translation>
     </message>
     <message>
         <source>“%1” needs a unitless value, found %2</source>
         <translation>„%1” wymaga wartości bez jednostki, znaleziono %2</translation>
+    </message>
+    <message>
+        <source>“%1” takes no value there.</source>
+        <translation>„%1” nie przyjmuje tam wartości.</translation>
     </message>
     <message>
         <source>“%1”: “%2” is no comparison</source>
@@ -83816,12 +94592,48 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>  ikony widoczności komponentów innych dokumentów: skopiowane szkice i operacje konstrukcyjne: %1, pokazane lub ukryte inaczej niż w ich dokumentach: %2</translation>
     </message>
     <message>
+        <source> %1 objects on locked layers were left as they are.</source>
+        <translation> Obiektów na zablokowanych warstwach pozostawiono bez zmian: %1.</translation>
+    </message>
+    <message>
+        <source> %1 of the same name replaced.</source>
+        <translation> Zastąpiono o tej samej nazwie: %1.</translation>
+    </message>
+    <message>
+        <source> %1 this drawing does not have left out.</source>
+        <translation> Pominięto elementy, których ten rysunek nie ma: %1.</translation>
+    </message>
+    <message>
         <source> (its Gaussian curvature reaches 1/(%1 mm)²)</source>
         <translation> (jej krzywizna Gaussa sięga 1/(%1 mm)²)</translation>
     </message>
     <message>
+        <source> 1 object on a locked layer was left as it is.</source>
+        <translation> 1 obiekt na zablokowanej warstwie pozostawiono bez zmian.</translation>
+    </message>
+    <message>
+        <source> It is the current layer now.</source>
+        <translation> Jest teraz warstwą bieżącą.</translation>
+    </message>
+    <message>
+        <source> The current layer is not frozen.</source>
+        <translation> Bieżąca warstwa nie jest zamrożona.</translation>
+    </message>
+    <message>
+        <source> Turned off %1 not in it.</source>
+        <translation> Wyłączono te, których w niej nie ma: %1.</translation>
+    </message>
+    <message>
         <source> and its chain</source>
         <translation> i jej łańcuch</translation>
+    </message>
+    <message>
+        <source> until its file is there and it is reloaded</source>
+        <translation> dopóki jego plik się nie pojawi i nie zostanie wczytany ponownie</translation>
+    </message>
+    <message>
+        <source> until their files are there and they are reloaded</source>
+        <translation> dopóki ich pliki się nie pojawią i nie zostaną wczytane ponownie</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is a text or null</source>
@@ -83870,6 +94682,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>&quot;widget&quot; is field, slider, checkbox, dropdown or pictures, not %1</source>
         <translation>&quot;widget&quot; to field, slider, checkbox, dropdown lub pictures, a nie %1</translation>
+    </message>
+    <message>
+        <source># Mitcad design files are text with LF line ends on every platform; git
+# merges them only as whole files.
+*.mitcad text eol=lf merge=binary
+# B-rep data of base features: content-addressed, never changed.
+.mitcad/brep/** binary
+# 2D drafting chunks of drawings: content-addressed, never changed.
+.mitcad/drafting/** binary
+</source>
+        <translation># Mitcad design files are text with LF line ends on every platform; git
+# merges them only as whole files.
+*.mitcad text eol=lf merge=binary
+# B-rep data of base features: content-addressed, never changed.
+.mitcad/brep/** binary
+# 2D drafting chunks of drawings: content-addressed, never changed.
+.mitcad/drafting/** binary
+</translation>
     </message>
     <message>
         <source># Mitcad: caches, per-user state and temporary files of interrupted saves.
@@ -84036,6 +94866,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>Sterownik %1 ma tutaj chłodzenie zalewowe i mgłą, bez nadmuchu powietrza.</translation>
     </message>
     <message>
+        <source>%1 has no %2: pick a sheet-metal body</source>
+        <translation>%1 nie ma pomiaru (%2): wskaż bryłę z blachy</translation>
+    </message>
+    <message>
+        <source>%1 has no %2: pick faces</source>
+        <translation>%1 nie ma pomiaru (%2): wskaż ściany</translation>
+    </message>
+    <message>
+        <source>%1 has no Flat Pattern: pick a sheet-metal body</source>
+        <translation>%1 nie ma rozwinięcia: wskaż bryłę z blachy</translation>
+    </message>
+    <message>
         <source>%1 has no baseplate grid for %2 to stand on</source>
         <translation>%1 nie ma siatki płyty bazowej, na której mógłby stanąć %2</translation>
     </message>
@@ -84148,6 +94990,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1 to operacja typu %2, a nie szkic</translation>
     </message>
     <message>
+        <source>%1 is a frame along sketch lines, no timber frame: edit its members together with `set`</source>
+        <translation>%1 to szkielet wzdłuż linii szkicu, a nie szkielet drewniany: edytuj jego elementy razem poleceniem `set`</translation>
+    </message>
+    <message>
         <source>%1 is a library part; it changes only in its library</source>
         <translation>%1 to część z biblioteki; zmienia się tylko w swojej bibliotece</translation>
     </message>
@@ -84188,6 +95034,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1 jest przeznaczone dla wyboru, a to jest %2</translation>
     </message>
     <message>
+        <source>%1 is in no frame along sketch lines: `set` edits the members of such a frame together</source>
+        <translation>%1 nie należy do żadnego szkieletu wzdłuż linii szkicu: `set` edytuje razem elementy takiego szkieletu</translation>
+    </message>
+    <message>
         <source>%1 is in the course twice (perhaps in another case)</source>
         <translation>%1 występuje w kursie dwukrotnie (być może z inną wielkością liter)</translation>
     </message>
@@ -84208,6 +95058,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1 jest mierzony przez swój szkic i nie można go ustawić kolumną %2</translation>
     </message>
     <message>
+        <source>%1 is measured on one pick; several are added together as a total length, a total area or a boundary length</source>
+        <translation>%1 mierzy się na jednym wskazaniu; kilka wskazań sumuje się jako długość całkowitą, pole całkowite lub długość konturu</translation>
+    </message>
+    <message>
         <source>%1 is neither a face, a body nor a plane</source>
         <translation>%1 nie jest ani ścianą, ani bryłą, ani płaszczyzną</translation>
     </message>
@@ -84220,12 +95074,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1 nie jest osią: podaj x, y, z (-x, ...), wektor lub geometrię</translation>
     </message>
     <message>
+        <source>%1 is no longer along its sketch line: edit it on its own</source>
+        <translation>%1 nie leży już wzdłuż swojej linii szkicu: edytuj go osobno</translation>
+    </message>
+    <message>
         <source>%1 is no longer in %2</source>
         <translation>%1 nie znajduje się już w %2</translation>
     </message>
     <message>
         <source>%1 is no longer in %2: the explode view %3 no longer moves it</source>
         <translation>%1 nie znajduje się już w %2: widok rozstrzelony %3 już go nie przesuwa</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: the members of %2 are</source>
+        <translation>%1 nie jest profilem przyciętym na długość: elementy %2 takie są</translation>
+    </message>
+    <message>
+        <source>%1 is no profile: a member along an edge or a line is a profile cut to length</source>
+        <translation>%1 nie jest profilem: element wzdłuż krawędzi lub linii jest profilem przyciętym na długość</translation>
     </message>
     <message>
         <source>%1 is not a MitCad library or tutorials repository (%2 or %3 at its root)</source>
@@ -84286,6 +95152,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>%1 is not a library part or a linked design</source>
         <translation>%1 nie jest częścią z biblioteki ani połączonym modelem</translation>
+    </message>
+    <message>
+        <source>%1 is not a line or an arc: a contour flange&apos;s chain is made of lines (its corners become the bends) and arcs between them (each the bend there)</source>
+        <translation>%1 nie jest linią ani łukiem: łańcuch kołnierza konturowego składa się z linii (ich narożniki stają się gięciami) i łuków między nimi (każdy jest gięciem w tym miejscu)</translation>
     </message>
     <message>
         <source>%1 is not a line, an arc, a circle or a spline; Mirror and the patterns copy points, lines, arcs, circles and splines</source>
@@ -84382,6 +95252,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>%1 is not one curve of a sketch or one edge of a body</source>
         <translation>%1 nie jest pojedynczą krzywą szkicu ani pojedynczą krawędzią bryły</translation>
+    </message>
+    <message>
+        <source>%1 is not placed along a sketch line or an edge: another part is for those members</source>
+        <translation>%1 nie leży wzdłuż linii szkicu ani krawędzi: do takich elementów służy inna część</translation>
     </message>
     <message>
         <source>%1 is not placed anywhere</source>
@@ -84498,6 +95372,18 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>%1 projects %2 through more than one occurrence link</source>
         <translation>%1 rzutuje %2 przez więcej niż jedno łącze wystąpienia</translation>
+    </message>
+    <message>
+        <source>%1 s: %2 points searched through every face and edge near them in %3 s, free-form faces&apos; searches %4 s, whether points lie in faces %5 s</source>
+        <translation>%1 s: wyszukano %2 punktów wśród wszystkich ścian i krawędzi w ich pobliżu w %3 s, wyszukiwanie ścian dowolnego kształtu %4 s, sprawdzanie, czy punkty leżą na ścianach %5 s</translation>
+    </message>
+    <message>
+        <source>%1 s: %2 points searched through every face and edge near them in %3 s, free-form faces&apos; searches %4 s, whether points lie in faces s</source>
+        <translation>%1 s: wyszukano %2 punktów wśród wszystkich ścian i krawędzi w ich pobliżu w %3 s, wyszukiwanie ścian dowolnego kształtu %4 s, sprawdzanie, czy punkty leżą na ścianach s</translation>
+    </message>
+    <message>
+        <source>%1 scaled copies of %2 lie wholly inside the body and open none of its faces: they are left out</source>
+        <translation>%1 przeskalowanych kopii %2 leży całkowicie wewnątrz bryły i nie otwiera żadnej z jej ścian: zostają pominięte</translation>
     </message>
     <message>
         <source>%1 slides with one limit only: the other is written %2 m away</source>
@@ -84740,6 +95626,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1: akcja ma dwa rodzaje: wartości opcji, require, forbid, warn i in_table należą do osobnych akcji</translation>
     </message>
     <message>
+        <source>%1: an annotation of what is drawn on the sheet has no picks of the model</source>
+        <translation>%1: adnotacja tego, co narysowano na arkuszu, nie ma wskazań modelu</translation>
+    </message>
+    <message>
         <source>%1: an auxiliary view has one letter</source>
         <translation>%1: widok pomocniczy ma jedną literę</translation>
     </message>
@@ -84824,6 +95714,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1: widok rozstrzelony pokazuje tylko widok bazowy; pozostałe pokazują stan swojego widoku bazowego</translation>
     </message>
     <message>
+        <source>%1: only a field of an own type names a type, not %2</source>
+        <translation>%1: tylko pole własnego typu nazywa typ, a nie %2</translation>
+    </message>
+    <message>
         <source>%1: parts[%2]: %3 is no part id (2 to 64 of a-z, 0-9 and -)</source>
         <translation>%1: parts[%2]: %3 nie jest identyfikatorem części (od 2 do 64 znaków a-z, 0-9 i -)</translation>
     </message>
@@ -84848,6 +95742,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1: walec, na którym frezuje, wymaga promienia większego od zera.</translation>
     </message>
     <message>
+        <source>%1: the display state&apos;s name is empty</source>
+        <translation>%1: nazwa stanu wyświetlania jest pusta</translation>
+    </message>
+    <message>
         <source>%1: the envelope detail size must be above zero</source>
         <translation>%1: rozmiar szczegółów obwiedni musi być większy od zera</translation>
     </message>
@@ -84858,6 +95756,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>%1: the feed of its rapids must be above zero.</source>
         <translation>%1: posuw ruchów szybkich musi być większy od zera.</translation>
+    </message>
+    <message>
+        <source>%1: the field %2 needs the property type it writes</source>
+        <translation>%1: pole %2 potrzebuje typu właściwości, który zapisuje</translation>
     </message>
     <message>
         <source>%1: the file is outside the project, so the link is not followed and it keeps the bodies saved with the project; to follow it, move the file into the project, or make the folder that holds both a project (File › New Project…), then Update Link</source>
@@ -85170,6 +96072,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>A component&apos;s outline cannot be worked out: the cut sheet&apos;s warning says why.</source>
         <translation>Nie można wyznaczyć obrysu komponentu: przyczynę podaje ostrzeżenie arkusza cięcia.</translation>
+    </message>
+    <message>
+        <source>A curve does not end at a point or at a point a Coincident holds there</source>
+        <translation>Krzywa nie kończy się w punkcie ani w punkcie, w którym trzyma ją wiązanie Zbieżność</translation>
+    </message>
+    <message>
+        <source>A curve ends at the split a point, which no other curve&apos;s end shares or is held at</source>
+        <translation>Krzywa kończy się w punkcie podziału, którego nie współdzieli koniec żadnej innej krzywej i w którym żaden koniec innej krzywej nie jest utrzymywany</translation>
     </message>
     <message>
         <source>A curve has no knot between its ends to remove with a point</source>
@@ -86820,6 +97730,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>%1 nie ma średnicy kołka (mają ją koło cewkowe, jego koło napędzające i tarcza hipocykloidalna)</translation>
     </message>
     <message>
+        <source>a %1 is of the model&apos;s edges: what is drawn on the sheet takes a dimension, a center mark, a centerline, a note or a balloon</source>
+        <translation>obiekt typu %1 dotyczy krawędzi modelu: to, co narysowano na arkuszu, przyjmuje wymiar, znacznik środka, linię środkową, notatkę lub odnośnik</translation>
+    </message>
+    <message>
         <source>a 3D view file</source>
         <translation>plik widoku 3D</translation>
     </message>
@@ -87006,6 +97920,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>a construction set %1 exists</source>
         <translation>zestaw konstrukcyjny %1 już istnieje</translation>
+    </message>
+    <message>
+        <source>a contour roll&apos;s sheet takes Sheet Cut, and holes and cuts through its thickness made by other features; other sheet metal features do not take it yet: edit the contour roll itself</source>
+        <translation>blacha zwinięcia konturu przyjmuje Wycięcie w blasze oraz otwory i cięcia przez jej grubość wykonane innymi operacjami; inne operacje blacharskie nie przyjmują jej jeszcze: edytuj samo zwinięcie konturu</translation>
     </message>
     <message>
         <source>a converted mesh body could not be hidden: %1</source>
@@ -87628,6 +98546,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>relacja prostopadłości przyjmuje dwie linie albo linię i łuk lub okrąg (jego normalną)</translation>
     </message>
     <message>
+        <source>a pick asked of is answered alone: no list</source>
+        <translation>zażądany wybór jest obsługiwany pojedynczo: bez listy</translation>
+    </message>
+    <message>
         <source>a pick needs a body, or a component&apos;s occurrence</source>
         <translation>wskazanie wymaga bryły lub wystąpienia komponentu</translation>
     </message>
@@ -87868,6 +98790,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>analiza powierzchni przyjmuje tylko ściany brył</translation>
     </message>
     <message>
+        <source>a surface finish symbol on the sheet has its finish, a place, a height and its colors only</source>
+        <translation>symbol chropowatości na arkuszu ma tylko swoje wykończenie, położenie, wysokość i kolory</translation>
+    </message>
+    <message>
         <source>a surface of revolution</source>
         <translation>powierzchnia obrotowa</translation>
     </message>
@@ -87888,6 +98814,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>nazwa systemu jest pusta</translation>
     </message>
     <message>
+        <source>a table on the sheet has its rows, columns and cells, a place, a text height and its colors only</source>
+        <translation>tabela na arkuszu ma tylko wiersze, kolumny i komórki, położenie, wysokość tekstu i kolory</translation>
+    </message>
+    <message>
         <source>a tangent distance needs a circle or arc and a line, a circle, an arc or a point</source>
         <translation>odległość styczna wymaga okręgu lub łuku oraz linii, okręgu, łuku lub punktu</translation>
     </message>
@@ -87906,6 +98836,10 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>a tapered region on the face has a top for each of its loops</source>
         <translation>pochylony obszar na ścianie ma górę dla każdej ze swoich pętli</translation>
+    </message>
+    <message>
+        <source>a text note has a text, a place, a height, a style and its colors only</source>
+        <translation>notatka tekstowa ma tylko tekst, położenie, wysokość, styl i kolory</translation>
     </message>
     <message>
         <source>a thread from where the tool is not known</source>
@@ -88252,12 +99186,24 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>łańcuch styczny rozgałęzia się w wierzchołku, więc nie ma jednego kierunku przejścia</translation>
     </message>
     <message>
+        <source>an origin datum (xy, xz, yz, x, y, z, origin), a construction feature like &quot;F5&quot;, {&quot;body&quot;: ...} with an optional &quot;face&quot;, &quot;edge&quot; or &quot;vertex&quot;, {&quot;sketch&quot;: ...} with &quot;curve&quot;, &quot;curves&quot; or &quot;point&quot;, or a fixed plane, axis or point, {&quot;mount&quot;: &quot;F7:mount(end_a)&quot;}, or a curve feature&apos;s straight curve {&quot;feature&quot;: &quot;F4&quot;}</source>
+        <translation>punkt odniesienia początku układu (xy, xz, yz, x, y, z, origin), operacja konstrukcyjna jak &quot;F5&quot;, {&quot;body&quot;: ...} z opcjonalnym &quot;face&quot;, &quot;edge&quot; lub &quot;vertex&quot;, {&quot;sketch&quot;: ...} z &quot;curve&quot;, &quot;curves&quot; lub &quot;point&quot;, albo stała płaszczyzna, oś lub punkt, {&quot;mount&quot;: &quot;F7:mount(end_a)&quot;} lub prosta krzywa operacji krzywej {&quot;feature&quot;: &quot;F4&quot;}</translation>
+    </message>
+    <message>
         <source>angle: from 0° to less than 90°, got %1</source>
         <translation>kąt: od 0° do mniej niż 90°, podano %1</translation>
     </message>
     <message>
         <source>annotation %1 on view %2</source>
         <translation>adnotacja %1 w widoku %2</translation>
+    </message>
+    <message>
+        <source>annotation %1: what is drawn on the sheet takes a linear, an angle, a radius or a diameter dimension, a center mark, a centerline, a note or a balloon</source>
+        <translation>adnotacja %1: to, co narysowano na arkuszu, przyjmuje wymiar liniowy, kątowy, promienia lub średnicy, znacznik środka, linię środkową, notatkę lub odnośnik</translation>
+    </message>
+    <message>
+        <source>annotations belong to the whole design: show or hide them without an occurrence</source>
+        <translation>adnotacje należą do całego modelu: pokazuj je lub ukrywaj bez wystąpienia</translation>
     </message>
     <message>
         <source>another computer</source>
@@ -88272,12 +99218,28 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
         <translation>inny rozmiar listy ma to oznaczenie: oznaczenie jest niepowtarzalne w obrębie listy</translation>
     </message>
     <message>
+        <source>arc length dimension</source>
+        <translation>wymiar długości łuku</translation>
+    </message>
+    <message>
+        <source>arc length dimensions</source>
+        <translation>wymiary długości łuku</translation>
+    </message>
+    <message>
         <source>arrow side</source>
         <translation>strona strzałki</translation>
     </message>
     <message>
+        <source>at least</source>
+        <translation>co najmniej</translation>
+    </message>
+    <message>
         <source>at most %1 own presets are kept</source>
         <translation>przechowywanych jest najwyżej %1 własnych ustawień wstępnych</translation>
+    </message>
+    <message>
+        <source>axis distance</source>
+        <translation>odległość od osi</translation>
     </message>
     <message>
         <source>back weld</source>
@@ -88342,6 +99304,14 @@ td.notes{white-space:pre-wrap}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
     <message>
         <source>c%1 cannot be trimmed</source>
         <translation>c%1 nie można przyciąć</translation>
+    </message>
+    <message>
+        <source>c%1 does not end at p%2 or at a point a Coincident holds there</source>
+        <translation>c%1 nie kończy się w p%2 ani w punkcie, w którym trzyma ją wiązanie Zbieżność</translation>
+    </message>
+    <message>
+        <source>c%1 ends at the split point p%2, which no other curve&apos;s end shares or is held at</source>
+        <translation>c%1 kończy się w punkcie podziału p%2, którego nie współdzieli koniec żadnej innej krzywej i w którym żaden koniec innej krzywej nie jest utrzymywany</translation>
     </message>
     <message>
         <source>c%1 has no knot between its ends to remove with p%2</source>
@@ -89074,6 +100044,10 @@ ament_package()
         <translation>jego szerokość %1 mm jest większa niż %2 mm, które mieszczą rowki</translation>
     </message>
     <message>
+        <source>its width was not seen on the stored bodies: later features took the faces at its ends, and the bodies&apos; extent across its sketch plane is no width the file keeps</source>
+        <translation>jego szerokości nie odczytano w zapisanych bryłach: późniejsze elementy przejęły ściany na jego końcach, a rozmiar brył w poprzek płaszczyzny szkicu nie jest szerokością zapisaną w pliku</translation>
+    </message>
+    <message>
         <source>joint&apos;s depth into the end face&apos;s part</source>
         <translation>głębokość połączenia w części ze ścianą czołową</translation>
     </message>
@@ -89118,8 +100092,28 @@ ament_package()
         <translation>późniejsze użycie</translation>
     </message>
     <message>
+        <source>layer %1 is not a layer&apos;s name</source>
+        <translation>warstwa %1 nie jest nazwą warstwy</translation>
+    </message>
+    <message>
+        <source>layer state</source>
+        <translation>stan warstw</translation>
+    </message>
+    <message>
+        <source>layer states</source>
+        <translation>stany warstw</translation>
+    </message>
+    <message>
         <source>left hand</source>
         <translation>lewy</translation>
+    </message>
+    <message>
+        <source>left out: an offset whose corners MitCad&apos;s offset does not make as the file&apos;s (with it, the closest solve moved points up to %1 mm from the file&apos;s)</source>
+        <translation>pominięto: odsunięcie, którego narożników odsunięcie w MitCad nie tworzy tak jak w pliku (po jego zastosowaniu najbliższe rozwiązanie przesunęło punkty nawet o %1 mm względem pliku)</translation>
+    </message>
+    <message>
+        <source>left out: an offset whose corners MitCad&apos;s offset does not make as the file&apos;s (with it, the sketch was not made)</source>
+        <translation>pominięto: odsunięcie, którego narożników odsunięcie w MitCad nie tworzy tak jak w pliku (po jego zastosowaniu szkic nie powstał)</translation>
     </message>
     <message>
         <source>left-chamfer bevel butt with broad root face</source>
@@ -89154,8 +100148,48 @@ ament_package()
         <translation>grubość pokrywy</translation>
     </message>
     <message>
+        <source>line %1 closes a block that was not opened</source>
+        <translation>wiersz %1 zamyka blok, który nie został otwarty</translation>
+    </message>
+    <message>
+        <source>line %1 is no “key=value” line</source>
+        <translation>wiersz %1 nie jest wierszem „klucz=wartość”</translation>
+    </message>
+    <message>
         <source>line %1 of the bend table&apos;s CSV text has no %2</source>
         <translation>w wierszu %1 tekstu CSV tabeli gięć brakuje wartości %2</translation>
+    </message>
+    <message>
+        <source>line %1: %2 outside any section left out</source>
+        <translation>wiersz %1: %2 poza jakąkolwiek sekcją pominięto</translation>
+    </message>
+    <message>
+        <source>line %1: a block broke off: closed</source>
+        <translation>wiersz %1: blok urwał się: zamknięto</translation>
+    </message>
+    <message>
+        <source>line %1: a section without a name left out</source>
+        <translation>wiersz %1: sekcję bez nazwy pominięto</translation>
+    </message>
+    <message>
+        <source>line %1: a table broke off: closed</source>
+        <translation>wiersz %1: tabela urwała się: zamknięto</translation>
+    </message>
+    <message>
+        <source>line %1: an ENDBLK with no block left out</source>
+        <translation>wiersz %1: ENDBLK bez bloku pominięto</translation>
+    </message>
+    <message>
+        <source>line %1: an ENDTAB with no table left out</source>
+        <translation>wiersz %1: ENDTAB bez tabeli pominięto</translation>
+    </message>
+    <message>
+        <source>line %1: the last entry of %2 is cut short: left out</source>
+        <translation>wiersz %1: ostatni wpis %2 jest ucięty: pominięto</translation>
+    </message>
+    <message>
+        <source>line %1: the section %2 broke off: closed</source>
+        <translation>wiersz %1: sekcja %2 urwała się: zamknięto</translation>
     </message>
     <message>
         <source>line or handle</source>
@@ -89166,8 +100200,24 @@ ament_package()
         <translation>linia lub segment</translation>
     </message>
     <message>
+        <source>line that is no DXF group</source>
+        <translation>wiersz, który nie jest grupą DXF</translation>
+    </message>
+    <message>
+        <source>lines %1 to %2 are no groups: skipped</source>
+        <translation>wiersze od %1 do %2 nie są grupami: pominięto</translation>
+    </message>
+    <message>
         <source>lines crossed</source>
         <translation>przecięte linie</translation>
+    </message>
+    <message>
+        <source>lines that are no DXF groups</source>
+        <translation>wiersze, które nie są grupami DXF</translation>
+    </message>
+    <message>
+        <source>lines to %1 are no groups: skipped</source>
+        <translation>wiersze do %1 nie są grupami: pominięto</translation>
     </message>
     <message>
         <source>linked without keep_originals</source>
@@ -89242,6 +100292,10 @@ ament_package()
         <translation>max_probes musi wynosić od 1 do %1, podano %2</translation>
     </message>
     <message>
+        <source>maximum distance</source>
+        <translation>największa odległość</translation>
+    </message>
+    <message>
         <source>mesh_triangles takes a &quot;point&quot; (the triangle nearest it) or &quot;triangles&quot; (their numbers), not both</source>
         <translation>mesh_triangles przyjmuje &quot;point&quot; (najbliższy mu trójkąt) albo &quot;triangles&quot; (ich numery), nie oba</translation>
     </message>
@@ -89252,6 +100306,18 @@ ament_package()
     <message>
         <source>minimum distance</source>
         <translation>najmniejsza odległość</translation>
+    </message>
+    <message>
+        <source>missing section</source>
+        <translation>brakująca sekcja</translation>
+    </message>
+    <message>
+        <source>missing sections</source>
+        <translation>brakujące sekcje</translation>
+    </message>
+    <message>
+        <source>model space</source>
+        <translation>przestrzeń modelu</translation>
     </message>
     <message>
         <source>modeling features in the root</source>
@@ -89548,6 +100614,10 @@ ament_package()
     <message>
         <source>only flat faces move up to an object: a face to move is not flat</source>
         <translation>do obiektu przesuwają się tylko płaskie ściany: jedna z przesuwanych ścian nie jest płaska</translation>
+    </message>
+    <message>
+        <source>only numbers, quantities and texts have decimals of their own, not a %1 value</source>
+        <translation>tylko liczby, wielkości i teksty mają własne miejsca dziesiętne, nie wartość typu %1</translation>
     </message>
     <message>
         <source>only splines are fixed curves of a 3D sketch here</source>
@@ -90134,6 +101204,10 @@ ament_package()
         <translation>zestaw konstrukcyjny wymaga nazwy</translation>
     </message>
     <message>
+        <source>the contour&apos;s curves are not joined end to end at %1</source>
+        <translation>krzywe konturu nie są połączone końcami w %1</translation>
+    </message>
+    <message>
         <source>the copy at element %1 has no face %2 of area %3 (the copy&apos;s faces of that area: %4; the result&apos;s new faces of it: %5; the features&apos; faces of it: %6; the result&apos;s faces of these names: %7)</source>
         <translation>kopia przy elemencie %1 nie ma ściany %2 o polu %3 (ściany kopii o tym polu: %4; nowe ściany wyniku o tym polu: %5; ściany operacji o tym polu: %6; ściany wyniku o tych nazwach: %7)</translation>
     </message>
@@ -90180,6 +101254,10 @@ ament_package()
     <message>
         <source>the curvature of faces</source>
         <translation>krzywizna ścian</translation>
+    </message>
+    <message>
+        <source>the curve already ends there and nothing is joined there</source>
+        <translation>krzywa już się tam kończy i nic się tam nie łączy</translation>
     </message>
     <message>
         <source>the curve crosses or touches itself: a sweep or pipe along it, or a loft through it, would cross itself there and is refused</source>
@@ -91426,8 +102504,16 @@ ament_package()
         <translation>nie ma zestawu konstrukcyjnego %1</translation>
     </message>
     <message>
+        <source>there is no display state %1</source>
+        <translation>nie ma stanu wyświetlania %1</translation>
+    </message>
+    <message>
         <source>there is no explode view %1</source>
         <translation>nie ma widoku rozstrzelonego %1</translation>
+    </message>
+    <message>
+        <source>there is no such occurrence</source>
+        <translation>nie ma takiego wystąpienia</translation>
     </message>
     <message>
         <source>this design</source>
@@ -91506,6 +102592,10 @@ ament_package()
         <translation>aby owinąć ścianę %1, płaszczyzna szkicu musi być równoległa do osi stożka lub styczna do stożka</translation>
     </message>
     <message>
+        <source>tolerance %1: a finite number above 0</source>
+        <translation>tolerancja %1: skończona liczba większa niż 0</translation>
+    </message>
+    <message>
         <source>too few points lie near the target to fit them to it; pick point pairs to bring them near first</source>
         <translation>zbyt mało punktów leży blisko celu, aby je do niego dopasować; najpierw wskaż pary punktów, aby je zbliżyć</translation>
     </message>
@@ -91518,8 +102608,12 @@ ament_package()
         <translation>siatki trójkątów wraz z ich ścianami</translation>
     </message>
     <message>
-        <source>two chains of the contour flange meet: pick the lines of one chain one after another, in the order they run</source>
-        <translation>dwa łańcuchy kołnierza konturowego się stykają: wskazuj linie jednego łańcucha jedna po drugiej, w kolejności ich przebiegu</translation>
+        <source>tube height</source>
+        <translation>wysokość tulei</translation>
+    </message>
+    <message>
+        <source>tube outer diameter</source>
+        <translation>średnica zewnętrzna tulei</translation>
     </message>
     <message>
         <source>two machines have the same id</source>
@@ -91528,6 +102622,14 @@ ament_package()
     <message>
         <source>two setups or operations have the same id</source>
         <translation>dwa zamocowania lub zabiegi mają ten sam identyfikator</translation>
+    </message>
+    <message>
+        <source>units: %1 is no quantity: density, stress, temperature, expansion, conductivity, strain or specific_heat</source>
+        <translation>units: %1 nie jest wielkością: density, stress, temperature, expansion, conductivity, strain lub specific_heat</translation>
+    </message>
+    <message>
+        <source>unknown annotation type %1</source>
+        <translation>nieznany typ adnotacji %1</translation>
     </message>
     <message>
         <source>unknown annotation type %1: %2, %3, text, line, arc or hatch</source>
@@ -91560,6 +102662,10 @@ ament_package()
     <message>
         <source>weld symbol</source>
         <translation>symbol spoiny</translation>
+    </message>
+    <message>
+        <source>what is drawn on the sheet is picked by a click: no pick of a view and no tangent side</source>
+        <translation>to, co narysowano na arkuszu, wskazuje się kliknięciem: bez wskazania widoku i bez strony stycznej</translation>
     </message>
     <message>
         <source>what the drive made: %1</source>

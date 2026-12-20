@@ -7,14 +7,26 @@
 // or its tangent point nearest or furthest from the other pick, which the
 // model finds (`drawing_pick` with `tangent`). Elsewhere the right click is
 // the tool's Esc (mitcad#1404).
+//
+// Since mitcad#5674 (GitHub mitcad/Mitcad#1771): the Type Tangent Near and
+// Tangent Far take the same tangent points by a click (tangentTypePick),
+// whichever of the two picks is the round; and while both measured picks
+// of Auto, Linear or Aligned are placed, the right click offers Parallel
+// to Edge and Perpendicular to Edge (openDirectionMenu), whose edge is
+// clicked next.
 #include "DrawingWorkspace.hpp"
 #include "framework/ModelMessages.hpp"
 
 #include <exception>
 #include <functional>
+#include <optional>
 #include <utility>
 
 #include <QAction>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QMenu>
 #include <QStringList>
 #include <QTimer>
@@ -26,13 +38,41 @@
 
 namespace mitcad::drawings {
 
+namespace {
+
+// The Dimension tool's Type Parallel to Edge or Perpendicular to Edge
+// (mitcad#5429): its third pick is the edge that sets the direction.
+bool byEdge(const QString& type) {
+  return type == QStringLiteral("parallel_to_edge") || type == QStringLiteral("perpendicular_to_edge");
+}
+
+// A `drawing_pick` answer's straight edge on the sheet (its `line` item's
+// ends), for `from_edge`; empty for any other pick (a centre picked on its
+// mark's line is a point).
+QJsonArray answerEdge(const QJsonObject& answer) {
+  if (answer.value(QStringLiteral("seen")).toString() != QStringLiteral("line") ||
+      answer.value(QStringLiteral("center_line")).toBool()) {
+    return {};
+  }
+  const QJsonArray line =
+      answer.value(QStringLiteral("items")).toArray().at(0).toObject().value(QStringLiteral("line")).toArray();
+  return line.size() == 2 ? line : QJsonArray();
+}
+
+QString compactJson(const QJsonValue& value) {
+  return value.isObject() ? QString::fromUtf8(QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact))
+                          : QStringLiteral("null");
+}
+
+} // namespace
+
 bool DrawingWorkspace::openTangentMenu(int view, const QPointF& at, const QPoint& global) {
   if (m_tool == nullptr || m_tool->id != QStringLiteral("drawing.dimension") ||
       m_tool->pick != SheetPick::Picks || m_tool->annotationType == nullptr || !isOpen() || m_host.modelBusy()) {
     return false;
   }
   // Auto, Linear and Aligned; a radius or a diameter has nothing to choose.
-  const QString type = m_tool->annotationType(m_options.value(m_tool->id));
+  const QString type = m_tool->annotationType(toolOptions());
   if (type != QStringLiteral("dimension") && type != QStringLiteral("linear")) {
     return false;
   }
@@ -40,6 +80,11 @@ bool DrawingWorkspace::openTangentMenu(int view, const QPointF& at, const QPoint
   // one pick is placed and may still get a second.
   const bool placing = m_sheetView->isPlacing();
   if (placing && !picksWhilePlacing()) {
+    return false;
+  }
+  // Not for the edge that sets a dimension's direction (mitcad#5674): a
+  // straight edge, never a round's point.
+  if (m_toolPicks.size() == 2 && byEdge(toolOptions().value(QStringLiteral("type")))) {
     return false;
   }
   // Every pick of one annotation is on the view of the first.
@@ -116,7 +161,7 @@ void DrawingWorkspace::chooseTangent(const QString& side, int view, QPointF at, 
                     {QStringLiteral("tangent"), side},
                     {QStringLiteral("outline"), true}};
   // Its type and its first pick (`from`, `from_edge`), as a click's.
-  addWanted(query, m_options.value(m_tool->id));
+  addWanted(query, toolOptions());
   QJsonObject answer;
   try {
     answer = m_host.model().queryObject(query);
@@ -145,6 +190,176 @@ void DrawingWorkspace::chooseTangent(const QString& side, int view, QPointF at, 
   m_hoverTimer->stop();
   m_hoverView = -1;
   takePick(answer, view, at);
+}
+
+bool DrawingWorkspace::tangentTypePick(int view, QPointF at) {
+  if (m_tool == nullptr || m_tool->id != QStringLiteral("drawing.dimension") || m_toolPicks.size() != 1 ||
+      m_pickSheet || view <= 0) {
+    return false;
+  }
+  const QString side = dimensionTangentSide(optionValue(*m_tool, toolOptions(), QStringLiteral("type")));
+  if (side.isEmpty()) {
+    return false;
+  }
+  // A round there: its tangent point against the first pick, as the
+  // right-click menu's choice takes it (`from`, `from_edge`).
+  QJsonObject query{{QStringLiteral("query"), QStringLiteral("drawing_pick")},
+                    {QStringLiteral("drawing"), m_drawing},
+                    {QStringLiteral("sheet"), m_sheet},
+                    {QStringLiteral("view"), view},
+                    {QStringLiteral("at"), QJsonArray{at.x(), at.y()}},
+                    {QStringLiteral("tangent"), side},
+                    {QStringLiteral("outline"), true}};
+  addWanted(query, toolOptions());
+  QJsonObject answer;
+  try {
+    answer = m_host.model().queryObject(query);
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("Drawing pick: tangent refused: %1").arg(e.what());
+    setStatus(mitcad::modelMessage(e.what()), true);
+    return true;
+  }
+  if (answer.value(QStringLiteral("pick")).isObject()) {
+    qDebug().noquote() << QStringLiteral("Drawing pick: tangent %1 point: %2").arg(side, pickAnswerWords(answer));
+    takePick(answer, view, at);
+    return true;
+  }
+  // No round there: the plain pick, and the round picked first takes its
+  // tangent point against it. Nothing there, or the same again: the
+  // plain pick's hint.
+  const std::optional<QJsonObject> plain = askPick(view, at);
+  if (!plain) {
+    return true;
+  }
+  const QJsonValue second = plain->value(QStringLiteral("pick"));
+  if (!second.isObject() || m_toolPicks.contains(second)) {
+    takePick(*plain, view, at);
+    return true;
+  }
+  QJsonObject first;
+  try {
+    first = tangentOfPicked(m_pickView, m_toolPicks.first(), side, *plain);
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("Drawing pick: tangent refused: %1").arg(e.what());
+    setStatus(mitcad::modelMessage(e.what()), true);
+    return true;
+  }
+  if (!first.value(QStringLiteral("pick")).isObject()) {
+    qDebug().noquote() << QStringLiteral("Drawing pick: no round for the tangent at %1,%2")
+                              .arg(at.x(), 0, 'f', 1)
+                              .arg(at.y(), 0, 'f', 1);
+    m_host.showStatus(tr("Tangent Near and Tangent Far measure to a circle, an arc or a rounded face: click one."),
+                      NoticeLevel::Hint);
+    return true;
+  }
+  replaceFirstPick(first);
+  takePick(*plain, view, at);
+  return true;
+}
+
+QJsonObject DrawingWorkspace::tangentOfPicked(int view, const QJsonValue& pick, const QString& side,
+                                              const QJsonObject& other) {
+  QJsonObject query{{QStringLiteral("query"), QStringLiteral("drawing_pick")},
+                    {QStringLiteral("drawing"), m_drawing},
+                    {QStringLiteral("sheet"), m_sheet},
+                    {QStringLiteral("view"), view},
+                    {QStringLiteral("pick"), pick},
+                    {QStringLiteral("tangent"), side},
+                    {QStringLiteral("outline"), true}};
+  // Against the other pick: a straight edge along its normal, else its
+  // point along the line from it.
+  const QJsonArray from = other.value(QStringLiteral("at")).toArray();
+  if (from.size() == 2) {
+    query.insert(QStringLiteral("from"), from);
+  }
+  const QJsonArray edge = answerEdge(other);
+  if (!edge.isEmpty()) {
+    query.insert(QStringLiteral("from_edge"), edge);
+  }
+  return m_host.model().queryObject(query);
+}
+
+void DrawingWorkspace::replaceFirstPick(const QJsonObject& answer) {
+  if (m_toolPicks.isEmpty()) {
+    return;
+  }
+  m_toolPicks.replace(0, answer.value(QStringLiteral("pick")));
+  // Its marks before the others'.
+  QJsonArray items = answer.value(QStringLiteral("items")).toArray();
+  const qsizetype own = items.size();
+  for (qsizetype i = m_firstPickItems; i < m_pickItems.size(); ++i) {
+    items.append(m_pickItems.at(i));
+  }
+  m_pickItems = items;
+  m_firstPickItems = own;
+  const QJsonArray point = answer.value(QStringLiteral("at")).toArray();
+  if (point.size() == 2 && !m_pickPoints.isEmpty()) {
+    m_pickPoints[0] = QPointF(point.at(0).toDouble(), point.at(1).toDouble());
+  }
+  // A round's point, no straight edge.
+  m_firstPickEdge.reset();
+  m_sheetView->setPickMarks(m_pickItems);
+  qDebug().noquote() << QStringLiteral("Drawing picked tangent point of the first pick: %1: %2")
+                            .arg(pickAnswerWords(answer), compactJson(answer.value(QStringLiteral("pick"))));
+}
+
+bool DrawingWorkspace::openDirectionMenu(int /*view*/, const QPointF& /*at*/, const QPoint& global) {
+  if (m_tool == nullptr || m_tool->id != QStringLiteral("drawing.dimension") || m_tool->pick != SheetPick::Picks ||
+      !isOpen() || m_host.modelBusy()) {
+    return false;
+  }
+  // Auto, Linear and Aligned: a distance between two picks.
+  const QString type = optionValue(*m_tool, m_options.value(m_tool->id), QStringLiteral("type"));
+  if (type != QStringLiteral("auto") && type != QStringLiteral("linear") && type != QStringLiteral("aligned")) {
+    return false;
+  }
+  // Both measured picks placed, on a view (the edge is the view's), no
+  // direction chosen yet.
+  if (!m_sheetView->isPlacing() || m_toolPicks.size() != 2 || !m_placingAlong.isEmpty() || m_pickSheet ||
+      m_pickView <= 0) {
+    return false;
+  }
+  // Shown once the right click's release is done, as the tangent menu.
+  QTimer::singleShot(0, this, [this, global] {
+    if (m_tool == nullptr || !m_sheetView->isPlacing() || m_toolPicks.size() != 2) {
+      return;
+    }
+    QMenu menu(this);
+    QStringList entries;
+    const auto add = [this, &menu, &entries](const QString& text, std::function<void()> act) {
+      menu.addAction(text, this, std::move(act));
+      entries << text;
+    };
+    const auto choose = [this](const QString& along) {
+      return [this, along] {
+        // After the menu: the sheet's picking again with the menu closed.
+        QTimer::singleShot(0, this, [this, along] { chooseDirection(along); });
+      };
+    };
+    add(tr("Parallel to Edge"), choose(QStringLiteral("parallel_to_edge")));
+    add(tr("Perpendicular to Edge"), choose(QStringLiteral("perpendicular_to_edge")));
+    menu.addSeparator();
+    add(tr("Cancel"), [this] { QTimer::singleShot(0, this, [this] { escape(); }); });
+    qDebug().noquote() << QStringLiteral("Drawing tool menu while placing %1 picks").arg(m_toolPicks.size());
+    qDebug().noquote() << QStringLiteral("Drawing tool menu: %1").arg(entries.join(QStringLiteral(" | ")));
+    execMenu(&menu, global);
+  });
+  return true;
+}
+
+void DrawingWorkspace::chooseDirection(const QString& along) {
+  // The tool and its two picks as they were when the menu opened.
+  if (m_tool == nullptr || m_tool->id != QStringLiteral("drawing.dimension") || !isOpen() ||
+      !m_sheetView->isPlacing() || m_toolPicks.size() != 2) {
+    return;
+  }
+  m_placingAlong = along;
+  qDebug().noquote() << QStringLiteral("Drawing tool menu chose %1: the edge that sets the direction next").arg(along);
+  // The placing ends; the two picks stay, marked; the next click takes the
+  // edge (pickRequested, takePick), then the placing goes on.
+  m_sheetView->cancelPicks();
+  m_sheetView->setPickMarks(m_pickItems);
+  showHint();
 }
 
 } // namespace mitcad::drawings

@@ -46,7 +46,21 @@ namespace mitcad {
 //    edges are drawn where the nearest face is another body's (or none)
 //    against that depth, and the copied depth is put back, so that
 //    everything drawn later (sketches on the faces, highlights) meets the
-//    faces' depth as before.
+//    faces' depth as before. Since mitcad#5450, where OCCT can test a line
+//    at its centre (port patch 1840, OpenGl_ShaderManager::
+//    SetLineFacesDepth), the faces are drawn there with kCentreFactor (no
+//    slope offset), that depth is copied into a texture and the depth
+//    copied aside is put back before the edges: they meet everything drawn
+//    before them in that depth, and the faces' depth through OCCT's test:
+//    each sample of a line is compared with the faces' depth at its
+//    projection on the line's centre, carried there from the sample along
+//    the face's slope, and hidden where the line lies behind it by more
+//    than the rounding of those depths (OCCT's shader takes that from the
+//    depth buffer's step it is given: a step and a half, and half a step
+//    more for each pixel the face's depth is carried). Where that test is
+//    not available (OpenGL before 4.0, a texture of the depth's format or
+//    OCCT's line program with the test that cannot be made), the edges
+//    meet the faces with kOtherFactor in the depth buffer.
 //
 // A line one pixel wide is drawn at its own depth across its width, while
 // the face behind or in front of it changes its depth across that width.
@@ -72,8 +86,27 @@ namespace mitcad {
 // on a plate) keeps its half over its own faces (pass 1 keeps it whole)
 // and, on the other side, nothing where the other face comes nearer and
 // its part beyond 0.3 of a pixel where the face goes away: drawn a little
-// thinner there, never stitched. So does an edge in front of another
+// thinner there with multisampling; without it, a pixel of a line one
+// pixel wide whose centre falls on the side where the face comes nearer is
+// left out, so the line can show gaps (mitcad#5393). So does an edge in front of another
 // body's face by less than 0.3 of a pixel's slope.
+//
+// With the test at the line's centre (mitcad#5450) none of that applies: a
+// sample is compared with the face at the same point of the line, so the
+// edge on the plate is drawn across its whole width (the faces with no
+// slope offset, kCentreFactor) while an edge behind the plate by more than
+// the depths' rounding is hidden across its whole width. That rounding has
+// to stay a few steps of the depth buffer: in perspective OCCT puts the
+// near plane as close as 0.06 percent of the distance to the model's
+// centre (Graphic3d_Camera::ZFitAll), where a step at the plate seen from
+// 9.7 m is about 0.96 mm: the stiffener's edges 5 mm behind the plate (8.7
+// mm along the line of sight) lie 9 steps behind it, 8 behind the faces'
+// depth with kOtherUnits, and a tolerance of 8 steps let one sample in four
+// of them through (mitcad#5450's first bundle check). The face's depth is
+// carried from the sample to the line along its slope over the next two
+// pixels away from the line; where a face's edge lies within them (the
+// slope not even), along that axis it is not carried, and the sample meets
+// the face at the sample.
 //
 // The numbers are 1 to 255, given in turn: two bodies with the same number
 // (more than 255 bodies drawn) treat each other's faces as their own, as
@@ -187,6 +220,11 @@ public:
   // the smallest depth steps (contact without flicker).
   static constexpr float kOtherFactor = -0.3f;
   static constexpr float kOtherUnits = 1.0f;
+  // The part of a pixel's slope the faces keep in the second pass with the
+  // test at the lines' centre (mitcad#5450, see above): none, as that test
+  // compares a line with the face at its centre; brought nearer, they hid
+  // the edges lying on them.
+  static constexpr float kCentreFactor = 0.0f;
   // How far in front of its body's faces a highlight's faces are filled
   // (mitcad#5399): this part of a pixel's slope less than their fill
   // offset's factor, and these depth steps less than its units.
@@ -262,6 +300,20 @@ private:
   bool copyDepth(const occ::handle<OpenGl_Context>& gl, DepthCopy& copy, bool back, unsigned int bits,
                  QString& why);
   static void releaseCopy(OpenGl_Context* context, DepthCopy& copy);
+  // Whether the second pass can test its edges at their centre
+  // (mitcad#5450): OCCT can, and neither the texture nor the line program
+  // failed before in the depth copy's format.
+  bool canTestAtCentre(const occ::handle<OpenGl_Context>& gl) const;
+  // The faces' depth (drawn with kCentreFactor) copied into the texture
+  // that the edges of the second pass are tested against at their centre;
+  // false where it could not be (the texture takes m_depth's format,
+  // samples and size).
+  bool copyFacesDepth(const occ::handle<OpenGl_Context>& gl);
+  // The second pass's edges drawn with OCCT's test of a line against that
+  // texture at its centre (on) or without it again (off). False when it
+  // could not be turned on (OCCT's line program with the test not made).
+  bool testAtCentre(const occ::handle<OpenGl_Context>& gl, bool on);
+  void releaseCentre(OpenGl_Context* context);
   void note(const QString& state);
   void noteHighlights(const QString& state);
 
@@ -276,6 +328,26 @@ private:
   QString m_noted;
   // Whether a selection's shadow of edges took part, as last logged.
   bool m_notedCovers = false;
+  // The faces' depth for the test at the lines' centre (mitcad#5450): a
+  // framebuffer with one depth texture (multisample with the drawn
+  // framebuffer's samples), its size, samples, format and target, and the
+  // format it could not be made with (not tried again until it changes).
+  unsigned int m_centre = 0;
+  unsigned int m_centreDepth = 0;
+  int m_centreWidth = 0;
+  int m_centreHeight = 0;
+  int m_centreSamples = -1;
+  unsigned int m_centreFormat = 0;
+  unsigned int m_centreTarget = 0;
+  unsigned int m_centreFailedFormat = 0;
+  // The texture bound before on the test's unit, put back after it.
+  int m_centreUnitBefore = 0;
+  // Whether OCCT could not make its line program with the test (not tried
+  // again).
+  bool m_centreProgramFailed = false;
+  // Whether the second pass's edges were tested at their centre, as last
+  // logged.
+  bool m_notedCentre = false;
   // For the highlights (mitcad#5399): whether wanted and their widest line,
   // the faces' depth for them with the bodies' numbers, the full redraw and
   // the view it was kept in (serial 0: none), the depth of their own pass

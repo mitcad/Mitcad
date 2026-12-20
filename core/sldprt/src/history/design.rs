@@ -484,6 +484,19 @@ fn sheet_dimensions(nodes: &[Node], i: usize, stream: &[u8]) -> Vec<f64> {
         .collect()
 }
 
+/// The node after a base flange's own parameters (`from` its node or its
+/// last bend's): the next feature of the tree, a node with a feature id
+/// whose code has bit 30 set (`0x40000000`, `0xc0000000`), past its
+/// dimensions and the nodes of no feature id between (a node named by a
+/// GUID right after the flange keeps its width, `D2`) *(the private corpus:
+/// two parts' base flanges, 32 and 88 mm wide; mitcad#5489)*.
+fn flange_span_end(nodes: &[Node], from: usize) -> Option<usize> {
+    (from + 1..nodes.len()).find(|&j| {
+        let n = &nodes[j];
+        !n.is_dimension_name() && n.id != u32::MAX && n.code & 0x4000_0000 != 0
+    })
+}
+
 /// The feature ids of the given nodes.
 fn bends_ids(nodes: &[Node], bends: &[usize], stream: &[u8]) -> Vec<u32> {
     bends
@@ -3541,32 +3554,58 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             // span of its sketch, read right before it. Ok the detail's key,
             // what it holds and its value; Err why they do not read; None
             // where no chooser lists any (the whole sketch).
-            let listed_regions: Option<Result<super::contours::Taken, String>> = {
-                let span = match &shared {
-                    Some((j, _, _, _, sketch_id)) => Some((nodes[*j].start, span_end, *sketch_id)),
-                    None => used_sketch.as_ref().and_then(|u| {
-                        sketch_spans
-                            .iter()
-                            .rev()
-                            .find(|e| e.0 == u.0)
-                            .filter(|e| e.2 == node.start)
-                            .map(|e| (e.1, e.2, e.3))
-                    }),
-                };
-                span.and_then(|(from, to, id)| {
+            let listed_span: Option<(usize, usize, u32)> = match &shared {
+                Some((j, _, _, _, sketch_id)) => Some((nodes[*j].start, span_end, *sketch_id)),
+                None => used_sketch.as_ref().and_then(|u| {
+                    sketch_spans
+                        .iter()
+                        .rev()
+                        .find(|e| e.0 == u.0)
+                        .filter(|e| e.2 == node.start)
+                        .map(|e| (e.1, e.2, e.3))
+                }),
+            };
+            // A later use whose chooser lists contours besides regions that
+            // read keeps its regions as they are, as it did before
+            // mitcad#5733 (a sign's band cut: its regions are the band, its
+            // contours regions the stored bodies need not show emptied);
+            // how many contours it lists besides them is kept for the
+            // corpus' counts (`_profile_listed_contours_besides`) and the
+            // trace names them. The regions those contours bound go to the
+            // replay (`_profile_listed_contours`, mitcad#5769), which adds
+            // them where the stored bodies agree with them, checking those
+            // regions only (the sign's letters cut: its three contours are
+            // the three regions it empties besides its 23 letters).
+            let mut contours_besides = 0usize;
+            let mut contours_besides_loops: Option<Value> = None;
+            let listed_regions: Option<Result<super::contours::Taken, String>> = listed_span
+                .and_then(|(from, to, id)| {
                     let chosen = super::contours::chooser(stream, from, to, id)?;
                     let (s, _) = used_profile.as_ref()?;
-                    Some(super::contours::taken(s, &chosen))
-                })
-            };
-            // Taken as the file's own choice only where a later use of a
-            // shared sketch lists regions that read by their edges
+                    let both = super::contours::taken(s, &chosen);
+                    if shared.is_some()
+                        && matches!(&both, Ok(t) if t.kind == "regions_and_contours")
+                    {
+                        contours_besides = chosen.contours.len();
+                        contours_besides_loops =
+                            super::contours::contour_profiles(s, &chosen.contours).ok();
+                        let alone = super::contours::Chooser {
+                            regions: chosen.regions.clone(),
+                            contours: Vec::new(),
+                        };
+                        return Some(super::contours::taken(s, &alone));
+                    }
+                    Some(both)
+                });
+            // Taken as the file's own choice as it is only where a later use
+            // of a shared sketch lists regions that read by their edges
             // (mitcad#5199). The other readings (a first use's regions, a
-            // list of contours, the regions' boxes) are kept in the detail
-            // for the corpus' counts but not taken (mitcad#5200: taken, they
-            // lost 16 of the 41 parts of `sldprt.history_files`: stale boxes,
-            // contours whose regions the stored bodies do not show emptied,
-            // and the stored bodies' choices they turned off).
+            // list of contours, regions read by points or boxes) go to the
+            // replay, which takes them where the stored bodies agree
+            // (`_profile_listed_check`, mitcad#5499; taken unchecked, they
+            // lost 16 of the 41 parts of `sldprt.history_files`, mitcad#5200:
+            // stale boxes, contours whose regions the stored bodies do not
+            // show emptied, and the stored bodies' choices they turned off).
             let listed_taken =
                 shared.is_some() && matches!(&listed_regions, Some(Ok(t)) if t.kind == "regions");
             if std::env::var_os("MITCAD_IMPORT_TRACE").is_some()
@@ -3577,14 +3616,63 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 } else {
                     "first use"
                 };
+                // Every chooser of its span as the file keeps it (mitcad#5733:
+                // which item's list names a region the stored bodies show
+                // emptied): per region its listed edges' own segment ids,
+                // per contour its segment ids; the extrusion takes the
+                // first.
+                if let Some((from, to, id)) = listed_span {
+                    for (k, (at, c)) in super::contours::choosers(stream, from, to, id)
+                        .iter()
+                        .enumerate()
+                    {
+                        let each: Vec<String> = c
+                            .regions
+                            .iter()
+                            .map(|r| {
+                                let own: Vec<String> =
+                                    r.edges.iter().map(|e| e.own.to_string()).collect();
+                                format!(
+                                    "[{} edges: {}{}]",
+                                    r.edges.len(),
+                                    own.join(" "),
+                                    if r.bounds.is_some() { "; a box" } else { "" }
+                                )
+                            })
+                            .collect();
+                        let contours: Vec<String> = c
+                            .contours
+                            .iter()
+                            .map(|ids| {
+                                let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
+                                format!("[{}]", ids.join(" "))
+                            })
+                            .collect();
+                        eprintln!(
+                            "sldprt: {}: what it lists ({use_}), chooser {} of its span ({} bytes in{}): {} regions {}, {} contours {}",
+                            node.name,
+                            k + 1,
+                            at - from,
+                            if k == 0 { ", the one taken" } else { "" },
+                            c.regions.len(),
+                            each.join(" "),
+                            c.contours.len(),
+                            contours.join(" "),
+                        );
+                    }
+                }
                 match regions {
                     Ok(t) => eprintln!(
                         "sldprt: {}: the {} it lists ({use_}) read from the file: {} profiles {}, {}{}",
                         node.name,
                         t.kind,
                         t.value.as_array().map_or(0, Vec::len),
-                        t.value.to_string().chars().take(1500).collect::<String>(),
-                        if listed_taken { "taken" } else { "not taken" },
+                        t.value,
+                        if listed_taken {
+                            "taken"
+                        } else {
+                            "not taken as it is"
+                        },
                         t.why
                             .as_ref()
                             .map_or(String::new(), |w| format!(" (its edges: {w})")),
@@ -3593,6 +3681,20 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                         "sldprt: {}: the regions it lists ({use_}) not read: {e}",
                         node.name
                     ),
+                }
+                // The contours it lists besides its regions (mitcad#5769).
+                if contours_besides > 0 {
+                    eprintln!(
+                        "sldprt: {}: the {contours_besides} contours it lists besides its regions ({use_}): {}",
+                        node.name,
+                        match &contours_besides_loops {
+                            Some(loops) => format!(
+                                "{} regions, for the replay to check",
+                                loops.as_array().map_or(0, Vec::len)
+                            ),
+                            None => "not read".to_owned(),
+                        }
+                    );
                 }
             }
             // The one it took is taken.
@@ -3947,6 +4049,15 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                             detail["_profile_listed_not_taken"] = json!(t.kind);
                         }
                     }
+                    if contours_besides > 0 {
+                        detail["_profile_listed_contours_besides"] = json!(contours_besides);
+                    }
+                    // The regions the contours it lists besides its regions
+                    // bound, for the replay to add where the stored bodies
+                    // agree with them (mitcad#5769).
+                    if listed_taken && let Some(loops) = &contours_besides_loops {
+                        detail["_profile_listed_contours"] = loops.clone();
+                    }
                     if !listed_taken
                         && (later_use || by_walls || first_of_shared || crossing || along)
                     {
@@ -3989,6 +4100,17 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                             || shared_sketches.contains(&sketch_name.as_str())
                         {
                             detail["_profile_join_by_stored_bodies"] = json!(true);
+                        }
+                        // What the file lists but is not taken as it is (a
+                        // first use's regions or contours, a later use's
+                        // contours, regions read by a point inside each or
+                        // by their boxes): the replay takes it where the
+                        // stored bodies agree with it, region by region,
+                        // before choosing by the stored bodies
+                        // (`_profile_listed_check`, mitcad#5499).
+                        if let Some(Ok(t)) = &listed_regions {
+                            detail["_profile_listed_check"] =
+                                json!({"kind": t.kind, "value": t.value});
                         }
                     }
                     let mut item = json!({"index": index, "name": node.name,
@@ -5426,30 +5548,42 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                             .ok_or_else(|| "its feature id was not read".to_owned())
                             .and_then(|id| super::sheet::contour(s, frame, id, &stored.faces))
                             .and_then(|c| {
+                                if c.lines() != bends.len() + 1 {
+                                    return Err(format!(
+                                        "its chain of {} lines does not fit its {} bends",
+                                        c.lines(),
+                                        bends.len()
+                                    ));
+                                }
                                 // The bends' inside radius: their cylinders
                                 // on the stored bodies (named by the bends'
                                 // ids or by its own), a value the file keeps
                                 // (a bend's, its own or the sheet metal
-                                // node's dimension).
-                                let mut ids = bends_ids(&nodes, &bends, stream);
-                                ids.extend(feature);
-                                let radius = super::sheet::bend_radius(&ids, c.thickness, &stored.faces)
-                                    .ok_or_else(|| "its bends' cylinders on the stored bodies are not of one radius".to_owned())?;
-                                let kept = radii
-                                    .iter()
-                                    .copied()
-                                    .chain(dims.iter().filter_map(|d| archive::dimension_value(stream, d)))
-                                    .chain(sheet_dimensions(&nodes, i, stream))
-                                    .any(|v| (v - radius).abs() <= 1e-5);
-                                if !kept {
-                                    return Err("its bends' radius is no value the file keeps".to_owned());
-                                }
-                                if c.curves.len() != bends.len() + 1 {
-                                    return Err(format!(
-                                        "its chain of {} lines does not fit its {} bends",
-                                        c.curves.len(),
-                                        bends.len()
-                                    ));
+                                // node's dimension). A chain of one line has
+                                // no bend (mitcad#5489).
+                                let radius = if c.lines() > 1 {
+                                    let mut ids = bends_ids(&nodes, &bends, stream);
+                                    ids.extend(feature);
+                                    let radius = super::sheet::bend_radius(&ids, c.thickness, &stored.faces)
+                                        .ok_or_else(|| "its bends' cylinders on the stored bodies are not of one radius".to_owned())?;
+                                    let kept = radii
+                                        .iter()
+                                        .copied()
+                                        .chain(dims.iter().filter_map(|d| archive::dimension_value(stream, d)))
+                                        .chain(sheet_dimensions(&nodes, i, stream))
+                                        .any(|v| (v - radius).abs() <= 1e-5);
+                                    if !kept {
+                                        return Err("its bends' radius is no value the file keeps".to_owned());
+                                    }
+                                    Some(radius)
+                                } else {
+                                    None
+                                };
+                                // An arc of its profile is the bend there, of
+                                // the arc's radius: its cylinders show it
+                                // (mitcad#5489).
+                                if radius.is_some_and(|r| c.arcs.iter().any(|a| (a - r).abs() > 1e-5)) {
+                                    return Err("an arc of its profile makes a bend of another radius than its bends' cylinders on the stored bodies".to_owned());
                                 }
                                 // Its thickness is a value the sheet metal
                                 // node before it or its own span keeps.
@@ -5457,6 +5591,19 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                                 let to = nodes.get(after).map_or(stream.len(), |n| n.start);
                                 if super::sheet::kept(&stream[from..to.max(from)], c.thickness).is_none() {
                                     return Err("its walls' distance is not a thickness the file keeps".to_owned());
+                                }
+                                // A width its own faces do not show: the
+                                // stored bodies' extent along the normal,
+                                // a value its own span keeps (its parameters
+                                // up to the next feature of the tree,
+                                // mitcad#5489).
+                                if c.width_from_body {
+                                    let own_end = flange_span_end(&nodes, bends.last().copied().unwrap_or(i))
+                                        .map_or(to, |n| nodes[n].start);
+                                    let across = c.width.1 - c.width.0;
+                                    if super::sheet::kept(&stream[node.start..own_end.max(node.start)], across).is_none() {
+                                        return Err("its width was not seen on the stored bodies: later features took the faces at its ends, and the bodies' extent across its sketch plane is no width the file keeps".to_owned());
+                                    }
                                 }
                                 let detail = super::sheet::contour_detail(
                                     json!([{"kind": "profile", "sketch": sketch_name,

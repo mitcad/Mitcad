@@ -311,7 +311,7 @@ pub fn unset() -> ffi::TargetInput {
     }
 }
 
-fn target(
+pub fn target(
     target: &Target<SharedPtr<Shape>>,
     offset: f64,
     bodies: &mut Bodies,

@@ -410,9 +410,24 @@ screenshot-view '$((Join-Path $Out 'component-colors.png') -replace "'", "''")'
 command view.component_colors
 expect-log 'Component colors off'
 screenshot-view '$((Join-Path $Out 'component-restored.png') -replace "'", "''")'
+mark
+menu 'View/Component Colors/For Each Occurrence'
+expect-log '^Component colors on \(by occurrence\)$'
+mark
+menu 'View/Component Colors/Component Colors'
+expect-log '^Component colors off$'
+mark
+menu 'View/Component Colors/For Each Component'
+expect-log '^Component colors on \(by component\)$'
+mark
+command view.component_colors
+expect-log '^Component colors off$'
 "@ | Set-Content -Encoding ascii $colorScript
 $log = Invoke-Mitcad 'component-colors' @('--demo') @{ 'MITCAD_TEST_INPUT' = $colorScript }
 Expect-Log $log 'TestDriver: done' 'Component colors: the script ran'
+# View > Component Colors as a submenu (mitcad#5523): its toggle and a
+# grouping, which turns Component Colors on.
+Expect-Log $log 'Component colors on \(by occurrence\)' 'Component colors: For Each Occurrence turns it on'
 $coloredPath = Join-Path $Out 'component-colors.png'
 if (Test-Path $coloredPath) {
   $colored = [Shot]::Analyze($coloredPath)

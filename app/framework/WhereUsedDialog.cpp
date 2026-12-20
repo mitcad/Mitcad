@@ -128,6 +128,7 @@ constexpr FieldLabel kFieldLabels[] = {
     {"hole_diameter", QT_TRANSLATE_NOOP("WhereUsedField", "Hole Diameter")},
     {"hole_draft_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Hole Draft Angle")},
     {"included_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Included Angle")},
+    {"inner_diameter", QT_TRANSLATE_NOOP("WhereUsedField", "Inner Diameter")},
     {"inset", QT_TRANSLATE_NOOP("WhereUsedField", "Inset")},
     {"inside", QT_TRANSLATE_NOOP("WhereUsedField", "Inside")},
     {"interference", QT_TRANSLATE_NOOP("WhereUsedField", "Interference")},
@@ -368,6 +369,11 @@ QString whereUsedField(const QJsonObject& use) {
     if (!label.isEmpty()) {
       return label;
     }
+  }
+  // A joint's offset along its Z axis, as its panel names it beside X
+  // Offset and Y Offset (mitcad#5683); other features' Offset stays.
+  if (text(use, "owner_type") == QStringLiteral("joint") && parts.size() == 1 && name == QStringLiteral("offset")) {
+    return QCoreApplication::translate("WhereUsedField", "Z Offset");
   }
   const char* label = nullptr;
   if (parts.size() >= 2) {

@@ -1516,6 +1516,177 @@ fn taper_pipe_threads_taper_even_when_cosmetic() {
     );
 }
 
+/// The only thread of the `threads` query, a tapering one: where along z
+/// it starts and ends, and whether it starts at its `end`.
+fn taper_span(doc: &Document<MockKernel>) -> (f64, f64, bool) {
+    let threads = query(doc, json!({"query": "threads"}));
+    assert_eq!(threads.as_array().map(Vec::len), Some(1), "{threads}");
+    let thread = &threads[0];
+    // (Shown with a failure: the whole answer of each case.)
+    eprintln!("taper thread: {thread}");
+    assert_eq!(thread["taper"], 0.0625, "{thread}");
+    assert_eq!(thread["modeled"], false, "{thread}");
+    (
+        thread["start"][2].as_f64().unwrap(),
+        thread["end"][2].as_f64().unwrap(),
+        thread["taper_from_end"].as_bool().unwrap(),
+    )
+}
+
+#[test]
+fn cosmetic_taper_pipe_threads_span_their_cone() {
+    // A cosmetic tapering thread cuts its cone out of the face along its
+    // part, and what is left of the face lies past the cone (mitcad#5137;
+    // the mock takes the part off the face as the OCCT facade does). The
+    // threads query measures it on the face as it was, so that its `start`
+    // and `end` are the cone's extent, and tells the end it starts at, where
+    // its start diameters are. Faces from z 0 to 20.
+    let thread_at = |size: &Value, extra: Value| {
+        let mut value = json!({"thread": size, "taper": true});
+        for (key, field) in extra.as_object().unwrap() {
+            value[key] = field.clone();
+        }
+        value
+    };
+    // External, on the rod: NPT and ISO 7-1 R.
+    for size in [
+        json!({"standard": "npt", "designation": "1/8-27 NPT"}),
+        json!({"standard": "iso_taper", "designation": "R 1/8"}),
+    ] {
+        let mut doc = rod();
+        let low = thread_at(&size, json!({"length": 8, "location": "low_end"}));
+        let uid = doc
+            .add_feature(&thread_def("F2:side(c1)", low), None)
+            .unwrap()
+            .uid;
+        assert_eq!(status(&doc, uid), FeatureStatus::Ok, "{size}");
+        // (What the cone left of the side: z 8 to 20.)
+        use mitcad_model::kernel::Kernel as _;
+        let left = doc
+            .kernel()
+            .face_cylinder(
+                doc.body_shape(BodyUid::new(FeatureUid(2), 0)).unwrap(),
+                &"F2:side(c1)"
+                    .parse::<mitcad_model::topo::FaceName>()
+                    .unwrap(),
+            )
+            .unwrap();
+        assert_eq!((left.axis.origin[2], left.length), (8.0, 12.0), "{size}");
+        assert_eq!(taper_span(&doc), (0.0, 8.0, false), "{size}");
+        for (extra, wanted) in [
+            (
+                json!({"length": 8, "location": "high_end"}),
+                (12.0, 20.0, true),
+            ),
+            (
+                json!({"length": 8, "offset": 2, "location": "high_end"}),
+                (10.0, 18.0, true),
+            ),
+            (
+                json!({"length": 8, "offset": 2, "location": "low_end"}),
+                (2.0, 10.0, false),
+            ),
+            // Over the whole face from the end `location` names (the mock
+            // tells no free end).
+            (json!({"location": "high_end"}), (0.0, 20.0, true)),
+            (json!({"location": "low_end"}), (0.0, 20.0, false)),
+        ] {
+            doc.edit_feature(
+                uid,
+                &thread_def("F2:side(c1)", thread_at(&size, extra.clone())),
+            )
+            .unwrap();
+            assert_eq!(status(&doc, uid), FeatureStatus::Ok, "{size} {extra}");
+            assert_eq!(taper_span(&doc), wanted, "{size} {extra}");
+        }
+    }
+
+    // Internal: ISO 7-1 Rc 3/4 on the wall of a plain 22 mm hole, as
+    // reported, and the same tapped into the hole.
+    let rc = json!({"standard": "iso_taper", "designation": "Rc 3/4"});
+    let on_top = json!({"type": "face", "body": "F2.b0", "face": TOP, "points": [[30, 20, 20]]});
+    let mut b = block();
+    b.doc
+        .add_feature(&hole_def(on_top.clone(), json!({"diameter": 22})), None)
+        .unwrap();
+    let uid = b
+        .doc
+        .add_feature(
+            &thread_def(
+                "F3:hole0.wall",
+                thread_at(&rc, json!({"length": 8, "location": "low_end"})),
+            ),
+            None,
+        )
+        .unwrap()
+        .uid;
+    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+    assert_eq!(taper_span(&b.doc), (0.0, 8.0, false));
+    for (extra, wanted) in [
+        (
+            json!({"length": 8, "location": "high_end"}),
+            (12.0, 20.0, true),
+        ),
+        (json!({"location": "high_end"}), (0.0, 20.0, true)),
+    ] {
+        b.doc
+            .edit_feature(
+                uid,
+                &thread_def("F3:hole0.wall", thread_at(&rc, extra.clone())),
+            )
+            .unwrap();
+        assert_eq!(status(&b.doc, uid), FeatureStatus::Ok, "{extra}");
+        assert_eq!(taper_span(&b.doc), wanted, "{extra}");
+    }
+    // Tapped: measured from the hole's start, the high end of the mock
+    // wall's axis, where the taper starts.
+    let mut b = block();
+    // (A hole's thread holds its size, taper and part side by side.)
+    let tapped = |extra: Value| {
+        let mut thread = rc.clone();
+        thread["taper"] = json!(true);
+        for (key, field) in extra.as_object().unwrap() {
+            thread[key] = field.clone();
+        }
+        hole_def(on_top.clone(), json!({"diameter": 22, "thread": thread}))
+    };
+    let uid = b
+        .doc
+        .add_feature(&tapped(json!({"length": 8})), None)
+        .unwrap()
+        .uid;
+    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+    assert!(
+        // (The 55-degree profile's flanks follow.)
+        last_spec(&b.doc).contains(" cosmetic taper 0.0625 high true flanks 27.5000 deg"),
+        "{}",
+        last_spec(&b.doc)
+    );
+    assert_eq!(taper_span(&b.doc), (12.0, 20.0, true));
+    for (extra, wanted) in [
+        (json!({"length": 8, "offset": 2}), (10.0, 18.0, true)),
+        (json!({}), (0.0, 20.0, true)),
+    ] {
+        b.doc.edit_feature(uid, &tapped(extra.clone())).unwrap();
+        assert_eq!(status(&b.doc, uid), FeatureStatus::Ok, "{extra}");
+        assert_eq!(taper_span(&b.doc), wanted, "{extra}");
+    }
+    // A straight cosmetic thread on the same wall is measured as before.
+    b.doc
+        .edit_feature(
+            uid,
+            &hole_def(
+                on_top,
+                json!({"diameter": 22, "thread": {"designation": "M24x1.5", "length": 8}}),
+            ),
+        )
+        .unwrap();
+    let threads = query(&b.doc, json!({"query": "threads"}));
+    assert!(threads[0].get("taper_from_end").is_none(), "{threads}");
+    assert_eq!(threads[0]["start"][2], 0.0, "{threads}");
+    assert_eq!(threads[0]["end"][2], 8.0, "{threads}");
+}
+
 /// The design file of `doc` opened again (a design written before
 /// mitcad#733 has none of its fields: its definitions here have none).
 fn reopened(doc: &Document<MockKernel>) -> Document<MockKernel> {

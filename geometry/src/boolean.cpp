@@ -1220,16 +1220,27 @@ bool overlaps(const Shape& target, const Shape& tool) {
 }
 
 // Whether `point` lies inside a solid of the classifiers' tool or within
-// `reach` of its boundary.
-bool within_reach(std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>>& tool_solids, const gp_Pnt& point,
-                  double reach) {
+// `reach` of its boundary, `tool_faces` (faces_of the tool). (mitcad#5505)
+// The classifier's tolerance does not make every point that near the
+// boundary ON: six vertices of a stored body at its tapped bores' rims,
+// 0.00014 mm outside the replay's body (the stored bores 0.0001 mm wider),
+// came out OUT with a tolerance of 0.01 mm, and a cut that rightly left
+// nothing of the stored body was refused as a loss of its faces. A point
+// the classifiers put outside is measured to the tool's faces; one that
+// cannot be measured is not within reach.
+bool within_reach(std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>>& tool_solids,
+                  const TopoDS_Shape& tool_faces, const gp_Pnt& point, double reach) {
   for (const auto& classifier : tool_solids) {
     classifier->Perform(point, reach);
     if (classifier->State() == TopAbs_IN || classifier->State() == TopAbs_ON) {
       return true;
     }
   }
-  return false;
+  detail::Interrupt interrupt;
+  BRepExtrema_DistShapeShape measure(BRepBuilderAPI_MakeVertex(point).Vertex(), tool_faces, Extrema_ExtFlag_MIN,
+                                     Extrema_ExtAlgo_Grad, interrupt.range());
+  throw_if_cancelled();
+  return measure.IsDone() && measure.NbSolution() > 0 && measure.Value() <= reach;
 }
 
 // The middle of a face's parameter box, where it lies in the face.
@@ -1289,16 +1300,17 @@ bool detail::lies_within(const Shape& target, const Shape& tool) {
   for (TopExp_Explorer solid(tool.occt(), TopAbs_SOLID); solid.More(); solid.Next()) {
     tool_solids.push_back(std::make_unique<BRepClass3d_SolidClassifier>(solid.Current()));
   }
+  const TopoDS_Compound tool_faces = faces_of(tool.occt());
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
   TopExp::MapShapes(target.occt(), TopAbs_VERTEX, vertices);
   for (int i = 1; i <= vertices.Extent(); ++i) {
-    if (!within_reach(tool_solids, BRep_Tool::Pnt(TopoDS::Vertex(vertices(i))), kCutAwayReach)) {
+    if (!within_reach(tool_solids, tool_faces, BRep_Tool::Pnt(TopoDS::Vertex(vertices(i))), kCutAwayReach)) {
       return false;
     }
   }
   for (TopExp_Explorer face(target.occt(), TopAbs_FACE); face.More(); face.Next()) {
     const std::optional<gp_Pnt> middle = face_middle(TopoDS::Face(face.Current()));
-    if (middle && !within_reach(tool_solids, *middle, kCutAwayReach)) {
+    if (middle && !within_reach(tool_solids, tool_faces, *middle, kCutAwayReach)) {
       return false;
     }
   }
@@ -1582,6 +1594,32 @@ bool loses_volume(const Shape& target, const TopoDS_Shape& seen, const Shape& pi
     bound = std::max(1.0, (xmax - xmin) * (ymax - ymin) * (zmax - zmin));
   }
   return added < -1.0e-6 * bound;
+}
+
+// (mitcad#5621) A point inside each solid of a join's tool: its centre of
+// mass where that lies inside it (a solid whose centre lies outside it, a
+// ring or a bent bar, gives none, so it is never taken for left out).
+std::vector<gp_Pnt> tool_solid_points(const TopoDS_Shape& tool) {
+  std::vector<gp_Pnt> points;
+  for (TopExp_Explorer it(tool, TopAbs_SOLID); it.More(); it.Next()) {
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(it.Current(), props);
+    if (props.Mass() <= Precision::Confusion()) {
+      continue;
+    }
+    const gp_Pnt centre = props.CentreOfMass();
+    const BRepClass3d_SolidClassifier classifier(it.Current(), centre, Precision::Confusion());
+    if (classifier.State() == TopAbs_IN) {
+      points.push_back(centre);
+    }
+  }
+  return points;
+}
+
+// Whether `point` lies in or on the solid `shape`.
+bool holds_point(const TopoDS_Shape& shape, const gp_Pnt& point) {
+  const BRepClass3d_SolidClassifier classifier(shape, point, Precision::Confusion());
+  return classifier.State() != TopAbs_OUT;
 }
 
 // (mitcad#4015) How far behind a face of a cut's result, against its
@@ -1875,6 +1913,12 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
       curves_before[i].emplace(copy.shape(i));
     }
   }
+  // (mitcad#5491) The same of a tool the checker found valid: its faces the
+  // result keeps as they were need no check either.
+  std::optional<detail::FaceCurves> tool_curves;
+  if (tool.checked_valid().value_or(false)) {
+    tool_curves.emplace(copy.shape(targets.size()));
+  }
   trace.mark("copy");
   // A single target's holes away from the tool sit out the operation
   // (far_features.hpp): on a perforated body it then works on the faces
@@ -2108,6 +2152,22 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     }
     rewritten += curves_before[i]->add_kept(kept);
   }
+  // (mitcad#5491) A tool the checker found valid gives its faces too, as
+  // the result holds them where it keeps them: a cut turns them over. (Only
+  // with every target found valid: otherwise the whole result is checked,
+  // and a target's own faults are told apart as below.) A pattern's copies
+  // of a tapped hole with its thread's faces whole over all the turns, cut
+  // as one tool, had each copy's crest checked again in full, its two long
+  // helices intersected with each other; the copies are found valid where
+  // they are made (a union, a boolean's pieces) and only moved since.
+  if (targets_valid && tool_curves) {
+    ShapeMap from_tool;
+    rewritten += tool_curves->add_kept(from_tool);
+    for (int k = 1; k <= from_tool.Extent(); ++k) {
+      kept.Add(op == BooleanOp::Cut ? from_tool(k).Reversed() : from_tool(k));
+    }
+    trace.note("tool faces found valid=" + std::to_string(from_tool.Extent()));
+  }
   if (rewritten > 0) {
     trace.note("faces with curves rewritten=" + std::to_string(rewritten));
   }
@@ -2150,6 +2210,7 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     trace.note(report.whole != nullptr
                    ? std::string("checked=whole-") + report.whole
                    : "checked=" + std::to_string(report.faces) + "-faces" +
+                         (report.nearby > 0 ? "(" + std::to_string(report.nearby) + "-near)" : std::string()) +
                          (report.solids > 0 ? "+" + std::to_string(report.solids) + "-solids" : std::string()));
   }
   if (!valid_after_merge) {
@@ -2185,8 +2246,10 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
       }
       std::rethrow_exception(refused);
     }
-    trace.note(report.whole != nullptr ? std::string("checked=whole-") + report.whole
-                                       : "checked=" + std::to_string(report.faces) + "-faces");
+    trace.note(report.whole != nullptr
+                   ? std::string("checked=whole-") + report.whole
+                   : "checked=" + std::to_string(report.faces) + "-faces" +
+                         (report.nearby > 0 ? "(" + std::to_string(report.nearby) + "-near)" : std::string()));
   }
   trace.mark("check2");
   // Checked, or the targets as they were (a cut that left them alone); not
@@ -3747,6 +3810,69 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
         }
         return std::nullopt;
       };
+      // (mitcad#5621) Whether a join left out a solid of its tool: a point
+      // inside the tool solid (tool_solid_points) that lies outside every
+      // target `joined` lies outside every piece of the result too. A union
+      // holds all of its tool. OCCT's exact union of an extrusion's four
+      // blocks with a body dropped one block whole (warning of edges too
+      // small): its side lay 1.8e-4 mm off a wall of the body and 7e-7 mm
+      // off the edge where a step 0.00018 mm wide below that wall meets a
+      // chamfer (faces the file's own body has), and the result was the
+      // body with the other three blocks, valid and smaller by the block's
+      // 626 mm3; with a fuzzy value of 1e-4 mm it is the file's. A tool
+      // solid whose point lies in a target is left to lost_volume.
+      const std::vector<gp_Pnt> tool_points = within > 0.0 ? tool_solid_points(tool.occt()) : std::vector<gp_Pnt>{};
+      const auto drops_tool = [&](const std::vector<detail::FaceNamer::Piece>& solids,
+                                  const std::vector<std::pair<const Shape*, int>>& joined) {
+        for (const gp_Pnt& point : tool_points) {
+          const bool in_target = std::any_of(joined.begin(), joined.end(), [&](const auto& entry) {
+            return holds_point(entry.first->occt(), point);
+          });
+          if (in_target) {
+            continue;
+          }
+          const bool held = std::any_of(solids.begin(), solids.end(), [&](const detail::FaceNamer::Piece& piece) {
+            return holds_point(piece.shape->occt(), point);
+          });
+          if (!held) {
+            return true;
+          }
+        }
+        return false;
+      };
+      // A join that left out a solid of its tool (drops_tool) is tried
+      // again with the smallest fuzzy value up to the tolerance whose result
+      // merges every target with the tool, loses no face or volume and
+      // holds the whole tool: the fuzzy value takes the tool's side onto
+      // the face it lies that close to. None when no fuzzy value does; the
+      // exact join stays.
+      const auto holding_tool = [&](const std::vector<std::pair<const Shape*, int>>& joined)
+          -> std::optional<std::vector<detail::FaceNamer::Piece>> {
+        for (const double step : fuzzy_steps(reach)) {
+          std::vector<TopoDS_Shape> copies;
+          std::vector<detail::FaceNamer::Piece> solids;
+          bool fuzzy_lost = false;
+          try {
+            solids = run_operation(op, joined, tool, tool_tag, true, &copies, false, nullptr, step, &fuzzy_lost)
+                         .pieces();
+          } catch (const Cancelled&) {
+            throw;
+          } catch (...) {
+            continue;
+          }
+          const bool merges_all = std::all_of(joined.begin(), joined.end(), [&](const auto& entry) {
+            return std::any_of(solids.begin(), solids.end(), [&](const detail::FaceNamer::Piece& piece) {
+              return piece.sources.count(tool_tag) > 0 && piece.sources.count(entry.second) > 0;
+            });
+          });
+          if (fuzzy_lost || !merges_all || lost_volume(solids, joined, copies) || drops_tool(solids, joined)) {
+            continue;
+          }
+          trace.note("tool held fuzzy=" + std::to_string(step));
+          return solids;
+        }
+        return std::nullopt;
+      };
       // (mitcad#3678) The join of solids that only touch, glued
       // (glued_union).
       const auto glued_join = [&](const std::vector<std::pair<const Shape*, int>>& joined) {
@@ -4021,6 +4147,12 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
           if (closed && merges(*closed)) {
             solids = std::move(*closed);
           }
+          // (mitcad#5621) A solid of the tool left out.
+          if (drops_tool(solids, near)) {
+            if (std::optional<std::vector<detail::FaceNamer::Piece>> held = holding_tool(near)) {
+              solids = std::move(*held);
+            }
+          }
         }
         if (merged) {
           for (const detail::FaceNamer::Piece& piece : solids) {
@@ -4152,6 +4284,13 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
       if (!lost && lost_volume(exact_solids, joined, exact_copies)) {
         if (std::optional<std::vector<detail::FaceNamer::Piece>> fuzzy = without_volume_loss(joined)) {
           result.pieces = to_pieces(*fuzzy);
+          return result;
+        }
+      }
+      // (mitcad#5621) A solid of the tool left out.
+      if (!lost && drops_tool(exact_solids, joined)) {
+        if (std::optional<std::vector<detail::FaceNamer::Piece>> held = holding_tool(joined)) {
+          result.pieces = to_pieces(*held);
           return result;
         }
       }

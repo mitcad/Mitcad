@@ -134,6 +134,7 @@ const GuideSection kGuideSections[] = {
     {"build.welds", "Welds"},
     {"build.timber", "Timber"},
     {"build.frame", "Timber frames"},
+    {"build.line_frame", "Profile"},
     // More features.
     {"surface.loft", "Surface modeling"},
     {"surface.extrude", "Surface modeling"},

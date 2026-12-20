@@ -1110,4 +1110,23 @@ ShapePtr point_shape(const gp_Pnt& point) {
   });
 }
 
+std::optional<gp_Pnt> flat_face_middle(const TopoDS_Face& face) {
+  const std::optional<gp_Pln> plane = face_plane(face);
+  if (!plane) {
+    return std::nullopt;
+  }
+  try {
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(face, props);
+    if (!(props.Mass() > 0.0)) {
+      return std::nullopt;
+    }
+    const gp_Pnt centre = props.CentreOfMass();
+    const gp_Vec normal(plane->Axis().Direction());
+    return centre.Translated(normal * -gp_Vec(plane->Location(), centre).Dot(normal));
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
 } // namespace mitcad::geometry

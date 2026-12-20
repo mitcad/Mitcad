@@ -29,7 +29,53 @@ struct RenderDevice {
   static RenderDevice fromJson(const QJsonObject& device);
   // "NVIDIA GeForce ... (CUDA)", or the CPU's name.
   QString label() const;
+  // Its item in Preferences' Render device list (mitcad#5527): "CPU: <the
+  // CPU's name>", or label() for a GPU.
+  QString choiceText() const;
   QString diagnostics() const; // Backend/MetalRT details, for logs rather than UI labels.
+};
+
+// A GPU type the worker's build renders on (CUDA, OPTIX, HIP, METAL,
+// ONEAPI) and, when this machine lists no device of it, why: "device" (none
+// was found), "driver" (its driver's library did not load) or "kernels"
+// (the installation lacks its kernels); empty when it lists one (the
+// worker's --list-devices "gpu_types", mitcad#5527).
+struct RenderGpuType {
+  QString type;
+  QString missing;
+};
+
+// What the worker's --list-devices tells (mitcad#50, mitcad#5527).
+struct RenderDeviceList {
+  QList<RenderDevice> devices; // the CPU first, as the worker lists them
+  QList<RenderGpuType> gpuTypes;
+  bool gpuTypesKnown = false; // a worker before mitcad#5527 does not tell them
+  QString error;              // why there are no devices: the worker did not list them
+
+  // The answer's devices and GPU types (its protocol is the caller's).
+  static RenderDeviceList fromJson(const QJsonObject& answer);
+  // The device the automatic choice renders on: the first GPU in
+  // chooseDevice's order (RenderDevices.hpp automaticGpuIndex), else the
+  // CPU; null when nothing is listed.
+  const RenderDevice* automaticDevice() const;
+  // Preferences' Automatic item: "Automatic (<that device's item>)"; empty
+  // when nothing is listed.
+  QString automaticText() const;
+  bool hasGpu() const;
+  // Why no GPU is listed, in words, one line without a period (the
+  // Render device list's tooltip): the build's GPU types with why none of
+  // each was found, or that the build renders on the CPU only, or why the
+  // devices are not known; empty when a GPU is listed.
+  QString noGpuReason() const;
+  // The same as the note under the list, with what renders instead.
+  QString noGpuNote() const;
+  // For Send Feedback's diagnostics, in English: "build GPU types CUDA
+  // (none found: driver not loaded)".
+  QString gpuTypesDiagnostics() const;
+  // The setting with the listed device it renders on, in English: "auto
+  // (CPU: <name>)", "cpu (CPU: <name>)", "<id> (<the GPU's label>)", or
+  // "<id> (not listed)".
+  QString settingDiagnostics(const QString& choice) const;
 };
 
 // The choice in the settings: "auto" (the default: the best GPU, else the
@@ -41,5 +87,9 @@ void setRenderDeviceChoice(const QString& choice);
 // the application: they do not change while it runs); empty, with
 // `error`, when it cannot tell.
 QList<RenderDevice> renderDevices(const QString& worker, QString& error);
+// The same with the build's GPU types (mitcad#5527); `error` set when the
+// devices are not known. With `listNow` false only what an earlier call
+// of this run got: nothing (an error) when no call listed them.
+RenderDeviceList renderDeviceList(const QString& worker, bool listNow = true);
 
 } // namespace mitcad::render

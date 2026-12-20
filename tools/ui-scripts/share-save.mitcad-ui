@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# Save and Save As on a network share (mitcad#4218), Windows only. The
+# runner (tools/ui-windows-share-save-test.ps1) opened
+# ${MITCAD_TEST_SHARE}/design.mitcad, a design in a folder reached through
+# the drive's loopback share (\\localhost\C$\...), made
+# ${MITCAD_TEST_SHARE}/copy.mitcad a folder, and runs a stand-in for a sync
+# client: each time design.mitcad or other.mitcad changes, it opens the file
+# letting others only read it and holds it for 3 seconds.
+#   1. Save, and Save again while the stand-in reads the file the first one
+#      wrote: both saved, no error.
+#   2. Save As over the same name, while the stand-in reads it again.
+#   3. Save As another name, then Save of that one while it is read.
+#   4. Save As over the folder copy.mitcad: refused; the message names the
+#      step that failed with the share's path in Windows' own form
+#      (\\localhost\..., no '/').
+#   5. Send Feedback right after it: the report's recent actions carry the
+#      failure's text.
+wait-idle 120
+focus-main
+
+# 1. Save (a change first: Save is off for a design as saved), then Save
+# again at once, while the stand-in holds what the first one wrote.
+model-command '{"cmd":"add_parameter","name":"firstSave","unit":"mm","expression":"5 mm"}'
+wait-idle
+mark
+command file.save
+wait-log '^Saved .*design[.]mitcad$' 30
+wait-idle
+sleep 500
+model-command '{"cmd":"add_parameter","name":"secondSave","unit":"mm","expression":"6 mm"}'
+wait-idle
+mark
+command file.save
+wait-log '^Saved .*design[.]mitcad$' 30
+expect-no-log '^Could not save '
+wait-idle
+
+# 2. Save As over the same name, held again. The design's own file is
+# written without a Replace question (MainWindow::saveAs asks only for
+# another file at that place).
+mark
+command file.save_as
+focus-dialog '^Save As$'
+key ctrl+a
+type '${MITCAD_TEST_SHARE}/design.mitcad'
+sleep 300
+key Return
+wait-log '^Save As dialog: chose file .*design[.]mitcad$' 30
+wait-log '^Saved .*design[.]mitcad$' 30
+expect-no-log '^Could not save '
+focus-main
+wait-idle
+
+# 3. Save As another name on the share, then Save of that one while the
+# stand-in reads it.
+mark
+command file.save_as
+focus-dialog '^Save As$'
+key ctrl+a
+type '${MITCAD_TEST_SHARE}/other.mitcad'
+sleep 300
+key Return
+wait-log '^Save As dialog: chose file .*other[.]mitcad$' 30
+wait-log '^Saved .*other[.]mitcad$' 30
+expect-no-log '^Could not save '
+focus-main
+wait-idle
+sleep 500
+model-command '{"cmd":"add_parameter","name":"otherSave","unit":"mm","expression":"7 mm"}'
+wait-idle
+mark
+command file.save
+wait-log '^Saved .*other[.]mitcad$' 30
+expect-no-log '^Could not save '
+wait-idle
+
+# 4. Save As over a folder: Windows refuses to open it for writing ("access
+# denied", tried again for 10 seconds as another program's hold would be),
+# and the message names the step with the share's path in Windows' form.
+mark
+command file.save_as
+focus-dialog '^Save As$'
+key ctrl+a
+type '${MITCAD_TEST_SHARE}/copy.mitcad'
+sleep 300
+key Return
+wait-log '^Save As dialog: chose file .*copy[.]mitcad$' 30
+sleep 300
+focus-dialog '^Save As$' 30
+button '^Yes$'
+wait-log '^Could not save \\\\localhost\\[^/]*copy[.]mitcad:' 60
+wait-log 'cannot write \\\\localhost\\[^/]*copy[.]mitcad: could not open it for writing: ' 10
+focus-dialog '^MitCad$' 30
+key Return
+focus-main
+wait-idle
+expect-no-log '^Saved .*copy[.]mitcad'
+
+# 5. Send Feedback: the failure is in the recent actions, its paths masked.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback$'
+wait-log '^Send Feedback: the form shows$'
+focus-widget feedbackSummary
+type 'Save failed on a share'
+mark
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log "^Feedback form: kind bug, summary 'Save failed on a share'"
+wait-log '^Report section actions: .*command file[.]save_as'
+wait-log '^Report section actions: .*save failed: Could not save <path>/<file>[.]mitcad: cannot write <path>/<file>[.]mitcad: could not open it for writing: '
+mark
+button '^Send$'
+wait-log "^Report sent: 'Bug: Save failed on a share', sections .*actions" 60
+wait-log '^Open URL [(]test, not opened[)]: ' 10
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

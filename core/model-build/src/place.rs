@@ -77,6 +77,11 @@ pub struct PartInput {
     /// both).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub parameters: BTreeMap<String, ValueInput>,
+    /// A profile whose section is a closed region of a sketch of the
+    /// design (mitcad#5762, Custom Sketch Profile): the sketch and the
+    /// region, instead of a library's component or a source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<crate::SketchSection>,
 }
 
 /// Whether a pick on a profile goes on its side or on its end.
@@ -409,6 +414,15 @@ pub struct EditInput {
     /// (mitcad#3654, `connect.rs`); its Flip is `flip`.
     #[serde(default)]
     pub slot: Option<u32>,
+    /// Another part for a member along a sketch line or an edge
+    /// (mitcad#5579, `line_frame.rs`): `{source}` or a library reference,
+    /// as `build_place`'s `part`; `config` its row.
+    #[serde(default)]
+    pub part: Option<PartInput>,
+    /// Every member of the frame along sketch lines the part is in, edited
+    /// together (mitcad#5579): their `part`, `config` and `parameters`.
+    #[serde(default)]
+    pub set: bool,
 }
 
 /// A panel's edge banding as `build_edit` takes it (mitcad#2604, step 5):
@@ -482,6 +496,8 @@ pub struct Placed {
     /// The members along sketch lines (mitcad#1965), the first the
     /// answer's part.
     pub members: Vec<ComponentUid>,
+    /// The frame the members along sketch lines are (mitcad#5579).
+    pub frame: Option<crate::line_frame::LinesFrame>,
 }
 
 // Planning.
@@ -1148,6 +1164,30 @@ pub trait PlaceBuild<K: Kernel> {
 
 impl<K: Kernel> PlaceBuild<K> for Document<K> {
     fn source_use(&self, part: &PartInput) -> Result<SourceUse, ModelError> {
+        // A sketch's region as the section (mitcad#5762): a source of the
+        // design made of it, no library read.
+        if let Some(section) = &part.section {
+            if part.source.is_some()
+                || part.library.is_some()
+                || part.component.is_some()
+                || part.config.is_some()
+                || !part.parameters.is_empty()
+            {
+                return Err(refuse(
+                    "the part is a library's component, a source of the design or a sketch's \
+                     region (section), one of them",
+                ));
+            }
+            let (def, new) = self.sketch_section_source(section).map_err(refuse)?;
+            let meta = BuildMeta::read(def.build.as_ref().unwrap_or(&serde_json::Value::Null))
+                .map_err(|e| refuse(format!("{}: {e}", def.label())))?;
+            return Ok(SourceUse {
+                def,
+                new,
+                meta,
+                config: None,
+            });
+        }
         let state = self.state();
         let (def, new) =
             match part.source {
@@ -3883,6 +3923,7 @@ pub(crate) fn make_part(
         fits: None,
         set: Vec::new(),
         members: Vec::new(),
+        frame: None,
     })
 }
 
@@ -4062,6 +4103,13 @@ pub trait EditBuild<K: Kernel> {
 impl<K: Kernel> EditBuild<K> for Document<K> {
     fn build_edit(&mut self, input: &EditInput) -> Result<Vec<String>, ModelError> {
         let component = self.component_by_ref(&input.component)?;
+        // A frame along sketch lines edited as one (mitcad#5579): `set`, or
+        // its own component.
+        if let Some(changed) =
+            crate::line_frame::LineFrameCrateOps::edit_lines_frame(self, component, input)?
+        {
+            return Ok(changed);
+        }
         // An end with an end cap stays square (mitcad#2243).
         crate::end_cap::check_capped_ends(
             self,
@@ -4200,6 +4248,13 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
         if input.along.is_some() {
             return Err(refuse(format!(
                 "{} is not placed along an edge",
+                input.component
+            )));
+        }
+        // Another part (mitcad#5579): a member along a line or an edge only.
+        if input.part.is_some() {
+            return Err(refuse(format!(
+                "{} is not placed along a sketch line or an edge: another part is for those members",
                 input.component
             )));
         }

@@ -21,6 +21,12 @@
 //! parameter's value with the property's own decimals and unit, as a
 //! number typed in would; a parameter whose unit does not fit the type is
 //! refused when it is set.
+//!
+//! A stored text has decimals too (mitcad#5675): its own, else the
+//! design's Decimals; every number its `{param:Name}` references fill in
+//! (a length, an angle, an area, a volume, a plain number) is written with
+//! them, wherever the text is shown. A text without either keeps the
+//! automatic texts above; drawings' own texts never take them.
 
 use super::physical_decimals::ValueStyle;
 use super::{DocState, Document, ModelError, invalid};
@@ -213,7 +219,17 @@ impl DocState {
             .ok()
             .flatten();
         let label = property.unit.as_deref().or(own);
-        self.value_text(base, value, property.decimals, unit, label, style)
+        let decimals = self.property_decimals(base, property);
+        self.value_text(base, value, decimals, unit, label, style)
+    }
+
+    /// The decimals of the numbers a stored text's `{param:Name}`
+    /// references fill in (mitcad#5675): its own, else the design's
+    /// Decimals; none: each parameter's automatic text (an area or a
+    /// volume with the design's decimals).
+    fn text_decimals(&self, property: &Property) -> Option<u8> {
+        let base = self.properties.base_of(&property.ty).ok()?;
+        self.property_decimals(base, property)
     }
 
     /// A parameter's value as a property's reference fills it in, as a
@@ -223,26 +239,40 @@ impl DocState {
     /// or an angle's decimals never the design's); an angle in degrees
     /// with `°`; a number with `style`'s separator, its digits grouped by
     /// three when the style and the design's Thousands separator say so
-    /// (mitcad#5434). None when the design has no such parameter.
-    pub(super) fn parameter_value_text(&self, name: &str, style: ValueStyle) -> Option<String> {
+    /// (mitcad#5434). `decimals` (a stored text's, mitcad#5675): every
+    /// number with exactly that many decimals, rounded in the parameter's
+    /// unit. None when the design has no such parameter.
+    pub(super) fn parameter_value_text(
+        &self,
+        name: &str,
+        style: ValueStyle,
+        decimals: Option<u8>,
+    ) -> Option<String> {
         let parameters = &self.parameters;
         let parameter = parameters.get(parameters.find(name)?)?;
         if parameter.is_text() {
             return Some(parameter.text().unwrap_or_default().to_owned());
         }
         let unit = parameter.unit();
-        let text = match self.physical_decimals {
-            Some(decimals) if matches!(unit.dims(), Dims::AREA | Dims::VOLUME) => {
+        let decimals = decimals.or_else(|| {
+            self.physical_decimals
+                .filter(|_| matches!(unit.dims(), Dims::AREA | Dims::VOLUME))
+        });
+        let text = match decimals {
+            Some(decimals) => {
                 let number = fixed_decimals(parameter.value_in_unit(), usize::from(decimals));
-                format!("{number} {unit}")
-            }
-            _ => {
-                let text = parameter.formatted_value(DEFAULT_DECIMALS);
-                match text.strip_suffix(" deg") {
-                    Some(number) => format!("{number}°"),
-                    None => text,
+                let unit = unit.to_string();
+                if unit.is_empty() {
+                    number
+                } else {
+                    format!("{number} {unit}")
                 }
             }
+            None => parameter.formatted_value(DEFAULT_DECIMALS),
+        };
+        let text = match text.strip_suffix(" deg") {
+            Some(number) => format!("{number}°"),
+            None => text,
         };
         let text = style.separator.write(&text);
         Some(if style.grouped && self.thousands_separator {
@@ -339,20 +369,23 @@ impl DocState {
 
     /// A text of `owner` with its references filled in from this design's
     /// parameters and stored properties, `computed(key)` giving the values
-    /// worked out (none: the reference stays as written). `visiting`: the
-    /// stored values being filled in, so that a circle stops.
+    /// worked out (none: the reference stays as written). `decimals`: those
+    /// of its parameters' numbers (a stored text's, mitcad#5675; none:
+    /// their automatic texts). `visiting`: the stored values being filled
+    /// in, so that a circle stops.
     fn fill_stored(
         &self,
         owner: PropertyOwner,
         text: &str,
         style: ValueStyle,
+        decimals: Option<u8>,
         computed: &mut dyn FnMut(PropertyOwner, &str) -> Option<String>,
         visiting: &mut Vec<Found>,
     ) -> FilledText {
         let owners = reading_owners(self, owner);
         fill_with(text, &mut |key| {
             if let Some(name) = parameter_text::referenced(key) {
-                return self.parameter_value_text(name, style);
+                return self.parameter_value_text(name, style, decimals);
             }
             let (set, name) = set_and_key(key);
             if name.is_empty() {
@@ -371,7 +404,10 @@ impl DocState {
                             return None;
                         }
                         visiting.push(found.clone());
-                        let filled = self.fill_stored(found.0, inner, style, computed, visiting);
+                        // With the decimals of the text it reads.
+                        let decimals = self.text_decimals(property);
+                        let filled =
+                            self.fill_stored(found.0, inner, style, decimals, computed, visiting);
                         visiting.pop();
                         Some(filled.text)
                     }
@@ -388,12 +424,19 @@ impl DocState {
     /// A text of a linked design's component `owner` (mitcad#4504) with
     /// its references to the design's parameters and stored properties
     /// filled in; those to values worked out stay as written, so that the
-    /// component linked fills them in from its own bodies.
-    pub(super) fn fill_stored_references(&self, owner: PropertyOwner, text: &str) -> FilledText {
+    /// component linked fills them in from its own bodies. Its parameters'
+    /// numbers with `property`'s decimals (mitcad#5675).
+    pub(super) fn fill_stored_references(
+        &self,
+        owner: PropertyOwner,
+        property: &Property,
+        text: &str,
+    ) -> FilledText {
         self.fill_stored(
             owner,
             text,
             ValueStyle::SHOWN,
+            self.text_decimals(property),
             &mut |_, _| None,
             &mut Vec::new(),
         )
@@ -495,25 +538,16 @@ impl DocState {
 impl<K: Kernel> Document<K> {
     /// A referring text of `owner` filled in: its parameters, its other
     /// stored values and the values the document works out for it (an
-    /// occurrence: its component's), each with `separator` where it is a
-    /// number, grouped by three when the design's Thousands separator is
-    /// on (mitcad#4791).
-    pub(crate) fn fill_property_text(
-        &self,
-        owner: PropertyOwner,
-        text: &str,
-        separator: DecimalSeparator,
-    ) -> FilledText {
-        self.fill_property_text_styled(owner, text, ValueStyle::shown(separator))
-    }
-
-    /// [`Document::fill_property_text`] with its numbers in `style`
-    /// (mitcad#4791: never grouped in a CSV export).
-    pub(crate) fn fill_property_text_styled(
+    /// occurrence: its component's), each number in `style` (mitcad#4791:
+    /// grouped by three when the design's Thousands separator is on, never
+    /// in a CSV export), its parameters' numbers with `decimals` (a stored
+    /// text's, mitcad#5675; none: their automatic texts).
+    fn fill_property_text_styled(
         &self,
         owner: PropertyOwner,
         text: &str,
         style: ValueStyle,
+        decimals: Option<u8>,
     ) -> FilledText {
         let mut computed = |at: PropertyOwner, key: &str| {
             let at = match at {
@@ -528,13 +562,15 @@ impl<K: Kernel> Document<K> {
                 .map(|p| self.state.reference_value_text(&p, style))
         };
         self.state
-            .fill_stored(owner, text, style, &mut computed, &mut Vec::new())
+            .fill_stored(owner, text, style, decimals, &mut computed, &mut Vec::new())
     }
 
     /// A stored property's value of `owner` filled in, in `style`: a
     /// number's parameter reference (mitcad#5434) with the property's own
-    /// decimals and unit, a text's references (mitcad#4504) with theirs;
-    /// none for a value that refers to nothing.
+    /// decimals and unit, a text's references (mitcad#4504) with theirs,
+    /// its parameters' numbers with the text's decimals (its own, else the
+    /// design's Decimals, mitcad#5675); none for a value that refers to
+    /// nothing.
     pub(crate) fn filled_property(
         &self,
         owner: PropertyOwner,
@@ -546,7 +582,8 @@ impl<K: Kernel> Document<K> {
         }
         match &property.value {
             PropertyValue::Text(text) if has_references(text) => {
-                Some(self.fill_property_text_styled(owner, text, style))
+                let decimals = self.state.text_decimals(property);
+                Some(self.fill_property_text_styled(owner, text, style, decimals))
             }
             _ => None,
         }
@@ -560,10 +597,11 @@ impl<K: Kernel> Document<K> {
     /// its automatic text (an angle's degrees as `°`); a number with the
     /// drawing's decimal `separator` (mitcad#4118) and its digits grouped
     /// by three when the design's Thousands separator is on. None when the
-    /// design has no such parameter.
+    /// design has no such parameter. Not a stored text's: the design's
+    /// Decimals of lengths and angles (mitcad#5675) are not these texts'.
     pub fn parameter_shown_text(&self, name: &str, separator: DecimalSeparator) -> Option<String> {
         self.state
-            .parameter_value_text(name, ValueStyle::shown(separator))
+            .parameter_value_text(name, ValueStyle::shown(separator), None)
     }
 
     /// The parameter `name` a value of type `base` written as one

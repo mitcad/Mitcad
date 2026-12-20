@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 use super::P2;
 use super::hatch_def::{HATCH_SPACING_MAX, HATCH_SPACING_MIN, HatchAngle};
 use super::tables_def::TableSettings;
+// Bold, Italic and Underline, and custom tables of the sheet (mitcad#5430).
+pub use super::custom_table_def::CustomTable;
+pub use super::text_style::TextStyle;
 use crate::document::{AnnotationFormat, GeometricTolerance, MeasureKind, Tolerance, datum_letter};
 use crate::features::OccurrencePath;
 use crate::ids::BodyUid;
@@ -173,12 +176,45 @@ impl AnnotationType {
     }
 
     /// Whether it takes a color of its own (mitcad#3188): a dimension, a
-    /// hole callout, a center mark, a centerline or a center pattern.
+    /// hole callout, a center mark, a centerline or a center pattern; since
+    /// mitcad#5680 also a leader note, a symbol (a datum label, a feature
+    /// control frame, a surface finish, a weld or an edge break symbol), a
+    /// balloon, an edge extension and a table. Every kind now, listed whole
+    /// so that a new kind is decided here.
     pub fn takes_color(self) -> bool {
-        self.is_dimension()
-            || matches!(
+        match self {
+            Self::Linear
+            | Self::Angle
+            | Self::Radius
+            | Self::Diameter
+            | Self::Ordinate
+            | Self::CenterMark
+            | Self::Centerline
+            | Self::CenterPattern
+            | Self::HoleCallout
+            | Self::Note
+            | Self::Datum
+            | Self::Frame
+            | Self::Finish
+            | Self::Weld
+            | Self::EdgeBreak
+            | Self::Balloon
+            | Self::EdgeExtension
+            | Self::HoleTable
+            | Self::PartsList
+            | Self::BendTable => true,
+        }
+    }
+
+    /// Whether it takes a color of its texts apart from its lines
+    /// (mitcad#5680, [`ViewAnnotation::text_color`]): what takes a color
+    /// and writes a text; not a center mark, a centerline, a center pattern
+    /// or an edge extension, which are lines only.
+    pub fn takes_text_color(self) -> bool {
+        self.takes_color()
+            && !matches!(
                 self,
-                Self::HoleCallout | Self::CenterMark | Self::Centerline | Self::CenterPattern
+                Self::CenterMark | Self::Centerline | Self::CenterPattern | Self::EdgeExtension
             )
     }
 
@@ -186,6 +222,14 @@ impl AnnotationType {
     /// linear (an aligned one too), a diameter or an angle dimension.
     pub fn takes_arrows(self) -> bool {
         matches!(self, Self::Linear | Self::Diameter | Self::Angle)
+    }
+
+    /// Whether it hides one of its ends by choice, its arrow and its
+    /// extension line (mitcad#5481): a linear (an aligned one too), a
+    /// diameter or a radius dimension; a radius only where it is seen from
+    /// the side (its view decides that, not its type).
+    pub fn takes_hide_end(self) -> bool {
+        matches!(self, Self::Linear | Self::Diameter | Self::Radius)
     }
 
     /// The kind of #702's dimensions whose words it takes: its prefix (Ø,
@@ -334,6 +378,27 @@ pub enum Drawn {
     /// that face, so it follows the thread's size and length; gone with
     /// the thread.
     Thread,
+    /// The line across a thread's end that a view draws where no face
+    /// ends the thread (mitcad#5472, ISO 6410): seen from the side, the
+    /// straight line across its major diameter (a tapering thread's
+    /// diameter there) at the `end` of the thread's axis, as the `threads`
+    /// query gives its `start` and `end`. The pick is its threaded face,
+    /// picked whole, and stands for that line, a straight line a linear
+    /// dimension or an angle measures from; Auto on it alone makes the
+    /// thread's dimension, as [`Drawn::Thread`] does. Found again on every
+    /// draw from the thread on that face, so it follows the thread's
+    /// length; gone with the thread, or where a face now ends the thread
+    /// there (the view draws no line across its end).
+    ThreadEnd { end: AxisEnd },
+}
+
+/// An end of an axis (mitcad#5472, [`Drawn::ThreadEnd`]): where it starts
+/// or where it ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AxisEnd {
+    Start,
+    End,
 }
 
 impl Drawn {
@@ -779,6 +844,22 @@ impl ViewPick {
                 || self.extreme.is_some())
         {
             return Err("a thread's lines are picked by its threaded face alone".to_owned());
+        }
+        // The line across a thread's end (mitcad#5472): its threaded face,
+        // picked whole.
+        if matches!(self.drawn, Some(Drawn::ThreadEnd { .. }))
+            && (self.face.is_none()
+                || self.edge.is_some()
+                || self.point.is_some()
+                || self.on_face.is_some()
+                || self.on_cut.is_some()
+                || self.side.is_some()
+                || self.outline.is_some()
+                || self.extreme.is_some())
+        {
+            return Err(
+                "the line across a thread's end is picked by its threaded face alone".to_owned(),
+            );
         }
         // Where an edge extension's lines cross (mitcad#4117) is a point
         // of its own, not of its first edge.
@@ -1516,13 +1597,18 @@ pub struct ViewAnnotation {
     /// An annotation of a hidden view is not drawn either, whatever this.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
-    /// Its own color on the sheet and in the exported files (mitcad#3188):
-    /// a dimension's, a hole callout's, a center mark's, a centerline's or
-    /// a center pattern's ([`AnnotationType::takes_color`]) strokes, arrows
-    /// and texts. None (Auto, older files, the model's annotations brought
-    /// in): the sheet's own ink.
+    /// Its own color on the sheet and in the exported files (mitcad#3188,
+    /// every kind since mitcad#5680, [`AnnotationType::takes_color`]): its
+    /// strokes, leaders, arrows and grid, and its texts while its
+    /// `text_color` is Same as Color. None (Auto, older files, the model's
+    /// annotations brought in): the sheet's own ink.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<AnnotationColor>,
+    /// Its texts' color apart from its lines (mitcad#5680,
+    /// [`AnnotationType::takes_text_color`]): Auto (the sheet's ink) or a
+    /// drafting color. None (Same as Color, older files): its `color`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<TextColor>,
     /// A center mark's or a centerline's ends moved by hand (mitcad#3466):
     /// how far each runs on beyond, or stops short of, where it would
     /// end. All zero (older files): where it always ended.
@@ -1554,6 +1640,27 @@ pub struct ViewAnnotation {
     pub reverse_a: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub reverse_b: bool,
+    /// One end hidden (mitcad#5481, [`AnnotationType::takes_hide_end`]):
+    /// its arrow and its extension line not drawn, its dimension line run
+    /// from the other end's arrow to its value and 2 mm past it; its value
+    /// the whole measure. The first or the second end by its picks' order
+    /// (a radius seen from the side: its centre's end first, the rim's
+    /// second; a diameter of a circle seen end on: the end away from its
+    /// value first). None (older files): both ends shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hide_end: Option<DimensionEnd>,
+    /// A radius seen from the side on the other half of its circle or its
+    /// round face (mitcad#5481): its line from the axis to the rim the
+    /// other way across, as its placing click or a drag across the axis
+    /// puts it. False (older files): the half it was always drawn on; an
+    /// arc seen from the side keeps its radius on a half the arc reaches,
+    /// whatever this.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub other_half: bool,
+    /// A note's text Bold, Italic or Underline (mitcad#5430); Normal (left
+    /// out, older files) for every other annotation.
+    #[serde(default, skip_serializing_if = "TextStyle::is_normal")]
+    pub style: TextStyle,
     /// A linear dimension's reference edge (mitcad#5429): the straight
     /// edge of its view whose direction it measures along (Parallel to
     /// Edge) or square to (Perpendicular to Edge), picked whole and found
@@ -1609,6 +1716,80 @@ impl ViewAnnotation {
         }
     }
 }
+
+/// One end of a dimension (mitcad#5481): the first or the second, by its
+/// picks' order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DimensionEnd {
+    First,
+    Second,
+}
+
+impl DimensionEnd {
+    /// Its name in commands and files.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::First => "first",
+            Self::Second => "second",
+        }
+    }
+}
+
+/// Why what is drawn takes no color of its own (mitcad#3188, mitcad#5680):
+/// a line, an arc, a hatch or a text drawn in a view keeps the sheet's
+/// ink with its pen.
+pub const COLOR_TAKEN: &str = "only an annotation, a text on the sheet, a symbol or a table has a \
+                               color of its own: a line, an arc, a hatch or a text drawn in a \
+                               view keeps the sheet's ink";
+
+/// Why an annotation takes no text color (mitcad#5680): it writes no text.
+pub const TEXT_COLOR_TAKEN: &str = "a center mark, a centerline or an edge extension writes no \
+                                    text: it has no text color of its own";
+
+/// A drawing annotation's text color apart from its lines (mitcad#5680):
+/// Auto, the sheet's ink, or one of the drafting colors
+/// ([`AnnotationColor`]). Left out of an annotation (Same as Color, files
+/// written before): its texts in its own color.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextColor {
+    Auto,
+    Red,
+    Yellow,
+    Green,
+    Cyan,
+    Blue,
+    Magenta,
+    Gray,
+}
+
+impl TextColor {
+    /// The drafting color it is, None for Auto.
+    pub fn color(self) -> Option<AnnotationColor> {
+        match self {
+            Self::Auto => None,
+            Self::Red => Some(AnnotationColor::Red),
+            Self::Yellow => Some(AnnotationColor::Yellow),
+            Self::Green => Some(AnnotationColor::Green),
+            Self::Cyan => Some(AnnotationColor::Cyan),
+            Self::Blue => Some(AnnotationColor::Blue),
+            Self::Magenta => Some(AnnotationColor::Magenta),
+            Self::Gray => Some(AnnotationColor::Gray),
+        }
+    }
+
+    /// The ink of texts of an annotation of `color` and this text color
+    /// (None: Same as Color): None for the sheet's ink.
+    pub fn ink(text: Option<Self>, color: Option<AnnotationColor>) -> Option<AnnotationColor> {
+        text.map_or(color, Self::color)
+    }
+}
+
+/// Why an annotation hides none of its ends (mitcad#5481): its type, or a
+/// radius of a circle seen end on, which has one end only.
+pub const HIDE_END_TAKEN: &str = "only a linear or a diameter dimension, or a radius seen from the \
+                                  side, hides one of its ends";
 
 /// Where a dimension's arrows are drawn (mitcad#4120): inside, between its
 /// extension lines or a circle's rim, pointing out, or outside them,
@@ -1835,17 +2016,64 @@ pub struct SheetNote {
     /// turned by its rotation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finish: Option<SurfaceFinish>,
+    /// Its text Bold, Italic or Underline (mitcad#5430); Normal when left
+    /// out.
+    #[serde(default, skip_serializing_if = "TextStyle::is_normal")]
+    pub style: TextStyle,
+    /// A custom table of the sheet (mitcad#5430): its upper left corner at
+    /// `at`, its cells' letters `height` high; no text of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<CustomTable>,
+    /// Its own color (mitcad#5680): a text's letters, a surface finish
+    /// symbol's lines, a table's grid; its texts too while `text_color`
+    /// is Same as Color. None (Auto, older files): the sheet's ink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<AnnotationColor>,
+    /// Its texts' color apart from its lines (mitcad#5680): a surface
+    /// finish symbol's requirement, a table's cells' texts, a text's
+    /// letters. None (Same as Color, older files): its `color`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<TextColor>,
 }
 
 impl SheetNote {
+    /// A text note there, Normal, its height the drawing's.
+    pub fn text(id: u32, text: impl Into<String>, at: P2) -> Self {
+        Self {
+            id,
+            text: text.into(),
+            at,
+            height: None,
+            finish: None,
+            style: TextStyle::NORMAL,
+            table: None,
+            color: None,
+            text_color: None,
+        }
+    }
+
     pub fn check(&self) -> Result<(), String> {
         let at = format!("note {}", self.id);
-        if let Some(finish) = &self.finish {
+        if let Some(table) = &self.table {
+            let at = format!("table {}", self.id);
+            if !self.text.is_empty() || self.finish.is_some() || !self.style.is_normal() {
+                return Err(format!(
+                    "{at}: a table has its cells' texts and styles, no text or style of its own"
+                ));
+            }
+            table.check().map_err(|e| format!("{at}: {e}"))?;
+        } else if let Some(finish) = &self.finish {
             let at = format!("surface finish symbol {}", self.id);
             if !self.text.is_empty() {
                 return Err(format!(
                     "{at}: a surface finish symbol has no text of its own: its requirement is \
                      written over it"
+                ));
+            }
+            if !self.style.is_normal() {
+                return Err(format!(
+                    "{at}: only a note, a text, a title block field or a table's cell has a style \
+                     of its own"
                 ));
             }
             if finish.stand.is_some() {
@@ -1898,14 +2126,23 @@ impl ViewAnnotation {
             text_from_center: false,
             hidden: false,
             color: None,
+            text_color: None,
             reach: CenterReach::default(),
             pattern: None,
             edge_break: None,
             arrows: None,
             reverse_a: false,
             reverse_b: false,
+            hide_end: None,
+            other_half: false,
+            style: TextStyle::NORMAL,
             reference: None,
         }
+    }
+
+    /// The end it hides (mitcad#5481), where its kind takes one.
+    pub fn hidden_end(&self) -> Option<DimensionEnd> {
+        self.hide_end.filter(|_| self.kind.takes_hide_end())
     }
 
     /// Whether it takes a reach and a pattern of its own (mitcad#3466): a
@@ -1962,28 +2199,75 @@ impl ViewAnnotation {
     /// Why it cannot be kept, if it cannot (not its geometry).
     pub fn check(&self) -> Result<(), String> {
         let at = format!("annotation {}", self.id);
-        self.check_fields().map_err(|e| format!("{at}: {e}"))
+        self.check_fields(self.picks.len())
+            .map_err(|e| format!("{at}: {e}"))
     }
 
-    fn check_fields(&self) -> Result<(), String> {
+    /// [`ViewAnnotation::check`] of one whose picks are kept elsewhere
+    /// (mitcad#5553: an annotation of what is drawn on the sheet keeps its
+    /// own, [`super::drawn_def::DrawnPick`]): `picks` of them, none of its
+    /// own.
+    pub fn check_with_picks(&self, picks: usize) -> Result<(), String> {
+        let at = format!("annotation {}", self.id);
+        if !self.picks.is_empty() || self.reference.is_some() {
+            return Err(format!(
+                "{at}: an annotation of what is drawn on the sheet has no picks of the model"
+            ));
+        }
+        // A balloon of what is drawn keeps its number as its text, as no
+        // component gives it one (mitcad#5682).
+        if self.kind == AnnotationType::Balloon
+            && let Some(number) = &self.text
+        {
+            if number.trim().is_empty() {
+                return Err(format!("{at}: a balloon's number is not blank"));
+            }
+            let mut rest = self.clone();
+            rest.text = None;
+            return rest.check_fields(picks).map_err(|e| format!("{at}: {e}"));
+        }
+        self.check_fields(picks).map_err(|e| format!("{at}: {e}"))
+    }
+
+    fn check_fields(&self, picks: usize) -> Result<(), String> {
         // Whole messages (mitcad#3077): the annotation's kind is no word
         // put in as a value ("this kind of annotation", the panel shows
         // which); one for one pick and for several, the count a plural
         // template's (mitcad#3005).
         let kind = self.kind;
-        // A color of its own (mitcad#3188).
-        if self.color.is_some() && !kind.takes_color() {
+        // Bold, Italic and Underline (mitcad#5430): a note's text.
+        if !self.style.is_normal() && kind != AnnotationType::Note {
             return Err(
-                "only a dimension, a hole callout, a center mark or a centerline has a color \
-                 of its own"
-                    .to_owned(),
+                "only a note, a text, a title block field or a table's cell has a style of its \
+                 own"
+                .to_owned(),
             );
+        }
+        // A color of its own (mitcad#3188, every kind since mitcad#5680).
+        if self.color.is_some() && !kind.takes_color() {
+            return Err(COLOR_TAKEN.to_owned());
+        }
+        // Its texts' color (mitcad#5680): what writes a text.
+        if self.text_color.is_some() && !kind.takes_text_color() {
+            return Err(TEXT_COLOR_TAKEN.to_owned());
         }
         // Its arrows inside or outside by choice (mitcad#4120).
         if self.arrows.is_some() && !kind.takes_arrows() {
             return Err(
                 "only a linear, a diameter or an angle dimension has its arrows inside or \
                  outside by choice"
+                    .to_owned(),
+            );
+        }
+        // One end hidden (mitcad#5481); a radius seen end on is refused
+        // where its view is known.
+        if self.hide_end.is_some() && !kind.takes_hide_end() {
+            return Err(HIDE_END_TAKEN.to_owned());
+        }
+        // A radius on the other half of its circle (mitcad#5481).
+        if self.other_half && kind != AnnotationType::Radius {
+            return Err(
+                "only a radius dimension seen from the side lies on either half of its circle"
                     .to_owned(),
             );
         }
@@ -2036,7 +2320,7 @@ impl ViewAnnotation {
         }
         self.reach.check()?;
         let (least, most) = kind.picks();
-        if !(least..=most).contains(&self.picks.len()) {
+        if !(least..=most).contains(&picks) {
             let plural_count = least;
             return Err(if least == 1 && most == 1 {
                 "this kind of annotation takes 1 pick".to_owned()
@@ -2065,6 +2349,19 @@ impl ViewAnnotation {
                 .any(|p| matches!(p.drawn, Some(Drawn::Thread)))
         {
             return Err("a thread's lines are measured by a diameter dimension".to_owned());
+        }
+        // The line across a thread's end (mitcad#5472) is a straight line:
+        // a linear dimension or an angle measures from it.
+        if !matches!(kind, AnnotationType::Linear | AnnotationType::Angle)
+            && self
+                .picks
+                .iter()
+                .any(|p| matches!(p.drawn, Some(Drawn::ThreadEnd { .. })))
+        {
+            return Err(
+                "the line across a thread's end is measured by a linear dimension or an angle"
+                    .to_owned(),
+            );
         }
         // The crossing of an edge extension's lines is a point
         // (mitcad#4117): what measures from or to points takes it.
@@ -2467,6 +2764,8 @@ pub enum SketchItem {
         at: P2,
         /// Its letters' height, paper mm; the drawing's when left out.
         height: Option<f64>,
+        /// Bold, Italic or Underline (mitcad#5430).
+        style: TextStyle,
     },
     /// Hatching of the closed area of its view around `at` (mitcad#3323):
     /// the area the view's visible edges and its own lines and arcs bound,
@@ -2560,6 +2859,8 @@ enum SketchItemFile {
         at: P2,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         height: Option<f64>,
+        #[serde(default, skip_serializing_if = "TextStyle::is_normal")]
+        style: TextStyle,
     },
     /// A hatch in a view (mitcad#3323): its point, angle (45 or 135) and
     /// spacing (paper mm); section hatching's 45 and 2.5 when left out.
@@ -2626,11 +2927,13 @@ impl From<&SketchItem> for SketchItemFile {
                 text,
                 at,
                 height,
+                style,
             } => Self::Text {
                 id: *id,
                 text: text.clone(),
                 at: *at,
                 height: *height,
+                style: *style,
             },
             SketchItem::Hatch {
                 id,
@@ -2694,11 +2997,13 @@ impl From<SketchItemFile> for SketchItem {
                 text,
                 at,
                 height,
+                style,
             } => Self::Text {
                 id,
                 text,
                 at,
                 height,
+                style,
             },
             SketchItemFile::Hatch {
                 id,

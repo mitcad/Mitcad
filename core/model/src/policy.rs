@@ -554,9 +554,12 @@ fn links(def: &FeatureDef) -> Vec<(LinkKind, &OccurrenceLink)> {
         FeatureDef::SplitBody(s) => s.tool_links.values().collect(),
         FeatureDef::Extrude(x) => x.object_links.values().collect(),
         FeatureDef::Revolve(r) => r.object_links.values().collect(),
-        FeatureDef::ConstructionPlane(p) => {
-            p.links.values().chain(p.datum_links.values()).collect()
-        }
+        FeatureDef::ConstructionPlane(p) => p
+            .links
+            .values()
+            .chain(p.datum_links.values())
+            .chain(p.origin_links.values())
+            .collect(),
         FeatureDef::ConstructionAxis(a) => a.links.values().chain(a.datum_links.values()).collect(),
         FeatureDef::ConstructionPoint(p) => {
             p.links.values().chain(p.datum_links.values()).collect()

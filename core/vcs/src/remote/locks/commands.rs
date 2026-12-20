@@ -1068,6 +1068,8 @@ impl ProjectRepo {
             .into_iter()
             .map(|difference| difference.path)
             .filter(|path| crate::tree::brep_sha256(path).is_none())
+            // Nor the drawings' drafting chunk files (mitcad#4734).
+            .filter(|path| crate::tree::chunk_sha256(path).is_none())
             .collect())
     }
 }

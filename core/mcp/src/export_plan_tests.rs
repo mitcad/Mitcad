@@ -141,3 +141,211 @@ fn a_bed_field_given_for_its_own_format_is_passed_on() {
     assert_eq!(command["spacing"], 8, "{command}");
     assert_eq!(command["center"], false, "{command}");
 }
+
+// The bodies the design shows by default (mitcad#5702, GitHub #1788): an
+// STL or a 3MF of the bodies with no `bodies` asks `export` for the
+// visible ones, as File › Export's Visible bodies does; listed bodies,
+// the print plates and the placements chosen keep their own scopes.
+
+#[test]
+fn an_stl_or_3mf_without_bodies_writes_the_shown_bodies() {
+    for (arguments, path) in [
+        (json!({"format": "stl"}), "hidden.stl"),
+        (json!({"format": "3mf"}), "hidden-plain.3mf"),
+        (
+            json!({"format": "3mf", "dialect": "bambu_studio"}),
+            "hidden-bambu.3mf",
+        ),
+        (json!({"format": "3mf", "on_bed": true}), "bed.3mf"),
+        (json!({"format": "stl", "on_bed": true}), "bed.stl"),
+        (
+            json!({"format": "3mf", "dialect": "orcaslicer", "on_bed": true,
+                   "bed_face": {"body": "F2.b0"}}),
+            "face.3mf",
+        ),
+        (json!({"format": "stl", "refinement": "high"}), "fine.stl"),
+    ] {
+        let command = plan(arguments.clone(), path).unwrap();
+        assert_eq!(command["cmd"], "export", "{arguments}");
+        assert_eq!(command["visible"], true, "{arguments}: {command}");
+        assert!(command.get("bodies").is_none(), "{arguments}: {command}");
+    }
+}
+
+#[test]
+fn listed_bodies_keep_their_scope_hidden_ones_and_every_body_too() {
+    // A hidden body listed is written; [] is every body, hidden ones too.
+    for bodies in [json!(["F4.b0"]), json!(["F2.b0", "F4.b0"]), json!([])] {
+        for (format, path) in [("stl", "listed.stl"), ("3mf", "listed.3mf")] {
+            let command = plan(json!({"format": format, "bodies": bodies}), path).unwrap();
+            assert_eq!(command["bodies"], bodies, "{command}");
+            assert!(command.get("visible").is_none(), "{command}");
+        }
+    }
+    let command = plan(
+        json!({"format": "3mf", "dialect": "bambu_studio", "bodies": []}),
+        "all.3mf",
+    )
+    .unwrap();
+    assert_eq!(command["bodies"], json!([]), "{command}");
+    assert!(command.get("visible").is_none(), "{command}");
+}
+
+#[test]
+fn plates_and_placements_chosen_keep_their_own_scopes() {
+    for arguments in [
+        json!({"format": "3mf", "plates": "one_file", "dialect": "bambu_studio"}),
+        json!({"format": "3mf", "plates": "file_per_plate"}),
+        json!({"format": "3mf", "plate": "Red"}),
+        json!({"format": "3mf", "occurrence": "Arm:1"}),
+        json!({"format": "stl", "occurrence": "Arm:1"}),
+        json!({"format": "3mf", "occurrences": {"F2.b0": ["Nuts:1"]}}),
+        json!({"format": "3mf", "on_bed": true, "whole": ["Arm:1"]}),
+    ] {
+        let path = if arguments["format"] == "stl" {
+            "scoped.stl"
+        } else {
+            "scoped.3mf"
+        };
+        let command = plan(arguments.clone(), path).unwrap();
+        assert!(command.get("visible").is_none(), "{arguments}: {command}");
+        for key in ["plates", "plate", "occurrence", "occurrences", "whole"] {
+            if let Some(value) = arguments.get(key) {
+                assert_eq!(&command[key], value, "{arguments}: {command}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_other_formats_keep_every_body() {
+    for (format, path) in [
+        ("step", "all.step"),
+        ("iges", "all.iges"),
+        ("brep", "all.brep"),
+        ("obj", "all.obj"),
+        ("usdz", "all.usdz"),
+    ] {
+        let command = plan(json!({"format": format}), path).unwrap();
+        assert_eq!(command["cmd"], "export", "{command}");
+        assert!(command.get("visible").is_none(), "{format}: {command}");
+    }
+    // A drawing, a sketch and a Flat Pattern are not body exports.
+    for (arguments, path) in [
+        (json!({"format": "svg"}), "sheet.svg"),
+        (json!({"format": "dxf", "sketch": "F1"}), "sketch.dxf"),
+        (
+            json!({"format": "dxf", "flat_pattern": "F3.b0"}),
+            "flat.dxf",
+        ),
+    ] {
+        let command = plan(arguments.clone(), path).unwrap();
+        assert!(command.get("visible").is_none(), "{arguments}: {command}");
+    }
+}
+
+// A drawing's 2D drafting written as DXF (mitcad#5131): drafting_export_dxf
+// with the drawing, a block and the version given; refused for another
+// format and with what it does not take; block and version only with it.
+
+#[test]
+fn a_drawings_2d_drafting_is_written_as_dxf_in_a_version() {
+    let command = plan(
+        json!({"format": "dxf", "drafting": "D1", "version": "r2000", "overwrite": true,
+               "labels": false, "construction": false, "points": true}),
+        "drawing.dxf",
+    )
+    .unwrap();
+    assert_eq!(
+        command,
+        json!({"cmd": "drafting_export_dxf", "path": "drawing.dxf", "drawing": "D1",
+               "version": "r2000"})
+    );
+    let command = plan(
+        json!({"format": "dxf", "drafting": "Plate", "block": "Mark"}),
+        "mark.DXF",
+    )
+    .unwrap();
+    assert_eq!(
+        command,
+        json!({"cmd": "drafting_export_dxf", "path": "mark.DXF", "drawing": "Plate",
+               "block": "Mark"})
+    );
+    // Write Block's objects with their sheet and base point, and the model
+    // space alone (mitcad#5223): passed as given.
+    let command = plan(
+        json!({"format": "dxf", "drafting": "D1", "handles": ["2A", "2B"], "sheet": 0,
+               "base": [10, 5], "version": "r2018"}),
+        "objects.dxf",
+    )
+    .unwrap();
+    assert_eq!(
+        command,
+        json!({"cmd": "drafting_export_dxf", "path": "objects.dxf", "drawing": "D1",
+               "handles": ["2A", "2B"], "sheet": 0, "base": [10, 5], "version": "r2018"})
+    );
+    let command = plan(
+        json!({"format": "dxf", "drafting": "D1", "space": "model"}),
+        "model.dxf",
+    )
+    .unwrap();
+    assert_eq!(
+        command,
+        json!({"cmd": "drafting_export_dxf", "path": "model.dxf", "drawing": "D1",
+               "space": "model"})
+    );
+    // The version as given: drafting_export_dxf refuses one it does not
+    // write.
+    let command = plan(
+        json!({"format": "dxf", "drafting": "D1", "version": "r12"}),
+        "drawing.dxf",
+    )
+    .unwrap();
+    assert_eq!(command["version"], "r12");
+}
+
+#[test]
+fn a_drawings_2d_drafting_refuses_what_it_does_not_take() {
+    let error = plan(json!({"format": "pdf", "drafting": "D1"}), "drawing.pdf").unwrap_err();
+    assert_eq!(error, "a drawing's 2D drafting is written as DXF");
+    let error = plan(json!({"format": "dxf", "drafting": "D1"}), "drawing.svg").unwrap_err();
+    assert_eq!(error, "output/input must have the .dxf extension");
+    for (key, value) in [
+        ("sketch", json!("F2")),
+        ("cut_sheet", json!("C1")),
+        ("drawing", json!({})),
+        ("bodies", json!(["F1.b0"])),
+        ("labels", json!(true)),
+        ("on_bed", json!(true)),
+    ] {
+        let mut arguments = json!({"format": "dxf", "drafting": "D1"});
+        arguments[key] = value;
+        let error = plan(arguments, "drawing.dxf").unwrap_err();
+        assert_eq!(error, format!("drafting does not take {key}"));
+    }
+    let error = plan(json!({"format": "dxf", "drafting": ""}), "drawing.dxf").unwrap_err();
+    assert_eq!(error, "drafting must be a nonempty string");
+    let error = plan(
+        json!({"format": "dxf", "drafting": "D1", "version": 2000}),
+        "drawing.dxf",
+    )
+    .unwrap_err();
+    assert_eq!(error, "version must be a nonempty string");
+    // Block and version only with drafting; null is not given.
+    for key in ["block", "version"] {
+        let mut arguments = json!({"format": "dxf", "sketch": "F2"});
+        arguments[key] = json!("r2000");
+        let error = plan(arguments, "sketch.dxf").unwrap_err();
+        assert!(
+            error.starts_with(&format!("{key} is only accepted with drafting")),
+            "{error}"
+        );
+    }
+    let command = plan(
+        json!({"format": "dxf", "sketch": "F2", "version": null, "block": null,
+               "drafting": null}),
+        "sketch.dxf",
+    )
+    .unwrap();
+    assert_eq!(command["cmd"], "export_sketch", "{command}");
+}

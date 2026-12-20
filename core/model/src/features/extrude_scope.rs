@@ -1306,6 +1306,18 @@ impl CutScope {
         ctx.reads.push(Read::CutScope(Box::new(places), key));
     }
 
+    /// Reads the whole assembly where a saved explicit scope's recompute
+    /// would read only its places: the open command's preview listing every
+    /// target says so ([`Read::ListsTargets`], mitcad#5464), so that its
+    /// result, whose reads change with every placement, stays that
+    /// preview's and the command's OK, a drag's release or an undo
+    /// evaluate the scope's own reads.
+    pub(crate) fn read_listing<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) {
+        if matches!(self.targets, TargetScope::Explicit { .. }) && ctx.env.lists_targets {
+            ctx.reads.push(Read::ListsTargets);
+        }
+    }
+
     fn discover_in<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
@@ -1317,6 +1329,11 @@ impl CutScope {
         if narrow {
             self.read_places(ctx);
         } else {
+            // (Every candidate a side To Next or a hole reads is read alike
+            // by the preview and a recompute: no listing of its own.)
+            if !every {
+                self.read_listing(ctx);
+            }
             ctx.reads.push(Read::Assembly(assembly_key(&ctx.env)));
             // Missing path reads participate in failure-cache invalidation too.
             for path in self.paths() {

@@ -6989,3 +6989,157 @@ round), so this round wrote no code.
 | the copies' tops against the file's | 0 / 4 | the file rounds the edge between the fin's top and the nut's cylinder, which only the copies have (three whole, one in part) |
 | the volume gap accounted for | 4.21 / 4.21 mm³ | three S-shaped tops, 1.40 mm³ each |
 | definition 2 matched from state 86 | 0 / 1 | mitcad#3375's open chain (1 to 3 above), first the OCCT corner at the tips |
+
+## The groove outlines' ends at the handle's top (mitcad#5536)
+
+The twisting handle (`437b1356`), Fillet7 (item 24) after port patch 4895
+(bundle dev-1068): the item's 42 edge references are all found and
+translated in 0.04 s, and the item still falls back. Definition 1 (all
+edges, one rounding) failed in the geometry kernel after 51.61 s, at the
+vertices where the handle's top face, its side and Chamfer1's strip meet
+at the top of copies 1 and 2 ("Failed to find face"). Definitions 2 and 4
+(the edges in sets) lost an edge of a later set to an earlier set's
+rounding, and definitions 3, 5 and 6 gave way at their 20 s shares. The
+stored bodies replace the replay from item 24 on. This round looked at
+the kernel with OCCT alone in the OCCT lab: on an earlier replay's state
+before the item (the same geometry; 97 faces against today's 96, its
+dressup dump from mitcad#4776) and on the file's state 18 body (84 faces).
+No MitCad build and no import run: the import lab is out of use.
+
+Each groove's outline is one contour of 11 edges: both lips, the top's
+two edges (along the groove wall's rounding and along Chamfer1's strip,
+0.014 high at the side), the floor rounding's three rim pieces and the
+two edges up to the lips. The side between two neighbouring grooves is
+a land that narrows upwards, from about 2.2 at the lips' tops to 0.786 at
+the top face. Near the top the rounding's contact on the side lies about
+0.58 from its edge (the side and the chamfer strip are 72° apart there),
+so the end of each groove's rounding reaches across the whole land into
+the neighbouring groove's faces. The lab's trace cuts it by the
+neighbour's wall rounding, its chamfer strip and the top face.
+
+| Outlines rounded with 0.8 (OCCT alone, the replay's state) | Result |
+|---|---|
+| one groove (90°) | built, valid, 108 faces, -1.2945 mm³, 3.7 to 6.2 s |
+| the groove at 150° alone (or at 210°) | fails at its top end beside the land at 180°: "Failed to find face" |
+| two neighbouring grooves (30° and 90°) | fails: a faulty contour (status 0), 12 s |
+| all six | fails at the two ends beside the land at 180°, 21 to 31 s, as in the import's trace |
+
+- **The corner beside the seam (the import's failure).** The side is one
+  cylindrical face. The replay's seam runs at 180°, through the middle of
+  the land between copies 1 and 2 (the grooves at 150° and 210°), and
+  splits that land's top edge into two pieces of 0.393. The end's walk
+  stops where its contact on the side reaches the seam (at (-8, 0,
+  29.565)). `PerformIntersectionAtEnd` then looks for the face beyond
+  that arc (`ChFi3d_cherche_face1`), finds only the side itself (both
+  faces of a seam are the one face), and throws "Failed to find face".
+  The file's seam ends at a corner of the land at 0° and splits no land.
+  This is the first point where the replay deviates for this item; the
+  item's other inputs match.
+- **Two ends crossing on each land (the next failure).** Without the
+  seam, two neighbouring outlines still fail together: their ends reach
+  past each other across the land, their contacts on the side cross once
+  near the ends, and no corner joins two such ends. Port patch 0271 cuts
+  stripes whose contacts cross twice; 4821 cuts three stripes crossing
+  once past their ends. In the file's result the two roundings meet on
+  the land's middle, cut by each other from where their contacts cross
+  (z about 29.42) up to the top face: a face of 5 edges (0.2768 mm²) on
+  each side of the middle, and the land's top edge gone.
+- **On the file's own body.** It is no better input. There the floor's
+  rounding is one face, each outline's chain splits at a turn at the
+  rim's ends, and both pieces fail OCCT's approximation of the walked
+  line ("adjustment by reprocessing the non-written points", status 4),
+  0.1 s a groove. The replay's three-face floor rounding (port patches
+  4776 and 4895) lets one groove build. The cause is therefore not
+  upstream noise: both are kernel corners the chain does not make yet.
+- **Why definition 1 takes 51.6 s.** Of one groove's 6.2 s, the stripe
+  itself takes 0.2 s and the corners 0.4 s. `KeepFacesAcrossTangentEdges`
+  (port patch 0870) takes the rest. The contact on the floor side runs
+  from the floor rounding's middle face onto the piece past the lip and
+  back, across tangent edges. The patch walks that run again on the
+  middle face's surface as if unbounded, but it is a bounded B-spline
+  whose domain ends at that edge. Both runs of a groove fail, after 2 to
+  5 s each (21 to 31 s for the six grooves). The dressup then builds once
+  more with the contours in the body's order: two builds, 51.6 s.
+
+Follow-ups: mitcad#5540 (the two corners above, so that Fillet7 builds)
+and mitcad#5541 (the re-walk that cannot succeed). The lab case
+`5536-handle-outline-rounding` (with `5536-replay-before.bin`) holds the
+table's first three rows. The row `tools/cli/f3d-designs/437b1356.txt`
+keeps its `diagnosis:` line, which now names these causes.
+
+| Group (25 items) | Achieved / target | Cause of the gap |
+|---|---|---|
+| items parametric (no fallback, no partial) | 20 / 21 (4 skipped with nothing to build) | Fillet7: the kernel's corners at the top (mitcad#5540) |
+| Fillet7's edge references found | 42 / 42 (before 4895: 30 / 42) | |
+| Fillet7's corners built (OCCT alone, all six outlines) | 10 / 12 ends computed; 0 / 6 lands joined | the two ends beside the seam; the crossing ends on every land |
+| final body | the file's (stored bodies from Fillet7 on) | Fillet7 |
+
+## The outline rounding's time after port patch 5541 (mitcad#5650)
+
+With port patch 5541 (bundle dev-1084) the twisting handle's Fillet7
+(item 24) still fell back after 60.1 s: definition 1 gave way at its 20 s
+share and went on on its worker, definition 2 was evaluated ahead in
+2.2 s. In the OCCT lab, on dev's chain with 5541 (the lab case's shape
+`5536-replay-before.bin`), one build of all six outlines now fails at its
+corners in 1.6 to 2.0 s (66 edges, six stripes of eleven: the lab case's
+rows take nine edges a groove, the two 0.021 long edges along Chamfer1's
+strip at the top left out; the file's rounding takes eleven). Each stripe
+walks in 0.1 to 0.2 s, 5541 leaves out the twelve runs it left out for
+one groove, and the corners take 0.3 s. So the share went elsewhere.
+
+- **A short edge beside the selection.** Where a rounding's piece past a
+  groove's lip meets the handle's side, the replay's body holds a closed
+  edge (one vertex at both ends) on that piece, 0.00000575 long (0.018 at
+  groove 90), at a vertex of tolerance 0.00177 that the lip's outline
+  edge shares. The dressup's `short_edge_beside` (mitcad#4855) took it for
+  an edge shorter than 0.001 that is not one point: a closed edge never
+  counted as one point. After the build as asked failed, `dress` built
+  the rounding again at OCCT's tight tolerances (kTight, 3d approximation
+  1e-6). In the lab that build of all six outlines took 119.2 s, against
+  2 s at the defaults (one groove alone 7.6 s against 0.4 s). That is
+  where definition 1's share went.
+- **Where the tight build's time went.** 27 s in the six stripes' walks
+  (3 to 5.5 s each against 0.15 s), 0.3 s in the corners, and 88 s in one
+  stretch of `ChFi3d_Builder::Compute` between 0870's pass and the
+  corners: the search for two open stripes whose contacts on a face are
+  one line (mitcad#4650's rides). All six stripes lie on the handle's side,
+  and the search asked `sameContact` of each of the 21 726 pairs of their
+  contacts there, each with nine projections onto a whole contact line
+  (long B-splines at 1e-6).
+
+The fix, without a fallback and with the time limit as it was:
+
+- Port patch 5650: the ride search leaves out a pair of contacts whose
+  boxes lie farther apart than its tolerance; `sameContact` could not
+  find them one line, so what the search finds is unchanged. 21 510 of
+  the 21 726 pairs lie apart. The tight build of all six outlines takes
+  19.7 to 21.5 s (119 s before), the build at the defaults 0.85 to 1.05 s
+  (1.6 to 2.0 s), each with the same failure at the corners.
+- `detail::one_point_edge` (geometry/src/one_point_edge.hpp): a closed
+  edge no longer than twice its vertex's tolerance is one point, as two
+  vertices overlapping within their tolerances already were (mitcad#4507).
+  The handle's closed edges are 0.00000575 and 0.018 long, at vertices of
+  tolerance 0.00177: the first is one point, and the second is not
+  shorter than 0.001. So the dressup no longer finds a short edge beside
+  this selection and makes no try at the tight tolerances.
+
+**The lab's shape is not today's replay state.** It is an earlier
+replay's state (97 faces against the replay's 96 in bundle dev-1084's
+trace). Both have the floor rounding in three pieces a groove, and the
+middle pieces agree (11.8739 mm² each). The end pieces do not: 0.5532 and
+0.6234 mm² in the lab's shape (0.5532 and 0.5809 at groove 90), the
+larger one holding the closed edge; 0.5832 and 0.5832 mm² in today's
+replay (0.5756 and 0.5903 at one groove). Whether today's end pieces
+still hold such an edge, and so whether today's definition 1 still makes
+the tight try, was not seen. No import ran in this round (the import lab
+is out of use). The bundle check's designs test shows whether
+definition 1 now ends within a few seconds; where it does not, an import
+with `MITCAD_DRESSUP_TRIES=starts` and `MITCAD_DRESSUP_DUMP_BUILDS`
+names its tries and writes today's state for the lab. Fillet7 still fails
+at the corners (mitcad#5540).
+
+| Group (25 items) | Achieved / target | Cause of the gap |
+|---|---|---|
+| items parametric (no fallback, no partial) | 20 / 21 (4 skipped with nothing to build) | Fillet7: the kernel's corners at the top (mitcad#5540) |
+| Fillet7's definition 1: one build of all six outlines at the defaults (OCCT lab) | 0.85 to 1.05 s (1.6 to 2.0 s before) | the definition's other ways each make such builds; the bundle check gives its whole time |
+| Fillet7's build at the tight tolerances (OCCT lab) | 19.7 to 21.5 s (119 s before) | the walks at 1e-6; no longer tried for this body |

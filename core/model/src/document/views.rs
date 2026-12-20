@@ -33,6 +33,10 @@ pub struct NamedView {
     pub orthographic_faces: bool,
     /// How much of the model the view shows: its height at the target.
     pub height: f64,
+    /// The Display State the view brings with its camera (mitcad#5530),
+    /// by name; none: the camera alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_state: Option<String>,
 }
 
 impl NamedView {
@@ -97,6 +101,11 @@ impl<K: Kernel> Document<K> {
                 .expect("a free name");
         }
         view.check().map_err(invalid)?;
+        if let Some(state) = &view.display_state
+            && !self.state.display_states.iter().any(|s| &s.name == state)
+        {
+            return Err(invalid(format!("there is no display state {state}")));
+        }
         let existing = self
             .state
             .named_views

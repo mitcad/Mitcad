@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: MIT
+# Horizontal and vertical inferred zoomed out with Grid on (mitcad#5638,
+# GitHub mitcad/Mitcad#1774): the direction is tested at the pointer, not
+# at the grid node the end snapped to, and the end keeps the grid's
+# coordinate along it. On sketch-coarse-grid-direction.json (Sketch1 F1:
+# four free points, each half a 50 mm step off the grid in y or x), the
+# view zoomed to 2 mm per pixel (a 50 mm grid step, 25 px), Grid on:
+#   1. Line from the point at (-110, 25), the pointer 3 px above level and
+#      100 px right: the nearest grid node (100, 50) lies 12.5 px off
+#      level, the pointer within 6 px: the Horizontal symbol, the line
+#      ends at (100, 25) and is horizontal.
+#   2. Line from the point at (-75, -110), the pointer 3 px right of plumb
+#      and 100 px up: Vertical, the end at (-75, 100).
+#   3. Midpoint Line about the point at (140, -75), the pointer 3 px above
+#      level: Horizontal, the end at (250, -75), the start at (30, -75).
+#   4. Center to Center Slot from the point at (175, 60), the pointer 3 px
+#      left of plumb: Vertical on its centre line.
+# Run by tools/ui-sketch-coarse-grid-direction-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+expect-widget-property paletteGrid checked true
+view-scale 2 0,0,0
+wait-idle
+capture-undo-depth baseline
+
+# 1. Line, 3 px off level: Horizontal, the end's x on the grid.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$'
+wait-idle
+sketch-click -110 25
+sketch-pixels move -110 25 100 -3
+expect-sketch-tool-glyph horizontal
+sketch-pixels click -110 25 100 -3
+wait-log '^Added line c[0-9]+ from \(-110, 25\) to \(100, 25\) \(horizontal\)$'
+expect-no-log ' not added: '
+key Escape
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Line$'
+expect-undo-depth ${baseline} 1
+wait-idle
+
+# 2. Line, 3 px off plumb: Vertical, the end's y on the grid.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$'
+wait-idle
+sketch-click -75 -110
+sketch-pixels move -75 -110 3 -100
+expect-sketch-tool-glyph vertical
+sketch-pixels click -75 -110 3 -100
+wait-log '^Added line c[0-9]+ from \(-75, -110\) to \(-75, 100\) \(vertical\)$'
+expect-no-log ' not added: '
+key Escape
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Line$'
+expect-undo-depth ${baseline} 2
+wait-idle
+
+# 3. Midpoint Line, 3 px off level: Horizontal.
+mark
+command sketch.line_midpoint
+wait-log '^Sketch tool Midpoint Line'
+wait-idle
+sketch-click 140 -75
+sketch-pixels move 140 -75 60 -3
+expect-sketch-tool-glyph horizontal
+sketch-pixels click 140 -75 60 -3
+wait-log '^Added midpoint line c[0-9]+ from \(30, -75\) to \(250, -75\) about \(140, -75\) \(horizontal\)$'
+expect-no-log ' not added: '
+key Escape
+wait-log '^Sketch tool ended: Midpoint Line'
+expect-undo-depth ${baseline} 3
+wait-idle
+
+# 4. Center to Center Slot, 3 px off plumb: Vertical.
+mark
+command sketch.slot
+wait-log '^Sketch tool Center to Center Slot'
+wait-idle
+sketch-click 175 60
+sketch-pixels move 175 60 -3 -80
+expect-sketch-tool-glyph vertical
+sketch-pixels click 175 60 -3 -80
+sketch-move 185 130
+type 8
+key Return
+wait-log '^Added slot, width 8 mm \[c[0-9]+, c[0-9]+, c[0-9]+, c[0-9]+\], dimension d[0-9]+ = 8 mm$'
+wait-log '^Constraint added automatically: vertical c[0-9]+'
+expect-no-log ' not added: '
+key Escape
+wait-log '^Sketch tool ended: Center to Center Slot'
+expect-undo-depth ${baseline} 4
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/coarse-grid-direction.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -350,10 +350,13 @@ struct DocumentSnapshot {
   // imported building's thousands of features, mitcad#833).
   QHash<QString, qsizetype> featureIndex;
   int marker = 0;
-  // Timeline groups (P9): a name and its features, a run in timeline order.
+  // Timeline groups (P9): a name and its features, a run in timeline order;
+  // `folded`: shown folded when the timeline first shows it (mitcad#5579: a
+  // BUILD frame along sketch lines).
   struct Group {
     QString name;
     QStringList features;
+    bool folded = false;
   };
   QVector<Group> groups;
   QVector<Component> components; // the root first
@@ -531,6 +534,32 @@ struct DocumentSnapshot {
   bool showOrigins = true;
   bool showConstruction = true;
   bool showSketches = true;
+  // View › Show's finer kinds (mitcad#5530): the kinds the whole design
+  // hides, by their keys (origins, planes, axes, points, curves,
+  // planar_sketches, sketches_3d, surface_bodies, mesh_bodies, joints,
+  // annotations), and those hidden in an occurrence and everything below
+  // it, by its path (display.scoped). showConstruction and showSketches
+  // are true while every kind of their group is shown in the whole design.
+  QSet<QString> hiddenKinds;
+  QHash<QString, QSet<QString>> scopedKinds;
+  // The keys of a group's kinds (construction, sketches), or the kind
+  // itself.
+  static QStringList viewKinds(const QString& kind);
+  // Whether View › Show shows a kind (a key, a group while any of its kinds
+  // is) at an occurrence path (empty: the root's items): neither the whole
+  // design nor an occurrence on the path hides it.
+  bool kindShownAt(const QString& kind, const QString& occurrence = QString()) const;
+  // Whether an occurrence above `occurrence` or the whole design hides the
+  // kind (a group: all its kinds): showing it in the occurrence itself
+  // brings nothing back.
+  bool kindHiddenAbove(const QString& kind, const QString& occurrence) const;
+  // The key of View › Show's kind of a feature (planes, axes, points,
+  // curves, planar_sketches, sketches_3d, origins for a joint origin);
+  // empty for the others.
+  static QString viewKindOf(const Feature& feature);
+  // The design's Display States (mitcad#5530): the `display_states`
+  // query's entries, in the order saved.
+  QJsonArray displayStates;
   // The eyes of each component's Bodies, Sketches and Construction folders
   // (mitcad#1771) and of the root's Annotations folder (mitcad#2041):
   // display state the design keeps (the model's set_folder_visible, the
@@ -562,7 +591,11 @@ struct DocumentSnapshot {
   // Whether the root's Annotations folder is shown by its eye (mitcad#2041):
   // hidden, the view draws none of the design's annotations and none can be
   // picked there, their own light bulbs as they are.
-  bool annotationsShown() const { return folderShown(QStringLiteral("C0"), Folder::Annotations); }
+  // View › Show's Annotations hides them too (mitcad#5530).
+  bool annotationsShown() const {
+    return folderShown(QStringLiteral("C0"), Folder::Annotations) &&
+           !hiddenKinds.contains(QStringLiteral("annotations"));
+  }
   // Show Dimensions of a sketch's row (mitcad#1772): the planar sketches
   // whose dimensions the view draws while they are shown and not edited
   // (the `document` query's display.sketch_dimensions; display state the
@@ -579,9 +612,10 @@ struct DocumentSnapshot {
     return feature.type == QStringLiteral("joint") || feature.type == QStringLiteral("as_built_joint");
   }
   // Whether the view draws a joint's frames: its own eye on or its
-  // component's Joints folder shown (the model's joint_drawn).
+  // component's Joints folder shown (the model's joint_drawn); never while
+  // View › Show hides Joints in the whole design (mitcad#5530).
   bool jointDrawn(const Feature& feature) const {
-    return hasJointEye(feature) &&
+    return hasJointEye(feature) && !hiddenKinds.contains(QStringLiteral("joints")) &&
            (shownJoints.contains(feature.uid) || folderShown(feature.component, Folder::Joints));
   }
   // Whether View › Show hides a feature's kind: a sketch, construction
@@ -590,6 +624,9 @@ struct DocumentSnapshot {
   bool kindHidden(const Feature& feature) const;
   // Whether View › Show hides the feature of this uid (false for none).
   bool kindHidden(const QString& feature) const;
+  // As kindHidden, and View › Show's kinds hidden in an occurrence on the
+  // path where the view draws or lists the feature (mitcad#5530).
+  bool kindHidden(const Feature& feature, const QString& occurrence) const;
   // A sketch or a construction feature the view draws: its light bulb on
   // and its kind shown.
   bool isDrawn(const QString& feature) const { return isShown(feature) && !kindHidden(feature); }

@@ -5,13 +5,15 @@
 //   and Ctrl+P print it, and this command does while it is open): the tab
 //   shown as its PDF lays it out;
 // - an open drawing: its sheets as the model writes them (SVG, the same
-//   sheets as its PDF), each on a page of its size;
+//   sheets as its PDF), each on a page of its size (printDrawingSheets,
+//   MainWindowDraftPlot.cpp, which Plot of 2D drafting uses too);
 // - an open cut sheet or sketch: the Print panel (1:1 tiled, or fit to
 //   page; a sketch's dimensions and constraint symbols), then the printer.
 // The system's print dialog chooses the printer, the paper and the copies
 // (printing::askPrinter, which a UI test replaces with a PDF file).
 #include "../MainWindow.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -30,6 +32,7 @@
 
 #include "../build/BuildLists.hpp"
 #include "../drawings/DrawingWorkspace.hpp"
+#include "../files/Print3d.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../sketch/SketchOverlay.hpp"
@@ -123,62 +126,22 @@ void MainWindow::printCurrent() {
   };
 
   if (target == PrintTarget::Drawing) {
-    // The sheets as the model writes them, each on a page of its size.
-    const QString name = m_drawingWorkspace->name();
-    QTemporaryDir folder;
-    if (!folder.isValid()) {
-      failed(name, folder.errorString());
-      return;
-    }
-    QString error;
-    const QStringList files = m_drawingWorkspace->writeSheetsSvg(folder.path(), error);
-    if (files.isEmpty()) {
-      failed(name, error);
-      return;
-    }
-    QVector<printing::PrintPicture> sheets;
-    QStringList sizes;
-    for (const QString& file : files) {
-      printing::PrintPicture sheet = printing::svgPicture(file, &error);
-      if (!sheet.valid()) {
-        failed(name, error);
-        return;
-      }
-      sizes << QStringLiteral("%1 x %2 mm").arg(millimetres(sheet.size.width()), millimetres(sheet.size.height()));
-      sheets << sheet;
-    }
-    // Found without freezing the window (mitcad#1591).
-    const std::unique_ptr<QPrinter> made = printing::newPrinter(this);
-    QPrinter& printer = *made;
-    printer.setDocName(name);
-    printer.setCreator(QStringLiteral("MitCad"));
-    printer.setFullPage(true);
-    printer.setPageLayout(printing::sheetLayout(sheets.first().size));
-    if (!askSheetPrinter(printer, sheets)) {
-      return;
-    }
-    int fitted = 0;
-    const int pages = printing::printSheets(printer, sheets, error, &fitted);
-    if (pages < 0) {
-      failed(name, error);
-      return;
-    }
-    qInfo().noquote() << QStringLiteral("Printed drawing %1: %2 page(s), sheets %3%4 to %5")
-                             .arg(name)
-                             .arg(pages)
-                             .arg(sizes.join(QStringLiteral(", ")),
-                                  fitted > 0 ? QStringLiteral(", %1 fitted to the paper").arg(fitted) : QString(),
-                                  printing::printerTarget(printer));
-    showStatus(tr("Printed %1 on %n page(s).", nullptr, pages).arg(name), NoticeLevel::Information);
+    // The sheets as the model writes them, each on a page of its size
+    // (MainWindowDraftPlot.cpp).
+    printDrawingSheets({}, false);
     return;
   }
 
   // A cut sheet or a sketch: one picture, tiled at 1:1 or fitted.
   printing::PrintPanel::PictureFor pictureFor;
   QString title;
+  // The print job's name: the design's file name (mitcad#5484), with the
+  // cut sheet's or the sketch's name when the design has more than one.
+  QString docName;
   bool sketchOptions = false;
   QTemporaryDir folder;
   if (target == PrintTarget::CutSheet) {
+    docName = m_drawingWorkspace->fileBaseName();
     const QString name = m_drawingWorkspace->name();
     QString error;
     const QStringList files =
@@ -230,6 +193,11 @@ void MainWindow::printCurrent() {
     };
     title = tr("Print Sketch");
     sketchOptions = true;
+    const int sketches = static_cast<int>(std::count_if(m_snapshot.features.cbegin(), m_snapshot.features.cend(),
+                                                         [](const DocumentSnapshot::Feature& feature) {
+                                                           return feature.isSketch();
+                                                         }));
+    docName = designItemFileBase(m_filePath, m_sketch->model().name, sketches);
   }
   printing::PrintPanel panel(title, pictureFor, sketchOptions, this);
   prepareModal(&panel);
@@ -239,7 +207,7 @@ void MainWindow::printCurrent() {
   const printing::PrintPicture picture = panel.picture();
   const std::unique_ptr<QPrinter> made = printing::newPrinter(this);
   QPrinter& printer = *made;
-  printer.setDocName(picture.name);
+  printer.setDocName(docName);
   printer.setCreator(QStringLiteral("MitCad"));
   printer.setPageLayout(panel.pageLayout());
   // The dialog's page range counts the panel's pages; printPicture maps it

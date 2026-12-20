@@ -2,6 +2,8 @@
 #pragma once
 
 #include <QHash>
+#include <QList>
+#include <QLocale>
 #include <QString>
 #include <QStringList>
 
@@ -10,7 +12,8 @@ namespace mitcad::sketch {
 // The Sketch Palette's Create section (mitcad#1027): two rows of the
 // sketch tools the user starts most, drawing and modifying; since
 // mitcad#3202 the Create and Modify sections, grouped as the Sketch
-// toolbar's groups (planPaletteTools). Plain Qt Core.
+// toolbar's groups (planPaletteTools). Plain Qt Core, with Sort menus'
+// collation (MenuSort) for the "…" menus (paletteMoreCommands).
 
 // The buttons of the section: two rows of seven, as the constraints'.
 constexpr int kPaletteCreateColumns = 7;
@@ -92,5 +95,36 @@ struct PaletteToolPlan {
 // (a family where its submenu is).
 PaletteToolPlan planPaletteTools(const QList<PaletteGroup>& groups, const QStringList& pinned,
                                  const QHash<QString, int>& counts, int limit = kPaletteCreateCount);
+
+// The "…" button of the Create, Modify and Constraints sections
+// (mitcad#5482, GitHub mitcad/Mitcad#1756): a menu of the toolbar group's
+// commands that the section shows no button for.
+
+// A command of a toolbar group: its id and its name as the UI shows it
+// (the action's text; a mnemonic's "&" and a shortcut after a tab do not
+// count).
+struct PaletteMoreEntry {
+  QString id;
+  QString label;
+};
+
+// Where a section's "…" button goes in its grid of `columns`: the last
+// column of the last row, of a new row when the last row is full (or when
+// the section has no buttons, the first row).
+struct PaletteGridCell {
+  int row = 0;
+  int column = 0;
+};
+PaletteGridCell paletteMoreCell(int buttons, int columns = kPaletteCreateColumns);
+
+// The commands of a section's "…" menu: the toolbar group's commands
+// (`group`, its submenus' taken into one flat list, in the layout's order)
+// that the section shows no button for: neither a button's command nor a
+// variant of a family whose button the section shows (its corner reaches
+// them). Each once, sorted by its label from A to Z in `locale`'s
+// collation as Sort menus sorts (menuSortOrder: case-insensitive; the same
+// label in the layout's order). Empty: the section shows no "…" button.
+QStringList paletteMoreCommands(const QList<PaletteMoreEntry>& group, const PaletteSectionPlan& section,
+                                const QLocale& locale);
 
 } // namespace mitcad::sketch

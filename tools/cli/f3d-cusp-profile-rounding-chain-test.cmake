@@ -39,11 +39,10 @@
 # mitcad#4983), none inferred or unknown. Where C-Pattern12 is otherwise,
 # the test prints its lines of the import trace (MITCAD_IMPORT_TRACE: each
 # definition tried and why it failed, its retry on the file's state).
-# C-Pattern11 (item 94) still comes in only through its retry on the
-# file's state before it (mitcad#4911): its lines of the import trace and
-# of the pattern trace (MITCAD_PATTERN_TRACE) are printed on every run, and
-# the test fails while the retry is needed, so that the check's log keeps
-# them. Skipped when the design is not there.
+# C-Pattern11 (item 94) is verified on the replay's own state, with no
+# retry on the file's state before it (mitcad#4911); where it is otherwise,
+# the test prints its lines of the import trace and of the pattern trace
+# (MITCAD_PATTERN_TRACE). Skipped when the design is not there.
 #
 # cmake -DCLI=<mitcad-cli> -P f3d-cusp-profile-rounding-chain-test.cmake
 
@@ -103,35 +102,6 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_P
                         "${CLI}" import-f3d "${design}" --report "${report}"
   RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_FILE "${trace}")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/f3d-cusp-profile-rounding-chain.txt" "${out}")
-# C-Pattern11 (item 94, mitcad#4911): a circular pattern of two joining
-# extrusions (Extrude20 and item 93's) with their extents computed again at
-# each copy. On the replay's own state it fails with "no copy of ... reaches
-# a body" and comes in only through its retry on the file's state before it
-# (Base7), although the two states differ only in how one cylinder face is
-# split. Its lines of the import trace and of the pattern trace
-# (MITCAD_PATTERN_TRACE, core/model/src/features/pattern.rs: each place's
-# definition and extents, each copy built again at its place with its box,
-# volume and faces, the participant bodies, the copies kept as near them
-# and whether the join reached a body) are printed whether the test passes
-# or not, so that the check's log shows where the two tries part.
-file(STRINGS "${trace}" pattern11 ENCODING UTF-8
-     REGEX "^(import: \\[[0-9.]+\\] |pattern-trace: )C-Pattern11[:;, ]" LIMIT_COUNT 300)
-list(LENGTH pattern11 pattern11_lines)
-message("${label}: C-Pattern11 in the import and pattern traces (${pattern11_lines} lines):")
-foreach(line IN LISTS pattern11)
-  string(SUBSTRING "${line}" 0 1200 line)
-  message("  ${line}")
-endforeach()
-# (No pattern trace line under that name: the first ones, which show the
-# names the replay gives the patterns.)
-if(NOT pattern11 MATCHES "pattern-trace: ")
-  file(STRINGS "${trace}" first ENCODING UTF-8 REGEX "^pattern-trace: " LIMIT_COUNT 40)
-  message("${label}: no pattern trace line of C-Pattern11; the first pattern trace lines:")
-  foreach(line IN LISTS first)
-    string(SUBSTRING "${line}" 0 400 line)
-    message("  ${line}")
-  endforeach()
-endif()
 if(NOT code EQUAL 0)
   # The end of the trace, where the import stopped.
   file(SIZE "${trace}" trace_size)
@@ -204,18 +174,42 @@ if(NOT out MATCHES "modeling inputs: 97 read, 0 inferred, 0 unknown")
   string(REGEX MATCH "modeling inputs: [^\n]*" inputs "${out}")
   string(APPEND failed "\n  the inputs: ${inputs}")
 endif()
-# C-Pattern11 (item 94, mitcad#4911): wanted on the replay's own state,
-# without a base feature that brings the file's bodies in before it. While
-# that retry is needed the test fails, so that the check keeps its output
-# with C-Pattern11's lines of the import and pattern traces (printed above).
+# C-Pattern11 (item 94, mitcad#4911): a circular pattern of two joining
+# extrusions (Extrude20 and item 93's) with their extents computed again at
+# each copy (Adjust), verified against the file's history on the replay's
+# own state (within 4.1e-6 of the file's state 442), with no base feature
+# that brings the file's bodies in before it (the retry on the file's
+# state, Base7, which it needed while the copy of item 93 reached no body
+# on the replay's state). Where it is otherwise, its lines of the import
+# trace and of the pattern trace (MITCAD_PATTERN_TRACE,
+# core/model/src/features/pattern.rs: each place's definition and extents,
+# each copy built again at its place with its box, volume and faces, the
+# participant bodies, the copies kept as near them and whether the join
+# reached a body) show where its try on the replay's state parts from the
+# file.
+string(REGEX MATCH "\n +94 [^\n]*" ring "${out}")
+string(STRIP "${ring}" ring)
 set(report_text "")
 if(EXISTS "${report}")
   file(READ "${report}" report_text)
 endif()
 string(FIND "${out}${report_text}" "brings the bodies to the file's state before C-Pattern11" retry_at)
-if(NOT retry_at EQUAL -1)
-  string(APPEND failed "\n  C-Pattern11: comes in only through the retry on the file's state before it"
-                       " (its ${pattern11_lines} lines of the import and pattern traces are printed above)")
+if(NOT ring MATCHES "C-Pattern11"
+   OR NOT ring MATCHES "CircularPatternFeature +parametric +-> F[0-9]+ \\(verified\\)"
+   OR NOT retry_at EQUAL -1)
+  string(SUBSTRING "${ring}" 0 400 ring)
+  string(APPEND failed "\n  C-Pattern11: ${ring}")
+  if(NOT retry_at EQUAL -1)
+    string(APPEND failed " (only through the retry on the file's state before it)")
+  endif()
+  file(STRINGS "${trace}" traced ENCODING UTF-8
+       REGEX "^(import: \\[[0-9.]+\\] |pattern-trace: )C-Pattern11[:;, ]" LIMIT_COUNT 300)
+  set(lines "")
+  foreach(line IN LISTS traced)
+    string(SUBSTRING "${line}" 0 1200 line)
+    string(APPEND lines "\n    ${line}")
+  endforeach()
+  string(APPEND failed "\n  C-Pattern11 in the import and pattern traces:${lines}")
 endif()
 if(NOT failed STREQUAL "")
   # What explains it: the items that are not parametric (the occurrences

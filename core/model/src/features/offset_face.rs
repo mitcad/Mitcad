@@ -44,6 +44,34 @@ pub struct OffsetFaceDef<P = ParamId> {
     pub carry_tangent: bool,
 }
 
+/// The geometry's refusals of an offset of faces as a person reads them
+/// (`offset_faces`, `move_faces`, `thickening_failure` and the cells of
+/// `offset_across_seams` in `geometry/src/faceops.cpp`; Replace Face's
+/// rebuild says the first too), listed here as whole messages so that each
+/// is a template of the model's messages (mitcad#5729). The geometry is
+/// C++, whose texts the template list is not made from: without these the
+/// application matched only the part after a message's first colon to a
+/// shorter template and showed the reporter's refusal half in Spanish,
+/// half in English. The feature passes them on as the geometry words them;
+/// a test checks that the geometry still says each of them.
+pub const GEOMETRY_REFUSALS: [&str; 15] = [
+    "the faces cannot be moved: the body rebuilt around them does not close up (the geometry kernel's offset leaves gaps between the body's faces)",
+    "the neighbouring faces cannot follow the moved faces",
+    "the neighbouring faces cannot follow the moved faces: a face of the body has a crease inside it (its surface is continuous only in position there), which the geometry kernel's offset does not take",
+    "the faces cannot be moved by this distance: a moved face's normals cannot be computed everywhere",
+    "the faces cannot be moved by this distance: a moved face's surface has a crease",
+    "the faces cannot be moved by this distance: the moved faces meet partly smoothly and partly at an angle along an edge",
+    "the faces cannot be moved by this distance: the moved faces' new positions cannot be extended or trimmed to meet each other",
+    "the faces cannot be moved by this distance: the moved faces' new positions do not close up at this distance (a face narrower than the distance may vanish)",
+    "a curved face would shrink to nothing: the distance is as large as its radius or larger",
+    "the moved faces' new positions could not be cut into the body",
+    "the moved faces' new positions could not be joined to the body",
+    "the material between the moved faces and their new positions could not be removed from the body",
+    "the material between the moved faces and their new positions could not be added to the body",
+    "the faces around the moved faces cannot be extended or trimmed along their surfaces to meet their new positions",
+    "the offset failed; moved that far, the face would lie beyond the end of the round face beside it, which cannot be extended to meet it there",
+];
+
 impl<P> OffsetFaceDef<P> {
     pub const TYPE: &'static str = "offset_face";
     pub const BASE_NAME: &'static str = "OffsetFace";
@@ -104,5 +132,49 @@ impl<K: Kernel> Evaluate<K> for OffsetFaceDef {
             changes: vec![BodyChange::Set(self.body, moved)],
             ..FeatureOutput::default()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GEOMETRY_REFUSALS;
+
+    /// The geometry's source with its adjacent string literals joined
+    /// (`"a " "b"` across lines read as `"a b"`).
+    fn joined_literals(source: &str) -> String {
+        let bytes = source.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'"' {
+                let mut j = i + 1;
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if j > i + 1 && j < bytes.len() && bytes[j] == b'"' {
+                    i = j + 1;
+                    continue;
+                }
+            }
+            out.push(bytes[i]);
+            i += 1;
+        }
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    /// Each refusal listed is still the geometry's (mitcad#5729): every part
+    /// between its colons is a text of `faceops.cpp`, so that the template
+    /// matches the whole message the person is shown.
+    #[test]
+    fn the_listed_refusals_are_the_geometrys() {
+        let source = joined_literals(include_str!("../../../../geometry/src/faceops.cpp"));
+        for refusal in GEOMETRY_REFUSALS {
+            for part in refusal.split(": ") {
+                assert!(
+                    source.contains(part),
+                    "the geometry no longer says \"{part}\" (of \"{refusal}\")"
+                );
+            }
+        }
     }
 }

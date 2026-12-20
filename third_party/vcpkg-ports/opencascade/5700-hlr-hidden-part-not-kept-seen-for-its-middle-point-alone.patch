@@ -1,0 +1,97 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Exact hidden-line removal: a part of an edge built as hidden by a face is
+kept seen only when its middle point and the points a quarter of the way
+in from its ends all lie outside the face (mitcad#5700).
+
+A drawing's end view of a reported valve body drew the round body's
+outline seen inside the hexagon flange in front of it, from where it
+crosses each upper slanted side of the hexagon up to the top flat, which
+it meets almost tangentially; lower down the outline stopped at the
+hexagon as it should.
+
+HLRBRep_Hider::Hide builds the parts of an edge under a hiding face from
+the edge's crossings with the face's boundary in the view, then checks
+each part once more by its middle point (HLRBRep_Data::Classify along the
+line of sight through it) and leaves the part seen when that point lies
+outside the face. The 2D intersections take the boundary within 1e-7
+(Precision::Confusion()), the check within 1e-9 of the face's domain.
+Where the outline's top rises above the flat by less than 1e-7, the
+intersector finds one touching point there, no crossing, so the part
+under the hexagon runs from one slanted side to the other; the outline is
+symmetric about the hexagon's axis, so that part's middle point is the
+outline's top, just outside the flat, and the whole part was kept seen.
+
+- The check takes the part for outside the face only when its middle
+  point and the points at a quarter and three quarters of its parameter
+  range all lie outside, for the parts under the face and those under its
+  boundary alike. A part that only grazes the face's boundary at its
+  middle is hidden; a part whose middle point lies inside is hidden as
+  before, and one outside at all three points stays seen as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 5700.
+
+Upstream: new; the crossings and the hiding are as they were.
+
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Hider.cxx b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Hider.cxx
+index e24e7839..6e7210f4 100644
+--- a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Hider.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Hider.cxx
+@@ -36,6 +36,35 @@ HLRBRep_Hider::HLRBRep_Hider(const occ::handle<HLRBRep_Data>& DS)
+ 
+ void HLRBRep_Hider::OwnHiding(const int) {}
+ 
++//=================================================================================================
++// The state of the part [theP1, theP2] of the edge built as hidden by the current hiding face:
++// OUT only when its middle point and the points a quarter of the way in from its ends all lie
++// outside the face, or in front of it (mitcad#5700). The middle point alone may be the one
++// point where the part grazes the face's boundary: a round body's outline whose top rises
++// above a flat of a hexagon in front of it by less than the intersections' tolerance meets
++// the flat at one touching point, no crossing, so the part under the hexagon runs from one
++// slanted side to the other, its middle at that top just outside the flat; checked there
++// alone, the whole part was kept seen.
++
++static TopAbs_State hiddenPartState(HLRBRep_Data&           theDS,
++                                    const int               theE,
++                                    const HLRBRep_EdgeData& theED,
++                                    const double            theP1,
++                                    const double            theP2)
++{
++  int aLevel = 0;
++  if (theDS.Classify(theE, theED, true, aLevel, (theP1 + theP2) / 2.) != TopAbs_OUT)
++  {
++    return TopAbs_IN;
++  }
++  if (theDS.Classify(theE, theED, true, aLevel, 0.75 * theP1 + 0.25 * theP2) != TopAbs_OUT
++      && theDS.Classify(theE, theED, true, aLevel, 0.25 * theP1 + 0.75 * theP2) != TopAbs_OUT)
++  {
++    return TopAbs_IN;
++  }
++  return TopAbs_OUT;
++}
++
+ //=================================================================================================
+ 
+ void HLRBRep_Hider::Hide(
+@@ -614,8 +643,7 @@ void HLRBRep_Hider::Hide(
+             {
+               // int aNbp = 1;
+               // aTestState = myDS->SimplClassify(E, ed, aNbp, p1, p2);
+-              int tmplevel = 0;
+-              aTestState   = myDS->Classify(E, ed, true, tmplevel, (p1 + p2) / 2.);
++              aTestState = hiddenPartState(*myDS, E, ed, p1, p2);
+             }
+ 
+             if (aTestState != TopAbs_OUT)
+@@ -670,8 +698,7 @@ void HLRBRep_Hider::Hide(
+             {
+               // int aNbp = 1;
+               // aTestState = myDS->SimplClassify(E, ed, aNbp, p1, p2);
+-              int tmplevel = 0;
+-              aTestState   = myDS->Classify(E, ed, true, tmplevel, (p1 + p2) / 2.);
++              aTestState = hiddenPartState(*myDS, E, ed, p1, p2);
+             }
+ 
+             if (aTestState != TopAbs_OUT)

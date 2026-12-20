@@ -44,6 +44,7 @@
 #include "Icons.hpp"
 #include "Language.hpp"
 #include "PanelTree.hpp"
+#include "PopupInputFocus.hpp"
 #include "QuickAccess.hpp"
 #include "Ribbon.hpp"
 #include "WindowStyle.hpp"
@@ -534,8 +535,12 @@ void CommandSearch::setKeepVisible(bool keep) {
       // A window of its own takes the keyboard as any window does.
       raise();
       activateWindow();
+      m_edit->setFocus();
+    } else {
+      // A popup again: activated where the system allows it, so that the
+      // input method follows the field (mitcad#5556).
+      focusPopupField(this, m_edit, Qt::OtherFocusReason, "Recent commands");
     }
-    m_edit->setFocus();
   }
   m_switching = false;
   if (m_keep->isChecked() != keep) {
@@ -986,20 +991,24 @@ void CommandSearch::open(const QPoint& globalCenter, bool recent) {
     setPopupSize(QSize(m_width, 300));
     move(globalCenter - QPoint(width() / 2, height() / 3));
   }
-  // Shown as Qt shows its own popups (menus, drop-down lists): without
-  // raising or activating it. An open popup is above its window and takes
-  // the keys while that window stays active. Asking for the activation made
-  // the search close as it opened where the system refuses it (Windows
-  // session 0, mitcad#1477): Qt then sees the application lose the focus
-  // and closes every popup.
+  // Shown as Qt shows its own popups (menus, drop-down lists), then
+  // activated where the system allows it, so that the system's input method
+  // (a Japanese one) follows the field (mitcad#5556, focusPopupField). An
+  // open popup is above its window and takes the keys while that window
+  // stays active, but the input method stays with the focused window.
+  // Where the system refuses the activation (Windows session 0,
+  // mitcad#1477) it is not asked for: Qt then sees the application lose
+  // the focus and closes every popup.
   show();
   if (recent && m_keepVisible) {
     // Kept visible, a window of its own: it takes the keyboard as a window
-    // does (a popup has it without being activated).
+    // does.
     raise();
     activateWindow();
+    m_edit->setFocus();
+  } else {
+    focusPopupField(this, m_edit, Qt::OtherFocusReason, recent ? "Recent commands" : "Command search");
   }
-  m_edit->setFocus();
   if (recent) {
     qDebug().noquote() << QStringLiteral("Recent commands at %1, %2")
                               .arg(placeText(frameGeometry()),

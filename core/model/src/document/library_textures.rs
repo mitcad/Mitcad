@@ -17,7 +17,13 @@
 //! nothing names any more stays in the open design, so that an undo back
 //! to the look still shows the texture, and is left out of the file.
 //! Whether a look is used is decided by the one use finder Optimize Design
-//! uses too (mitcad#5156, `unused_resources.rs`).
+//! uses too (mitcad#5156, `unused_resources.rs`). The default material's
+//! look is used while a body shows it (mitcad#5654): a body made of the
+//! default material without an appearance of its own covering it, read
+//! from the evaluated design; a body set to another appearance or
+//! material lets the save leave the set out, also when the timeline has
+//! suppressed, failed or rolled-back features that make no body showing
+//! it (mitcad#5692).
 
 use serde_json::Value;
 
@@ -149,17 +155,25 @@ impl DocState {
     /// in a body's or a face's appearance, a component's, a material's
     /// default or list, a feature's, a linked design's record, a binding,
     /// a parameter, a configuration's value or a table. A built-in material
-    /// the file names uses its appearances, which the file does not list,
-    /// and the default material's look is always used. A design
-    /// appearance's `based_on` and the images' data are no use. Unlike
-    /// Optimize Design's list, a use by an item that is unused itself
-    /// counts: the file keeps that item. Naming a look by chance (a body
-    /// called `Wood - Walnut`) keeps its set, which is harmless.
-    pub(crate) fn library_looks_in_use(&self, file: &Value) -> Vec<&Appearance> {
+    /// the file names uses its appearances, which the file does not list.
+    /// The default material's look (the built-in one's, or the one the
+    /// design's own copy of it names) is used while a body shows it
+    /// (mitcad#5654): `default_look_shown` as
+    /// [`super::Document::default_look_shown`] gives it for this state;
+    /// None (not known: a state without its evaluated design) counts it as
+    /// shown. A design appearance's `based_on` and the images' data are no
+    /// use. Unlike Optimize Design's list, a use by an item that is unused
+    /// itself counts: the file keeps that item. Naming a look by chance (a
+    /// body called `Wood - Walnut`) keeps its set, which is harmless.
+    pub(crate) fn library_looks_in_use(
+        &self,
+        file: &Value,
+        default_look_shown: Option<bool>,
+    ) -> Vec<&Appearance> {
         if self.library_looks.is_empty() {
             return Vec::new();
         }
-        let used = super::unused_resources::library_looks_used(self, file);
+        let used = super::unused_resources::library_looks_used(self, file, default_look_shown);
         self.library_looks
             .iter()
             .zip(used)

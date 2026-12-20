@@ -232,14 +232,64 @@ private:
   std::atomic<double> m_broken_position{0.0};
 };
 
+// Where an OCCT algorithm spends its time, step by step, as lines for a
+// trace (mitcad#5517: the kernel's offset of a body carrying a rounded
+// thread's whole arcs ran past its definition's time, and nothing said in
+// which of its steps). A step is the chain of progress scopes the
+// algorithm reports its progress from, by their names ("-" for a scope
+// without one). A report (shown) ends a piece of the algorithm's work: the
+// time since the report before goes to the reporting step. A line is
+// written when the reports come from another step than before (not when
+// they return to an enclosing one) and when a piece took `slow_piece`
+// seconds or more: the seconds since the watch was made, the algorithm's
+// position (a share of its whole range), the step, its item (the scope's
+// value of its maximum) and the seconds the piece took. At most
+// `max_lines` such lines; finish() then writes the outcome with the steps
+// that took longest and the last report. Reports come under the progress
+// indicator's lock, one at a time; finish() after the algorithm returned.
+class StepWatch {
+public:
+  explicit StepWatch(std::function<void(const std::string&)> line, double slow_piece = 0.25,
+                     std::size_t max_lines = 80);
+  StepWatch(const StepWatch&) = delete;
+  StepWatch& operator=(const StepWatch&) = delete;
+
+  // A report of `scope`'s progress, the algorithm at `position` (0 to 1).
+  void shown(const Message_ProgressScope& scope, double position) noexcept;
+
+  // The end of the run, `outcome` in words ("built", "not done …"): the
+  // seconds since the watch was made, the steps that took longest and the
+  // last report.
+  void finish(const std::string& outcome) noexcept;
+
+private:
+  double elapsed() const noexcept;
+  void write(const std::string& text) noexcept;
+
+  std::function<void(const std::string&)> m_line;
+  double m_slow_piece;
+  std::size_t m_max_lines;
+  std::size_t m_lines = 0;
+  std::chrono::steady_clock::time_point m_start;
+  // The reporting step's scopes (their addresses and maxima, outermost
+  // first) and its words, of the last report.
+  std::string m_key;
+  std::string m_step;
+  std::string m_last_item;
+  double m_last_shown = 0.0;
+  // Seconds by step, in the order the steps first reported.
+  std::vector<std::pair<std::string, double>> m_totals;
+};
+
 // A progress range for one run of an OCCT algorithm, whose user break is
 // this thread's cancel request (cancel.hpp); without a CancelScope an empty
 // range, which stops nothing. It must live while the algorithm runs. With
 // a `watch` (which must outlive it), the algorithm's questions are noted
-// there.
+// there; with `steps` (which must outlive it), its progress reports go
+// there, also without a CancelScope (then nothing stops it).
 class Interrupt {
 public:
-  explicit Interrupt(BreakWatch* watch = nullptr);
+  explicit Interrupt(BreakWatch* watch = nullptr, StepWatch* steps = nullptr);
   Interrupt(const Interrupt&) = delete;
   Interrupt& operator=(const Interrupt&) = delete;
 
@@ -252,10 +302,11 @@ private:
 
 // Runs `step` with a range that stops it on a cancel request, then throws
 // Cancelled if one came: an algorithm stopped early has not finished, and
-// what it made goes. With a `watch`, its questions are noted there.
+// what it made goes. With a `watch`, its questions are noted there; with
+// `steps`, its progress reports.
 template <class Step>
-void interruptible(Step&& step, BreakWatch* watch = nullptr) {
-  Interrupt interrupt(watch);
+void interruptible(Step&& step, BreakWatch* watch = nullptr, StepWatch* steps = nullptr) {
+  Interrupt interrupt(watch, steps);
   step(interrupt.range());
   throw_if_cancelled();
 }
@@ -398,13 +449,29 @@ bool is_valid(const TopoDS_Shape& shape);
 // answer is the checker's on the whole shape (mitcad#121: on bodies of
 // 5 000 faces the whole check took seconds after every join and cut near a
 // few of them).
+// (mitcad#5491) A face the result shares that the checker sees only because
+// it meets a changed face at a vertex is checked as the checker checks it,
+// all but whether its outlines cross themselves
+// (BRepCheck_Wire::SelfIntersect): its outlines are the input's, edge for
+// edge and with the same curves on it (FaceCurves), and the input's check
+// found them not crossing. The checker's other checks are made face by face
+// (each face, its wires, and each edge and vertex in each face and edge
+// that uses it), so those faces and the changed ones are checked apart:
+// the changed ones in full, the others without that one test, and each of
+// their edges' curves on them as the geometric check does. A thread's face
+// over all its turns (a crest of 14 turns on a tapped hole's wall) took a
+// second there at every cut into the face it starts from: its two long
+// helices run diagonally across its parameters and were intersected with
+// each other again.
 // What a check saw, for traces: the faces it gave the checker (0: the whole
-// shape), why it checked the whole shape (null when it did not), and how
-// many solids of several shells it checked as solids.
+// shape), why it checked the whole shape (null when it did not), how many
+// solids of several shells it checked as solids, and how many of the faces
+// it checked only as neighbours of changed ones (`near`, mitcad#5491).
 struct WhereChanged {
   std::size_t faces = 0;
   const char* whole = nullptr;
   std::size_t solids = 0;
+  std::size_t nearby = 0;
 };
 bool is_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, WhereChanged* report = nullptr);
 void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, const char* operation,
@@ -479,10 +546,13 @@ std::string invalid_error(const char* operation, const CheckFinding& finding, co
 void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, const char* operation,
                                  WhereChanged* report, const ExplainInvalid& explain);
 // How many checks so far (in the process) saw only the faces that changed,
-// and how many faces they gave the checker (for tests and traces).
+// how many faces they gave the checker, and how many of those were checked
+// only as neighbours of changed faces, without their outlines crossed
+// (mitcad#5491) (for tests and traces).
 struct ChecksWhereChanged {
   std::size_t checks = 0;
   std::size_t faces = 0;
+  std::size_t nearby = 0;
 };
 ChecksWhereChanged checks_where_changed();
 

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Show Start page (mitcad#5671) leaves no visible document tab and gives
+# the window the Start title until a command brings the design into view.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-setting documents/startAction start_page
+expect-widget-property startPage visible true
+expect-document-windows 1
+expect-document-frame-design none
+mark
+command view.fit
+wait-log '^Design shown from the Start page$' 10
+expect-widget-property startPage visible false
+expect-document-windows 1
+expect-document-frame-design open
+expect-never 'TestDriver: FAIL'

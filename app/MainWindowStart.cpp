@@ -157,6 +157,12 @@ void MainWindow::createStartPage() {
     const QList<QKeySequence> keys = m_registry->effectiveShortcuts(id);
     return keys.isEmpty() ? QString() : keys.constFirst().toString(QKeySequence::NativeText);
   };
+  // Resources' rows named and drawn by their commands' definitions
+  // (mitcad#5576).
+  host.commandLook = [this](const QString& id) {
+    const CommandDef* def = m_registry->find(id);
+    return def != nullptr ? StartCommandLook{def->name, def->icon} : StartCommandLook{};
+  };
   host.open = [this](const QString& path) {
     // A card's design in a report's recent actions, without its name
     // (mitcad#3565; New Design is its command's line).
@@ -316,6 +322,13 @@ void MainWindow::createStartPage() {
     choice.cloudUpdate = [this](const std::function<void(const QString& note)>& done) { updateCloudTutorials(done); };
     return new TutorialChoice(std::move(choice));
   };
+  // A project design card's Rename… and Delete (mitcad#5673): the Projects
+  // panel's rename (a move in the same folder; open windows follow it) and
+  // delete (its question, a new version, the open design closed).
+  host.renameDesign = [this](const QString& root, const QString& from, const QString& to, QString* nameRefused) {
+    return moveInProject(root, from, to, false, nameRefused);
+  };
+  host.deleteDesign = [this](const QString& root, const QString& path) { return deleteInProject(root, path, false); };
   host.version = QCoreApplication::applicationVersion();
   host.issuesUrl = issueList();
   // The version's release page; nothing is fetched (GitHub's releases of
@@ -423,7 +436,7 @@ void MainWindow::updateStartPage(const QString& tab) {
     if (m_noDesign) {
       m_noDesign = false;
       updateWindowTitle();
-      qInfo().noquote() << QStringLiteral("Design shown again after the last design closed");
+      qInfo().noquote() << QStringLiteral("Design shown from the Start page");
       // Its project open again in the Projects panel (mitcad#2469).
       updateOpenProjects(this);
       if (DocumentFrame* frame = DocumentFrame::containing(this)) {
@@ -903,7 +916,14 @@ void MainWindow::showStartPageAtLaunch(const QString& skip) {
   // Shown at every launch (owner 23.11.2026): the page's Show start page at
   // launch is gone; a kept "off" (start/showAtLaunch) is not read.
   qInfo().noquote() << QStringLiteral("Start page at launch: shown");
+  // The initial empty document waits under the page, as after closing the
+  // last design. The frame and Window menu have no design to show yet.
+  m_noDesign = true;
   showStartTab();
+  updateWindowTitle();
+  if (DocumentFrame* frame = DocumentFrame::containing(this)) {
+    frame->documentShownChanged(this);
+  }
   // Preferences' Start action runs over it once the window shows
   // (runStartActionAtLaunch, mitcad#3546); whatever it cannot do leaves the
   // page.

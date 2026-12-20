@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: MIT
+# Edit Polyline and the polyline grips of 2D drafting (mitcad#5221) on
+# drafting-pedit.json: Drawing1 whose model space has an open polyline
+# 10,10 40,10 40,40, in the Model tab's drawing area.
+#   1. Edit Polyline (PE), the polyline clicked: Close; Edit vertex marks
+#      the first vertex, Enter (Next) the second; Insert 30,25 after it;
+#      Width 2 to 2 of the segment after the new vertex; eXit, Enter: one
+#      undo step.
+#   2. The polyline selected, its first segment's middle grip pressed:
+#      Add Vertex 25,5 from the hot grip's options.
+#   3. Edit Polyline again: Spline (a cubic fit), then Decurve gives the
+#      frame back.
+# Windows' session 0 paints a widget only when it is grabbed: the drawing
+# area is painted by a screenshot (screenshot-widget) before the
+# selection's grips are asked for. The Model tab shows the extents and
+# 5 % round them (8.5 to 41.5 both ways): each press is there.
+# Run by tools/ui-windows-drafting-pedit-test.ps1 (Windows),
+# tools/ui-drafting-pedit-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-pedit-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+
+# The command line takes the keys (as drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# The model space shown whole.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/pedit-whole.png'
+wait-log '^Drafting view origin '
+wait-idle
+
+# 1. Close, then Edit vertex: Insert and Width.
+mark
+type pe
+key Return
+wait-log '^Drafting command line: (?=.*"command":"pedit")(?=.*"ask":"entity")(?=.*"prompt":"Select a polyline")'
+drafting-click 25 10
+wait-log '^Drafting command line: (?=.*"prompt":"Enter an option")'
+look-picture pedit-options
+type c
+key Return
+wait-log '^Drafting command line: (?!.*"message")(?=.*"prompt":"Enter an option")(?=.*"id":"open")'
+type e
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Enter a vertex editing option")'
+look-picture pedit-vertex-options
+wait-log '^Drafting mark at 10,10$'
+key Return
+wait-log '^Drafting mark at 40,10$'
+type i
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Location of the new vertex")'
+look-picture pedit-insert-vertex
+type 30,25
+key Return
+wait-log '^Drafting mark at 30,25$'
+type w
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Starting width for the next segment")'
+type 2
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Ending width for the next segment")'
+look-picture pedit-width
+type 2
+key Return
+wait-log '^Drafting command line: (?!.*"message")(?=.*"prompt":"Enter a vertex editing option")'
+type x
+key Return
+wait-log '^Drafting command line: (?!.*"message")(?=.*"prompt":"Enter an option")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Polyline in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[30,25],"tolerance":0.5}' 'entity.closed' '^true$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[30,25],"tolerance":0.5}' 'entity.vertices.2.at' '^\[30,25\]$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[30,25],"tolerance":0.5}' 'entity.vertices.2.start_width' '^2$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. A vertex added by the first segment's middle grip.
+mark
+drafting-click 25 10
+wait-log '^Drafting selection: 1 selected by click'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/pedit-selected.png'
+wait-log '^Drafting selection shown: 1 selected, 8 grips, 1 drawn$'
+look-picture pedit-grips
+wait-idle
+drafting-click 25 10
+wait-log '^Drafting grip edit at 25,10 '
+wait-log '^Drafting command line: (?=.*"command":"grip_edit")(?=.*"id":"add_vertex")'
+look-picture pedit-hot-grip-options
+type add
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Point of the new vertex")'
+look-picture pedit-add-vertex
+type 25,5
+key Return
+wait-log '^Drafting command line: (?=.*"undo":"Grip Edit in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[25,5],"tolerance":0.5}' 'entity.vertices.1.at' '^\[25,5\]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Spline, then Decurve.
+mark
+type pe
+key Return
+wait-log '^Drafting command line: (?=.*"command":"pedit")(?=.*"prompt":"Select a polyline")'
+drafting-click 37.5 13.75
+wait-log '^Drafting command line: (?=.*"prompt":"Enter an option")'
+type s
+key Return
+wait-log '^Drafting command line: (?!.*"message")(?=.*"prompt":"Enter an option")(?=.*"id":"undo")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[25,20],"tolerance":50}' 'entity.curve.fit' '^cubic$'
+type d
+key Return
+wait-log '^Drafting command line: (?!.*"message")(?=.*"prompt":"Enter an option")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Polyline in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[25,20],"tolerance":50}' 'entity.vertices.4.at' '^\[40,40\]$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[25,20],"tolerance":50}' 'entity' '^(?!.*"curve").*$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

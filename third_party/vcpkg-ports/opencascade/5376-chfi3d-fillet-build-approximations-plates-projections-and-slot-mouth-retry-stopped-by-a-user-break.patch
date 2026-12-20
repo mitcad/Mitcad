@@ -22,16 +22,22 @@ second joining the blends across the slabs' notches without a question.
   booleans (the cut, the splits, the commons, the fuses) ranges asking it,
   and its inner rounding, built without a range, keeps the scope. A break
   there: false, not done, no result.
-- BuildOverSlotMouths notes the tolerances of the body's vertices, edges
-  and faces when it starts and puts them back when it builds nothing (a
-  user break, a failure, an exception). Its booleans run on the body in
-  their default, destructive mode and set those tolerances in place: a
-  whole construction raised 274 of the lip's, and one broken in its cut
-  set 96 of them lower again, so a broken build left the input changed.
-  A construction that builds keeps them, as before: its result shares
-  those sub-shapes. (Running the booleans non-destructive kept the input
-  as it was too, but changed the result: the lab case 4679 rounded with
-  155 faces instead of 141.)
+- BuildOverSlotMouths leaves the body as it was, whether it builds or not
+  (mitcad#5493). Its booleans run in their default, destructive mode and
+  set the tolerances of their arguments' vertices and edges in place: on
+  the body a whole construction raised 274 of the lip's, and one broken in
+  its cut set 96 of them lower again. They now run on a copy of the body
+  that shares only its geometry with it and keeps its TShapes as shared
+  as the body's (a TShape at several locations has one copy; OCCT's
+  BRepBuilderAPI_Copy makes one for each location), so that they build
+  what they built on the body itself. The result shares the copy's
+  sub-shapes, and the history gives each face, edge and vertex of the
+  body left as it was its copy as its image (Modified). (Non-destructive
+  booleans kept the input as it was too, and built the same faces, but
+  made a TShape of their own for each location of a shared TShape whose
+  tolerance they raised: the lab case 4679, whose fins are one shape at
+  eight locations, counted 155 faces instead of 141 by TShape, the same
+  155 by location.)
 - ChFi3d_JoinAcrossNotches asks before each end and each candidate for its
   other end; Compute asks after the joins and after the tight corners'
   passes, before the rides.
@@ -120,14 +126,18 @@ index 265ab8bb..3f0a6ed6 100644
      return;
    }
 diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
-index 3ced9597..2eb96226 100644
+index 3ced9597..36d03d99 100644
 --- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
-@@ -20,9 +20,14 @@
+@@ -20,9 +20,18 @@
  #include <BRepPrimAPI_MakeBox.hxx>
  #include <BRepPrimAPI_MakeCylinder.hxx>
  #include <BRepTools.hxx>
-+#include <BRep_TEdge.hxx>
++#include <BRep_Builder.hxx>
++#include <BRep_PointOnCurve.hxx>
++#include <BRep_PointOnCurveOnSurface.hxx>
++#include <BRep_PointOnSurface.hxx>
++#include <BRep_PointRepresentation.hxx>
 +#include <BRep_TFace.hxx>
 +#include <BRep_TVertex.hxx>
  #include <BRep_Tool.hxx>
@@ -138,7 +148,92 @@ index 3ced9597..2eb96226 100644
  #include <Geom_BSplineSurface.hxx>
  #include <Geom_BoundedSurface.hxx>
  #include <Geom_RectangularTrimmedSurface.hxx>
-@@ -312,10 +317,75 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+@@ -43,11 +52,13 @@
+ #include <TopExp_Explorer.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <TopoDS.hxx>
++#include <TopoDS_Iterator.hxx>
+ #include <gp_Ax2.hxx>
+ #include <gp_Cylinder.hxx>
+ #include <gp_Pln.hxx>
+ 
+ #include <algorithm>
++#include <initializer_list>
+ #include <cmath>
+ #include <typeinfo>
+ 
+@@ -291,6 +302,70 @@ static bool isComputationFailure(const Standard_Failure& theFailure)
+          || dynamic_cast<const Standard_NotImplemented*>(&theFailure) != nullptr;
+ }
+ 
++// The copies of a shape's TShapes (each at no location, forward), by the
++// TShape copied.
++typedef NCollection_DataMap<occ::handle<Standard_Transient>, TopoDS_Shape> CopyMap;
++
++// A copy of theS (at its location, in its orientation) that shares no
++// TShape with it, only the geometry (mitcad#5493): a TShape used several
++// times, at several locations, has one copy used as many times, so that the
++// copy is the same shape as theS in all but its TShapes' identities. (OCCT's
++// BRepBuilderAPI_Copy makes a TShape of its own for each location.) Each
++// TShape gets its own copy of what it holds: an edge its curves on curves
++// and surfaces (BRep_TEdge::EmptyCopy), a vertex its point and its points on
++// curves and surfaces, a face its surface and its natural restriction.
++static TopoDS_Shape CopyKeepingInstances(const TopoDS_Shape& theS, CopyMap& theCopies)
++{
++  TopoDS_Shape aCopy;
++  if (!theCopies.Find(theS.TShape(), aCopy))
++  {
++    const TopoDS_Shape aBare = theS.Located(TopLoc_Location()).Oriented(TopAbs_FORWARD);
++    aCopy                    = aBare.EmptyCopied();
++    if (aBare.ShapeType() == TopAbs_VERTEX)
++    {
++      const occ::handle<BRep_TVertex>& aFrom = occ::down_cast<BRep_TVertex>(aBare.TShape());
++      const occ::handle<BRep_TVertex>& aTo   = occ::down_cast<BRep_TVertex>(aCopy.TShape());
++      for (NCollection_List<occ::handle<BRep_PointRepresentation>>::Iterator it(aFrom->Points()); it.More();
++           it.Next())
++      {
++        const occ::handle<BRep_PointRepresentation>& aP = it.Value();
++        if (aP->IsPointOnCurve())
++        {
++          aTo->ChangePoints().Append(new BRep_PointOnCurve(aP->Parameter(), aP->Curve(), aP->Location()));
++        }
++        else if (aP->IsPointOnCurveOnSurface())
++        {
++          aTo->ChangePoints().Append(
++            new BRep_PointOnCurveOnSurface(aP->Parameter(), aP->PCurve(), aP->Surface(), aP->Location()));
++        }
++        else if (aP->IsPointOnSurface())
++        {
++          aTo->ChangePoints().Append(
++            new BRep_PointOnSurface(aP->Parameter(), aP->Parameter2(), aP->Surface(), aP->Location()));
++        }
++      }
++    }
++    else if (aBare.ShapeType() == TopAbs_FACE)
++    {
++      occ::down_cast<BRep_TFace>(aCopy.TShape())
++        ->NaturalRestriction(occ::down_cast<BRep_TFace>(aBare.TShape())->NaturalRestriction());
++    }
++    BRep_Builder aB;
++    for (TopoDS_Iterator it(aBare, false, false); it.More(); it.Next())
++    {
++      aB.Add(aCopy, CopyKeepingInstances(it.Value(), theCopies));
++    }
++    aCopy.Closed(aBare.Closed());
++    aCopy.Orientable(aBare.Orientable());
++    aCopy.Infinite(aBare.Infinite());
++    aCopy.Convex(aBare.Convex());
++    theCopies.Bind(theS.TShape(), aCopy);
++  }
++  aCopy.Location(theS.Location(), false);
++  aCopy.Orientation(theS.Orientation());
++  return aCopy;
++}
++
+ } // namespace
+ 
+ //=================================================================================================
+@@ -312,10 +387,28 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
    } aGuard(aDepth);
  
    const TopoDS_Shape& aBody = myBuilder.InitialShape();
@@ -152,70 +247,50 @@ index 3ced9597..2eb96226 100644
    {
      return false;
    }
-+  // The body's tolerances as they were (mitcad#5376). This construction's
-+  // booleans run on the body in their default, destructive mode: they set
-+  // the tolerances of the body's vertices and edges in place (a whole
-+  // construction raised them; one broken in its cut set some lower again).
-+  // When it builds nothing (a user break, a failure, an exception) they are
-+  // put back, so that the input is as it was; a result built keeps them, as
-+  // the result shares those sub-shapes.
-+  struct ToleranceKeeper
-+  {
-+    NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> myTolerance;
-+    bool                                                                myBuilt = false;
-+
-+    explicit ToleranceKeeper(const TopoDS_Shape& theShape)
-+    {
-+      for (TopExp_Explorer aEx(theShape, TopAbs_VERTEX); aEx.More(); aEx.Next())
-+      {
-+        myTolerance.Bind(aEx.Current(), BRep_Tool::Tolerance(TopoDS::Vertex(aEx.Current())));
-+      }
-+      for (TopExp_Explorer aEx(theShape, TopAbs_EDGE); aEx.More(); aEx.Next())
-+      {
-+        myTolerance.Bind(aEx.Current(), BRep_Tool::Tolerance(TopoDS::Edge(aEx.Current())));
-+      }
-+      for (TopExp_Explorer aEx(theShape, TopAbs_FACE); aEx.More(); aEx.Next())
-+      {
-+        myTolerance.Bind(aEx.Current(), BRep_Tool::Tolerance(TopoDS::Face(aEx.Current())));
-+      }
-+    }
-+
-+    ~ToleranceKeeper()
-+    {
-+      if (myBuilt)
-+      {
-+        return;
-+      }
-+      for (NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>::Iterator it(myTolerance); it.More();
-+           it.Next())
-+      {
-+        const TopoDS_Shape& aS = it.Key();
-+        if (aS.TShape().IsNull() || aS.Locked())
-+        {
-+          continue;
-+        }
-+        if (aS.ShapeType() == TopAbs_VERTEX)
-+        {
-+          occ::down_cast<BRep_TVertex>(aS.TShape())->Tolerance(it.Value());
-+        }
-+        else if (aS.ShapeType() == TopAbs_EDGE)
-+        {
-+          occ::down_cast<BRep_TEdge>(aS.TShape())->Tolerance(it.Value());
-+        }
-+        else if (aS.ShapeType() == TopAbs_FACE)
-+        {
-+          occ::down_cast<BRep_TFace>(aS.TShape())->Tolerance(it.Value());
-+        }
-+      }
-+    }
-+
-+    ToleranceKeeper(const ToleranceKeeper&)            = delete;
-+    ToleranceKeeper& operator=(const ToleranceKeeper&) = delete;
-+  } aKeeper(aBody);
++  // The body as it was, whether this construction builds or not
++  // (mitcad#5376, mitcad#5493). Its booleans run in their default,
++  // destructive mode, which sets the tolerances of their arguments' vertices
++  // and edges in place (and puts their curves on new faces on their edges):
++  // they run on a copy of the body (aWork) that shares only its geometry
++  // with it, and whose TShapes are as shared as the body's (a TShape at
++  // several locations has one copy), so that they build what they built on
++  // the body itself. (Non-destructive booleans leave the body as it was too,
++  // but make a TShape of their own for each location of a TShape whose
++  // tolerance they raise: the same faces, but no longer shared, as the
++  // fins of OCCT lab case 4679 are.) The result shares the copy's
++  // sub-shapes, and its history gives each of the body's faces, edges and
++  // vertices left as they were their copy as their image (Modified).
    try
    {
      OCC_CATCH_SIGNALS
-@@ -371,7 +441,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+@@ -353,6 +446,21 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+       }
+       aMouths.Append(aM);
+     }
++    // The copy of the body the booleans run on, and the body's vertices,
++    // edges and faces by their copies.
++    CopyMap            aCopies;
++    const TopoDS_Shape aWork   = CopyKeepingInstances(aBody, aCopies);
++    const auto         aWorkOf = [&aCopies](const TopoDS_Shape& theS) {
++      return CopyKeepingInstances(theS, aCopies);
++    };
++    NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aOriginalOf;
++    for (const TopAbs_ShapeEnum aType : {TopAbs_VERTEX, TopAbs_EDGE, TopAbs_FACE})
++    {
++      for (TopExp_Explorer aEx(aBody, aType); aEx.More(); aEx.Next())
++      {
++        aOriginalOf.Bind(aWorkOf(aEx.Current()), aEx.Current());
++      }
++    }
+     // 1. The body less a slab through each mouth, the slot's width, from
+     // the rounding's reach inside to as far outside, from three radii below
+     // the crest to one above.
+@@ -367,11 +475,11 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+     BRepAlgoAPI_Cut aCut;
+     {
+       NCollection_List<TopoDS_Shape> aArgs;
+-      aArgs.Append(aBody);
++      aArgs.Append(aWork);
        aCut.SetArguments(aArgs);
        aCut.SetTools(aBoxes);
        aCut.SetRunParallel(true);
@@ -224,7 +299,36 @@ index 3ced9597..2eb96226 100644
      }
      if (!aCut.IsDone() || aCut.HasErrors())
      {
-@@ -462,6 +532,10 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+@@ -390,10 +498,11 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+              it.More();
+              it.Next())
+         {
+-          const NCollection_List<TopoDS_Shape>& aImages = aCut.Modified(it.Key());
++          const TopoDS_Shape                    aOnWork = aWorkOf(it.Key());
++          const NCollection_List<TopoDS_Shape>& aImages = aCut.Modified(aOnWork);
+           if (aImages.IsEmpty())
+           {
+-            aThrough.Add(it.Key());
++            aThrough.Add(aOnWork);
+           }
+           for (NCollection_List<TopoDS_Shape>::Iterator jt(aImages); jt.More(); jt.Next())
+           {
+@@ -409,10 +518,11 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+     {
+       for (const TopoDS_Edge& aE : aContours[ic])
+       {
+-        NCollection_List<TopoDS_Shape> aImages = aCut.Modified(aE);
+-        if (aImages.IsEmpty() && !aCut.IsDeleted(aE))
++        const TopoDS_Shape             aOnWork = aWorkOf(aE);
++        NCollection_List<TopoDS_Shape> aImages = aCut.Modified(aOnWork);
++        if (aImages.IsEmpty() && !aCut.IsDeleted(aOnWork))
+         {
+-          aImages.Append(aE);
++          aImages.Append(aOnWork);
+         }
+         for (NCollection_List<TopoDS_Shape>::Iterator it(aImages); it.More(); it.Next())
+         {
+@@ -462,6 +572,10 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
      NCollection_DataMap<occ::handle<Standard_Transient>, TopoDS_Shape> aToolOrigin;
      for (int im = 0; im < aMouths.Length(); im++)
      {
@@ -235,7 +339,7 @@ index 3ced9597..2eb96226 100644
        const SlotMouth& aM  = aMouths[im];
        const gp_Dir     aY  = aM.Up.Crossed(aM.Axis);
        const gp_Pnt     aPV = BRep_Tool::Pnt(aM.Vertex);
-@@ -606,7 +680,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+@@ -606,7 +720,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
          aTools.Append(BRepBuilderAPI_MakeFace(gp_Pln(aPV, aM.Up), -1.e3, 1.e3, -1.e3, 1.e3).Face());
          aSplit.SetArguments(aArgs);
          aSplit.SetTools(aTools);
@@ -244,7 +348,7 @@ index 3ced9597..2eb96226 100644
          if (!aSplit.IsDone() || aSplit.HasErrors())
          {
            return false;
-@@ -638,7 +712,9 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+@@ -638,7 +752,9 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
        const TopoDS_Shape aBar =
          BRepPrimAPI_MakeCylinder(gp_Ax2(aM.Origin.Translated(gp_Vec(aM.Axis) * -aL), aM.Axis), aM.Rho, 2. * aL)
            .Shape();
@@ -255,7 +359,7 @@ index 3ced9597..2eb96226 100644
        if (!aEndOp.IsDone() || aEndOp.HasErrors())
        {
          return false;
-@@ -655,7 +731,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+@@ -655,11 +771,11 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
        theOp.SetArguments(aArgs);
        theOp.SetTools(theTools);
        theOp.SetRunParallel(true);
@@ -264,7 +368,12 @@ index 3ced9597..2eb96226 100644
        return theOp.IsDone() && !theOp.HasErrors();
      };
      BRepAlgoAPI_Common aSlabsOp;
-@@ -672,7 +748,9 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+-    if (!aRun(aSlabsOp, aBody, aBoxes))
++    if (!aRun(aSlabsOp, aWork, aBoxes))
+     {
+       return false;
+     }
+@@ -672,7 +788,9 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
        NCollection_List<TopoDS_Shape>::Iterator aItP(aPasts);
        for (int aK = 0; aItP.More(); aItP.Next(), aK++)
        {
@@ -275,7 +384,7 @@ index 3ced9597..2eb96226 100644
          if (!aPastOp.IsDone() || aPastOp.HasErrors())
          {
            return false;
-@@ -694,7 +772,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+@@ -694,7 +812,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
        aFuse.SetArguments(aArgs);
        aFuse.SetTools(aPieces);
        aFuse.SetRunParallel(true);
@@ -284,7 +393,7 @@ index 3ced9597..2eb96226 100644
      }
      if (!aFuse.IsDone() || aFuse.HasErrors())
      {
-@@ -706,7 +784,8 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+@@ -706,17 +824,19 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
      {
        aNbSolids++;
      }
@@ -294,19 +403,73 @@ index 3ced9597..2eb96226 100644
      {
        return false;
      }
-@@ -816,6 +895,7 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
-       myMap.Add(aEx.Current());
+     // The history: each face of the result from the body's face on its
+     // surface (the same surface, or one the face lies on), or generated
+-    // from the rounded edge whose blend it lies on.
++    // from the rounded edge whose blend it lies on. (Found among the faces
++    // of the body's copy, given as the body's own: aOriginalOf.)
+     occ::handle<BRepTools_History> aHistory = new BRepTools_History();
+     NCollection_DataMap<occ::handle<Standard_Transient>, NCollection_List<TopoDS_Shape>> aBySurface;
+     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>                        aBodyFaces;
+-    TopExp::MapShapes(aBody, TopAbs_FACE, aBodyFaces);
++    TopExp::MapShapes(aWork, TopAbs_FACE, aBodyFaces);
+     for (int i = 1; i <= aBodyFaces.Extent(); i++)
+     {
+       const occ::handle<Geom_Surface> aS = BasisOf(TopoDS::Face(aBodyFaces(i)));
+@@ -733,14 +853,14 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+     {
+       aBlendBySurface.Bind(BasisOf(TopoDS::Face(it.Key())), it.Value());
      }
-     mySlotMouthHistory = aHistory;
-+    aKeeper.myBuilt    = true;
-     Done();
-     return true;
-   }
+-    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aKeptFaces;
+     for (TopExp_Explorer aEx(aResult, TopAbs_FACE); aEx.More(); aEx.Next())
+     {
+       const TopoDS_Face&              aF = TopoDS::Face(aEx.Current());
+       const occ::handle<Geom_Surface> aS = BasisOf(aF);
+       if (aBodyFaces.Contains(aF))
+       {
+-        aKeptFaces.Add(aF);
++        // A face of the body as it was: its copy.
++        aHistory->AddModified(aOriginalOf.Find(aF), aF);
+         continue;
+       }
+       if (aBlendBySurface.IsBound(aS))
+@@ -799,14 +919,28 @@ bool BRepFilletAPI_MakeFillet::BuildOverSlotMouths()
+       }
+       if (!aFrom.IsNull())
+       {
+-        aHistory->AddModified(aFrom, aF);
++        aHistory->AddModified(aOriginalOf.Find(aFrom), aF);
+       }
+     }
+     for (int i = 1; i <= aBodyFaces.Extent(); i++)
+     {
+-      if (!aKeptFaces.Contains(aBodyFaces(i)) && aHistory->Modified(aBodyFaces(i)).IsEmpty())
++      const TopoDS_Shape& aF = aOriginalOf.Find(aBodyFaces(i));
++      if (aHistory->Modified(aF).IsEmpty())
++      {
++        aHistory->Remove(aF);
++      }
++    }
++    // The body's edges and vertices as they were: their copies.
++    for (const TopAbs_ShapeEnum aType : {TopAbs_VERTEX, TopAbs_EDGE})
++    {
++      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aInResult;
++      TopExp::MapShapes(aResult, aType, aInResult);
++      for (int i = 1; i <= aInResult.Extent(); i++)
+       {
+-        aHistory->Remove(aBodyFaces(i));
++        if (const TopoDS_Shape* aFrom = aOriginalOf.Seek(aInResult(i)))
++        {
++          aHistory->AddModified(*aFrom, aInResult(i));
++        }
+       }
+     }
+     myShape = aResult;
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
-index 246cb040..79839acd 100644
+index d1feac1f..fb23d8d1 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
-@@ -12255,6 +12255,11 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+@@ -12453,6 +12453,11 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
    {
      // Blends of two ends meeting over a notch of their face's rim.
      ChFi3d_JoinAcrossNotches(DStr, myListStripe, myEFMap, tolapp3d, tol2d, &myEVIMap);
@@ -318,7 +481,7 @@ index 246cb040..79839acd 100644
      // The corners of contours split at a wall's corner tighter than their
      // radius (SplitAtTightCorners).
      bool aTight = false;
-@@ -12307,6 +12312,10 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+@@ -12505,6 +12510,10 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
        myFailure = Failure_Corner;
      }
    }
@@ -330,7 +493,7 @@ index 246cb040..79839acd 100644
    // where another blend's contact on the consumed face was cut down to it,
    // with that point: the edge goes whole, its part up to that point taken
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
-index 2f8c244d..9b42438e 100644
+index 414f7f50..a32db401 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
 @@ -118,6 +118,7 @@
@@ -341,7 +504,7 @@ index 2f8c244d..9b42438e 100644
  #include <Precision.hxx>
  #include <Standard_ErrorHandler.hxx>
  #include <Standard_Failure.hxx>
-@@ -33925,6 +33926,15 @@ void ChFi3d_JoinAcrossNotches(
+@@ -34266,6 +34267,15 @@ void ChFi3d_JoinAcrossNotches(
      }
      for (int ea = 0; ea < 2; ea++)
      {
@@ -357,7 +520,7 @@ index 2f8c244d..9b42438e 100644
        const bool aFirst = ea == 0;
        if (joined(SA, aFirst) || spA->Status(aFirst) == ChFiDS_FreeBoundary || spA->Status(aFirst) == ChFiDS_Closed)
        {
-@@ -33949,6 +33959,10 @@ void ChFi3d_JoinAcrossNotches(
+@@ -34290,6 +34300,10 @@ void ChFi3d_JoinAcrossNotches(
          }
          for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itB(Stripes); itB.More() && !done; itB.Next())
          {

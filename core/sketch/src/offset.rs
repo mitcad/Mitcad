@@ -821,6 +821,34 @@ pub fn regenerate(
 /// the centre, the source's radius, the result's, and an arc's angles.
 type Round = (P2, f64, f64, Option<(f64, f64)>);
 
+/// The helper line's end that is an end of the arc `source` itself, with
+/// the helper's other end, or None (mitcad#5704): Trim and Break make a
+/// trimmed circle's arc end at the point where its helper meets it, and the
+/// shared end replaces the helper's point-on-curve. Such an end is where
+/// the arc ends; neither [`seed`] nor the solve ([`independent`]) may put
+/// it at the arc's middle.
+fn helper_on_source_end(
+    index: &EntityIndex<'_>,
+    source: EntityUid,
+    start: EntityUid,
+    end: EntityUid,
+) -> Option<(EntityUid, EntityUid)> {
+    let Some(EntityKind::Arc {
+        start: s, end: e, ..
+    }) = index.get(source).map(|x| &x.kind)
+    else {
+        return None;
+    };
+    let ends = [*s, *e];
+    if ends.contains(&start) {
+        Some((start, end))
+    } else if ends.contains(&end) {
+        Some((end, start))
+    } else {
+        None
+    }
+}
+
 /// Puts the curves of each offset made by constraints where the offset of
 /// its source is now, as the solve's start (mitcad#641). The solver keeps a
 /// distance dimension on the side its curves start on: when the source has
@@ -1299,6 +1327,8 @@ fn placement(
     // The arcs and circles in chain order: centre, the source's
     // radius and the result's, and an arc's range of angles.
     let mut rounds: Vec<Round> = Vec::new();
+    // The source curve of each of `rounds`, in the same order.
+    let mut round_sources: Vec<EntityUid> = Vec::new();
     let mut fits = true;
     let kept = offset.kept();
     for (((curve, forward), result), source) in chain.iter().zip(&offset.results).zip(&kept) {
@@ -1415,6 +1445,7 @@ fn placement(
                 points.extend([(*c, *center), (*start, on(s0)), (*end, on(e0))]);
                 circles.extend([(*start, *center, r), (*end, *center, r)]);
                 rounds.push((*center, *radius, r, Some((*s, *e))));
+                round_sources.push(*source);
             }
             // An arc whose offset runs round its whole circle
             // (mitcad#1246): its helper across the arc's middle.
@@ -1435,6 +1466,7 @@ fn placement(
                 points.push((*c, *center));
                 radii.push((*result, r));
                 rounds.push((*center, *radius, r, Some((*s, *e))));
+                round_sources.push(*source);
             }
             (Curve2::Circle { center, radius, .. }, Some(EntityKind::Circle { center: c, .. })) => {
                 let r = radius - left;
@@ -1445,6 +1477,7 @@ fn placement(
                 points.push((*c, *center));
                 radii.push((*result, r));
                 rounds.push((*center, *radius, r, None));
+                round_sources.push(*source);
             }
             _ => fits = false,
         }
@@ -1462,7 +1495,9 @@ fn placement(
     // [`independent`]): across an arc's middle, level with a
     // circle's centre on the side it is on.
     if offset.helpers.len() == rounds.len() {
-        for (helper, (center, from, to, range)) in offset.helpers.iter().zip(&rounds) {
+        for ((helper, (center, from, to, range)), source) in
+            offset.helpers.iter().zip(&rounds).zip(&round_sources)
+        {
             let Some(EntityKind::Line { start, end, .. }) = index.get(*helper).map(|e| &e.kind)
             else {
                 continue;
@@ -1470,6 +1505,26 @@ fn placement(
             let (Some(p0), Some(p1)) = (at(*start), at(*end)) else {
                 continue;
             };
+            // A helper end that is an end of its arc source (mitcad#5704:
+            // Trim or Break cut the source's circle where the helper
+            // meets it, and the shared end replaced the helper's
+            // point-on-curve) is the arc's own end: it stays where it is,
+            // and the helper's other end goes out along the radius
+            // through it. Put across the arc's middle, it moved the
+            // arc's end there, and the trimmed arc lost the piece the
+            // trim had kept.
+            if let Some((on_source, on_result)) =
+                helper_on_source_end(&index, *source, *start, *end)
+            {
+                if let Some(q) = at(on_source) {
+                    let out = sub(q, *center);
+                    let length = norm(out);
+                    if length > 0.0 {
+                        points.push((on_result, add(*center, scale(out, *to / length))));
+                    }
+                }
+                continue;
+            }
             // Out from the centre along the helper, the way the
             // result lies from the source.
             let along = sub(p1, p0);
@@ -1749,9 +1804,11 @@ struct Helper {
     line: EntityUid,
     /// The source's (and the result's) centre.
     center: EntityUid,
-    /// The end on the source and its point-on-curve constraint.
+    /// The end on the source and its point-on-curve constraint; None when
+    /// the end is an end of the arc source itself (mitcad#5704,
+    /// [`helper_on_source_end`]), which holds it there.
     on_source: EntityUid,
-    held_on_source: ConstraintUid,
+    held_on_source: Option<ConstraintUid>,
     /// The end on the result.
     on_result: EntityUid,
     /// The driving length that holds the result's radius.
@@ -1786,7 +1843,9 @@ struct Helper {
 /// - Each helper's end on an arc source is held at the arc's middle (in
 ///   place of its point-on-curve), the one on a circle level with the
 ///   centre, so that the helper does not slide. A helper something else
-///   constrains too is left as it is.
+///   constrains too is left as it is, and so is one whose end on the
+///   source is an end of the arc itself (mitcad#5704: a trimmed source's
+///   shared end in place of the point-on-curve), which the arc holds.
 ///
 /// Nothing is stored: the stored constraints stay as they are, and older
 /// designs solve the same way. Where a source's corner no longer touches by
@@ -1865,11 +1924,19 @@ pub fn independent<P>(
                 if !on.contains_key(&(center, line)) {
                     return None;
                 }
-                // `a` on the source, `b` on the result.
+                // `a` on the source, `b` on the result: held on the source
+                // by a point-on-curve, or an end of the arc source itself
+                // (mitcad#5704: Trim or Break cut the source's circle at the
+                // helper, and the shared end replaced the point-on-curve).
+                let shared = helper_on_source_end(&index, source, *start, *end);
                 let held = |a: EntityUid, b: EntityUid| {
-                    on.get(&(a, source))
-                        .copied()
-                        .filter(|_| on.contains_key(&(b, result)))
+                    if !on.contains_key(&(b, result)) {
+                        return None;
+                    }
+                    if shared.is_some_and(|(p, _)| p == a) {
+                        return Some(None);
+                    }
+                    on.get(&(a, source)).copied().map(Some)
                 };
                 let (on_source, on_result, held_on_source) =
                     match (held(*start, *end), held(*end, *start)) {
@@ -2029,6 +2096,12 @@ pub fn independent<P>(
         // Helpers held in place.
         for (h, &source) in helpers.iter().zip(&sources) {
             let Some(h) = h else { continue };
+            // An end of its arc source stays where the arc ends
+            // (mitcad#5704): held at the arc's middle as well, the arc
+            // would shrink to nothing; the helper turns with that end.
+            let Some(held_on_source) = h.held_on_source else {
+                continue;
+            };
             let own = 1 + usize::from(h.length.is_some());
             if used(Ref::Curve(h.line)) != own
                 || used(Ref::Point(h.on_source)) != 1
@@ -2038,7 +2111,7 @@ pub fn independent<P>(
             }
             let anchor = match kind(source) {
                 Some(EntityKind::Arc { .. }) => {
-                    left_out.insert(h.held_on_source);
+                    left_out.insert(held_on_source);
                     BindingKind::Midpoint {
                         point: h.on_source,
                         curve: source,

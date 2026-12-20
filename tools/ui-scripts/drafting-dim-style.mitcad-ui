@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# A dimension style's own variables in 2D drafting (mitcad#5031) on
+# drafting-dimensions.json: Drawing1 with one A3 sheet whose paper space
+# has a line from 20,50 to 120,50.
+#   1. Linear typed by its alias; clicks on the line's ends and above
+#      them make a linear dimension of 100.
+#   2. Dimension Style typed by its alias offers Save and Variable;
+#      Variable, the variable DIMTXT and the value 5: the current style's
+#      text height is 5, as one undo step, and the dimension still
+#      measures 100.
+# Run by tools/ui-windows-drafting-dim-style-test.ps1 (Windows),
+# tools/ui-drafting-dim-style-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-dim-style-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+
+# The command line takes the keys (as tools/ui-scripts/drafting-command-line.mitcad-ui).
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-idle
+
+# 1. Linear: the line's ends, then the dimension line above them.
+mark
+type dli
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"First extension line origin or pick an object")'
+drawing-sheet-move 20 50
+drawing-sheet-click 20 50
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Second extension line origin")'
+drawing-sheet-move 120 50
+drawing-sheet-click 120 50
+wait-log '^Drafting command line: (?=.*"command":"dim_linear")(?=.*"prompt":"Dimension line location")'
+drawing-sheet-move 70 70
+drawing-sheet-click 70 70
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Linear in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[70,70],"tolerance":0.5}' 'entity.measurement' '^100(\.0+)?$'
+wait-idle
+
+# 2. Dimension Style: Variable, then the current style's DIMTXT set to 5.
+mark
+type d
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_style")(?=.*"prompt":"Dimension style to make current")(?=.*"name":"Save")(?=.*"name":"Variable")'
+type Variable
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_style")(?=.*"prompt":"Dimension variable to set")'
+type DIMTXT
+key Return
+wait-log '^Drafting command line: (?=.*"command":"dim_style")(?=.*"prompt":"Its value")'
+type 5
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Dimension Style in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_dim_styles","drawing":"D1"}' 'current' '^Standard$'
+expect-model-text '{"query":"drafting_dim_styles","drawing":"D1"}' 'styles.name=Standard.variables.DIMTXT' '^5(\.0+)?$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[70,70],"tolerance":0.5}' 'entity.measurement' '^100(\.0+)?$'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'
