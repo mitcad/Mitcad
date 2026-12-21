@@ -172,7 +172,7 @@ expect_picture() {
   [ "$(head -c 8 "$picture" | od -An -tx1 | tr -d ' \n')" = 89504e470d0a1a0a ] || fail "$1: $picture is no PNG"
   bytes=$(wc -c < "$picture")
   [ "$bytes" -le 300000 ] || fail "$1: $picture has $bytes bytes, more than 300000"
-  width=$(od -An -tu1 -j16 -N4 "$picture" | awk '{ print $1 * 16777216 + $2 * 65536 + $3 * 256 + $4 }')
+  width=$(od -An -tu1 -j16 -N4 "$picture" | awk '{ for (i = 1; i <= NF; i++) width = width * 256 + $i } END { print width + 0 }')
   [ "${width:-0}" -gt 0 ] && [ "$width" -lt 400 ] || fail "$1: $picture is $width pixels wide, not made smaller"
 }
 

@@ -18,15 +18,16 @@ fi
 ui_init "$1" "$3"
 cli=$2
 UI_TIMEOUT=200
-export MITCAD_TEST_WORK=$UI_OUT/files
-mkdir -p "$MITCAD_TEST_WORK"
+# The regression pass and full suite may share the same output directory.
+MITCAD_TEST_WORK=$(mktemp -d "$UI_OUT/files.XXXXXX") || exit 2
+export MITCAD_TEST_WORK
 "$cli" run "$here/ui-scripts/drafting-dxf-export.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
 # One line from 0,0 to 8,0, in millimeters.
 printf '0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLINE\n5\n100\n8\n0\n10\n0\n20\n0\n11\n8\n21\n0\n0\nENDSEC\n0\nEOF\n' \
   > "$MITCAD_TEST_WORK/plan.dxf"
 export MITCAD_DRAFTING_DXF=$MITCAD_TEST_WORK/plan.dxf
 MITCAD_TEST_INPUT=$here/ui-scripts/drafting-dxf-export.mitcad-ui MITCAD_TEST_STEP_MS=100 \
-  ui_run_app drafting-dxf-export --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
+  ui_run_app drafting-dxf-export --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drawing opened: D2 Plan' 'the drawing read from the DXF file opened'
 ui_expect_log 'plan-out[.]dxf: drafting of drawing Plan, 1 layouts$' 'DXF with Model and Layouts wrote the file'
 ui_expect_log '^TestDriver: done' 'the file written read back with its line and its layout'

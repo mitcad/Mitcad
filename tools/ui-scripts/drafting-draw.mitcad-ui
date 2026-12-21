@@ -117,7 +117,7 @@ wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Center 
 drawing-sheet-move 70.4 100.4
 wait-log '^Drafting snap: intersection at 70,100$'
 drawing-sheet-click 70.4 100.4
-wait-log '^Drafting snap click: intersection at 70,100$'
+wait-log '^Drafting snap click: intersection at 70,100( \([0-9]+ acquired\))?$'
 wait-log '^Drafting command line: (?=.*"base":.70,100.)(?=.*"prompt":"Radius")'
 type 10
 key Return

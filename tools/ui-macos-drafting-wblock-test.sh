@@ -19,11 +19,12 @@ fi
 ui_init "$1" "$3"
 cli=$2
 UI_TIMEOUT=240
-export MITCAD_TEST_WORK=$UI_OUT/files
-mkdir -p "$MITCAD_TEST_WORK"
+# The regression pass and full suite may share the same output directory.
+MITCAD_TEST_WORK=$(mktemp -d "$UI_OUT/files.XXXXXX") || exit 2
+export MITCAD_TEST_WORK
 "$cli" run "$here/ui-scripts/drafting-wblock.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
 MITCAD_TEST_INPUT=$here/ui-scripts/drafting-wblock.mitcad-ui MITCAD_TEST_STEP_MS=100 \
-  ui_run_app drafting-wblock --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
+  ui_run_app drafting-wblock --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Write Block started from the Drawing tab: D1$' "the Drawing tab's entry started the command"
 ui_expect_log 'Wrote piece[.]dxf, and the objects are now the block piece' 'the objects were written and converted to a block'
 ui_expect_log '^TestDriver model command: drafting_bind_xref' 'the written file was inserted into another drawing'

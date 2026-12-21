@@ -83,7 +83,8 @@ drawing-sheet-dblclick 101 148
 wait-log '^Drafting text double-clicked: MTEXT'
 wait-log '^Drafting text editor opened at .* formatted$'
 expect-focus-widget draftTextEditor
-key ctrl+End
+# The editor opens with its text selected. Right places the caret at the end.
+key Right
 type ' end'
 key ctrl+Return
 wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Text in the paper space of Sheet1 of Drawing1")'

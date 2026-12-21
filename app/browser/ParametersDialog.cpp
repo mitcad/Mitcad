@@ -1288,7 +1288,10 @@ private:
 // QTabWidget::setTabBar is protected.
 class SearchCornerTabWidget : public QTabWidget {
 public:
-  SearchCornerTabWidget() : m_bar(new SearchCornerTabBar) { setTabBar(m_bar); }
+  SearchCornerTabWidget() : m_bar(new SearchCornerTabBar) {
+    m_bar->setObjectName(QStringLiteral("parametersTabBar"));
+    setTabBar(m_bar);
+  }
   SearchCornerTabBar* searchTabBar() const { return m_bar; }
 
 private:

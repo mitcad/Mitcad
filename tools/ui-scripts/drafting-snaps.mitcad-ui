@@ -47,7 +47,7 @@ wait-log '^Drafting command line: (?=.*"base":.20,20.)(?=.*"prompt":"Next point"
 drawing-sheet-move 70.4 100.4
 wait-log '^Drafting snap: intersection at 70,100$'
 drawing-sheet-click 70.4 100.4
-wait-log '^Drafting snap click: intersection at 70,100$'
+wait-log '^Drafting snap click: intersection at 70,100( \([0-9]+ acquired\))?$'
 wait-log '^Drafting command line: (?=.*"base":.70,100.)(?=.*"prompt":"Next point")'
 expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[45,60],"tolerance":0.5}' 'entity.end' '^\[70,100\]$'
 expect-no-log '^Drawing command refused'
@@ -85,7 +85,7 @@ mark
 drawing-sheet-move 100.4 100.4
 wait-log '^Drafting snap: intersection at 100,100$'
 drawing-sheet-click 100.4 100.4
-wait-log '^Drafting snap click: intersection at 100,100$'
+wait-log '^Drafting snap click: intersection at 100,100( \([0-9]+ acquired\))?$'
 wait-log '^Drafting command line: (?=.*"base":.100,100.)(?=.*"prompt":"Next point")'
 key Return
 wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the paper space of Sheet1 of Drawing1")'

@@ -74,7 +74,8 @@ wait-idle
 
 # 2. A click on empty space clears both; the History keeps the rows.
 mark
-click-view-point 110,-65,0
+# Use empty space above the bottom navigation and hint cards.
+click-view-point-offset 110,-65,0 0 -70
 wait-log '^Measure: a click on empty space clears Selection 1, Selection 2$'
 wait-log '^Measure Selection 1: nothing$'
 wait-log '^Measure Selection 2: nothing$'
@@ -90,7 +91,7 @@ wait-log '^Measure history row 3: .*: Distance 40 mm' 30
 expect-no-log '^Measure Selection 2: 1'
 wait-idle
 mark
-click-view-point 110,-65,0
+click-view-point-offset 110,-65,0 0 -70
 wait-log '^Measure: a click on empty space clears Selection 1$'
 wait-log '^Measure Selection 1: nothing$'
 wait-idle
@@ -111,7 +112,7 @@ wait-log '^Measure Selection 2: 1 edge [[]edge E[{]F2:top[|]F3:side3[}] of F2[.]
 wait-log '^Panel Measure result values: Minimum distance = 30 mm' 30
 wait-idle
 mark
-click-view-point 110,-65,0
+click-view-point-offset 110,-65,0 0 -70
 wait-log '^Measure: a click on empty space clears Selection 1, Selection 2$'
 wait-idle
 mark
@@ -165,7 +166,7 @@ wait-log '^Measure Body 2: 1 body [[][^]]*F5[.]b0'
 wait-log '^Panel Measure result values: ' 30
 wait-idle
 mark
-click-view-point 110,-65,0
+click-view-point-offset 110,-65,0 0 -70
 wait-log '^Measure: a click on empty space clears Body 1, Body 2$'
 wait-log '^Panel Measure result none$' 30
 key Escape
@@ -201,7 +202,7 @@ wait-log '^Inspect Measure: point 1 [(][-0-9.]+, [-0-9.]+, [-0-9.]+[)]$' 10
 expect-no-log '^Measure: Ctrl[+]click chains'
 wait-idle
 mark
-click-view-point 110,-65,0
+click-view-point-offset 110,-65,0 0 -70
 wait-log '^Measure: a click on empty space clears Point 1$'
 wait-log '^Measure Point 1: nothing$'
 key Escape
@@ -226,7 +227,7 @@ wait-log '^Measure: Ctrl[+]click chains: Selection 2 into Selection 1, '
 wait-log '^Panel Measure result values: Distance = 20 mm, .x = -?0 mm, .y = 20 mm, .z = -?0 mm' 30
 wait-idle
 mark
-click-view-point 110,-65,0
+click-view-point-offset 110,-65,0 0 -70
 wait-log '^Measure: a click on empty space clears Selection 1, Selection 2$'
 wait-log '^Panel Measure result none$' 30
 wait-idle

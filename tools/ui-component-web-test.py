@@ -59,7 +59,7 @@ LOOP_REGULAR = "[0-9]+ work call\\(s\\) in [0-9]+ ms \\([0-9]+ asked for, ([0-9]
 # New Design asks for the preset every time in the test's fresh profile.
 NEW_DESIGN = [
     "command file.new_design",
-    "focus-dialog '^New Design$'",
+    "focus-dialog '^(New Design|Choose a design preset[.])$'",
     "button '^Hybrid$' newDesignPresetHybrid",
     "focus-main",
     "wait-log '^New Design preset: hybrid \\(asked\\)$' 10",

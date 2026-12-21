@@ -28,6 +28,8 @@ export MITCAD_WEB_PROFILE_DIR=$MITCAD_TEST_WORK/profile
 export MITCAD_BROWSER_COMPONENTS_DIR=$MITCAD_TEST_WORK/components
 # The web browser component the build made (no download).
 export MITCAD_BROWSER_COMPONENT_DIR=$4
+# The generated script selects Hybrid in the New Design dialog.
+export MITCAD_DESIGN_PRESET=ask
 UI_TIMEOUT=300
 MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/web.mitcad-ui MITCAD_TEST_STEP_MS=100 \
   ui_run_app web --ui=qt --no-native-dialogs --no-recovery --no-mcp

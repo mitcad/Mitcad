@@ -229,6 +229,12 @@ ui_now_ms() {
   local now=${EPOCHREALTIME:-}
   if [ -z "$now" ]; then
     UI_NOW_MS=$(date +%s%3N)
+    # BSD date prints the milliseconds directive literally.
+    case "$UI_NOW_MS" in
+      *[!0-9]*)
+        UI_NOW_MS=$(python3 -I -c 'from time import time_ns; print(time_ns() // 1_000_000)')
+        ;;
+    esac
     return 0
   fi
   now=${now//[.,]/}

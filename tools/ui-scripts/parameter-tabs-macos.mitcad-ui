@@ -96,20 +96,20 @@ wait-log '^Parameters tab shown: Form$'
 wait-idle
 expect-widget-property parametersTabs currentIndex 2
 # The focused tab row: the arrows, the keyboard kept in the row.
-focus-widget qt_tabwidget_tabbar
+focus-widget parametersTabBar
 mark
 key Left
 wait-log '^Parameters tab shown: Model Parameters$'
 wait-idle
 expect-widget-property parametersTabs currentIndex 1
-expect-widget-property qt_tabwidget_tabbar focus true
+expect-widget-property parametersTabBar focus true
 mark
 key Left
 wait-log '^Parameters tab shown: User Parameters$'
 wait-log '^Parameters spare name at '
 wait-idle
 expect-widget-property parametersTabs currentIndex 0
-expect-widget-property qt_tabwidget_tabbar focus true
+expect-widget-property parametersTabBar focus true
 mark
 key Right
 wait-log '^Parameters tab shown: Model Parameters$'

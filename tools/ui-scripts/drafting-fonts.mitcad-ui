@@ -56,7 +56,11 @@ wait-log '^Font substitutions closed$'
 focus-main
 wait-idle
 
-# 3. Opened again: said once only.
+# 3. Close the active drawing, then reopen it. The warning appears once.
+mark
+command drawing.close
+wait-log '^Drawing closed$'
+wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Fonts at '
 wait-log '^Drawing opened: D2 Fonts, sheet 1 of 1'

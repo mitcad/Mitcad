@@ -65102,7 +65102,7 @@ Nom&#xa0;:</translation>
     </message>
     <message>
         <source>Fit</source>
-        <translation>Ajuster</translation>
+        <translation>Ajuster la vue</translation>
     </message>
     <message>
         <source>Command Search</source>
